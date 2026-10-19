@@ -7,7 +7,7 @@ installing a separate application, while administrators, pharmacy staff,
 and delivery partners manage their respective workflows through secure,
 mobile-friendly web dashboards.
 
-> **Project status:** Planned / under development\
+> **Project status:** Development MVP implemented; production integrations and safeguards remain.
 > **Initial deployment target:** Single VPS using Docker Compose\
 > **Initial chatbot approach:** Rule-based workflows, with optional
 > AI-based message understanding in a later phase
@@ -545,5 +545,45 @@ pharmacy operations or professional medical judgment. No prescription
 should be approved or dispensed solely by an AI system. Production
 launch depends on appropriate pharmacy participation, regulatory review,
 secure implementation, and operational testing.
-#   m e d i g o  
- 
+
+## Running the development MVP
+
+The repository now includes a NestJS API, Prisma schema, Quasar/Vue operations portal, BullMQ mock worker, and local Docker Compose stack. See [docs/IMPLEMENTATION.md](docs/IMPLEMENTATION.md) for the implemented scope and critical gaps. This build uses synthetic demo data only and is not ready to process real prescriptions.
+
+### Prerequisites
+
+- Node.js 22 LTS and npm 10 or later.
+- Docker Desktop / Docker Compose for local PostgreSQL and Redis, or your own compatible services.
+- Copy `.env.example` to `.env` and replace the development secrets before sharing the environment.
+
+### Install and run
+
+```powershell
+Copy-Item .env.example .env
+npm install
+docker compose up -d postgres redis
+npm run db:generate
+npm run db:migrate
+npm run db:seed
+npm run dev
+```
+
+In another terminal, run `npm run dev:web`; the portal opens at <http://localhost:5173>. The API is at <http://localhost:3000/api> and Swagger is at <http://localhost:3000/api/docs>. The synthetic admin account is `admin@medigo.local` / `ChangeMe123!`; change or remove it before any shared deployment. The API expects `DATABASE_URL` and `REDIS_URL` from `.env`.
+
+### Compose stack
+
+After configuring `.env`, `docker compose up --build` starts PostgreSQL, Redis, API, worker, and static web portal on port 8080. PostgreSQL and Redis are not published to the host. HTTPS and domain termination must be configured at a production reverse proxy or load balancer; this Compose file is not an HTTPS deployment.
+
+### Build and tests
+
+```powershell
+npm run build
+npm test
+```
+
+Automated tests cover order transition rules and frontend utilities. Database-backed API integration tests and browser end-to-end tests remain to be added. No Android APK is included in this MVP.
+
+### External setup
+
+Mock WhatsApp mode is the default. The webhook handshake endpoint is `/api/webhooks/whatsapp`; live signature validation uses `WHATSAPP_APP_SECRET`. A Meta app, phone-number ID, access token, webhook subscriptions, approved templates, service-window compliance, and outbound Cloud API adapter are still required before live messaging. Maps, payments, and Android background GPS are not connected.
+# medigo

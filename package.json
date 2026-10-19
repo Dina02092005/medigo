@@ -1,0 +1,35 @@
+{
+    "name":  "medigo",
+    "version":  "0.1.0",
+    "private":  true,
+    "workspaces":  [
+                       "apps/api",
+                       "apps/web",
+                       "workers",
+                       "packages/shared"
+                   ],
+    "scripts":  {
+                    "dev":  "npm run dev --workspace @medigo/api",
+                    "dev:web":  "npm run dev --workspace @medigo/web",
+                    "dev:worker":  "npm run dev --workspace @medigo/worker",
+                    "build":  "npm run build --workspaces --if-present",
+                    "test":  "npm test --workspaces --if-present",
+                    "db:generate":  "npm run prisma:generate --workspace @medigo/api",
+                    "db:migrate":  "npm run prisma:migrate --workspace @medigo/api",
+                    "db:seed":  "npm run prisma:seed --workspace @medigo/api"
+                },
+    "overrides":  {
+                      "multer":  "^2.4.0",
+                      "qs":  "^6.16.1",
+                      "js-yaml":  "^5.5.0",
+                      "@nestjs/common":  "^11.1.29",
+                      "@nestjs/core":  "^11.1.29",
+                      "@nestjs/platform-express":  "^11.1.29"
+                  },
+    "dependencies":  {
+                         "@nestjs/common":  "^11.1.29",
+                         "@nestjs/core":  "^11.1.29",
+                         "@nestjs/platform-express":  "^11.1.29",
+                         "js-yaml":  "^5.5.0"
+                     }
+}
