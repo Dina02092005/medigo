@@ -35,6 +35,12 @@ enum Decision {
   CANCELLED
 }
 
+enum RegistrationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 model User {
   id                String           @id @default(cuid())
   email             String           @unique
@@ -44,10 +50,29 @@ model User {
   pharmacyId        String?
   deliveryPartnerId String?          @unique
   customerId        String?          @unique
+  registration      RegistrationApplication?
   pharmacy          Pharmacy?        @relation(fields: [pharmacyId], references: [id])
   deliveryPartner   DeliveryPartner? @relation(fields: [deliveryPartnerId], references: [id])
   customer          Customer?        @relation(fields: [customerId], references: [id])
   createdAt         DateTime         @default(now())
+}
+
+model RegistrationApplication {
+  id               String             @id @default(cuid())
+  userId           String             @unique
+  role             Role
+  name             String
+  phone            String?
+  organizationName String?
+  area             String?
+  licenseRef       String?
+  status           RegistrationStatus @default(PENDING)
+  reviewedAt       DateTime?
+  reviewedBy       String?
+  user             User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt        DateTime           @default(now())
+
+  @@index([status, createdAt])
 }
 
 model Customer {
@@ -69,6 +94,7 @@ model Address {
   area       String
   city       String
   postalCode String?
+  createdAt  DateTime @default(now())
   customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
   orders     Order[]
 
@@ -85,6 +111,18 @@ model Pharmacy {
   assignments PharmacyAssignment[]
 
   @@index([area, active])
+}
+
+model Medicine {
+  id         String   @id @default(cuid())
+  name       String
+  strength   String
+  dosageForm String
+  active     Boolean  @default(true)
+  createdAt  DateTime @default(now())
+
+  @@unique([name, strength, dosageForm])
+  @@index([name, active])
 }
 
 model DeliveryPartner {
@@ -141,6 +179,7 @@ model PrescriptionFile {
   mimeType     String
   size         Int
   sha256       String
+  content      Bytes?
   order        Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
   createdAt    DateTime @default(now())
 

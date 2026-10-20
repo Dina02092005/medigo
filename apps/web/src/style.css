@@ -22,6 +22,15 @@ body{background:#f5f7f9}
 .nav-list .nav-active{background:#214c4b;color:#f5fffb}
 .nav-list .nav-active .q-icon{color:#80d7b7}
 .sidebar .side-bottom .q-separator{background:#304650}
+.brand{gap:12px;font-size:25px;letter-spacing:-.9px}
+.brand>span:last-child{color:#173b32;font-weight:800}
+.brand>span:last-child>span{color:#a18245;font-weight:700}
+.brand small{font-size:8px;letter-spacing:1.9px}
+.brand-mark{display:block;flex:0 0 68px;width:68px;height:60px;object-fit:contain;object-position:center;padding:3px;border:1px solid #d5e4d8;border-radius:13px;background:linear-gradient(145deg,#e7f1e8,#dceade);box-shadow:none}
+.sidebar .brand>span:last-child{color:#f6fbfa}
+.sidebar .brand>span:last-child>span{color:#d4bf83}
+.sidebar .brand small{color:#a8b8b0}
+.sidebar .brand-mark{background:transparent;box-shadow:none}
 .support-card{background:#1d3741;border-color:#304852}
 .support-card b{color:#f1f7f5}
 .support-card p{color:#a9bbc0}

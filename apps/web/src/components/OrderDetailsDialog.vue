@@ -2,7 +2,7 @@
 import { ref, watch } from 'vue';
 import { useQuasar } from 'quasar';
 import { useSession } from '../stores/session';
-import { api } from '../services/api';
+import { api, apiBlob } from '../services/api';
 import { formatMoney, formatOrderStatus } from '../utils';
 
 const props = defineProps<{
@@ -80,6 +80,24 @@ async function makeTrackingLink() {
     $q.notify({ type: 'negative', message: e instanceof Error ? e.message : 'Could not create tracking link' });
   }
 }
+
+async function downloadPrescription(file: { id: string; originalName: string }) {
+  if (!props.order) return;
+  try {
+    const blob = await apiBlob(`/orders/${props.order.id}/prescriptions/${file.id}`);
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = file.originalName;
+    link.click();
+    URL.revokeObjectURL(url);
+  } catch (error) {
+    $q.notify({
+      type: 'negative',
+      message: error instanceof Error ? error.message : 'Could not download prescription'
+    });
+  }
+}
 </script>
 
 <template>
@@ -123,6 +141,15 @@ async function makeTrackingLink() {
           <small class="eyebrow">PRESCRIBED ITEMS</small>
           <div v-for="item in order.items" :key="item.id" class="text-caption text-weight-medium q-mt-xs">
             • {{ item.description }} (Qty: {{ item.quantity }})
+          </div>
+        </div>
+
+        <div v-if="order.files?.length" class="q-mt-md">
+          <small class="eyebrow">PRESCRIPTION FILES</small>
+          <div v-for="file in order.files" :key="file.id" class="row items-center q-mt-xs">
+            <span class="text-caption">{{ file.originalName }}</span>
+            <q-space />
+            <q-btn flat dense no-caps icon="download" label="Download" @click="downloadPrescription(file)" />
           </div>
         </div>
 

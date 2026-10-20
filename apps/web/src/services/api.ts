@@ -6,11 +6,11 @@ export async function api<T = any>(path: string, options: RequestInit = {}): Pro
   const session = useSession();
   const token = session.token || localStorage.getItem('medigo-token') || '';
 
-  const headers: Record<string, string> = {
-    'content-type': 'application/json',
-    ...(token ? { authorization: `Bearer ${token}` } : {}),
-    ...((options.headers as Record<string, string>) || {})
-  };
+  const headers = new Headers(options.headers);
+  if (!(options.body instanceof FormData) && !headers.has('content-type')) {
+    headers.set('content-type', 'application/json');
+  }
+  if (token) headers.set('authorization', `Bearer ${token}`);
 
   const response = await fetch(`${API_BASE}${path}`, {
     ...options,
@@ -29,4 +29,22 @@ export async function api<T = any>(path: string, options: RequestInit = {}): Pro
   }
 
   return body as T;
+}
+
+export async function apiBlob(path: string): Promise<Blob> {
+  const session = useSession();
+  const token = session.token || localStorage.getItem('medigo-token') || '';
+  const response = await fetch(`${API_BASE}${path}`, {
+    headers: token ? { authorization: `Bearer ${token}` } : {}
+  });
+
+  if (response.status === 401) {
+    session.logout();
+    throw new Error('Session expired. Please sign in again.');
+  }
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
+    throw new Error(Array.isArray(body.message) ? body.message.join(', ') : body.message || 'Download failed');
+  }
+  return response.blob();
 }
