@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { inject, onMounted, ref, watch } from 'vue';
+import { inject, onMounted, ref, watch, type Ref } from 'vue';
 import { useSession } from '../../stores/session';
 import { api } from '../../services/api';
 import OrderTable from '../../components/OrderTable.vue';
@@ -9,6 +9,7 @@ import { ORDER_STATUSES } from '@medigo/shared';
 const session = useSession();
 const openOrder = inject<(o: any) => void>('openOrder')!;
 const openNewOrder = inject<() => void>('openNewOrder')!;
+const ordersRefreshKey = inject<Ref<number>>('ordersRefreshKey')!;
 
 const loading = ref(false);
 const apiError = ref('');
@@ -62,6 +63,10 @@ watch(pageNum, () => {
   load();
 });
 
+watch(ordersRefreshKey, () => {
+  void load();
+});
+
 onMounted(() => {
   load();
 });
@@ -76,12 +81,12 @@ onMounted(() => {
         <p>Track requests from prescription to doorstep.</p>
       </div>
       <q-btn
-        v-if="session.user?.role === 'ADMIN'"
+        v-if="session.user?.role === 'ADMIN' || session.user?.role === 'CUSTOMER'"
         color="primary"
         unelevated
         no-caps
         icon="add"
-        label="New order"
+        label="Create order"
         @click="openNewOrder"
       />
     </div>

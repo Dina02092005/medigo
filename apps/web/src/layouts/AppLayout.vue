@@ -2,8 +2,10 @@
 import { computed, onMounted, ref, provide } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useSession } from '../stores/session';
+import medigoLogo from '../assets/medigo-logo.png';
 import { useQuasar } from 'quasar';
 import { api } from '../services/api';
+import { homePathFor } from '../routeAccess';
 import OrderDetailsDialog from '../components/OrderDetailsDialog.vue';
 import CreateOrderDialog from '../components/CreateOrderDialog.vue';
 
@@ -17,16 +19,19 @@ const pendingCount = ref(0);
 const selectedOrder = ref<any | null>(null);
 const orderDetailsOpen = ref(false);
 const newOrderOpen = ref(false);
+const ordersRefreshKey = ref(0);
 
 const nav = [
   { title: 'Dashboard', page: 'dashboard', path: '/dashboard', icon: 'space_dashboard', roles: ['ADMIN'] },
   { title: 'Orders', page: 'orders', path: '/orders', icon: 'receipt_long', roles: ['ADMIN', 'PHARMACY', 'DELIVERY', 'CUSTOMER'] },
   { title: 'Pharmacies', page: 'pharmacies', path: '/pharmacies', icon: 'local_pharmacy', roles: ['ADMIN'] },
   { title: 'Delivery', page: 'delivery', path: '/delivery', icon: 'moped', roles: ['ADMIN', 'DELIVERY'] },
-  { title: 'Customers', page: 'customers', path: '/customers', icon: 'groups', roles: ['ADMIN'] }
+  { title: 'Customers', page: 'customers', path: '/customers', icon: 'groups', roles: ['ADMIN'] },
+  { title: 'Applications', page: 'registrations', path: '/registrations', icon: 'how_to_reg', roles: ['ADMIN'] }
 ];
 
-const visibleNav = computed(() => nav.filter((x) => !session.user?.role || x.roles.includes(session.user.role)));
+const visibleNav = computed(() => nav.filter((x) => !!session.user?.role && x.roles.includes(session.user.role)));
+const homePath = computed(() => homePathFor(session.user?.role));
 
 const activeNavPage = computed(() => {
   const path = route.path;
@@ -34,6 +39,7 @@ const activeNavPage = computed(() => {
   if (path.startsWith('/pharmacies')) return 'pharmacies';
   if (path.startsWith('/delivery')) return 'delivery';
   if (path.startsWith('/customers')) return 'customers';
+  if (path.startsWith('/registrations')) return 'registrations';
   return 'dashboard';
 });
 
@@ -51,7 +57,8 @@ const heading = computed(() => {
     orders: 'Orders',
     pharmacies: 'Pharmacies',
     delivery: 'Delivery',
-    customers: 'Customers'
+    customers: 'Customers',
+    registrations: 'Registration Applications'
   };
   return headings[activeNavPage.value] || 'MediGo';
 });
@@ -88,10 +95,16 @@ function openNewOrder() {
   newOrderOpen.value = true;
 }
 
+function onOrderCreated() {
+  ordersRefreshKey.value += 1;
+  void loadBadgeCount();
+}
+
 // Provide to child pages
 provide('openOrder', openOrder);
 provide('openNewOrder', openNewOrder);
 provide('setCustomerBreadcrumbName', setCustomerBreadcrumbName);
+provide('ordersRefreshKey', ordersRefreshKey);
 
 onMounted(() => {
   loadBadgeCount();
@@ -101,9 +114,9 @@ onMounted(() => {
 <template>
   <div class="app-shell">
     <aside class="sidebar" :class="{ open: mobileNav }">
-      <a class="brand" href="#" @click.prevent="router.push('/dashboard')">
-        <span class="brand-mark">＋</span>
-        <span>medi<span>go</span><small>CARE, DELIVERED</small></span>
+      <a class="brand" href="#" @click.prevent="router.push(homePath)">
+        <img class="brand-mark" :src="medigoLogo" alt="" aria-hidden="true" />
+        <span>Medi<span>Go</span><small>CARE, DELIVERED</small></span>
       </a>
       <div class="workspace-label">WORKSPACE</div>
       <q-list class="nav-list">
@@ -151,7 +164,7 @@ onMounted(() => {
       <header class="topbar">
         <q-btn flat round dense icon="menu" class="mobile-menu" @click="mobileNav = !mobileNav" />
         <div class="crumb">
-          <span style="cursor: pointer;" @click="router.push('/dashboard')">Workspace</span>
+          <span style="cursor: pointer;" @click="router.push(homePath)">Workspace</span>
           <span>/</span>
           <template v-if="isCustomerProfile">
             <span style="cursor: pointer;" @click="router.push('/customers')">Customers</span>
@@ -187,7 +200,7 @@ onMounted(() => {
     <!-- Global Create Order Dialog -->
     <CreateOrderDialog
       v-model="newOrderOpen"
-      @order-created="loadBadgeCount"
+      @order-created="onOrderCreated"
     />
   </div>
 </template>
