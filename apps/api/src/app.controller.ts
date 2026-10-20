@@ -4,7 +4,7 @@ import { JwtService } from '@nestjs/jwt';
 import { Prisma, OrderStatus, RegistrationStatus, Role } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'crypto';
-import { IsArray, IsEmail, IsEnum, IsIn, IsInt, IsNumber, IsOptional, IsString, Matches, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
+import { IsArray, IsBoolean, IsEmail, IsEnum, IsIn, IsInt, IsNumber, IsOptional, IsString, Matches, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 import { PrismaService } from './prisma.service';
 import { JobsService } from './jobs.service';
@@ -28,6 +28,10 @@ class AssignDto { @IsString() pharmacyId:string }
 class RiderDto { @IsString() partnerId:string }
 class CreateDeliveryPartnerDto { @IsString() name:string; @IsString() @Matches(/^\+?[0-9 ()-]{7,20}$/) phone:string; @IsOptional() @IsEmail() email?:string; @IsOptional() @IsString() password?:string; @IsOptional() active?:boolean }
 class UpdateDeliveryPartnerDto { @IsOptional() @IsString() name?:string; @IsOptional() @IsString() @Matches(/^\+?[0-9 ()-]{7,20}$/) phone?:string; @IsOptional() @IsEmail() email?:string; @IsOptional() active?:boolean }
+class CreatePharmacyDto { @IsString() @MinLength(2) @MaxLength(160) name:string; @IsString() @MinLength(2) @MaxLength(100) area:string; @IsOptional() @IsString() @MaxLength(100) licenseRef?:string }
+class UpdatePharmacyDto { @IsOptional() @IsString() @MinLength(2) @MaxLength(160) name?:string; @IsOptional() @IsString() @MinLength(2) @MaxLength(100) area?:string; @IsOptional() @IsString() @MaxLength(100) licenseRef?:string; @IsOptional() @IsBoolean() active?:boolean }
+class MedicineDto { @IsString() @MinLength(2) @MaxLength(160) name:string; @IsString() @MinLength(1) @MaxLength(60) strength:string; @IsString() @MinLength(2) @MaxLength(80) dosageForm:string; @IsOptional() @IsBoolean() active?:boolean }
+class UpdateMedicineDto { @IsOptional() @IsString() @MinLength(2) @MaxLength(160) name?:string; @IsOptional() @IsString() @MinLength(1) @MaxLength(60) strength?:string; @IsOptional() @IsString() @MinLength(2) @MaxLength(80) dosageForm?:string; @IsOptional() @IsBoolean() active?:boolean }
 class StatusDto { @IsEnum(OrderStatus) status:OrderStatus; @IsOptional() @IsString() note?:string }
 class CreateOrderDto { @IsString() @Matches(/^\+?[0-9 ()-]{7,20}$/) phone:string; @IsString() name:string; @IsString() area:string; @IsOptional() @IsString() idempotencyKey?:string }
 class CreateCustomerOrderDto {
@@ -277,7 +281,37 @@ export class AppController {
  @Post('orders/:id/tracking-link') @Roles('ADMIN') async createTrackingLink(@Param('id') id:string){const order=await this.db.order.findUnique({where:{id},select:{id:true,publicId:true}});if(!order)throw new NotFoundException();const raw=randomBytes(32).toString('base64url'),tokenHash=createHash('sha256').update(raw).digest('hex'),hours=Math.min(168,Math.max(1,Number(process.env.TRACKING_TOKEN_TTL_HOURS)||24)),expiresAt=new Date(Date.now()+hours*3600_000);await this.db.trackingToken.upsert({where:{orderId:id},create:{orderId:id,tokenHash,expiresAt},update:{tokenHash,expiresAt,revokedAt:null}});return {url:`${process.env.PUBLIC_BASE_URL||'http://localhost:5173'}/tracking/${raw}`,expiresAt}}
  private async move(tx:Prisma.TransactionClient,o:{id:string;status:OrderStatus},status:OrderStatus,actorId:string,note?:string){if(!transitions[o.status].includes(status))throw new BadRequestException(`Invalid transition ${o.status} → ${status}`);const updated=await tx.order.update({where:{id:o.id},data:{status}});await tx.orderStatusHistory.create({data:{orderId:o.id,fromStatus:o.status,toStatus:status,actorId,note}});await tx.auditLog.create({data:{actorId,action:'ORDER_STATUS',resourceType:'Order',resourceId:o.id,metadata:{from:o.status,to:status}}});return updated}
  private async assertOrderAccess(o:any,p:Principal){if(p.role==='CUSTOMER'&&o.customerId!==p.customerId)throw new NotFoundException();if(p.role==='PHARMACY'&&!o.pharmacyAssignments.some((a:any)=>a.pharmacyId===p.pharmacyId))throw new NotFoundException();if(p.role==='DELIVERY'&&!o.deliveryAssignments.some((a:any)=>a.partnerId===p.deliveryPartnerId))throw new NotFoundException()}
+ @Get('admin/medicines') @Roles('ADMIN') async adminMedicines(@Query('q') q=''){
+  const query=q.trim();
+  return this.db.medicine.findMany({where:query?{OR:[{name:{contains:query,mode:'insensitive'}},{strength:{contains:query,mode:'insensitive'}},{dosageForm:{contains:query,mode:'insensitive'}}]}:{},orderBy:[{active:'desc'},{name:'asc'}]});
+ }
+ @Post('admin/medicines') @Roles('ADMIN') async createMedicine(@Body() dto:MedicineDto,@Req() req:any){
+  try{
+   const medicine=await this.db.medicine.create({data:{name:dto.name.trim(),strength:dto.strength.trim(),dosageForm:dto.dosageForm.trim(),active:dto.active??true}});
+   await this.db.auditLog.create({data:{actorId:principal(req).sub,action:'MEDICINE_CREATE',resourceType:'Medicine',resourceId:medicine.id}});
+   return medicine;
+  }catch(error){if((error as any)?.code==='P2002')throw new BadRequestException('This medicine, strength, and form already exist');throw error}
+ }
+ @Patch('admin/medicines/:id') @Roles('ADMIN') async updateMedicine(@Param('id') id:string,@Body() dto:UpdateMedicineDto,@Req() req:any){
+  try{
+   const medicine=await this.db.medicine.update({where:{id},data:{...(dto.name!==undefined?{name:dto.name.trim()}:{}),...(dto.strength!==undefined?{strength:dto.strength.trim()}:{}),...(dto.dosageForm!==undefined?{dosageForm:dto.dosageForm.trim()}:{}),...(dto.active!==undefined?{active:dto.active}:{})}});
+   await this.db.auditLog.create({data:{actorId:principal(req).sub,action:'MEDICINE_UPDATE',resourceType:'Medicine',resourceId:id,metadata:{updatedFields:Object.keys(dto)}}});
+   return medicine;
+  }catch(error){if((error as any)?.code==='P2002')throw new BadRequestException('This medicine, strength, and form already exist');if((error as any)?.code==='P2025')throw new NotFoundException('Medicine not found');throw error}
+ }
  @Get('admin/pharmacies') @Roles('ADMIN') pharmacies(){return this.db.pharmacy.findMany({orderBy:{name:'asc'}})}
+ @Post('admin/pharmacies') @Roles('ADMIN') async createPharmacy(@Body() dto:CreatePharmacyDto,@Req() req:any){
+  const pharmacy=await this.db.pharmacy.create({data:{name:dto.name.trim(),area:dto.area.trim(),licenseRef:dto.licenseRef?.trim()||null}});
+  await this.db.auditLog.create({data:{actorId:principal(req).sub,action:'PHARMACY_CREATE',resourceType:'Pharmacy',resourceId:pharmacy.id}});
+  return pharmacy;
+ }
+ @Patch('admin/pharmacies/:id') @Roles('ADMIN') async updatePharmacy(@Param('id') id:string,@Body() dto:UpdatePharmacyDto,@Req() req:any){
+  try{
+   const pharmacy=await this.db.pharmacy.update({where:{id},data:{...(dto.name!==undefined?{name:dto.name.trim()}:{}),...(dto.area!==undefined?{area:dto.area.trim()}:{}),...(dto.licenseRef!==undefined?{licenseRef:dto.licenseRef.trim()||null}:{}),...(dto.active!==undefined?{active:dto.active}:{})}});
+   await this.db.auditLog.create({data:{actorId:principal(req).sub,action:'PHARMACY_UPDATE',resourceType:'Pharmacy',resourceId:id,metadata:{updatedFields:Object.keys(dto)}}});
+   return pharmacy;
+  }catch(error){if((error as any)?.code==='P2025')throw new NotFoundException('Pharmacy not found');throw error}
+ }
  @Get('admin/metrics') @Roles('ADMIN') async metrics(@Query('from') from?:string,@Query('to') to?:string){const now=new Date(),indiaNow=new Date(now.getTime()+330*60_000),today=new Date(indiaNow);today.setUTCHours(0,0,0,0);const fallbackFrom=new Date(today);fallbackFrom.setUTCDate(fallbackFrom.getUTCDate()-29);const fromDate=from?new Date(`${from}T00:00:00+05:30`):new Date(fallbackFrom.getTime()-330*60_000),toDate=to?new Date(`${to}T23:59:59.999+05:30`):now;if(Number.isNaN(fromDate.getTime())||Number.isNaN(toDate.getTime())||fromDate>toDate)throw new BadRequestException('Invalid date range');const range={createdAt:{gte:fromDate,lte:toDate}},[total,awaiting,inDelivery,delivered,statusCounts,daily]=await Promise.all([this.db.order.count({where:range}),this.db.order.count({where:{...range,status:{in:['NEW','NEEDS_DETAILS','ASSIGNED','REVIEWING','ESTIMATED']}}}),this.db.order.count({where:{...range,status:'IN_DELIVERY'}}),this.db.order.count({where:{...range,status:'DELIVERED'}}),this.db.order.groupBy({by:['status'],where:range,_count:{_all:true}}),this.db.$queryRaw<Array<{day:string;count:number}>>`SELECT TO_CHAR(DATE("createdAt"), 'YYYY-MM-DD') AS day, COUNT(*)::int AS count FROM "Order" WHERE "createdAt" >= ${fromDate} AND "createdAt" <= ${toDate} GROUP BY DATE("createdAt") ORDER BY DATE("createdAt")`]);return {ordersToday:await this.db.order.count({where:{createdAt:{gte:new Date(today.getTime()-330*60_000),lte:now}}}),total,awaiting,inDelivery,delivered,statusCounts:statusCounts.map(x=>({status:x.status,count:x._count._all})),daily}}
  @Get('admin/delivery-partners') @Roles('ADMIN') async partners(@Query('q') q=''){
   const where:Prisma.DeliveryPartnerWhereInput=q?{OR:[{name:{contains:q,mode:'insensitive'}},{phone:{contains:q}},{id:{contains:q,mode:'insensitive'}}]}:{};

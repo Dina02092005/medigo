@@ -1,10 +1,15 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
+import { useQuasar } from 'quasar';
 import { api } from '../../services/api';
 
+const $q = useQuasar();
 const loading = ref(false);
 const apiError = ref('');
 const pharmacies = ref<any[]>([]);
+const addOpen = ref(false);
+const saving = ref(false);
+const form = ref({ name: '', area: '', licenseRef: '' });
 
 function initials(s: string | null) {
   return (s || 'Pharmacy')
@@ -30,6 +35,25 @@ async function load() {
 onMounted(() => {
   load();
 });
+
+function openAdd() {
+  form.value = { name: '', area: '', licenseRef: '' };
+  addOpen.value = true;
+}
+
+async function addPharmacy() {
+  saving.value = true;
+  try {
+    await api('/admin/pharmacies', { method: 'POST', body: JSON.stringify(form.value) });
+    addOpen.value = false;
+    $q.notify({ type: 'positive', message: 'Pharmacy added' });
+    await load();
+  } catch (e) {
+    $q.notify({ type: 'negative', message: e instanceof Error ? e.message : 'Could not add pharmacy' });
+  } finally {
+    saving.value = false;
+  }
+}
 </script>
 
 <template>
@@ -40,6 +64,7 @@ onMounted(() => {
         <h1>Pharmacies</h1>
         <p>Participating pharmacy partners and assigned orders.</p>
       </div>
+      <q-btn color="primary" unelevated no-caps icon="add" label="Add pharmacy" @click="openAdd" />
     </div>
 
     <div v-if="apiError" class="error-banner">
@@ -66,5 +91,27 @@ onMounted(() => {
     </div>
 
     <div v-if="!pharmacies.length && !loading" class="empty-state">No pharmacy partners found.</div>
+
+    <q-dialog v-model="addOpen">
+      <q-card class="pharmacy-dialog">
+        <q-card-section>
+          <div class="text-h6">Add pharmacy</div>
+          <div class="text-caption text-grey-7">Add a participating pharmacy to MediGo.</div>
+        </q-card-section>
+        <q-card-section class="q-gutter-md">
+          <q-input v-model="form.name" outlined label="Pharmacy name" maxlength="160" autofocus />
+          <q-input v-model="form.area" outlined label="Area" maxlength="100" />
+          <q-input v-model="form.licenseRef" outlined label="License reference (optional)" maxlength="100" />
+        </q-card-section>
+        <q-card-actions align="right">
+          <q-btn flat no-caps label="Cancel" v-close-popup />
+          <q-btn color="primary" unelevated no-caps label="Add pharmacy" :loading="saving" :disable="form.name.trim().length < 2 || form.area.trim().length < 2" @click="addPharmacy" />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
   </div>
 </template>
+
+<style scoped>
+.pharmacy-dialog{width:min(480px,calc(100vw - 32px));border-radius:16px}
+</style>

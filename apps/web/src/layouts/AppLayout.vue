@@ -27,6 +27,7 @@ const nav = [
   { title: 'Pharmacies', page: 'pharmacies', path: '/pharmacies', icon: 'local_pharmacy', roles: ['ADMIN'] },
   { title: 'Delivery', page: 'delivery', path: '/delivery', icon: 'moped', roles: ['ADMIN', 'DELIVERY'] },
   { title: 'Customers', page: 'customers', path: '/customers', icon: 'groups', roles: ['ADMIN'] },
+  { title: 'Masters', page: 'masters', path: '/masters', icon: 'dataset', roles: ['ADMIN'] },
   { title: 'Applications', page: 'registrations', path: '/registrations', icon: 'how_to_reg', roles: ['ADMIN'] }
 ];
 
@@ -40,6 +41,7 @@ const activeNavPage = computed(() => {
   if (path.startsWith('/delivery')) return 'delivery';
   if (path.startsWith('/customers')) return 'customers';
   if (path.startsWith('/registrations')) return 'registrations';
+  if (path.startsWith('/masters')) return 'masters';
   return 'dashboard';
 });
 
@@ -52,13 +54,17 @@ function setCustomerBreadcrumbName(name: string) {
 
 const heading = computed(() => {
   if (isCustomerProfile.value) return customerBreadcrumbName.value || 'Customer Profile';
+  if (route.path === '/masters/medicines') return 'Medicine Catalog';
+  if (route.path === '/masters/pharmacies') return 'Pharmacy Master';
+  if (route.path === '/masters/delivery-partners') return 'Delivery Partner Master';
   const headings: Record<string, string> = {
     dashboard: 'Dashboard',
     orders: 'Orders',
     pharmacies: 'Pharmacies',
     delivery: 'Delivery',
     customers: 'Customers',
-    registrations: 'Registration Applications'
+    registrations: 'Registration Applications',
+    masters: 'Masters'
   };
   return headings[activeNavPage.value] || 'MediGo';
 });

@@ -9,6 +9,9 @@ import CustomersPage from './pages/Customers/CustomersPage.vue';
 import CustomerProfilePage from './pages/Customers/CustomerProfilePage.vue';
 import SignupPage from './pages/SignupPage.vue';
 import RegistrationRequestsPage from './pages/Registrations/RegistrationRequestsPage.vue';
+import MastersPage from './pages/Masters/MastersPage.vue';
+import MedicinesPage from './pages/Masters/MedicinesPage.vue';
+import NetworkMastersPage from './pages/Masters/NetworkMastersPage.vue';
 import { useSession } from './stores/session';
 import { canAccessRoute, homePathFor } from './routeAccess';
 
@@ -29,7 +32,10 @@ export const router = createRouter({
         { path: 'delivery', name: 'delivery', component: DeliveryPage, meta: { roles: ['ADMIN', 'DELIVERY'] } },
         { path: 'customers', name: 'customers', component: CustomersPage, meta: { roles: ['ADMIN'] } },
         { path: 'customers/:id', name: 'customer-profile', component: CustomerProfilePage, meta: { roles: ['ADMIN'] } },
-        { path: 'registrations', name: 'registrations', component: RegistrationRequestsPage, meta: { roles: ['ADMIN'] } }
+        { path: 'registrations', name: 'registrations', component: RegistrationRequestsPage, meta: { roles: ['ADMIN'] } },
+        { path: 'masters', name: 'masters', component: MastersPage, meta: { roles: ['ADMIN'] } },
+        { path: 'masters/:type(pharmacies|delivery-partners)', name: 'network-master', component: NetworkMastersPage, meta: { roles: ['ADMIN'] } },
+        { path: 'masters/medicines', name: 'master-medicines', component: MedicinesPage, meta: { roles: ['ADMIN'] } }
       ]
     },
     { path: '/:pathMatch(.*)*', redirect: '/dashboard' }
