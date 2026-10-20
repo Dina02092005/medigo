@@ -41,7 +41,6 @@ async function main() {
   await db.user.upsert({where:{email:'vikram.delivery@medigo.local'},update:{passwordHash},create:{email:'vikram.delivery@medigo.local',passwordHash,role:Role.DELIVERY,deliveryPartnerId:rider3.id}});
   await db.user.upsert({where:{email:'karthik.delivery@medigo.local'},update:{passwordHash},create:{email:'karthik.delivery@medigo.local',passwordHash,role:Role.DELIVERY,deliveryPartnerId:rider4.id,active:false}});
 
-  const customer = await db.customer.upsert({where:{phone:'+919876543210'},update:{},create:{phone:'+919876543210',name:'Priya Raman'}});
   await db.user.upsert({where:{email:'customer@medigo.local'},update:{passwordHash},create:{email:'customer@medigo.local',passwordHash,role:Role.CUSTOMER,customerId:customer.id}});
   const homeAddress = await db.address.findFirst({ where: { customerId: customer.id, label: 'Home' } });
   const latestAddress = await db.address.findFirst({ where: { customerId: customer.id }, orderBy: { createdAt: 'desc' } });
