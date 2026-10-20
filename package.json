@@ -5,13 +5,11 @@
     "workspaces":  [
                        "apps/api",
                        "apps/web",
-                       "workers",
                        "packages/shared"
                    ],
     "scripts":  {
                     "dev":  "npm run dev --workspace @medigo/api",
                     "dev:web":  "npm run dev --workspace @medigo/web",
-                    "dev:worker":  "npm run dev --workspace @medigo/worker",
                     "dev:all":  "node scripts/dev-all.mjs",
                     "build":  "npm run build --workspaces --if-present",
                     "test":  "npm test --workspaces --if-present",
