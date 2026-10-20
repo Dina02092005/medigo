@@ -548,31 +548,47 @@ secure implementation, and operational testing.
 
 ## Running the development MVP
 
-The repository now includes a NestJS API, Prisma schema, Quasar/Vue operations portal, BullMQ mock worker, and local Docker Compose stack. See [docs/IMPLEMENTATION.md](docs/IMPLEMENTATION.md) for the implemented scope and critical gaps. This build uses synthetic demo data only and is not ready to process real prescriptions.
+The repository includes a NestJS API, Prisma schema, Quasar/Vue operations portal, BullMQ mock worker, and an optional Docker Compose stack. Docker is not required: the API can connect to PostgreSQL and Redis running directly on your computer. See [docs/IMPLEMENTATION.md](docs/IMPLEMENTATION.md) for the implemented scope and critical gaps. This build uses synthetic demo data only and is not ready to process real prescriptions.
 
 ### Prerequisites
 
 - Node.js 22 LTS and npm 10 or later.
-- Docker Desktop / Docker Compose for local PostgreSQL and Redis, or your own compatible services.
+- PostgreSQL and Redis installed and running locally. Docker Compose is optional.
 - Copy `.env.example` to `.env` and replace the development secrets before sharing the environment.
 
-### Install and run
+### Configure local PostgreSQL and Redis
+
+Create the development database and user in PostgreSQL. In PowerShell, connect as your PostgreSQL administrator:
+
+```powershell
+psql -U postgres
+```
+
+Then run these SQL statements at the `psql` prompt:
+
+```sql
+CREATE ROLE medigo WITH LOGIN PASSWORD 'medigo_dev_only';
+CREATE DATABASE medigo OWNER medigo;
+```
+
+If the `medigo` role already exists, use `ALTER ROLE medigo WITH LOGIN PASSWORD 'medigo_dev_only';` instead of `CREATE ROLE`.
+
+Start the Redis service locally and make sure it accepts connections at `localhost:6379`. In `.env`, set `DATABASE_URL` to the PostgreSQL user, password, and database you created, and set `REDIS_URL=redis://localhost:6379`.
+
+### Install and run without Docker
 
 ```powershell
 Copy-Item .env.example .env
 npm install
-docker compose up -d postgres redis
-npm run db:generate
-npm run db:migrate
-npm run db:seed
-npm run dev
+npm run db:setup
+npm run dev:all
 ```
 
-In another terminal, run `npm run dev:web`; the portal opens at <http://localhost:5173>. The API is at <http://localhost:3000/api> and Swagger is at <http://localhost:3000/api/docs>. The synthetic admin account is `admin@medigo.local` / `ChangeMe123!`; change or remove it before any shared deployment. The API expects `DATABASE_URL` and `REDIS_URL` from `.env`.
+This starts the API, web app, and queue worker together. The portal opens at <http://localhost:5173>; the API is at <http://localhost:3000/api> and Swagger is at <http://localhost:3000/api/docs>. Press Ctrl+C to stop all three. The synthetic admin account is `admin@medigo.local` / `ChangeMe123!`; change or remove it before any shared deployment. PostgreSQL and Redis must already be running locally, and their connection URLs must be set in `.env`.
 
-### Compose stack
+### Optional Docker Compose setup
 
-After configuring `.env`, `docker compose up --build` starts PostgreSQL, Redis, API, worker, and static web portal on port 8080. PostgreSQL and Redis are not published to the host. HTTPS and domain termination must be configured at a production reverse proxy or load balancer; this Compose file is not an HTTPS deployment.
+After configuring `.env`, `docker compose up --build` starts PostgreSQL, Redis, API, worker, and static web portal on port 8080. PostgreSQL and Redis are available only to the Compose services. HTTPS and domain termination must be configured at a production reverse proxy or load balancer; this Compose file is not an HTTPS deployment.
 
 ### Build and tests
 
