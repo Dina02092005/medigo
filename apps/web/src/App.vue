@@ -3,7 +3,7 @@ import { ref } from 'vue';
 import { useSession } from './stores/session';
 import { useRouter, useRoute } from 'vue-router';
 const session=useSession(),router=useRouter(),route=useRoute(),email=ref('admin@medigo.local'),password=ref('ChangeMe123!'),busy=ref(false),error=ref('');
-async function login(){busy.value=true;error.value='';try{await session.login(email.value,password.value);if(!route.path.startsWith('/tracking/'))await router.replace(session.user?.role==='ADMIN'?'/overview':'/orders')}catch(e){error.value=e instanceof Error?e.message:'Unable to sign in'}finally{busy.value=false}}
+async function login(){busy.value=true;error.value='';try{await session.login(email.value,password.value);if(!route.path.startsWith('/tracking/'))await router.replace(session.user?.role==='ADMIN'?'/dashboard':'/orders')}catch(e){error.value=e instanceof Error?e.message:'Unable to sign in'}finally{busy.value=false}}
 </script>
 <template>
   <div v-if="!session.token&&route.path.startsWith('/tracking/')" class="login-page"><router-view/></div>
