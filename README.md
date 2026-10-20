@@ -562,7 +562,7 @@ npm run db:setup
 npm run dev:all
 ```
 
-This starts the API and web app together. The portal opens at <http://localhost:5173>; the API is at <http://localhost:3000/api> and Swagger is at <http://localhost:3000/api/docs>. Press Ctrl+C to stop both. The synthetic admin account is `admin@medigo.local` / `ChangeMe123!`; change or remove it before any shared deployment. PostgreSQL must already be running locally, and its connection URL must be set in `.env`.
+`db:setup` applies the checked-in migration and seeds demo data; it does not require the database user to create databases. This starts the API and web app together. The portal opens at <http://localhost:5173>; the API is at <http://localhost:3000/api> and Swagger is at <http://localhost:3000/api/docs>. Press Ctrl+C to stop both. The synthetic admin account is `admin@medigo.local` / `ChangeMe123!`; change or remove it before any shared deployment. PostgreSQL must already be running locally, and its connection URL must be set in `.env`.
 
 ### Build and tests
 

@@ -14,7 +14,7 @@
                     "build":  "npm run build --workspaces --if-present",
                     "test":  "npm test --workspaces --if-present",
                     "db:generate":  "npm run prisma:generate --workspace @medigo/api",
-                    "db:setup":  "npm run db:generate && npm run db:migrate && npm run db:seed",
+                    "db:setup":  "npm run db:generate && npm run prisma:migrate:deploy --workspace @medigo/api && npm run db:seed",
                     "db:migrate":  "npm run prisma:migrate --workspace @medigo/api",
                     "db:seed":  "npm run prisma:seed --workspace @medigo/api"
                 },
