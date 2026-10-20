@@ -6,7 +6,7 @@ if (!npmCli) {
   process.exit(1);
 }
 
-const services = ['dev', 'dev:web', 'dev:worker'];
+const services = ['dev', 'dev:web'];
 const children = [];
 let stopping = false;
 

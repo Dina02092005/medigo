@@ -6,12 +6,12 @@
 - NestJS REST API with Swagger at `/api/docs`, class validation, Helmet, throttling, JWT login and role guards.
 - PostgreSQL/Prisma normalized order, customer, pharmacy, estimates, delivery, WhatsApp event, tracking and audit models.
 - Order search and pagination; pharmacy assignment; itemized estimate creation with server-calculated totals; version and expiry checks on customer decisions; status history; delivery assignment; authorized location updates; hashed expiring tracking links.
-- Redis/BullMQ webhook queue and mock worker. WhatsApp webhook verify-token handshake and HMAC SHA-256 request signature validation when live mode is selected.
-- Docker Compose for Postgres, Redis, API, worker and static web, with health checks and private database/cache ports.
+- In-process mock webhook event handling. WhatsApp webhook verify-token handshake and HMAC SHA-256 request signature validation when live mode is selected.
+- Local development requires PostgreSQL only; API and web app run directly with Node.js.
 
 ## Deliberate MVP limits
 
-This repository is a development MVP, not a production medicine marketplace. It does not yet implement separate deployable admin, pharmacy, and Capacitor applications; native background GPS, offline device queueing, Android signing, geolocation cleanup jobs; prescription upload/download and private object storage; full Meta message/media parsing, conversation state machine, approved-template outbound sender or notification retries; customer account onboarding; full CRUD for operational directories; reports and exception/notification queue screens; CSRF-protected cookie sessions/MFA; or integration and end-to-end tests. The worker currently proves queue transport with mock jobs and does not yet convert incoming Meta messages into orders. Do not use real prescriptions or customer health data.
+This repository is a development MVP, not a production medicine marketplace. It does not yet implement separate deployable admin, pharmacy, and Capacitor applications; native background GPS, offline device queueing, Android signing, geolocation cleanup jobs; prescription upload/download and private object storage; full Meta message/media parsing, conversation state machine, approved-template outbound sender or notification retries; customer account onboarding; full CRUD for operational directories; reports and exception screens; CSRF-protected cookie sessions/MFA; durable background webhook processing; or integration and end-to-end tests. Mock webhook events are recorded in PostgreSQL and logged in-process; they are not converted into orders. Do not use real prescriptions or customer health data.
 
 ## Security and business assumptions
 
@@ -36,4 +36,4 @@ There is no Android APK in this MVP. For the next mobile phase, `@capgo/backgrou
 
 ## Backups and production
 
-Compose keeps Postgres and Redis off the host's public interfaces. Before production, provision TLS at a reverse proxy/load balancer, strong generated secrets, restricted admin access, separate encrypted off-host database backups, and (after private file storage exists) separate file backups; test restores, retention and incident procedures. Add migration review and deploy reviewed SQL migrations rather than `db push` in production.
+Before production, provision TLS at a reverse proxy/load balancer, strong generated secrets, restricted admin access, separate encrypted off-host database backups, and (after private file storage exists) separate file backups; test restores, retention and incident procedures. Add migration review and deploy reviewed SQL migrations rather than `db push` in production.

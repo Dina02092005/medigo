@@ -8,7 +8,7 @@ and delivery partners manage their respective workflows through secure,
 mobile-friendly web dashboards.
 
 > **Project status:** Development MVP implemented; production integrations and safeguards remain.
-> **Initial deployment target:** Single VPS using Docker Compose\
+> **Initial deployment target:** Single VPS running Node.js and PostgreSQL natively\
 > **Initial chatbot approach:** Rule-based workflows, with optional
 > AI-based message understanding in a later phase
 
@@ -118,13 +118,11 @@ activities must remain with appropriately authorized professionals.
 
 ### Backend Automation
 
--   Process WhatsApp webhooks.
--   Create orders and store message/event references.
--   Queue longer-running work using background jobs.
--   Prevent duplicate order creation when webhook events are retried.
--   Send notifications and retry eligible failed jobs.
+-   Verify incoming WhatsApp webhooks and store event references in
+    PostgreSQL.
+-   Log mock webhook events in-process; incoming WhatsApp messages do not
+    create orders in this MVP.
 -   Enforce valid order-state transitions.
--   Notify the admin when an order is stuck or needs intervention.
 
 ------------------------------------------------------------------------
 
@@ -153,9 +151,6 @@ activities must remain with appropriately authorized professionals.
                                       location while on an active
                                       delivery
 
-  System worker                       Process queued jobs and integration
-                                      events using restricted service
-                                      credentials
   -----------------------------------------------------------------------
 
 Access must be enforced by the backend for every relevant request.
@@ -214,7 +209,7 @@ implementation.
 
   Database                            PostgreSQL
 
-  Background jobs and queue           Redis, BullMQ
+  Webhook processing                  In-process mock handler
 
   WhatsApp integration                Official Meta WhatsApp Business
                                       Platform / Cloud API
@@ -229,7 +224,7 @@ implementation.
 
   Reverse proxy and HTTPS             Nginx
 
-  Deployment                          Docker Compose
+  Deployment                          Node.js services and PostgreSQL
 
   Version control                     Git
   -----------------------------------------------------------------------
@@ -249,23 +244,16 @@ Meta WhatsApp Business Platform
         v
 NestJS API / Webhook Receiver
         |
-        +----------------------+
-        |                      |
-        v                      v
-PostgreSQL                Redis / BullMQ
-Orders, users,            Background jobs,
-statuses, metadata        retries, notifications
-        |                      |
-        +-----------+----------+
-                    |
-          +---------+----------+
-          |         |          |
-          v         v          v
-       Admin    Pharmacy    Delivery
-     Dashboard  Dashboard   Interface
-                    |
-                    v
-          Private prescription storage
+        |
+        v
+PostgreSQL
+Orders, users,
+statuses, metadata
+        |
+        +-----------------------+
+        |                       |
+        v                       v
+   Web portal             Private file storage
 
 External services:
 - WhatsApp Cloud API
@@ -274,9 +262,8 @@ External services:
 - Optional AI API
 ```
 
-Webhook processing should be fast and resilient. Long-running tasks such
-as downloading files, sending notifications, and processing uploaded
-documents should be queued where appropriate.
+The current local MVP records mock webhook events directly in PostgreSQL.
+It has no background worker or external queue service.
 
 ## Data and File Storage
 
@@ -378,16 +365,16 @@ A reasonable initial deployment target is:
 -   8 GB RAM
 -   100 GB NVMe storage
 -   Ubuntu LTS
--   Docker Compose
+-   Node.js and PostgreSQL installed on the VPS
 
 This is a starting configuration, not a guaranteed capacity limit.
 Capacity must be validated with realistic load tests and monitoring.
 
 ### Deployment principles
 
--   Run the API, worker, PostgreSQL, Redis, and reverse proxy as
-    appropriately configured services.
--   Keep PostgreSQL and Redis off the public internet.
+-   Run the API, PostgreSQL, and reverse proxy as appropriately
+    configured services.
+-   Keep PostgreSQL off the public internet.
 -   Expose only necessary public ports, typically HTTPS and restricted
     administrative access.
 -   Configure a domain and TLS certificate.
@@ -396,7 +383,7 @@ Capacity must be validated with realistic load tests and monitoring.
 -   Back up database and uploads to separate storage.
 -   Configure log rotation, health checks, restart policies, and
     monitoring.
--   Test restoration and webhook retry behavior before launch.
+-   Test restoration and webhook idempotency before launch.
 
 Do not commit production secrets or real customer prescriptions to the
 repository.
@@ -418,9 +405,6 @@ PUBLIC_BASE_URL=https://your-domain.example
 
 # Database
 DATABASE_URL=postgresql://USER:PASSWORD@HOST:5432/DATABASE
-
-# Redis
-REDIS_URL=redis://HOST:6379
 
 # WhatsApp Cloud API — use server-side secrets
 WHATSAPP_PHONE_NUMBER_ID=
@@ -446,8 +430,7 @@ according to the implementation and provider constraints.
 
 ### Phase 1 --- Foundation
 
--   Set up repository, frontend, backend, PostgreSQL, and Docker
-    Compose.
+-   Set up repository, frontend, backend, and PostgreSQL.
 -   Implement authentication and role-based permissions.
 -   Define database models and order state transitions.
 
@@ -472,10 +455,10 @@ according to the implementation and provider constraints.
 
 ### Phase 5 --- Reliability and operations
 
--   Add background queues, retry policies, monitoring, and audit logs.
+-   Add durable webhook processing, retries, monitoring, and audit logs.
 -   Implement exception handling, cancellation, reassignment, and
     reports.
--   Configure backups and test restoration.
+-   Configure database backups and test restoration.
 
 ### Phase 6 --- Pre-launch checks
 
@@ -490,14 +473,14 @@ according to the implementation and provider constraints.
 At minimum, test:
 
 -   Simultaneous incoming WhatsApp events.
--   Duplicate and delayed webhook delivery.
+-   Duplicate webhook delivery.
 -   Failed file downloads and retry behavior.
 -   Unauthorized access to another customer's order or prescription.
 -   Pharmacy access to orders assigned to other pharmacies.
 -   Delivery partner access to unassigned deliveries.
 -   Price changes and stale customer confirmations.
 -   Cancellation and unavailable-medicine workflows.
--   Database/Redis outages and recovery.
+-   Database outages and recovery.
 -   Large or malformed uploads.
 -   Tracking-link expiration and location-access restrictions.
 -   Backup restoration and disk-space alerts.
@@ -514,15 +497,10 @@ medigo/
 ├── apps/
 │   ├── web/                 # Vue 3 + Quasar dashboards
 │   └── api/                 # NestJS API and webhook handlers
-├── workers/                 # Background job processors
 ├── packages/
 │   └── shared/              # Shared types and validation schemas
-├── infrastructure/
-│   ├── docker/              # Docker-related configuration
-│   └── nginx/               # Reverse-proxy configuration
 ├── docs/                    # Architecture, workflows, API notes
 ├── .env.example             # Placeholder configuration only
-├── docker-compose.yml
 └── README.md
 ```
 
@@ -548,15 +526,15 @@ secure implementation, and operational testing.
 
 ## Running the development MVP
 
-The repository includes a NestJS API, Prisma schema, Quasar/Vue operations portal, BullMQ mock worker, and an optional Docker Compose stack. Docker is not required: the API can connect to PostgreSQL and Redis running directly on your computer. See [docs/IMPLEMENTATION.md](docs/IMPLEMENTATION.md) for the implemented scope and critical gaps. This build uses synthetic demo data only and is not ready to process real prescriptions.
+The repository includes a NestJS API, Prisma schema, and Quasar/Vue operations portal. The only external service required for local development is PostgreSQL. See [docs/IMPLEMENTATION.md](docs/IMPLEMENTATION.md) for the implemented scope and critical gaps. This build uses synthetic demo data only and is not ready to process real prescriptions.
 
 ### Prerequisites
 
 - Node.js 22 LTS and npm 10 or later.
-- PostgreSQL and Redis installed and running locally. Docker Compose is optional.
+- PostgreSQL installed and running locally.
 - Copy `.env.example` to `.env` and replace the development secrets before sharing the environment.
 
-### Configure local PostgreSQL and Redis
+### Configure local PostgreSQL
 
 Create the development database and user in PostgreSQL. In PowerShell, connect as your PostgreSQL administrator:
 
@@ -573,9 +551,9 @@ CREATE DATABASE medigo OWNER medigo;
 
 If the `medigo` role already exists, use `ALTER ROLE medigo WITH LOGIN PASSWORD 'medigo_dev_only';` instead of `CREATE ROLE`.
 
-Start the Redis service locally and make sure it accepts connections at `localhost:6379`. In `.env`, set `DATABASE_URL` to the PostgreSQL user, password, and database you created, and set `REDIS_URL=redis://localhost:6379`.
+In `.env`, set `DATABASE_URL` to the PostgreSQL user, password, and database you created.
 
-### Install and run without Docker
+### Install and run locally
 
 ```powershell
 Copy-Item .env.example .env
@@ -584,11 +562,7 @@ npm run db:setup
 npm run dev:all
 ```
 
-This starts the API, web app, and queue worker together. The portal opens at <http://localhost:5173>; the API is at <http://localhost:3000/api> and Swagger is at <http://localhost:3000/api/docs>. Press Ctrl+C to stop all three. The synthetic admin account is `admin@medigo.local` / `ChangeMe123!`; change or remove it before any shared deployment. PostgreSQL and Redis must already be running locally, and their connection URLs must be set in `.env`.
-
-### Optional Docker Compose setup
-
-After configuring `.env`, `docker compose up --build` starts PostgreSQL, Redis, API, worker, and static web portal on port 8080. PostgreSQL and Redis are available only to the Compose services. HTTPS and domain termination must be configured at a production reverse proxy or load balancer; this Compose file is not an HTTPS deployment.
+`db:setup` applies the checked-in migration and seeds demo data; it does not require the database user to create databases. This starts the API and web app together. The portal opens at <http://localhost:5173>; the API is at <http://localhost:3000/api> and Swagger is at <http://localhost:3000/api/docs>. Press Ctrl+C to stop both. The synthetic admin account is `admin@medigo.local` / `ChangeMe123!`; change or remove it before any shared deployment. PostgreSQL must already be running locally, and its connection URL must be set in `.env`.
 
 ### Build and tests
 
