@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Query, Req, UnauthorizedException, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post, Query, Req, UnauthorizedException, NotFoundException, BadRequestException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Prisma, OrderStatus } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
@@ -19,6 +19,7 @@ class StatusDto { @IsEnum(OrderStatus) status:OrderStatus; @IsOptional() @IsStri
 class CreateOrderDto { @IsString() @Matches(/^\+?[0-9 ()-]{7,20}$/) phone:string; @IsString() name:string; @IsString() area:string; @IsOptional() @IsString() idempotencyKey?:string }
 class DecisionDto { @IsString() estimateId:string; @IsIn(['APPROVED','CANCELLED']) decision:'APPROVED'|'CANCELLED' }
 class LocationDto { @Type(()=>Number) @IsNumber() latitude:number; @Type(()=>Number) @IsNumber() longitude:number }
+class UpdateCustomerDto { @IsOptional() @IsString() name?:string; @IsOptional() @IsString() phone?:string; @IsOptional() @IsEmail() email?:string; @IsOptional() @IsString() line1?:string; @IsOptional() @IsString() area?:string; @IsOptional() @IsString() city?:string; @IsOptional() @IsString() postalCode?:string }
 export const transitions:Record<OrderStatus,OrderStatus[]>={NEW:['NEEDS_DETAILS','ASSIGNED','CANCELLED'],NEEDS_DETAILS:['NEW','CANCELLED'],ASSIGNED:['REVIEWING','CANCELLED','UNAVAILABLE'],REVIEWING:['ESTIMATED','UNAVAILABLE','CANCELLED'],ESTIMATED:['APPROVED','CANCELLED'],APPROVED:['PREPARING','CANCELLED'],PREPARING:['READY','CANCELLED'],READY:['IN_DELIVERY','CANCELLED'],IN_DELIVERY:['DELIVERED','FAILED_DELIVERY'],FAILED_DELIVERY:['READY','CANCELLED'],DELIVERED:[],CANCELLED:[],UNAVAILABLE:[]};
 @Controller()
 export class AppController {
@@ -43,7 +44,95 @@ export class AppController {
  private async assertOrderAccess(o:any,p:Principal){if(p.role==='CUSTOMER'&&o.customerId!==p.customerId)throw new NotFoundException();if(p.role==='PHARMACY'&&!o.pharmacyAssignments.some((a:any)=>a.pharmacyId===p.pharmacyId))throw new NotFoundException();if(p.role==='DELIVERY'&&!o.deliveryAssignments.some((a:any)=>a.partnerId===p.deliveryPartnerId))throw new NotFoundException()}
  @Get('admin/pharmacies') @Roles('ADMIN') pharmacies(){return this.db.pharmacy.findMany({orderBy:{name:'asc'}})}
  @Get('admin/metrics') @Roles('ADMIN') async metrics(@Query('from') from?:string,@Query('to') to?:string){const now=new Date(),indiaNow=new Date(now.getTime()+330*60_000),today=new Date(indiaNow);today.setUTCHours(0,0,0,0);const fallbackFrom=new Date(today);fallbackFrom.setUTCDate(fallbackFrom.getUTCDate()-29);const fromDate=from?new Date(`${from}T00:00:00+05:30`):new Date(fallbackFrom.getTime()-330*60_000),toDate=to?new Date(`${to}T23:59:59.999+05:30`):now;if(Number.isNaN(fromDate.getTime())||Number.isNaN(toDate.getTime())||fromDate>toDate)throw new BadRequestException('Invalid date range');const range={createdAt:{gte:fromDate,lte:toDate}},[total,awaiting,inDelivery,delivered,statusCounts,daily]=await Promise.all([this.db.order.count({where:range}),this.db.order.count({where:{...range,status:{in:['NEW','NEEDS_DETAILS','ASSIGNED','REVIEWING','ESTIMATED']}}}),this.db.order.count({where:{...range,status:'IN_DELIVERY'}}),this.db.order.count({where:{...range,status:'DELIVERED'}}),this.db.order.groupBy({by:['status'],where:range,_count:{_all:true}}),this.db.$queryRaw<Array<{day:string;count:number}>>`SELECT TO_CHAR(DATE("createdAt"), 'YYYY-MM-DD') AS day, COUNT(*)::int AS count FROM "Order" WHERE "createdAt" >= ${fromDate} AND "createdAt" <= ${toDate} GROUP BY DATE("createdAt") ORDER BY DATE("createdAt")`]);return {ordersToday:await this.db.order.count({where:{createdAt:{gte:new Date(today.getTime()-330*60_000),lte:now}}}),total,awaiting,inDelivery,delivered,statusCounts:statusCounts.map(x=>({status:x.status,count:x._count._all})),daily}} @Get('admin/delivery-partners') @Roles('ADMIN') partners(){return this.db.deliveryPartner.findMany({orderBy:{name:'asc'}})}
- @Get('admin/customers') @Roles('ADMIN') customers(@Query('q') q=''){return this.db.customer.findMany({where:q?{OR:[{name:{contains:q,mode:'insensitive'}},{phone:{contains:q}}]}:{},take:100,orderBy:{createdAt:'desc'}})}
+ @Get('admin/customers') @Roles('ADMIN') async customers(@Query('q') q=''){const where:Prisma.CustomerWhereInput=q?{OR:[{name:{contains:q,mode:'insensitive'}},{phone:{contains:q}},{id:{contains:q,mode:'insensitive'}},{users:{some:{email:{contains:q,mode:'insensitive'}}}}]} :{};return this.db.customer.findMany({where,take:100,orderBy:{createdAt:'desc'},include:{addresses:true,users:{select:{id:true,email:true,active:true,role:true}},conversations:{select:{id:true,waId:true}},orders:{select:{id:true,publicId:true,status:true,createdAt:true,estimates:{orderBy:{version:'desc'},take:1,select:{total:true}}},orderBy:{createdAt:'desc'}},_count:{select:{orders:true}}}})}
+ @Get('admin/customers/:id') @Roles('ADMIN') async customer(@Param('id') id:string){
+   const customer = await this.db.customer.findUnique({
+     where: { id },
+     include: {
+       addresses: true,
+       users: { select: { id: true, email: true, active: true, role: true } },
+       conversations: { select: { id: true, waId: true, state: true } },
+       orders: {
+         orderBy: { createdAt: 'desc' },
+         include: {
+           address: true,
+           items: true,
+           pharmacyAssignments: { where: { active: true }, include: { pharmacy: true } },
+           deliveryAssignments: { where: { active: true }, include: { partner: true } },
+           estimates: { orderBy: { version: 'desc' }, take: 1, include: { items: true } },
+           statusHistory: { orderBy: { createdAt: 'desc' } }
+         }
+       }
+     }
+   });
+   if (!customer) throw new NotFoundException('Customer not found');
+   const orderIds = customer.orders.map(o => o.id);
+   const userIds = customer.users.map(u => u.id);
+   const auditLogs = await this.db.auditLog.findMany({
+     where: {
+       OR: [
+         { resourceType: 'Customer', resourceId: id },
+         { resourceType: 'User', resourceId: { in: userIds.length ? userIds : ['__none__'] } },
+         { resourceType: 'Order', resourceId: { in: orderIds.length ? orderIds : ['__none__'] } }
+       ]
+     },
+     take: 25,
+     orderBy: { createdAt: 'desc' }
+   });
+   return { customer, auditLogs };
+ }
+ @Patch('admin/customers/:id') @Roles('ADMIN') async updateCustomer(@Param('id') id:string, @Body() dto:UpdateCustomerDto, @Req() req:any){
+   const existing = await this.db.customer.findUnique({ where: { id }, include: { addresses: true, users: true } });
+   if (!existing) throw new NotFoundException('Customer not found');
+   return this.db.$transaction(async tx => {
+     const updated = await tx.customer.update({
+       where: { id },
+       data: {
+         ...(dto.name !== undefined ? { name: dto.name } : {}),
+         ...(dto.phone !== undefined ? { phone: dto.phone.replace(/[ ()-]/g, '') } : {})
+       }
+     });
+     if (dto.line1 || dto.area || dto.city || dto.postalCode !== undefined) {
+       if (existing.addresses.length > 0) {
+         await tx.address.update({
+           where: { id: existing.addresses[0].id },
+           data: {
+             ...(dto.line1 !== undefined ? { line1: dto.line1 } : {}),
+             ...(dto.area !== undefined ? { area: dto.area } : {}),
+             ...(dto.city !== undefined ? { city: dto.city } : {}),
+             ...(dto.postalCode !== undefined ? { postalCode: dto.postalCode } : {})
+           }
+         });
+       } else if (dto.line1 || dto.area) {
+         await tx.address.create({
+           data: {
+             customerId: id,
+             line1: dto.line1 || dto.area || '',
+             area: dto.area || dto.line1 || '',
+             city: dto.city || 'Chennai',
+             postalCode: dto.postalCode || null
+           }
+         });
+       }
+     }
+     if (dto.email && existing.users.length > 0) {
+       await tx.user.update({
+         where: { id: existing.users[0].id },
+         data: { email: dto.email.toLowerCase() }
+       });
+     }
+     await tx.auditLog.create({
+       data: {
+         actorId: principal(req).sub,
+         action: 'CUSTOMER_UPDATE',
+         resourceType: 'Customer',
+         resourceId: id,
+         metadata: { ...dto }
+       }
+     });
+     return updated;
+   });
+ }
  @Get('admin/audit') @Roles('ADMIN') audit(){return this.db.auditLog.findMany({take:100,orderBy:{createdAt:'desc'}})}
  @Public() @Get('tracking/:token') async tracking(@Param('token') token:string){const tokenHash=createHash('sha256').update(token).digest('hex'),t=await this.db.trackingToken.findUnique({where:{tokenHash},include:{order:{select:{publicId:true,status:true,statusHistory:{select:{toStatus:true,createdAt:true},orderBy:{createdAt:'desc'},take:8}}}}});if(!t||t.revokedAt||t.expiresAt<new Date())throw new NotFoundException();return t.order}
  @Public() @Get('webhooks/whatsapp') verifyWebhook(@Query('hub.mode') mode:string,@Query('hub.verify_token') token:string,@Query('hub.challenge') challenge:string){if(mode==='subscribe'&&token===process.env.WHATSAPP_VERIFY_TOKEN)return challenge;throw new UnauthorizedException()}
