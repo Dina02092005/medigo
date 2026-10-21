@@ -8,6 +8,7 @@ import { IsArray, IsBoolean, IsEmail, IsEnum, IsIn, IsInt, IsNumber, IsOptional,
 import { Type } from 'class-transformer';
 import { PrismaService } from './prisma.service';
 import { JobsService } from './jobs.service';
+import { PrescriptionStorageService } from './prescription-storage.service';
 import { JwtGuard, Roles, Principal, principal, Public } from './auth';
 import { Throttle } from '@nestjs/throttler';
 
@@ -57,7 +58,7 @@ class UpdateCustomerDto { @IsOptional() @IsString() name?:string; @IsOptional() 
 export const transitions:Record<OrderStatus,OrderStatus[]>={NEW:['NEEDS_DETAILS','ASSIGNED','CANCELLED'],NEEDS_DETAILS:['NEW','CANCELLED'],ASSIGNED:['REVIEWING','CANCELLED','UNAVAILABLE'],REVIEWING:['ESTIMATED','UNAVAILABLE','CANCELLED'],ESTIMATED:['APPROVED','CANCELLED'],APPROVED:['PREPARING','CANCELLED'],PREPARING:['READY','CANCELLED'],READY:['IN_DELIVERY','CANCELLED'],IN_DELIVERY:['DELIVERED','FAILED_DELIVERY'],FAILED_DELIVERY:['READY','CANCELLED'],DELIVERED:[],CANCELLED:[],UNAVAILABLE:[]};
 @Controller()
 export class AppController {
- constructor(private db:PrismaService,private jwt:JwtService,private jobs:JobsService){}
+ constructor(private db:PrismaService,private jwt:JwtService,private jobs:JobsService,private prescriptionStorage:PrescriptionStorageService){}
  @Public() @Get('health') health(){return {status:'ok',service:'medigo-api',time:new Date().toISOString()}}
  @Public() @Throttle({default:{limit:5,ttl:60000}}) @Post('auth/signup') async signup(@Body() dto:SignupDto){
   const email=dto.email.toLowerCase();
@@ -214,7 +215,9 @@ export class AppController {
   if(medicines.length!==medicineIds.length)throw new BadRequestException('One or more selected medicines are unavailable');
   const medicineById=new Map(medicines.map(medicine=>[medicine.id,medicine]));
   const phone=dto.phone.replace(/[ ()-]/g,'');
-  return this.db.$transaction(async tx=>{
+  const storageKey=file?randomBytes(16).toString('hex'):undefined;
+  if(file&&storageKey)await this.prescriptionStorage.write(storageKey,file.buffer);
+  try{return await this.db.$transaction(async tx=>{
    const phoneOwner=await tx.customer.findUnique({where:{phone},select:{id:true}});
    if(phoneOwner&&phoneOwner.id!==p.customerId)throw new BadRequestException('Phone number is already in use');
    const customer=await tx.customer.update({where:{id:p.customerId},data:{phone}});
@@ -230,29 +233,31 @@ export class AppController {
      return {description:`${medicine.name} ${medicine.strength} - ${medicine.dosageForm}`,quantity:item.quantity};
     })},
     ...(file?{files:{create:{
-     storageKey:randomBytes(16).toString('hex'),
+     storageKey:storageKey!,
      originalName:file.originalname.replace(/[\\/\0]/g,'_').slice(0,255)||'prescription',
      mimeType:file.mimetype,
      size:file.size,
      sha256:createHash('sha256').update(file.buffer).digest('hex'),
-     content:new Uint8Array(file.buffer)
+     content:null
     }}}:{}),
     pharmacyAssignments:{create:{pharmacyId:pharmacy.id}},
     statusHistory:{create:{toStatus:'ASSIGNED',actorId:p.sub,note:'Customer order submitted and routed to selected pharmacy'}}
    }});
    await tx.auditLog.create({data:{actorId:p.sub,action:'CUSTOMER_ORDER_CREATE',resourceType:'Order',resourceId:order.id}});
    return order;
-  });
+  });}catch(error){if(storageKey)await this.prescriptionStorage.remove(storageKey);throw error;}
  }
  @Get('orders/:id/prescriptions/:fileId') @Roles('ADMIN','PHARMACY','CUSTOMER')
  async downloadPrescription(@Param('id') id:string,@Param('fileId') fileId:string,@Req() req:any){
   const order=await this.db.order.findUnique({where:{id},include:{pharmacyAssignments:{where:{active:true}}}});
   if(!order)throw new NotFoundException();
   await this.assertOrderAccess(order,principal(req));
-  const file=await this.db.prescriptionFile.findFirst({where:{id:fileId,orderId:id},select:{content:true,mimeType:true,originalName:true}});
-  if(!file?.content)throw new NotFoundException('Prescription file not found');
+  const file=await this.db.prescriptionFile.findFirst({where:{id:fileId,orderId:id},select:{storageKey:true,content:true,mimeType:true,originalName:true}});
+  if(!file)throw new NotFoundException('Prescription file not found');
+  const contents=await this.prescriptionStorage.read(file.storageKey)||(file.content?Buffer.from(file.content):undefined);
+  if(!contents)throw new NotFoundException('Prescription file content is unavailable');
   const filename=file.originalName.replace(/["\r\n]/g,'_');
-  return new StreamableFile(Buffer.from(file.content),{type:file.mimeType,disposition:`attachment; filename="${filename}"`});
+  return new StreamableFile(contents,{type:file.mimeType,disposition:`attachment; filename="${filename}"`});
  }
  @Post('orders/:id/assign-pharmacy') @Roles('ADMIN') async assignPharmacy(@Param('id') id:string,@Body() dto:AssignDto,@Req() req:any){const pharmacy=await this.db.pharmacy.findFirst({where:{id:dto.pharmacyId,active:true}});if(!pharmacy)throw new BadRequestException('Active pharmacy not found');return this.db.$transaction(async tx=>{const o=await tx.order.findUnique({where:{id}});if(!o||!transitions[o.status].includes('ASSIGNED'))throw new BadRequestException('Order cannot be assigned in its current state');await tx.pharmacyAssignment.updateMany({where:{orderId:id,active:true},data:{active:false}});await tx.pharmacyAssignment.create({data:{orderId:id,pharmacyId:pharmacy.id}});return this.move(tx,o,'ASSIGNED',principal(req).sub,'Pharmacy assigned')})}
  @Post('orders/:id/estimate') @Roles('ADMIN','PHARMACY') async estimate(@Param('id') id:string,@Body() dto:EstimateDto,@Req() req:any){if(!dto.items?.length)throw new BadRequestException('At least one item is required');return this.db.$transaction(async tx=>{const o=await tx.order.findUnique({where:{id},include:{pharmacyAssignments:{where:{active:true}}}});if(!o)throw new NotFoundException();if(req.user.role==='PHARMACY'&&!o.pharmacyAssignments.some(a=>a.pharmacyId===req.user.pharmacyId))throw new NotFoundException();if(!['ASSIGNED','REVIEWING'].includes(o.status))throw new BadRequestException('Order is not being reviewed');const version=(await tx.estimate.count({where:{orderId:id}}))+1;const total=dto.items.reduce((sum,i)=>sum+Number((i.quantity*i.unitPrice).toFixed(2)),0);const estimate=await tx.estimate.create({data:{orderId:id,version,total:new Prisma.Decimal(total.toFixed(2)),note:dto.note,expiresAt:new Date(Date.now()+24*3600_000),items:{create:dto.items.map(i=>({description:i.description,quantity:i.quantity,unitPrice:new Prisma.Decimal(i.unitPrice),lineTotal:new Prisma.Decimal((i.quantity*i.unitPrice).toFixed(2))}))}}});await this.move(tx,o,'ESTIMATED',req.user.sub,`Estimate v${version} submitted`);return estimate})}
