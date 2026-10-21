@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import './dashboard.css';
 
 type Role = 'ADMIN' | 'PHARMACY';
@@ -14,6 +14,7 @@ type Order = {
   files?: Array<{ id: string; originalName: string }>;
   estimates?: Array<{ id: string; version: number; total: string; items: Array<{ description: string; quantity: number; unitPrice: string }> }>;
   pharmacyAssignments?: Array<{ pharmacy: { id: string; name: string } }>;
+  statusHistory?: Array<{ fromStatus?: string | null; toStatus: string; note?: string | null; createdAt: string }>;
 };
 type Registration = { id: string; role: string; name: string; organizationName?: string; area?: string; phone?: string; email?: string; user?: { email: string } };
 type Choice = { id: string; name: string; active?: boolean };
@@ -42,8 +43,9 @@ function DashboardApp({ application }: { application: Role }) {
     const user = localStorage.getItem('medigo-user');
     return accessToken && user ? { accessToken, user: JSON.parse(user) } : null;
   });
-  const [page, setPage] = useState(application === 'ADMIN' ? 'Overview' : 'Assigned orders');
+  const [page, setPage] = useState(application === 'ADMIN' ? 'Overview' : 'Dashboard');
   const [orders, setOrders] = useState<Order[]>([]);
+  const [orderTotal, setOrderTotal] = useState(0);
   const [selected, setSelected] = useState<Order | null>(null);
   const [registrations, setRegistrations] = useState<Registration[]>([]);
   const [pharmacies, setPharmacies] = useState<Choice[]>([]);
@@ -57,8 +59,9 @@ function DashboardApp({ application }: { application: Role }) {
     setBusy(true);
     setError('');
     try {
-      const result = await request<{ data: Order[] }>('/orders?page=1&limit=50');
+      const result = await request<{ data: Order[]; total: number }>('/orders?page=1&limit=100');
       setOrders(result.data);
+      setOrderTotal(result.total);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not load orders');
     } finally {
@@ -123,10 +126,265 @@ function DashboardApp({ application }: { application: Role }) {
   if (!session) return <main className="login-wrap"><form className="login-card" onSubmit={login}><div className="brand-mark">M</div><p className="eyebrow">MEDIGO OPERATIONS</p><h1>{application === 'ADMIN' ? 'Admin sign in' : 'Pharmacy sign in'}</h1><label>Email<input name="email" type="email" autoComplete="username" required /></label><label>Password<input name="password" type="password" autoComplete="current-password" required /></label>{error && <p className="error">{error}</p>}<button className="primary">Sign in</button></form></main>;
   if (session.user.role !== application) return <main className="login-wrap"><p>This portal requires a {application.toLowerCase()} account.</p><button onClick={() => { localStorage.removeItem('medigo-token'); localStorage.removeItem('medigo-user'); setSession(null); }}>Sign out</button></main>;
 
-  const navigation = application === 'ADMIN' ? ['Overview', 'Orders', 'Applications'] : ['Assigned orders'];
-  return <div className="dashboard-shell"><aside className="sidebar"><a className="brand"><span className="brand-mark">M</span><span>MediGo<small>OPERATIONS</small></span></a><p className="eyebrow">WORKSPACE</p>{navigation.map((item) => <button className={page === item ? 'nav active' : 'nav'} key={item} onClick={() => { setPage(item); setSelected(null); }}>{item}</button>)}<div className="user-bottom"><span>{session.user.email}</span><button className="nav" onClick={() => { localStorage.removeItem('medigo-token'); localStorage.removeItem('medigo-user'); setSession(null); }}>Sign out</button></div></aside><main className="main"><header className="topbar"><span>{application === 'ADMIN' ? 'Administration' : 'Pharmacy workspace'}</span><button onClick={() => void loadOrders()}>Refresh</button></header><section className="content"><p className="eyebrow">{page.toUpperCase()}</p><h1>{selected ? `Order ${selected.publicId}` : page}</h1>{error && <p className="error">{error}</p>}{notice && <p className="success">{notice}</p>}{busy && <p className="muted">Loading…</p>}
-    {selected ? <OrderDetails application={application} order={selected} pharmacies={pharmacies} partners={partners} mutate={mutate} back={() => setSelected(null)} download={downloadPrescription} onError={(message) => setError(message)} /> : page === 'Applications' ? <section className="panel"><h2>Pending access requests</h2>{registrations.length ? registrations.map((item) => <div className="list-row" key={item.id}><div><strong>{item.organizationName || item.name}</strong><small>{item.role} · {item.user?.email || item.email || item.phone} · {item.area || ''}</small></div><div className="actions"><button onClick={() => void request(`/admin/registrations/${item.id}/approve`, { method: 'POST', body: '{}' }).then(() => request<Registration[]>('/admin/registrations').then(setRegistrations)).catch((cause) => setError(cause.message))}>Approve</button><button className="quiet" onClick={() => void request(`/admin/registrations/${item.id}/reject`, { method: 'POST', body: '{}' }).then(() => request<Registration[]>('/admin/registrations').then(setRegistrations)).catch((cause) => setError(cause.message))}>Reject</button></div></div>) : <p className="muted">No requests awaiting review.</p>}</section> : page === 'Overview' && application === 'ADMIN' ? <><div className="metrics">{[['Orders today', metrics?.ordersToday], ['Awaiting action', metrics?.awaiting], ['In delivery', metrics?.inDelivery], ['Delivered', metrics?.delivered]].map(([label, value]) => <article className="metric" key={String(label)}><span>{label}</span><strong>{value ?? '—'}</strong></article>)}</div><OrdersPanel orders={orders} openOrder={openOrder} /></> : <OrdersPanel orders={orders} openOrder={openOrder} />}
+  const navigation = application === 'ADMIN'
+    ? ['Overview', 'Orders', 'Applications']
+    : ['Dashboard', 'Assigned orders', 'Medicine Inventory', 'Reports & Analytics', 'Notifications', 'Settings & User Roles'];
+  return <div className={`dashboard-shell ${application === 'PHARMACY' ? 'pharmacy-shell' : ''}`}><aside className="sidebar"><a className="brand"><span className="brand-mark">M</span><span>MediGo<small>OPERATIONS</small></span></a><p className="eyebrow">WORKSPACE</p>{navigation.map((item) => <button className={page === item ? 'nav active' : 'nav'} key={item} onClick={() => { setPage(item); setSelected(null); }}>{item}</button>)}<div className="user-bottom"><span>{session.user.email}</span><button className="nav" onClick={() => { localStorage.removeItem('medigo-token'); localStorage.removeItem('medigo-user'); setSession(null); }}>Sign out</button></div></aside><main className="main"><header className="topbar"><span>{application === 'ADMIN' ? 'Administration' : 'Pharmacy workspace'}</span><button onClick={() => void loadOrders()}>Refresh</button></header><section className="content"><p className="eyebrow">{page.toUpperCase()}</p><h1>{selected ? `Order ${selected.publicId}` : page}</h1>{error && <p className="error">{error}</p>}{notice && <p className="success">{notice}</p>}{busy && <p className="muted">Loading…</p>}
+    {selected ? <OrderDetails application={application} order={selected} pharmacies={pharmacies} partners={partners} mutate={mutate} back={() => setSelected(null)} download={downloadPrescription} onError={(message) => setError(message)} /> : page === 'Applications' ? <section className="panel"><h2>Pending access requests</h2>{registrations.length ? registrations.map((item) => <div className="list-row" key={item.id}><div><strong>{item.organizationName || item.name}</strong><small>{item.role} · {item.user?.email || item.email || item.phone} · {item.area || ''}</small></div><div className="actions"><button onClick={() => void request(`/admin/registrations/${item.id}/approve`, { method: 'POST', body: '{}' }).then(() => request<Registration[]>('/admin/registrations').then(setRegistrations)).catch((cause) => setError(cause.message))}>Approve</button><button className="quiet" onClick={() => void request(`/admin/registrations/${item.id}/reject`, { method: 'POST', body: '{}' }).then(() => request<Registration[]>('/admin/registrations').then(setRegistrations)).catch((cause) => setError(cause.message))}>Reject</button></div></div>) : <p className="muted">No requests awaiting review.</p>}</section> : page === 'Overview' && application === 'ADMIN' ? <><div className="metrics">{[['Orders today', metrics?.ordersToday], ['Awaiting action', metrics?.awaiting], ['In delivery', metrics?.inDelivery], ['Delivered', metrics?.delivered]].map(([label, value]) => <article className="metric" key={String(label)}><span>{label}</span><strong>{value ?? '—'}</strong></article>)}</div><OrdersPanel orders={orders} openOrder={openOrder} /></> : application === 'PHARMACY' && page === 'Dashboard' ? <PharmacyDashboard orders={orders} total={orderTotal} openOrder={openOrder} onViewAll={() => setPage('Assigned orders')} /> : application === 'PHARMACY' && page !== 'Assigned orders' ? <PharmacyWorkspacePage page={page} orders={orders} accountEmail={session.user.email} openOrder={openOrder} onViewOrders={() => setPage('Assigned orders')} /> : <OrdersPanel orders={orders} openOrder={openOrder} />}
   </section></main></div>;
+}
+
+function pharmacyDateValue(date: Date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function PharmacyDashboard({ orders, total, openOrder, onViewAll }: { orders: Order[]; total: number; openOrder: (id: string) => void; onViewAll: () => void }) {
+  const [dateFrom, setDateFrom] = useState(() => {
+    const date = new Date();
+    date.setDate(date.getDate() - 29);
+    return pharmacyDateValue(date);
+  });
+  const [dateTo, setDateTo] = useState(() => pharmacyDateValue(new Date()));
+  const rangeError = dateFrom && dateTo && dateFrom > dateTo
+    ? 'The start date must be on or before the end date.'
+    : '';
+  const ranges = ['Today', 'Last 7 Days', 'Last 30 Days', 'This Month', 'Last Month', 'This FY'];
+
+  const filteredOrders = useMemo(() => {
+    if (dateFrom && dateTo && dateFrom > dateTo) return [];
+    return orders.filter((order) => {
+      const created = pharmacyDateValue(new Date(order.createdAt));
+      return (!dateFrom || created >= dateFrom) && (!dateTo || created <= dateTo);
+    });
+  }, [dateFrom, dateTo, orders]);
+
+  const awaiting = filteredOrders.filter((order) =>
+    ['NEEDS_DETAILS', 'ASSIGNED', 'REVIEWING'].includes(order.status)
+  ).length;
+  const preparing = filteredOrders.filter((order) => ['APPROVED', 'PREPARING'].includes(order.status)).length;
+  const ready = filteredOrders.filter((order) => order.status === 'READY').length;
+  const inDelivery = filteredOrders.filter((order) => order.status === 'IN_DELIVERY').length;
+  const delivered = filteredOrders.filter((order) => order.status === 'DELIVERED').length;
+  const estimateSent = filteredOrders.filter((order) => order.status === 'ESTIMATED').length;
+  const otherStatuses = filteredOrders.length - awaiting - preparing - ready - inDelivery - delivered - estimateSent;
+  const statusGroups = [
+    { label: 'Awaiting review', count: awaiting },
+    { label: 'Estimate sent', count: estimateSent },
+    { label: 'Preparing', count: preparing },
+    { label: 'Ready', count: ready },
+    { label: 'In delivery', count: inDelivery },
+    { label: 'Delivered', count: delivered },
+    { label: 'Other', count: otherStatuses }
+  ];
+  const maxStatusCount = Math.max(1, ...statusGroups.map((item) => item.count));
+
+  const chartDays = useMemo(() => {
+    const end = dateTo ? new Date(`${dateTo}T00:00:00`) : new Date();
+    const rangeStart = dateFrom ? new Date(`${dateFrom}T00:00:00`) : new Date(end);
+    const latestWindowStart = new Date(end);
+    latestWindowStart.setDate(latestWindowStart.getDate() - 29);
+    const start = rangeStart > latestWindowStart ? rangeStart : latestWindowStart;
+    const dayCount = Math.max(1, Math.floor((end.getTime() - start.getTime()) / 86_400_000) + 1);
+    const counts = new Map<string, number>();
+    for (const order of filteredOrders) {
+      const key = pharmacyDateValue(new Date(order.createdAt));
+      counts.set(key, (counts.get(key) || 0) + 1);
+    }
+    return Array.from({ length: Math.min(dayCount, 30) }, (_, index) => {
+      const day = new Date(start);
+      day.setDate(start.getDate() + index);
+      const key = pharmacyDateValue(day);
+      return { day: key, count: counts.get(key) || 0 };
+    });
+  }, [dateFrom, dateTo, filteredOrders]);
+
+  const chartPoints = chartDays.map((item, index) => {
+    const max = Math.max(1, ...chartDays.map((day) => day.count));
+    return {
+      ...item,
+      x: chartDays.length === 1 ? 50 : (index / (chartDays.length - 1)) * 100,
+      y: 88 - (item.count / max) * 68
+    };
+  });
+  const chartLine = chartPoints.map((point) => `${point.x},${point.y}`).join(' ');
+  const chartArea = chartPoints.length
+    ? `0,100 ${chartLine} 100,100`
+    : '';
+  const chartLabelIndices = [...new Set([0, Math.floor((chartDays.length - 1) / 2), chartDays.length - 1])];
+  const recentActivity = filteredOrders
+    .flatMap((order) => (order.statusHistory || []).map((entry) => ({ ...entry, order })))
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+    .slice(0, 5);
+
+  function setPreset(name: string) {
+    const today = new Date();
+    const from = new Date(today);
+    if (name === 'Last 7 Days') from.setDate(today.getDate() - 6);
+    else if (name === 'Last 30 Days') from.setDate(today.getDate() - 29);
+    else if (name === 'This Month') from.setDate(1);
+    else if (name === 'Last Month') {
+      from.setDate(1);
+      from.setMonth(today.getMonth() - 1);
+      const end = new Date(today.getFullYear(), today.getMonth(), 0);
+      setDateFrom(pharmacyDateValue(from));
+      setDateTo(pharmacyDateValue(end));
+      return;
+    } else if (name === 'This FY') {
+      from.setFullYear(today.getMonth() < 3 ? today.getFullYear() - 1 : today.getFullYear(), 3, 1);
+    }
+    setDateFrom(pharmacyDateValue(from));
+    setDateTo(pharmacyDateValue(today));
+  }
+
+  return <div className="pharmacy-dashboard">
+    <section className="pharmacy-date-filter" aria-label="Filter orders by date">
+      <label>From<input aria-label="From date" type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} /></label>
+      <label>To<input aria-label="To date" type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} /></label>
+      <div className="pharmacy-date-presets">{ranges.map((range) => <button key={range} onClick={() => setPreset(range)}>{range}</button>)}</div>
+    </section>
+    {rangeError && <p className="error">{rangeError}</p>}
+    <p className="pharmacy-data-note">Showing {orders.length} of {total} assigned orders. Summary and charts use the loaded orders in the selected period.</p>
+
+    <section className="pharmacy-metrics" aria-label="Order summary">
+      {[
+        { label: 'Orders in period', value: filteredOrders.length, icon: '▦', tone: 'blue' },
+        { label: 'Awaiting review', value: awaiting, icon: '◷', tone: 'amber' },
+        { label: 'Being prepared', value: preparing, icon: '+', tone: 'cyan' },
+        { label: 'Ready for delivery', value: ready, icon: '✓', tone: 'green' }
+      ].map((item) => <article className={`pharmacy-metric ${item.tone}`} key={item.label}>
+        <div><span>{item.label}</span><i className="material-symbols-rounded" aria-hidden="true">{item.icon}</i></div>
+        <strong>{item.value}</strong>
+        <small>Selected period</small>
+      </article>)}
+    </section>
+
+    <section className="pharmacy-highlights" aria-label="Delivery status">
+      <article><span className="highlight-symbol delivery">↗</span><div><small>In delivery</small><strong>{inDelivery}</strong></div></article>
+      <article><span className="highlight-symbol complete">✓</span><div><small>Delivered</small><strong>{delivered}</strong></div></article>
+      <article><span className="highlight-symbol patients">◎</span><div><small>Customers served</small><strong>{new Set(filteredOrders.map((order) => order.customer?.phone || order.customer?.name).filter(Boolean)).size}</strong></div></article>
+    </section>
+
+    <section className="pharmacy-chart-grid">
+      <article className="pharmacy-panel">
+        <header><div><h2>Order activity</h2><p>Daily assigned orders in the selected period</p></div><span className="chart-legend"><i /> Orders</span></header>
+        {filteredOrders.length ? <div className="pharmacy-trend-chart">
+          <div className="trend-axis"><span>{Math.max(1, ...chartDays.map((item) => item.count))}</span><span>0</span></div>
+          <div className="trend-plot">
+            <div className="trend-gridlines"><i /><i /><i /><i /></div>
+            <svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="Daily order activity chart">
+              <defs><linearGradient id="pharmacyOrderFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#26735c" stopOpacity=".25" /><stop offset="100%" stopColor="#26735c" stopOpacity=".02" /></linearGradient></defs>
+              <polygon points={chartArea} fill="url(#pharmacyOrderFill)" />
+              <polyline points={chartLine} fill="none" stroke="#26735c" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+              {chartPoints.filter((_, index) => index === 0 || index === chartPoints.length - 1 || index % 7 === 0).map((point) => <circle key={point.day} cx={point.x} cy={point.y} r="1.2" fill="#fff" stroke="#26735c" strokeWidth=".7" vectorEffect="non-scaling-stroke" />)}
+            </svg>
+          </div>
+          <div className="trend-dates">{chartLabelIndices.map((index) => <span key={chartDays[index].day} style={{ left: `${chartPoints[index].x}%` }}>{new Date(`${chartDays[index].day}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</span>)}</div>
+        </div> : <p className="pharmacy-empty">No assigned orders in this period.</p>}
+      </article>
+
+      <article className="pharmacy-panel">
+        <header><div><h2>Orders by status</h2><p>Pharmacy and delivery workflow</p></div></header>
+        {filteredOrders.length ? <div className="pharmacy-status-chart" role="img" aria-label="Assigned orders by status">
+          {statusGroups.map((item) => <div className="pharmacy-status-column" key={item.label}>
+            <strong>{item.count}</strong>
+            <div className="pharmacy-status-track"><span style={{ height: `${item.count ? Math.max(8, item.count / maxStatusCount * 100) : 0}%` }} /></div>
+            <small>{item.label}</small>
+          </div>)}
+        </div> : <p className="pharmacy-empty">No status activity to show.</p>}
+      </article>
+    </section>
+
+    <section className="pharmacy-bottom-grid">
+      <article className="pharmacy-panel pharmacy-recent-orders">
+        <header><div><h2>Recent orders</h2><p>Latest orders assigned to your pharmacy</p></div><button onClick={onViewAll}>View all</button></header>
+        <div className="table-wrap"><table><thead><tr><th>Order</th><th>Customer</th><th>Requested items</th><th>Status</th><th>Created</th></tr></thead><tbody>
+          {filteredOrders.slice(0, 5).map((order) => <tr key={order.id} onClick={() => openOrder(order.id)}>
+            <td><button className="text-button">{order.publicId}</button></td>
+            <td>{order.customer?.name || order.customer?.phone || 'Customer'}</td>
+            <td>{order.items?.[0]?.description || 'Prescription'}</td>
+            <td><span className={`status status-${order.status.toLowerCase()}`}>{order.status.replaceAll('_', ' ')}</span></td>
+            <td>{new Date(order.createdAt).toLocaleDateString('en-IN')}</td>
+          </tr>)}
+        </tbody></table>{!filteredOrders.length && <p className="muted empty">No orders in this period.</p>}</div>
+      </article>
+      <article className="pharmacy-panel pharmacy-activity">
+        <header><div><h2>Recent activity</h2><p>Latest order workflow updates</p></div></header>
+        {recentActivity.map((entry, index) => <div className="pharmacy-activity-row" key={`${entry.order.id}-${entry.createdAt}-${index}`}>
+          <i />
+          <div><strong>{entry.toStatus.replaceAll('_', ' ')}</strong><small>{entry.order.publicId} · {new Date(entry.createdAt).toLocaleString('en-IN')}</small></div>
+        </div>)}
+        {!recentActivity.length && <p className="pharmacy-empty">No recent order activity.</p>}
+      </article>
+    </section>
+  </div>;
+}
+
+function PharmacyWorkspacePage({ page, orders, accountEmail, openOrder, onViewOrders }: {
+  page: string;
+  orders: Order[];
+  accountEmail: string;
+  openOrder: (id: string) => void;
+  onViewOrders: () => void;
+}) {
+  const requestedMedicines = new Map<string, number>();
+  for (const order of orders) {
+    for (const item of order.items || []) {
+      requestedMedicines.set(item.description, (requestedMedicines.get(item.description) || 0) + item.quantity);
+    }
+  }
+
+  const notifications = orders
+    .flatMap((order) => (order.statusHistory || []).map((entry) => ({ ...entry, order })))
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+    .slice(0, 20);
+  const statusCounts = new Map<string, number>();
+  for (const order of orders) {
+    statusCounts.set(order.status, (statusCounts.get(order.status) || 0) + 1);
+  }
+  const delivered = statusCounts.get('DELIVERED') || 0;
+  const deliveredRate = orders.length ? Math.round((delivered / orders.length) * 100) : 0;
+
+  return <div className="pharmacy-workspace-page">
+    {page === 'Medicine Inventory' && <>
+      <section className="pharmacy-panel workspace-info">
+        <header><div><h2>Medicine inventory</h2><p>Medicine requests appearing in your assigned orders</p></div></header>
+        <p className="workspace-note">Stock levels and inventory adjustments are not managed in this portal yet. These quantities summarize requests from the latest loaded orders; they are not on-hand stock.</p>
+        {requestedMedicines.size ? <div className="table-wrap"><table><thead><tr><th>Requested medicine</th><th>Quantity requested</th></tr></thead><tbody>
+          {[...requestedMedicines].sort(([a], [b]) => a.localeCompare(b)).map(([name, quantity]) => <tr key={name}><td>{name}</td><td>{quantity}</td></tr>)}
+        </tbody></table></div> : <p className="pharmacy-empty">No medicine requests in the loaded orders.</p>}
+        <button className="workspace-action" onClick={onViewOrders}>Review assigned orders</button>
+      </section>
+    </>}
+    {page === 'Reports & Analytics' && <>
+      <section className="pharmacy-workspace-metrics">
+        <article className="pharmacy-metric"><div><span>Loaded orders</span></div><strong>{orders.length}</strong><small>Latest assigned orders</small></article>
+        <article className="pharmacy-metric green"><div><span>Delivered</span></div><strong>{delivered}</strong><small>{deliveredRate}% of loaded orders</small></article>
+        <article className="pharmacy-metric amber"><div><span>Awaiting pharmacy action</span></div><strong>{orders.filter((order) => ['NEEDS_DETAILS', 'ASSIGNED', 'REVIEWING'].includes(order.status)).length}</strong><small>Review and estimate workflow</small></article>
+      </section>
+      <section className="pharmacy-panel workspace-info">
+        <header><div><h2>Orders by status</h2><p>Summary of the latest loaded assigned orders</p></div></header>
+        {statusCounts.size ? [...statusCounts].sort(([, a], [, b]) => b - a).map(([status, count]) => <div className="list-row" key={status}><span>{status.replaceAll('_', ' ')}</span><strong>{count}</strong></div>) : <p className="pharmacy-empty">No order data available for reporting.</p>}
+        <p className="workspace-note">Reports are based on the latest 100 assigned orders available to this workspace.</p>
+      </section>
+    </>}
+    {page === 'Notifications' && <section className="pharmacy-panel workspace-info">
+      <header><div><h2>Notifications</h2><p>Recent updates to orders assigned to your pharmacy</p></div></header>
+      {notifications.length ? notifications.map((entry, index) => <button className="workspace-notification" key={`${entry.order.id}-${entry.createdAt}-${index}`} onClick={() => openOrder(entry.order.id)}>
+        <span className="notification-dot" />
+        <span><strong>{entry.toStatus.replaceAll('_', ' ')}</strong><small>{entry.order.publicId}{entry.note ? ` · ${entry.note}` : ''}</small></span>
+        <time>{new Date(entry.createdAt).toLocaleString('en-IN')}</time>
+      </button>) : <p className="pharmacy-empty">No order notifications yet.</p>}
+    </section>}
+    {page === 'Settings & User Roles' && <section className="pharmacy-panel workspace-info">
+      <header><div><h2>Settings & user roles</h2><p>Signed-in workspace account</p></div></header>
+      <div className="workspace-setting"><span>Email address</span><strong>{accountEmail}</strong></div>
+      <div className="workspace-setting"><span>Workspace role</span><strong>Pharmacy</strong></div>
+      <p className="workspace-note">Pharmacy access and user roles are managed by your MediGo administrator. Contact your administrator if this account needs an access change.</p>
+    </section>}
+  </div>;
 }
 
 function OrdersPanel({ orders, openOrder }: { orders: Order[]; openOrder: (id: string) => void }) {

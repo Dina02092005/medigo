@@ -1,2 +1,111 @@
 :root{font-family:'Segoe UI',Arial,sans-serif;color:#1c3028;background:#f5f8f6;font-synthesis:none;text-rendering:optimizeLegibility}*{box-sizing:border-box}body{margin:0;min-width:320px}button,input,select{font:inherit}button{cursor:pointer;border:1px solid #dfe8e2;background:#fff;color:#365548;padding:9px 13px;border-radius:8px;font-size:13px;font-weight:600}button:hover{background:#f0f6f2}.primary{background:#26735c;color:#fff;border-color:#26735c}.primary:hover{background:#1c604b;color:#fff}.dashboard-shell{min-height:100vh}.sidebar{position:fixed;inset:0 auto 0 0;width:240px;background:#fff;border-right:1px solid #e7ede9;padding:24px 16px;display:flex;flex-direction:column}.brand{display:flex;align-items:center;gap:10px;color:#1b3228;text-decoration:none;font:800 20px 'Segoe UI',Arial,sans-serif;margin:0 0 40px 5px}.brand small{display:block;font:700 9px 'Segoe UI',Arial,sans-serif;letter-spacing:1.5px;color:#97a69e;margin-top:2px}.brand-mark{width:35px;height:35px;background:#26735c;color:#fff;border-radius:11px;display:grid;place-items:center}.eyebrow{font-size:10px;letter-spacing:1.4px;color:#91a099;font-weight:700}.nav{border:0;text-align:left;background:transparent;margin:3px 0}.nav.active{background:#edf5f0;color:#195945}.user-bottom{margin-top:auto;display:grid;gap:8px;font-size:12px;color:#677a70;overflow-wrap:anywhere}.main{margin-left:240px;min-height:100vh}.topbar{height:64px;padding:0 35px;background:white;border-bottom:1px solid #e7ede9;display:flex;justify-content:space-between;align-items:center;font-size:13px}.content{max-width:1300px;margin:auto;padding:34px}.content h1,.login-card h1{font:700 27px 'Segoe UI',Arial,sans-serif;margin:8px 0 24px}.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px;margin-bottom:18px}.metric,.panel,.login-card{background:#fff;border:1px solid #e5ece7;border-radius:11px}.metric{padding:18px}.metric span,.metric strong{display:block}.metric span,.muted{font-size:12px;color:#8b9a92}.metric strong{font:700 27px 'Segoe UI',Arial,sans-serif;margin-top:10px}.panel{padding:20px;margin:15px 0}.panel h2{font:700 16px 'Segoe UI',Arial,sans-serif;margin:0 0 16px}.panel h2 .muted{float:right;font:400 12px 'Segoe UI',Arial,sans-serif}.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap}th{text-align:left;color:#91a099;font-size:10px;letter-spacing:.8px;padding:11px;border-bottom:1px solid #edf1ee}td{padding:13px 11px;border-bottom:1px solid #f0f3f1;font-size:12px}tbody tr{cursor:pointer}tbody tr:hover{background:#fafcfb}.text-button{border:0;background:transparent;color:#26735c;padding:0}.status{background:#eff5f1;border-radius:99px;padding:5px 9px;font-size:10px;font-weight:700}.empty{padding:20px}.notice,.error{padding:12px 14px;border-radius:8px;background:#fbefee;color:#9c4944;font-size:13px}.detail{display:grid;gap:20px}.detail-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:17px}.detail-grid>div{display:grid;gap:6px}.detail-grid strong{font-size:13px}.detail h3{font:700 14px 'Segoe UI',Arial,sans-serif;margin:0 0 8px}.list-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid #eef2ef;font-size:13px}.list-row small{display:block;color:#84948c;margin-top:5px}.actions{display:flex;gap:8px}.quiet{background:#f7f9f7}.file-button{display:block;margin:7px 0}.estimate-summary{padding:14px;background:#f7faf8;border-radius:9px}.estimate-summary p{text-align:right;font-weight:700}.action-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}.action-grid label,.login-card label{display:grid;gap:8px;font-size:12px;font-weight:600}.action-grid select,.login-card input,.estimate-row input{min-width:0;border:1px solid #dce6df;border-radius:7px;padding:10px;background:#fff}.action-grid label button{margin-top:2px}.pharmacy-actions form{max-width:550px;margin-top:18px;padding:17px;background:#f8faf8;border-radius:9px}.estimate-row{display:grid;grid-template-columns:1fr 130px;align-items:center;gap:10px;padding:7px 0;font-size:12px}.login-wrap{min-height:100vh;display:grid;place-items:center;padding:20px}.login-card{width:min(390px,100%);padding:30px;display:grid;gap:13px;box-shadow:0 18px 50px #233d3010}.login-card h1{font-size:23px;margin:0 0 6px}.login-card label{margin:3px 0}.login-card .brand-mark{font-size:21px}.login-card .error{margin:0}@media(max-width:850px){.sidebar{width:205px}.main{margin-left:205px}.content{padding:22px}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:620px){.sidebar{position:relative;width:100%;height:auto;padding:12px;display:flex;flex-direction:row;align-items:center;gap:7px;overflow:auto}.brand{margin:0 10px 0 0}.sidebar>.eyebrow{display:none}.nav{white-space:nowrap}.user-bottom{margin:0 0 0 auto;display:flex;align-items:center}.user-bottom>span{display:none}.main{margin-left:0}.topbar{height:54px;padding:0 14px}.content{padding:20px 12px}.content h1{font-size:22px}.metrics{gap:8px}.metric{padding:12px}.metric strong{font-size:22px}.panel{padding:13px}.detail-grid,.action-grid{grid-template-columns:1fr}}
 .success{padding:12px 14px;border-radius:8px;background:#edf7f0;color:#26735c;font-size:13px}
+
+/* Pharmacy dashboard */
+.pharmacy-shell{--pharmacy-green:#26735c;--pharmacy-green-dark:#1c604b;--pharmacy-mint:#edf5f0;--pharmacy-canvas:#f5f8f6;--pharmacy-border:#e5ece7;background:var(--pharmacy-canvas)}
+.pharmacy-shell .sidebar{background:#fff;border-right:1px solid #e7ede9;color:#1b3228}
+.pharmacy-shell .sidebar .brand{color:#1b3228}
+.pharmacy-shell .sidebar .brand small{color:#97a69e}
+.pharmacy-shell .sidebar .brand-mark{background:var(--pharmacy-green)}
+.pharmacy-shell .sidebar>.eyebrow{color:#91a099}
+.pharmacy-shell .sidebar .nav{color:#52665b}
+.pharmacy-shell .sidebar .nav:hover{background:#f5f8f6;color:var(--pharmacy-green-dark)}
+.pharmacy-shell .sidebar .nav.active{background:var(--pharmacy-mint);color:#195945}
+.pharmacy-shell .sidebar .user-bottom{color:#677a70}
+.pharmacy-shell .sidebar .user-bottom .nav{color:#365548}
+.pharmacy-shell .topbar{height:68px;background:#fff;border-bottom-color:#e7ede9;color:#293d34}
+.pharmacy-shell .topbar button{border-color:#dfe8e2;background:#fff;color:#365548}
+.pharmacy-shell .topbar button:hover{background:#f0f6f2}
+.pharmacy-shell .main{background:var(--pharmacy-canvas)}
+.pharmacy-shell .content{max-width:1580px;padding:29px 36px 52px}
+.pharmacy-shell .content>h1{margin:5px 0 18px;color:#20382e;font-size:27px}
+.pharmacy-shell .content>.eyebrow{margin-bottom:0}
+.pharmacy-shell .pharmacy-dashboard{color:#203742}
+.pharmacy-date-filter{display:flex;align-items:end;gap:10px;flex-wrap:wrap;padding:14px 16px;margin:0 0 9px;border:1px solid #e4e9ed;border-radius:11px;background:#fff;box-shadow:0 2px 8px #19324008}
+.pharmacy-date-filter label{display:grid;gap:5px;color:#6f7f87;font-size:10px;font-weight:650}
+.pharmacy-date-filter input{width:142px;height:35px;padding:0 9px;border:1px solid #e0e6e9;border-radius:7px;background:#fff;color:#465a64;font-size:11px}
+.pharmacy-date-filter>button{height:35px;padding:0 14px;border-radius:7px;font-size:11px}
+.pharmacy-date-filter .primary{background:var(--pharmacy-green);border-color:var(--pharmacy-green)}
+.pharmacy-date-filter .primary:hover{background:var(--pharmacy-green-dark)}
+.pharmacy-date-presets{display:flex;align-items:center;gap:5px;margin-left:auto;flex-wrap:wrap}
+.pharmacy-date-presets button{min-height:30px;padding:0 10px;border:0;border-radius:16px;background:#f0f2f4;color:#566a74;font-size:10px}
+.pharmacy-date-presets button:hover{background:var(--pharmacy-mint);color:var(--pharmacy-green-dark)}
+.pharmacy-data-note{margin:0 0 12px;color:#86949b;font-size:10px}
+.pharmacy-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:11px;margin-bottom:11px}
+.pharmacy-metric{min-width:0;padding:12px 14px;border:1px solid #e4e9ed;border-radius:10px;background:#fff;box-shadow:0 2px 6px #19324008}
+.pharmacy-metric>div{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#687a83;font-size:10px}
+.pharmacy-metric>div i{display:grid;width:29px;height:29px;place-items:center;border-radius:8px;background:#eaf3ee;color:#26735c;font-size:16px;font-style:normal;font-weight:750}
+.pharmacy-metric.amber>div i{background:#f1f6ef;color:#64844e}
+.pharmacy-metric.cyan>div i{background:#e9f3ef;color:#3b8070}
+.pharmacy-metric.green>div i{background:#e4f4ea;color:#388557}
+.pharmacy-metric>strong{display:block;margin-top:5px;color:#20382e;font-size:23px;line-height:1.15}
+.pharmacy-metric small{color:#89969d;font-size:9px}
+.pharmacy-highlights{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:11px;margin-bottom:12px}
+.pharmacy-highlights>article{display:flex;align-items:center;gap:10px;min-width:0;padding:10px 13px;border:1px solid #e4e9ed;border-radius:9px;background:#fff;box-shadow:0 2px 6px #19324008}
+.highlight-symbol{display:grid;width:32px;height:32px;flex:0 0 auto;place-items:center;border-radius:8px;background:#eaf3ee;color:#26735c;font-size:18px;font-weight:750}
+.highlight-symbol.complete{background:#e6f4eb;color:#388557}
+.highlight-symbol.patients{background:#edf5f0;color:#43806a}
+.pharmacy-highlights small,.pharmacy-highlights strong{display:block}
+.pharmacy-highlights small{color:#71818a;font-size:10px}
+.pharmacy-highlights strong{margin-top:2px;color:#253c49;font-size:16px}
+.pharmacy-chart-grid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(280px,1fr);gap:12px;margin-bottom:12px}
+.pharmacy-panel{min-width:0;padding:15px;border:1px solid #e4e9ed;border-radius:10px;background:#fff;box-shadow:0 2px 8px #19324008}
+.pharmacy-panel>header{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:12px}
+.pharmacy-panel>header h2{margin:0;color:#263d48;font-size:13px;font-weight:700}
+.pharmacy-panel>header p{margin:4px 0 0;color:#87949b;font-size:10px}
+.pharmacy-panel>header>button{padding:6px 10px;border-color:#e3e8eb;border-radius:7px;color:#26735c;font-size:10px}
+.chart-legend{display:flex;align-items:center;gap:6px;color:#71818a;font-size:10px}
+.chart-legend i{width:7px;height:7px;border-radius:50%;background:#26735c}
+.pharmacy-trend-chart{display:grid;grid-template-columns:25px minmax(0,1fr);grid-template-rows:153px 20px;column-gap:7px}
+.trend-axis{display:flex;flex-direction:column;justify-content:space-between;padding:4px 0 1px;color:#96a1a7;font-size:9px;text-align:right}
+.trend-plot{position:relative;min-width:0;min-height:0}
+.trend-gridlines{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:space-between}
+.trend-gridlines i{height:1px;background:#edf0f2}
+.trend-plot svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.trend-dates{position:relative;grid-column:2;color:#87949b;font-size:9px}
+.trend-dates span{position:absolute;top:4px;transform:translateX(-50%);white-space:nowrap}
+.trend-dates span:first-child{transform:none}
+.trend-dates span:last-child{transform:translateX(-100%)}
+.pharmacy-status-chart{display:grid;height:173px;grid-auto-columns:minmax(36px,1fr);grid-auto-flow:column;gap:7px;overflow-x:auto;padding:6px 2px 0;background:repeating-linear-gradient(to bottom,transparent 0,transparent 40px,#edf0f2 41px,transparent 42px)}
+.pharmacy-status-column{display:flex;min-width:36px;flex-direction:column;align-items:center;justify-content:flex-end}
+.pharmacy-status-column>strong{margin-bottom:4px;color:#60737e;font-size:9px}
+.pharmacy-status-track{display:flex;width:100%;height:104px;align-items:flex-end;justify-content:center}
+.pharmacy-status-track span{width:min(22px,75%);min-height:3px;border-radius:5px 5px 1px 1px;background:linear-gradient(180deg,#3c927a,#26735c)}
+.pharmacy-status-column small{display:block;width:100%;min-height:25px;overflow:hidden;margin-top:6px;color:#71818a;font-size:8px;line-height:1.2;text-align:center}
+.pharmacy-empty{display:grid;min-height:110px;place-items:center;color:#8a979d;font-size:11px}
+.pharmacy-bottom-grid{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(260px,1fr);gap:12px}
+.pharmacy-recent-orders{overflow:hidden}
+.pharmacy-recent-orders .table-wrap{margin:0 -15px -5px}
+.pharmacy-recent-orders table{min-width:650px}
+.pharmacy-recent-orders th{background:#f8fafb}
+.pharmacy-recent-orders td{font-size:10px}
+.pharmacy-recent-orders .text-button{font-weight:700}
+.pharmacy-recent-orders .status{font-size:8px}
+.pharmacy-recent-orders .status-ready,.pharmacy-recent-orders .status-delivered{background:#eaf5ee;color:#4b8a64}
+.pharmacy-recent-orders .status-preparing,.pharmacy-recent-orders .status-in_delivery{background:#edf2fd;color:#4565a6}
+.pharmacy-recent-orders .status-assigned,.pharmacy-recent-orders .status-reviewing,.pharmacy-recent-orders .status-estimated,.pharmacy-recent-orders .status-needs_details{background:#fff4e4;color:#ad7827}
+.pharmacy-activity-row{display:flex;align-items:flex-start;gap:9px;padding:9px 0;border-bottom:1px solid #edf1f3}
+.pharmacy-activity-row:last-of-type{border-bottom:0}
+.pharmacy-activity-row>i{width:7px;height:7px;flex:0 0 auto;margin:4px 1px;border-radius:50%;background:#32866f}
+.pharmacy-activity-row strong,.pharmacy-activity-row small{display:block}
+.pharmacy-activity-row strong{color:#304650;font-size:10px;text-transform:capitalize}
+.pharmacy-activity-row small{margin-top:4px;color:#84929a;font-size:9px}
+.pharmacy-workspace-page{display:grid;gap:13px}
+.workspace-info{min-width:0}
+.pharmacy-workspace-page .pharmacy-panel{margin:0}
+.workspace-note{margin:14px 0;color:#71817a;font-size:12px;line-height:1.6}
+.workspace-action{margin-top:12px;color:#26735c}
+.pharmacy-workspace-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:11px}
+.workspace-setting{display:flex;justify-content:space-between;gap:16px;padding:14px 0;border-bottom:1px solid #edf1ee;font-size:13px}
+.workspace-setting span{color:#77877f}
+.workspace-setting strong{color:#263d33}
+.workspace-notification{display:flex;width:100%;align-items:center;gap:12px;padding:13px 2px;border:0;border-bottom:1px solid #edf1ee;border-radius:0;background:#fff;text-align:left}
+.workspace-notification:hover{background:#f8faf8}
+.workspace-notification .notification-dot{width:9px;height:9px;flex:0 0 auto;border-radius:50%;background:#32866f}
+.workspace-notification>span:nth-child(2){display:grid;min-width:0;gap:4px}
+.workspace-notification strong{color:#304650;font-size:12px;text-transform:capitalize}
+.workspace-notification small{overflow:hidden;color:#84929a;font-size:11px;text-overflow:ellipsis;white-space:nowrap}
+.workspace-notification time{margin-left:auto;color:#84929a;font-size:10px;white-space:nowrap}
+@media(max-width:620px){.pharmacy-workspace-metrics{grid-template-columns:1fr}.workspace-notification{align-items:flex-start}.workspace-notification time{max-width:95px;text-align:right;white-space:normal}}
+@media(max-width:1000px){.pharmacy-shell .content{padding:24px}.pharmacy-date-filter{align-items:flex-start}.pharmacy-date-presets{margin-left:0}.pharmacy-chart-grid,.pharmacy-bottom-grid{grid-template-columns:1fr}}
+@media(max-width:620px){.pharmacy-shell .sidebar{position:relative;width:100%;height:auto;padding:10px 12px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;overflow:visible;background:#111b2a}.pharmacy-shell .sidebar .brand{grid-column:1/-1;margin:0 0 3px}.pharmacy-shell .sidebar>.eyebrow{display:none}.pharmacy-shell .sidebar>.nav{width:100%;margin:0;text-align:center;white-space:normal}.pharmacy-shell .sidebar .user-bottom{grid-column:1/-1;margin:0;display:flex;align-items:center;justify-content:space-between}.pharmacy-shell .sidebar .user-bottom>span{display:block}.pharmacy-shell .content{padding:20px 12px}.pharmacy-shell .content>h1{font-size:23px}.pharmacy-date-filter{gap:8px;padding:12px}.pharmacy-date-filter label{flex:1;min-width:115px}.pharmacy-date-filter input{width:100%}.pharmacy-date-filter>button{align-self:end}.pharmacy-date-presets{width:100%;gap:4px}.pharmacy-date-presets button{padding:0 8px;font-size:9px}.pharmacy-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.pharmacy-metric{padding:11px}.pharmacy-metric>strong{font-size:21px}.pharmacy-highlights{gap:7px}.pharmacy-highlights>article{align-items:flex-start;flex-direction:column;gap:7px;padding:9px}.pharmacy-highlights small{font-size:9px}.pharmacy-panel{padding:12px}.pharmacy-trend-chart{grid-template-rows:138px 20px}.pharmacy-status-chart{height:157px}}
