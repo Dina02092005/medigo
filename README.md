@@ -576,6 +576,12 @@ npm run dev:pharmacy
 
 The admin portal is at <http://localhost:5173>, the pharmacy portal is at <http://localhost:5174>, and the legacy Vue portal is at <http://localhost:5175>. The React apps include sign-in, order lists and details, admin metrics and registration review, pharmacy assignment, pharmacy estimates and status updates, and authorized prescription downloads. The legacy portal remains available through `npm run dev:all` during migration.
 
+### Customer and delivery web apps
+
+Run the API, then start either browser portal with `npm run dev:customer-web` or `npm run dev:delivery-web`. The customer portal opens at <http://localhost:5176> and supports customer sign-in, medicine/pharmacy selection, prescription upload, order history, and estimate decisions. The delivery portal opens at <http://localhost:5177> and supports delivery sign-in, assigned orders, status updates, map links, and foreground location sharing.
+
+Both portals are responsive for desktop and mobile Safari. For iPhone testing on the same Wi-Fi, open `http://<your-computer-LAN-IP>:5176` or `:5177`; the Vite dev server proxies API requests to the local backend. Allow the ports through Windows Firewall if prompted. Browser geolocation generally requires a secure context: local HTTP supports login and order/status workflows, but location sharing from an iPhone requires HTTPS. Browser location sharing only runs while the page is open and is not a replacement for native background tracking. Production serves these portals under `/customer/` and `/delivery/` over HTTPS.
+
 ### Android apps
 
 The customer and delivery apps use Expo SDK 58, React Native 0.88, and React 19.3. Configure `EXPO_PUBLIC_API_URL` in the root `.env`. The Android emulator default is `http://10.0.2.2:3000/api`; use your development machine's LAN address for a physical device. Run Metro with `npm run dev:customer-mobile` or `npm run dev:delivery-mobile`. Build and install release variants with `npm run android:customer` or `npm run android:delivery`; Android Studio and a configured Android SDK are required.
