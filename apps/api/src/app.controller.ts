@@ -53,6 +53,7 @@ class UpdateSelfProfileDto {
 }
 class DecisionDto { @IsString() estimateId:string; @IsIn(['APPROVED','CANCELLED']) decision:'APPROVED'|'CANCELLED' }
 class LocationDto { @Type(()=>Number) @IsNumber() latitude:number; @Type(()=>Number) @IsNumber() longitude:number }
+class DeliveryAvailabilityDto { @IsBoolean() available:boolean }
 type UploadedPrescription = { buffer:Buffer; originalname:string; mimetype:string; size:number };
 class UpdateCustomerDto { @IsOptional() @IsString() name?:string; @IsOptional() @IsString() phone?:string; @IsOptional() @IsEmail() email?:string; @IsOptional() @IsString() line1?:string; @IsOptional() @IsString() area?:string; @IsOptional() @IsString() city?:string; @IsOptional() @IsString() postalCode?:string; @IsOptional() @IsString() gender?:string; @IsOptional() @IsString() dateOfBirth?:string }
 export const transitions:Record<OrderStatus,OrderStatus[]>={NEW:['NEEDS_DETAILS','ASSIGNED','CANCELLED'],NEEDS_DETAILS:['NEW','CANCELLED'],ASSIGNED:['REVIEWING','CANCELLED','UNAVAILABLE'],REVIEWING:['ESTIMATED','UNAVAILABLE','CANCELLED'],ESTIMATED:['APPROVED','CANCELLED'],APPROVED:['PREPARING','CANCELLED'],PREPARING:['READY','CANCELLED'],READY:['IN_DELIVERY','CANCELLED'],IN_DELIVERY:['DELIVERED','FAILED_DELIVERY'],FAILED_DELIVERY:['READY','CANCELLED'],DELIVERED:[],CANCELLED:[],UNAVAILABLE:[]};
@@ -167,9 +168,31 @@ export class AppController {
  @Get('delivery/profile') @Roles('DELIVERY') async deliveryProfile(@Req() req:any){
   const partnerId=principal(req).deliveryPartnerId;
   if(!partnerId)throw new NotFoundException('Delivery partner profile not found');
-  const partner=await this.db.deliveryPartner.findUnique({where:{id:partnerId},select:{id:true,name:true,phone:true,active:true,user:{select:{email:true,active:true}}}});
+  const partner=await this.db.deliveryPartner.findUnique({where:{id:partnerId},select:{id:true,name:true,phone:true,active:true,available:true,user:{select:{email:true,active:true}}}});
   if(!partner||!partner.active||!partner.user?.active)throw new NotFoundException('Active delivery partner profile not found');
-  return {id:partner.id,name:partner.name,phone:partner.phone,email:partner.user.email,active:partner.active};
+  return {id:partner.id,name:partner.name,phone:partner.phone,email:partner.user.email,active:partner.active,available:partner.available};
+ }
+ @Patch('delivery/availability') @Roles('DELIVERY') async updateDeliveryAvailability(@Body() dto:DeliveryAvailabilityDto,@Req() req:any){
+  const partnerId=principal(req).deliveryPartnerId;
+  if(!partnerId)throw new NotFoundException('Delivery partner profile not found');
+  const result=await this.db.deliveryPartner.updateMany({where:{id:partnerId,active:true},data:{available:dto.available}});
+  if(!result.count)throw new NotFoundException('Active delivery partner profile not found');
+  await this.db.auditLog.create({data:{actorId:principal(req).sub,action:dto.available?'DELIVERY_ONLINE':'DELIVERY_OFFLINE',resourceType:'DeliveryPartner',resourceId:partnerId}});
+  return {available:dto.available};
+ }
+ @Post('delivery/orders/:id/accept') @Roles('DELIVERY') async acceptDelivery(@Param('id') id:string,@Req() req:any){
+  const partnerId=principal(req).deliveryPartnerId;
+  const result=await this.db.deliveryAssignment.updateMany({where:{orderId:id,partnerId,active:true,status:'ASSIGNED',order:{status:'READY'}},data:{status:'ACCEPTED'}});
+  if(!result.count)throw new BadRequestException('This delivery is no longer available to accept');
+  await this.db.auditLog.create({data:{actorId:principal(req).sub,action:'DELIVERY_ACCEPT',resourceType:'Order',resourceId:id}});
+  return {accepted:true};
+ }
+ @Post('delivery/orders/:id/reject') @Roles('DELIVERY') async rejectDelivery(@Param('id') id:string,@Req() req:any){
+  const partnerId=principal(req).deliveryPartnerId;
+  const result=await this.db.deliveryAssignment.updateMany({where:{orderId:id,partnerId,active:true,status:'ASSIGNED',order:{status:'READY'}},data:{status:'REJECTED',active:false}});
+  if(!result.count)throw new BadRequestException('This delivery is no longer available to reject');
+  await this.db.auditLog.create({data:{actorId:principal(req).sub,action:'DELIVERY_REJECT',resourceType:'Order',resourceId:id}});
+  return {rejected:true};
  }
  @Get('customer/profile') @Roles('CUSTOMER') async customerProfile(@Req() req:any){
   const customerId=principal(req).customerId;
@@ -323,6 +346,7 @@ export class AppController {
    if(req.user.role==='DELIVERY'&&!o.deliveryAssignments.some(a=>a.partnerId===req.user.deliveryPartnerId))throw new NotFoundException();
    if(req.user.role==='PHARMACY'&&!['REVIEWING','PREPARING','READY','UNAVAILABLE'].includes(dto.status))throw new BadRequestException('Pharmacy cannot apply this status');
    if(req.user.role==='DELIVERY'&&!['IN_DELIVERY','DELIVERED','FAILED_DELIVERY'].includes(dto.status))throw new BadRequestException('Delivery partner cannot apply this status');
+   if(req.user.role==='DELIVERY'&&dto.status==='IN_DELIVERY'&&o.status==='READY'&&!o.deliveryAssignments.some(a=>a.partnerId===req.user.deliveryPartnerId&&a.status==='ACCEPTED'))throw new BadRequestException('Accept this delivery before confirming pickup');
    const updated=await this.move(tx,o,dto.status,req.user.sub,dto.note);
    if(req.user.role==='DELIVERY'&&['IN_DELIVERY','DELIVERED','FAILED_DELIVERY'].includes(dto.status)){
     const event=dto.status==='IN_DELIVERY'
@@ -338,8 +362,8 @@ export class AppController {
  @Post('orders/:id/assign-delivery') @Roles('ADMIN') async assignDelivery(@Param('id') id:string,@Body() dto:RiderDto,@Req() req:any){
   return this.db.$transaction(async tx=>{
    const o=await tx.order.findUnique({where:{id}});
-   const partner=await tx.deliveryPartner.findFirst({where:{id:dto.partnerId,active:true}});
-   if(!o||!partner)throw new NotFoundException('Order or active delivery partner not found');
+   const partner=await tx.deliveryPartner.findFirst({where:{id:dto.partnerId,active:true,available:true}});
+   if(!o||!partner)throw new NotFoundException('Order or available delivery partner not found');
    if(!['READY','IN_DELIVERY','FAILED_DELIVERY'].includes(o.status))throw new BadRequestException('Order must be packed/ready or in delivery state to assign partner');
    await tx.deliveryAssignment.updateMany({where:{orderId:id,active:true},data:{active:false}});
    await tx.deliveryAssignment.create({data:{orderId:id,partnerId:partner.id,status:'ASSIGNED'}});
