@@ -16,9 +16,12 @@ class LoginDto { @IsEmail() email:string; @IsString() @MinLength(8) password:str
 class SignupDto {
  @IsEmail() email:string;
  @IsString() @MinLength(8) @MaxLength(72) password:string;
- @IsIn(['CUSTOMER']) role:'CUSTOMER';
+ @IsIn(['CUSTOMER','PHARMACY','DELIVERY']) role:'CUSTOMER'|'PHARMACY'|'DELIVERY';
  @IsString() @MinLength(2) @MaxLength(120) name:string;
  @IsOptional() @IsString() @Matches(/^\+?[0-9 ()-]{7,20}$/) phone?:string;
+ @IsOptional() @IsString() @MinLength(2) @MaxLength(160) organizationName?:string;
+ @IsOptional() @IsString() @MinLength(2) @MaxLength(100) area?:string;
+ @IsOptional() @IsString() @MaxLength(100) licenseRef?:string;
 }
 class ItemDto { @IsString() description:string; @IsInt() @Min(1) quantity:number; @Type(()=>Number) @IsNumber({maxDecimalPlaces:2}) @Min(0) unitPrice:number }
 class EstimateDto { @IsArray() @ValidateNested({each:true}) @Type(()=>ItemDto) items:ItemDto[]; @IsOptional() @IsString() note?:string }
@@ -61,6 +64,18 @@ export class AppController {
   const email=dto.email.toLowerCase();
   const existing=await this.db.user.findUnique({where:{email},select:{id:true}});
   if(existing)throw new BadRequestException('An account with this email already exists');
+  if(dto.role!=='CUSTOMER'){
+   if(!dto.phone)throw new BadRequestException('Phone number is required');
+   if(dto.role==='PHARMACY'&&(!dto.organizationName?.trim()||!dto.area?.trim()))throw new BadRequestException('Pharmacy name and area are required');
+   const normalizedPhone=dto.phone.replace(/[ ()-]/g,'');
+   const passwordHash=await bcrypt.hash(dto.password,12);
+   return this.db.$transaction(async tx=>{
+    const user=await tx.user.create({data:{email,passwordHash,role:dto.role,active:false}});
+    const application=await tx.registrationApplication.create({data:{userId:user.id,role:dto.role,name:dto.name.trim(),phone:normalizedPhone,organizationName:dto.organizationName?.trim(),area:dto.area?.trim(),licenseRef:dto.licenseRef?.trim()}});
+    await tx.auditLog.create({data:{actorId:user.id,action:'REGISTRATION_SUBMITTED',resourceType:'RegistrationApplication',resourceId:application.id}});
+    return {pendingApproval:true,message:'Registration submitted for review'};
+   });
+  }
   if(!dto.phone)throw new BadRequestException('Phone number is required for customer registration');
   const normalizedPhone=dto.phone?.replace(/[ ()-]/g,'');
   if(normalizedPhone&&await this.db.customer.findUnique({where:{phone:normalizedPhone},select:{id:true}})){
@@ -114,6 +129,40 @@ export class AppController {
    }
   });
   return {signedOut:true};
+ }
+ @Get('admin/registrations') @Roles('ADMIN') async registrations(){
+  return this.db.registrationApplication.findMany({where:{status:'PENDING'},orderBy:{createdAt:'asc'},include:{user:{select:{email:true}}}});
+ }
+ @Post('admin/registrations/:id/:decision') @Roles('ADMIN') async reviewRegistration(@Param('id') id:string,@Param('decision') decision:string,@Req() req:any){
+  if(decision!=='approve'&&decision!=='reject')throw new BadRequestException('Decision must be approve or reject');
+  const application=await this.db.registrationApplication.findUnique({where:{id},include:{user:true}});
+  if(!application)throw new NotFoundException('Registration application not found');
+  if(application.status!=='PENDING')throw new BadRequestException('Registration application has already been reviewed');
+  const approved=decision==='approve';
+  try{
+   return await this.db.$transaction(async tx=>{
+    const result=await tx.registrationApplication.updateMany({where:{id,status:'PENDING'},data:{status:approved?'APPROVED':'REJECTED',reviewedAt:new Date(),reviewedBy:principal(req).sub}});
+    if(!result.count)throw new BadRequestException('Registration application has already been reviewed');
+    if(approved){
+     let relation:{pharmacyId?:string;deliveryPartnerId?:string}={};
+     if(application.role==='PHARMACY'){
+      const pharmacy=await tx.pharmacy.create({data:{name:application.organizationName||application.name,area:application.area||'',licenseRef:application.licenseRef}});
+      relation={pharmacyId:pharmacy.id};
+     }else if(application.role==='DELIVERY'){
+      if(!application.phone)throw new BadRequestException('Application is missing a phone number');
+      const partner=await tx.deliveryPartner.create({data:{name:application.name,phone:application.phone}});
+      relation={deliveryPartnerId:partner.id};
+     }else throw new BadRequestException('Unsupported registration role');
+     await tx.user.update({where:{id:application.userId},data:{...relation,active:true}});
+    }
+    await tx.auditLog.create({data:{actorId:principal(req).sub,action:approved?'REGISTRATION_APPROVE':'REGISTRATION_REJECT',resourceType:'RegistrationApplication',resourceId:id}});
+    return tx.registrationApplication.findUnique({where:{id}});
+   });
+  }catch(error){
+   if((error as any)?.code==='P2025')throw new BadRequestException('Registration application has already been reviewed');
+   if((error as any)?.code==='P2002')throw new BadRequestException('A profile with this phone number already exists');
+   throw error;
+  }
  }
  @Get('delivery/profile') @Roles('DELIVERY') async deliveryProfile(@Req() req:any){
   const partnerId=principal(req).deliveryPartnerId;
