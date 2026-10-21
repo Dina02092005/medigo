@@ -125,6 +125,13 @@ export class AppController {
   return {rejected:true};
  }
  @Get('auth/me') me(@Req() req:any){return {id:req.user.sub,role:req.user.role,email:req.user.email}}
+ @Get('delivery/profile') @Roles('DELIVERY') async deliveryProfile(@Req() req:any){
+  const partnerId=principal(req).deliveryPartnerId;
+  if(!partnerId)throw new NotFoundException('Delivery partner profile not found');
+  const partner=await this.db.deliveryPartner.findUnique({where:{id:partnerId},select:{id:true,name:true,phone:true,active:true,user:{select:{email:true,active:true}}}});
+  if(!partner||!partner.active||!partner.user?.active)throw new NotFoundException('Active delivery partner profile not found');
+  return {id:partner.id,name:partner.name,phone:partner.phone,email:partner.user.email,active:partner.active};
+ }
  @Get('customer/profile') @Roles('CUSTOMER') async customerProfile(@Req() req:any){
   const customerId=principal(req).customerId;
   if(!customerId)throw new NotFoundException('Customer profile not found');
