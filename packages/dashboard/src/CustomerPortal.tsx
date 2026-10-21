@@ -1,6 +1,6 @@
 import React, { useEffect, useState, type FormEvent, type ChangeEvent } from 'react';
 import './customer.css';
-import mascotLogo from './assets/medigo-mascot-transparent.png';
+import mascotLogo from './assets/medigo-mascot.png';
 
 type Session = { accessToken: string; user: { id: string; email: string; role: string } };
 type Medicine = { id: string; name: string; strength: string; dosageForm: string };
@@ -46,6 +46,7 @@ export default function CustomerPortal() {
   const [token, setToken] = useState(() => localStorage.getItem(tokenKey) || '');
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
   const [activeTab, setActiveTab] = useState<'home' | 'pharmacies' | 'request' | 'orders' | 'tracking'>('home');
+  const [isOnline, setIsOnline] = useState(true);
 
   // Auth Inputs
   const [email, setEmail] = useState('customer@medigo.local');
@@ -297,9 +298,104 @@ export default function CustomerPortal() {
   const inDeliveryOrders = orders.filter((o) => o.status === 'IN_DELIVERY' || o.status === 'READY');
   const activePharmacy = pharmacies.find((p) => p.id === pharmacyId);
 
+  if (!token) {
+    return (
+      <div className="customer-app-shell">
+        {/* 1. Animated Splash Screen */}
+        {splashVisible && (
+          <div className="medigo-splash">
+            <div className="splash-stage">
+              <div className="splash-speed-lines">
+                <div className="speed-line"></div>
+                <div className="speed-line"></div>
+                <div className="speed-line"></div>
+              </div>
+              <img src={mascotLogo} alt="Medigo Scooter Mascot" className="splash-scooter" />
+            </div>
+            <div className="splash-brand-group">
+              <h1 className="splash-wordmark">MEDIGO</h1>
+              <p className="splash-tagline">Your Health, Delivered with Care.</p>
+            </div>
+            <div className="splash-loader">
+              <div className="loader-track">
+                <div className="loader-fill"></div>
+              </div>
+              <span className="loader-text">Connecting to licensed pharmacies…</span>
+            </div>
+          </div>
+        )}
+
+        {/* 2. Login & Registration Screen */}
+        <div className="auth-wrapper">
+          <div className="auth-card">
+            <img src={mascotLogo} alt="Medigo" className="auth-mascot" />
+            <h2 className="auth-title">Welcome to Medigo</h2>
+            <p className="auth-subtitle">Your medicines, just a few taps away.</p>
+
+            <div className="auth-toggle-pill">
+              <button
+                type="button"
+                className={`auth-toggle-btn ${authMode === 'login' ? 'active' : ''}`}
+                onClick={() => { setAuthMode('login'); setError(''); }}
+              >
+                Sign In
+              </button>
+              <button
+                type="button"
+                className={`auth-toggle-btn ${authMode === 'register' ? 'active' : ''}`}
+                onClick={() => { setAuthMode('register'); setError(''); }}
+              >
+                Register
+              </button>
+            </div>
+
+            <form onSubmit={handleAuthSubmit}>
+              {authMode === 'register' && (
+                <div className="form-group">
+                  <label className="form-label">Full Name</label>
+                  <input className="form-input" required placeholder="Priya Raman" value={name} onChange={(e) => setName(e.target.value)} />
+                </div>
+              )}
+
+              <div className="form-group">
+                <label className="form-label">Email Address</label>
+                <input className="form-input" type="email" required placeholder="customer@medigo.local" value={email} onChange={(e) => setEmail(e.target.value)} />
+              </div>
+
+              {authMode === 'register' && (
+                <div className="form-group">
+                  <label className="form-label">Indian Mobile Number</label>
+                  <div className="phone-group">
+                    <span className="phone-prefix">🇮🇳 +91</span>
+                    <input className="form-input phone-input" required type="tel" maxLength={10} placeholder="9876543210" value={phone} onChange={(e) => setPhone(e.target.value)} />
+                  </div>
+                </div>
+              )}
+
+              <div className="form-group">
+                <label className="form-label">Password</label>
+                <input className="form-input" type="password" required placeholder="••••••••" value={password} onChange={(e) => setPassword(e.target.value)} />
+              </div>
+
+              {error && <p className="portal-error" style={{ margin: '0 0 12px' }}>{error}</p>}
+
+              <button type="submit" className="btn-primary" disabled={busy}>
+                {busy ? 'Authenticating…' : authMode === 'login' ? 'Sign In to Medigo' : 'Create Customer Account'}
+              </button>
+
+              <p className="auth-terms">
+                By continuing, you agree to Medigo’s <a href="#terms" style={{ color: 'var(--color-primary)' }}>Terms of Service</a> & <a href="#privacy" style={{ color: 'var(--color-primary)' }}>Privacy Policy</a>.
+              </p>
+            </form>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="customer-app-shell">
-      {/* 1. Animated Splash Screen */}
+    <div className="workspace-shell">
+      {/* 1. Animated Splash Screen if still visible */}
       {splashVisible && (
         <div className="medigo-splash">
           <div className="splash-stage">
@@ -323,412 +419,284 @@ export default function CustomerPortal() {
         </div>
       )}
 
-      {/* Floating Modern Web Header Bar */}
-      <header className="customer-header">
-        <div className="header-brand" onClick={() => setActiveTab('home')}>
-          <div className="brand-mascot-badge">
-            <img src={mascotLogo} alt="Medigo" className="brand-mascot-thumb" />
-          </div>
-          <div className="brand-title-wrap">
-            <h1 className="brand-title">MEDIGO</h1>
-            {token && (
-              <button className="location-chip" onClick={() => setProfileModal(true)} title="Change delivery location">
-                <span className="location-pin-icon">📍</span>
-                <span className="location-text">{line1}, {area}</span>
-                <span className="location-arrow">▾</span>
-              </button>
-            )}
+      {/* 2. Left Sidebar (matching photo) */}
+      <aside className="workspace-sidebar">
+        <div className="workspace-brand" onClick={() => setActiveTab('home')}>
+          <img src={mascotLogo} alt="Medigo Logo" className="workspace-brand-logo" />
+          <div className="workspace-brand-text">
+            <span className="workspace-brand-title">MEDIGO</span>
+            <span className="workspace-brand-sub">CUSTOMER PORTAL</span>
           </div>
         </div>
 
-        {token && (
-          <>
-            {/* Desktop Navigation Tabs */}
-            <nav className="customer-desktop-nav">
-              <button className={`nav-tab-btn ${activeTab === 'home' ? 'active' : ''}`} onClick={() => setActiveTab('home')}>
-                Home
-              </button>
-              <button className={`nav-tab-btn ${activeTab === 'pharmacies' ? 'active' : ''}`} onClick={() => setActiveTab('pharmacies')}>
-                Pharmacies
-              </button>
-              <button className={`nav-tab-btn ${activeTab === 'request' ? 'active' : ''}`} onClick={() => setActiveTab('request')}>
-                <span className="nav-plus">+</span> Request Medicines
-              </button>
-              <button className={`nav-tab-btn ${activeTab === 'orders' ? 'active' : ''}`} onClick={() => setActiveTab('orders')}>
-                Orders {pendingEstimates.length > 0 && <span className="nav-badge-alert">{pendingEstimates.length}</span>}
-              </button>
-              <button className={`nav-tab-btn ${activeTab === 'tracking' ? 'active' : ''}`} onClick={() => setActiveTab('tracking')}>
-                {inDeliveryOrders.length > 0 && <span className="live-pulse-dot"></span>}
-                Live Tracking
-              </button>
-            </nav>
+        <span className="workspace-eyebrow">WORKSPACE</span>
 
-            <div className="header-actions">
-              <button className="header-btn" title="Notifications" onClick={() => setNotificationsModal(true)}>
-                <span>🔔</span>
-                {pendingEstimates.length > 0 && <span className="header-badge">{pendingEstimates.length}</span>}
-              </button>
-              <div className="avatar-circle" title="Customer Profile" onClick={() => setProfileModal(true)}>
-                {name ? name.charAt(0).toUpperCase() : 'C'}
-              </div>
+        <nav className="workspace-nav">
+          <button
+            className={`workspace-nav-btn ${activeTab === 'home' ? 'active' : ''}`}
+            onClick={() => setActiveTab('home')}
+          >
+            <span className="workspace-nav-icon">⌂</span>
+            <span>Home</span>
+          </button>
+
+          <button
+            className={`workspace-nav-btn ${activeTab === 'orders' ? 'active' : ''}`}
+            onClick={() => setActiveTab('orders')}
+          >
+            <span className="workspace-nav-icon">📋</span>
+            <span>Deliveries</span>
+            {pendingEstimates.length > 0 && (
+              <span className="workspace-nav-badge">{pendingEstimates.length}</span>
+            )}
+          </button>
+
+          <button
+            className={`workspace-nav-btn ${activeTab === 'pharmacies' ? 'active' : ''}`}
+            onClick={() => setActiveTab('pharmacies')}
+          >
+            <span className="workspace-nav-icon">🏥</span>
+            <span>Pharmacies</span>
+          </button>
+
+          <button
+            className={`workspace-nav-btn ${activeTab === 'request' ? 'active' : ''}`}
+            onClick={() => setActiveTab('request')}
+          >
+            <span className="workspace-nav-icon">💊</span>
+            <span>Request Medicines</span>
+          </button>
+
+          <button
+            className={`workspace-nav-btn ${activeTab === 'tracking' ? 'active' : ''}`}
+            onClick={() => setActiveTab('tracking')}
+          >
+            <span className="workspace-nav-icon">🛵</span>
+            <span>Live Tracking</span>
+            {inDeliveryOrders.length > 0 && (
+              <span className="status-dot-green" style={{ marginLeft: 'auto' }}></span>
+            )}
+          </button>
+
+          <button
+            className="workspace-nav-btn"
+            onClick={() => setNotificationsModal(true)}
+          >
+            <span className="workspace-nav-icon">🔔</span>
+            <span>Notifications</span>
+            {pendingEstimates.length > 0 && (
+              <span className="workspace-nav-badge">{pendingEstimates.length}</span>
+            )}
+          </button>
+
+          <button
+            className="workspace-nav-btn"
+            onClick={() => setProfileModal(true)}
+          >
+            <span className="workspace-nav-icon">🔘</span>
+            <span>Profile</span>
+          </button>
+        </nav>
+
+        <div className="workspace-sidebar-bottom">
+          <div className="workspace-status-dot-row">
+            <span className="status-dot-green"></span>
+            <span>Available for assignments</span>
+          </div>
+          <p className="workspace-user-email">{email || 'customer@medigo.local'}</p>
+        </div>
+      </aside>
+
+      {/* 3. Main Panel */}
+      <div className="workspace-main-panel">
+        <header className="workspace-topbar">
+          <div className="workspace-breadcrumb">
+            Delivery partner
+          </div>
+
+          <div className="workspace-topbar-right">
+            <div className="workspace-connected-pill">
+              <span className="status-dot-green"></span>
+              <span>Connected</span>
             </div>
-          </>
+
+            <div
+              className="workspace-avatar"
+              title="Customer Profile"
+              onClick={() => setProfileModal(true)}
+            >
+              {name ? name.charAt(0).toUpperCase() : 'S'}
+            </div>
+          </div>
+        </header>
+
+        {/* Notices */}
+        {error && (
+          <div style={{ backgroundColor: '#fdf2f2', borderBottom: '1px solid #f5c6cb', color: '#d9534f', padding: '12px 36px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span>{error}</span>
+            <button style={{ background: 'none', border: 'none', cursor: 'pointer', fontWeight: 800, color: 'inherit' }} onClick={() => setError('')}>✕</button>
+          </div>
         )}
-      </header>
-
-      {/* Notice / Alert Banners */}
-      {error && (
-        <div style={{ backgroundColor: 'var(--color-danger-light)', border: '1px solid #f5c6cb', color: 'var(--color-danger)', padding: '12px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <span>{error}</span>
-          <button style={{ background: 'none', border: 'none', cursor: 'pointer', fontWeight: 800, color: 'inherit' }} onClick={() => setError('')}>✕</button>
-        </div>
-      )}
-      {notice && (
-        <div style={{ backgroundColor: 'var(--color-primary-light)', border: '1px solid #c3e3d0', color: 'var(--color-primary)', padding: '12px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <span>{notice}</span>
-          <button style={{ background: 'none', border: 'none', cursor: 'pointer', fontWeight: 800, color: 'inherit' }} onClick={() => setNotice('')}>✕</button>
-        </div>
-      )}
-
-      {/* Main Content Area */}
-      <main className="customer-main-content">
-        {!token ? (
-          /* 2. Login & Registration Screen */
-          <div className="auth-wrapper">
-            <div className="auth-card">
-              <img src={mascotLogo} alt="Medigo" className="auth-mascot" />
-              <h2 className="auth-title">Welcome to Medigo</h2>
-              <p className="auth-subtitle">Your medicines, just a few taps away.</p>
-
-              <div className="auth-toggle-pill">
-                <button
-                  type="button"
-                  className={`auth-toggle-btn ${authMode === 'login' ? 'active' : ''}`}
-                  onClick={() => { setAuthMode('login'); setError(''); }}
-                >
-                  Sign In
-                </button>
-                <button
-                  type="button"
-                  className={`auth-toggle-btn ${authMode === 'register' ? 'active' : ''}`}
-                  onClick={() => { setAuthMode('register'); setError(''); }}
-                >
-                  Register
-                </button>
-              </div>
-
-              <form onSubmit={handleAuthSubmit}>
-                {authMode === 'register' && (
-                  <div className="form-group">
-                    <label className="form-label">Full Name</label>
-                    <input className="form-input" required placeholder="Priya Raman" value={name} onChange={(e) => setName(e.target.value)} />
-                  </div>
-                )}
-
-                <div className="form-group">
-                  <label className="form-label">Email Address</label>
-                  <input className="form-input" type="email" required placeholder="customer@medigo.local" value={email} onChange={(e) => setEmail(e.target.value)} />
-                </div>
-
-                {authMode === 'register' && (
-                  <div className="form-group">
-                    <label className="form-label">Indian Mobile Number</label>
-                    <div className="phone-group">
-                      <span className="phone-prefix">🇮🇳 +91</span>
-                      <input className="form-input phone-input" required type="tel" maxLength={10} placeholder="9876543210" value={phone} onChange={(e) => setPhone(e.target.value)} />
-                    </div>
-                  </div>
-                )}
-
-                <div className="form-group">
-                  <label className="form-label">Password</label>
-                  <input className="form-input" type="password" required placeholder="••••••••" value={password} onChange={(e) => setPassword(e.target.value)} />
-                </div>
-
-                <button type="submit" className="btn-primary" disabled={busy}>
-                  {busy ? 'Authenticating…' : authMode === 'login' ? 'Sign In to Medigo' : 'Create Customer Account'}
-                </button>
-
-                <p className="auth-terms">
-                  By continuing, you agree to Medigo’s <a href="#terms" style={{ color: 'var(--color-primary)' }}>Terms of Service</a> & <a href="#privacy" style={{ color: 'var(--color-primary)' }}>Privacy Policy</a>.
-                </p>
-              </form>
-            </div>
+        {notice && (
+          <div style={{ backgroundColor: '#eaf5ee', borderBottom: '1px solid #c3e3d0', color: '#176447', padding: '12px 36px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span>{notice}</span>
+            <button style={{ background: 'none', border: 'none', cursor: 'pointer', fontWeight: 800, color: 'inherit' }} onClick={() => setNotice('')}>✕</button>
           </div>
-        ) : (
-          <>
-            {/* 3. HOME DASHBOARD TAB */}
-            {activeTab === 'home' && (
-              <div className="home-dashboard-container">
-                {/* Hero Banner with Modern Aspect Ratio & Transparent Mascot Showcase */}
-                <div className="welcome-banner">
-                  <div className="welcome-content">
-                    <div className="welcome-kicker-pill">
-                      <span>⚡ EXPRESS HEALTHCARE</span>
-                      <span className="pill-dot">•</span>
-                      <span>VERIFIED PHARMACIES</span>
-                    </div>
-                    <h2 className="welcome-title">Hello, {name || 'Customer'}! 👋</h2>
-                    <p className="welcome-sub">
-                      What medicines do you need today? Select your neighborhood pharmacy, request your medicines, and review transparent itemized price estimates before confirming.
-                    </p>
-                    <div className="welcome-btn-row">
-                      <button className="welcome-cta-primary" onClick={() => setActiveTab('request')}>
-                        <span>+ Request Medicines</span>
-                        <span className="cta-arrow-icon">→</span>
-                      </button>
-                      <button className="welcome-cta-secondary" onClick={() => setActiveTab('pharmacies')}>
-                        <span>Browse Pharmacies</span>
-                      </button>
-                    </div>
-                  </div>
-                  <div className="welcome-mascot-showcase">
-                    <div className="mascot-ambient-glow"></div>
-                    <img src={mascotLogo} alt="Medigo Scooter Mascot" className="welcome-mascot-img" />
-                    <div className="mascot-badge badge-top">
-                      <span>⏱️</span> <strong>45 Mins</strong> Express
-                    </div>
-                    <div className="mascot-badge badge-bottom">
-                      <span>🛡️</span> <strong>100%</strong> Genuine
-                    </div>
+        )}
+
+        {/* Workspace Main Content */}
+        <main className="workspace-content">
+          {activeTab === 'home' && (
+            <>
+              {/* Header row matching photo */}
+              <div className="workspace-kicker">YOUR WORKSPACE</div>
+              <div className="workspace-heading-row">
+                <div>
+                  <h1 className="workspace-title">Hello, {name || 'Sanjay Kumar'}</h1>
+                  <p className="workspace-subtitle">Here's what's happening with your deliveries today.</p>
+                </div>
+                <button className="workspace-refresh-btn" onClick={() => void load()} disabled={busy}>
+                  <span>↻ Refresh</span>
+                </button>
+              </div>
+
+              {/* Status Card with Green Switch */}
+              <div className="workspace-status-card">
+                <div className="workspace-status-info">
+                  <span className="workspace-status-dot"></span>
+                  <div className="workspace-status-texts">
+                    <h4>You're online</h4>
+                    <p>You can receive new delivery assignments.</p>
                   </div>
                 </div>
-
-                {/* Active Alerts Grid */}
-                {(pendingEstimates.length > 0 || inDeliveryOrders.length > 0) && (
-                  <div className="active-alerts-grid">
-                    {pendingEstimates.length > 0 && (
-                      <div className="alert-card-estimate">
-                        <div className="alert-card-header">
-                          <span className="alert-kicker-pill">🟡 ACTION REQUIRED</span>
-                          <span className="alert-badge-estimate">Estimate Ready</span>
-                        </div>
-                        <h3 className="alert-heading">Price Estimate Ready · {pendingEstimates[0].publicId}</h3>
-                        <p className="alert-desc">
-                          The pharmacy submitted an itemized estimate for <strong>₹{pendingEstimates[0].estimates[0]?.total}</strong>. Review medicine line items and authorize fulfillment.
-                        </p>
-                        <div className="alert-card-footer">
-                          <div className="alert-price-callout">
-                            <span className="price-label">Estimated Total</span>
-                            <span className="price-val">₹{pendingEstimates[0].estimates[0]?.total}</span>
-                          </div>
-                          <button className="alert-btn" onClick={() => setSelectedEstimateOrder(pendingEstimates[0])}>
-                            Review & Approve Estimate →
-                          </button>
-                        </div>
-                      </div>
-                    )}
-
-                    {inDeliveryOrders.length > 0 && (
-                      <div className="alert-card-transit">
-                        <div className="alert-card-header">
-                          <span className="alert-kicker-pill transit-pill">🟢 LIVE TRANSIT</span>
-                          <span className="alert-badge-transit">On The Way</span>
-                        </div>
-                        <h3 className="alert-heading">Out for Delivery · {inDeliveryOrders[0].publicId}</h3>
-                        <p className="alert-desc">
-                          Delivery partner <strong>{inDeliveryOrders[0].deliveryAssignments?.[0]?.partner?.name || 'Assigned Partner'}</strong> is en route to your doorstep.
-                        </p>
-                        <div className="alert-card-footer">
-                          <div className="transit-rider-callout">
-                            <span className="rider-emoji">🛵</span>
-                            <span className="rider-status-text">Live GPS Tracking Active</span>
-                          </div>
-                          <button className="btn-primary transit-btn" onClick={() => { setActiveTrackingOrder(inDeliveryOrders[0]); setActiveTab('tracking'); }}>
-                            Live Track Delivery →
-                          </button>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {/* Quick Actions Grid with Balanced Proportions */}
-                <div className="section-header-compact">
-                  <h3 className="section-title">Quick Actions</h3>
-                  <span className="section-hint">Choose a service to get started</span>
-                </div>
-                <div className="quick-action-grid">
-                  <div className="quick-action-card" onClick={() => setActiveTab('pharmacies')}>
-                    <div className="action-icon-box icon-pharmacy">🏥</div>
-                    <div className="action-card-text">
-                      <h4 className="action-title">Select Pharmacy</h4>
-                      <p className="action-sub">{pharmacies.length} Verified Stores</p>
-                    </div>
-                    <span className="action-card-arrow">→</span>
-                  </div>
-                  <div className="quick-action-card" onClick={() => setActiveTab('request')}>
-                    <div className="action-icon-box icon-rx">💊</div>
-                    <div className="action-card-text">
-                      <h4 className="action-title">Order Medicines</h4>
-                      <p className="action-sub">Catalog & Prescription</p>
-                    </div>
-                    <span className="action-card-arrow">→</span>
-                  </div>
-                  <div className="quick-action-card" onClick={() => setActiveTab('orders')}>
-                    <div className="action-icon-box icon-orders">📋</div>
-                    <div className="action-card-text">
-                      <h4 className="action-title">My Orders</h4>
-                      <p className="action-sub">{orders.length} Total Requests</p>
-                    </div>
-                    {pendingEstimates.length > 0 && <span className="action-counter-badge">{pendingEstimates.length}</span>}
-                  </div>
-                  <div className="quick-action-card" onClick={() => setActiveTab('tracking')}>
-                    <div className="action-icon-box icon-tracking">🛵</div>
-                    <div className="action-card-text">
-                      <h4 className="action-title">Live Tracking</h4>
-                      <p className="action-sub">{inDeliveryOrders.length > 0 ? `${inDeliveryOrders.length} In Transit` : 'Map Route & ETA'}</p>
-                    </div>
-                    {inDeliveryOrders.length > 0 && <span className="action-counter-badge pulse-badge">Live</span>}
-                  </div>
-                </div>
-
-                {/* Desktop 2-Column Split: Main Content vs Sidebar */}
-                <div className="dashboard-web-grid">
-                  {/* Left Main Column */}
-                  <div className="dashboard-main-column">
-                    {/* Participating Pharmacies preview */}
-                    <div className="section-row-header">
-                      <div>
-                        <h3 className="section-title">Verified Neighborhood Pharmacies</h3>
-                        <p className="section-subtitle">Licensed medical stores serving your area</p>
-                      </div>
-                      <button className="see-all-link-btn" onClick={() => setActiveTab('pharmacies')}>
-                        View All ({pharmacies.length}) →
-                      </button>
-                    </div>
-
-                    <div className="pharmacies-grid">
-                      {pharmacies.slice(0, 3).map((pharmacy) => (
-                        <div key={pharmacy.id} className="pharmacy-card">
-                          <div className="pharmacy-top">
-                            <div className="pharmacy-logo">⚕️</div>
-                            <div className="pharmacy-details">
-                              <h4 className="pharmacy-name">{pharmacy.name}</h4>
-                              <p className="pharmacy-area">📍 {pharmacy.area}, Chennai</p>
-                            </div>
-                            <span className="pharmacy-badge-open">Verified</span>
-                          </div>
-                          <div className="pharmacy-perks">
-                            <span>✔ Fast Dispense</span>
-                            <span>✔ Genuine Batch</span>
-                          </div>
-                          <button
-                            className="btn-pharmacy-select"
-                            onClick={() => { setPharmacyId(pharmacy.id); setActiveTab('request'); }}
-                          >
-                            Select & Request Medicines →
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-
-                    {/* Recent Orders */}
-                    <div className="section-row-header" style={{ marginTop: 32 }}>
-                      <div>
-                        <h3 className="section-title">Recent Requests & Orders</h3>
-                        <p className="section-subtitle">Track fulfillment progress or review past orders</p>
-                      </div>
-                      <button className="see-all-link-btn" onClick={() => setActiveTab('orders')}>
-                        View Full History →
-                      </button>
-                    </div>
-
-                    <div className="orders-grid">
-                      {orders.slice(0, 4).map((order) => {
-                        const isEst = order.status === 'ESTIMATED';
-                        const isInDel = order.status === 'IN_DELIVERY' || order.status === 'READY';
-                        return (
-                          <div key={order.id} className={`order-item-card ${isEst ? 'order-card-est-border' : ''}`}>
-                            <div className="order-card-header">
-                              <div>
-                                <h4 className="order-id">{order.publicId}</h4>
-                                <span className="order-date">{new Date(order.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</span>
-                              </div>
-                              <span className={`status-badge status-${order.status}`}>{order.status.replaceAll('_', ' ')}</span>
-                            </div>
-                            <p className="order-pharmacy-name">
-                              🏥 {order.pharmacyAssignments?.[0]?.pharmacy?.name || 'Selected Pharmacy'}
-                            </p>
-                            <p className="order-medicines-snippet">
-                              {order.items.map((i) => `${i.description} × ${i.quantity}`).join(', ') || 'Prescription medications'}
-                            </p>
-                            <div className="order-card-actions">
-                              {isEst && (
-                                <button className="btn-mini-primary" onClick={() => setSelectedEstimateOrder(order)}>
-                                  Review Estimate (₹{order.estimates?.[0]?.total}) →
-                                </button>
-                              )}
-                              {isInDel && (
-                                <button className="btn-mini-secondary" onClick={() => { setActiveTrackingOrder(order); setActiveTab('tracking'); }}>
-                                  🛵 Live Track
-                                </button>
-                              )}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* Right Sidebar Column */}
-                  <div className="dashboard-side-column">
-                    {/* 1. Quick Prescription Upload Card */}
-                    <div className="side-card upload-shortcut-card">
-                      <div className="side-card-kicker">1-TAP ORDER</div>
-                      <h4 className="side-card-title">Order via Prescription</h4>
-                      <p className="side-card-desc">
-                        Have a doctor's slip? Upload it directly and our pharmacist will generate your transparent price estimate.
-                      </p>
-                      <button className="btn-side-upload" onClick={() => setActiveTab('request')}>
-                        <span>📄 Upload Prescription</span>
-                      </button>
-                      <span className="side-card-subtext">PDF, JPG, PNG up to 5MB</span>
-                    </div>
-
-                    {/* 2. Medigo Trust Guarantee */}
-                    <div className="side-card trust-card">
-                      <h4 className="trust-card-title">🛡️ Medigo Quality Promise</h4>
-                      <ul className="trust-list">
-                        <li>
-                          <div className="trust-icon">💊</div>
-                          <div>
-                            <strong>100% Genuine Medicines</strong>
-                            <p>Directly sourced from licensed local distributors.</p>
-                          </div>
-                        </li>
-                        <li>
-                          <div className="trust-icon">👨‍⚕️</div>
-                          <div>
-                            <strong>Pharmacist Verified</strong>
-                            <p>Every prescription verified by registered pharmacists.</p>
-                          </div>
-                        </li>
-                        <li>
-                          <div className="trust-icon">⚡</div>
-                          <div>
-                            <strong>Price Estimate First</strong>
-                            <p>Approve prices before the pharmacy prepares.</p>
-                          </div>
-                        </li>
-                      </ul>
-                    </div>
-
-                    {/* 3. Need Help Card */}
-                    <div className="side-card help-card">
-                      <div className="help-icon">💬</div>
-                      <div>
-                        <h4 className="help-title">Need Help with Your Order?</h4>
-                        <p className="help-desc">Our dedicated care specialists are here 24/7 to assist with prescriptions and deliveries.</p>
-                        <button className="btn-help-link" onClick={() => setSupportModal(true)}>
-                          Customer Support & FAQs →
-                        </button>
-                      </div>
-                    </div>
-                  </div>
+                <div
+                  className={`workspace-toggle-switch ${isOnline ? '' : 'off'}`}
+                  onClick={() => setIsOnline(!isOnline)}
+                  title="Toggle status"
+                >
+                  <div className="workspace-toggle-knob"></div>
                 </div>
               </div>
-            )}
+
+              {/* 4 KPI Metric Cards in a row */}
+              <div className="workspace-metrics-row">
+                <div className="workspace-stat-card">
+                  <p className="workspace-stat-label">Ready for pickup</p>
+                  <div className="workspace-stat-val">{orders.filter((o) => o.status === 'READY').length}</div>
+                  <p className="workspace-stat-sub">Current assigned orders</p>
+                </div>
+
+                <div className="workspace-stat-card">
+                  <p className="workspace-stat-label">In progress</p>
+                  <div className="workspace-stat-val">
+                    {orders.filter((o) => ['IN_DELIVERY', 'PREPARING', 'REVIEWING', 'ASSIGNED', 'ESTIMATED'].includes(o.status)).length}
+                  </div>
+                  <p className="workspace-stat-sub">Currently on the way</p>
+                </div>
+
+                <div className="workspace-stat-card">
+                  <p className="workspace-stat-label">Completed today</p>
+                  <div className="workspace-stat-val">
+                    {orders.filter((o) => o.status === 'DELIVERED').length}
+                  </div>
+                  <p className="workspace-stat-sub">Confirmed handoffs</p>
+                </div>
+
+                <div className="workspace-stat-card">
+                  <p className="workspace-stat-label">Needs attention</p>
+                  <div className="workspace-stat-val">
+                    {orders.filter((o) => ['FAILED_DELIVERY', 'CANCELLED'].includes(o.status)).length}
+                  </div>
+                  <p className="workspace-stat-sub">Failed deliveries</p>
+                </div>
+              </div>
+
+              {/* Active Work Section */}
+              <div className="workspace-section-kicker">ACTIVE WORK</div>
+              <div className="workspace-section-header">
+                <h2 className="workspace-section-title">Continue a delivery</h2>
+                <button className="workspace-see-all-link" onClick={() => setActiveTab('orders')}>
+                  All deliveries →
+                </button>
+              </div>
+
+              {/* 2-Column Grid of Order Cards */}
+              <div className="workspace-orders-grid">
+                {orders.length > 0 ? (
+                  orders.slice(0, 4).map((order) => {
+                    const pharmacy = order.pharmacyAssignments?.[0]?.pharmacy;
+                    const pickupName = pharmacy ? `${pharmacy.name}, ${pharmacy.area}` : 'Apollo Pharmacy, Adyar';
+                    const dropoffName = order.address ? `${order.address.area || order.address.line1}, ${order.address.city}` : `${area || 'T. Nagar'}, Chennai, T. Nag...`;
+                    const isEstimate = order.status === 'ESTIMATED';
+                    const isInDelivery = order.status === 'IN_DELIVERY';
+
+                    return (
+                      <div key={order.id} className="workspace-order-card">
+                        <div className="workspace-order-card-header">
+                          <div>
+                            <div className="workspace-order-ref-label">ORDER REFERENCE</div>
+                            <h3 className="workspace-order-public-id">{order.publicId}</h3>
+                          </div>
+                          {order.status === 'IN_DELIVERY' && <span className="pill-purple">In delivery</span>}
+                          {order.status === 'ESTIMATED' && <span className="pill-amber">Estimate ready</span>}
+                          {order.status === 'READY' && <span className="pill-blue">Ready for pickup</span>}
+                          {order.status === 'PREPARING' && <span className="pill-blue">Preparing</span>}
+                          {order.status === 'DELIVERED' && <span className="pill-green">Delivered</span>}
+                          {['CANCELLED', 'FAILED_DELIVERY'].includes(order.status) && (
+                            <span className="pill-purple" style={{ background: '#fee2e2', color: '#b91c1c' }}>Failed</span>
+                          )}
+                          {!['IN_DELIVERY', 'ESTIMATED', 'READY', 'PREPARING', 'DELIVERED', 'CANCELLED', 'FAILED_DELIVERY'].includes(order.status) && (
+                            <span className="pill-amber">{order.status.replaceAll('_', ' ')}</span>
+                          )}
+                        </div>
+
+                        <div className="workspace-order-timestamp">
+                          Assigned {new Date(order.createdAt).toLocaleString()}
+                        </div>
+
+                        <div className="workspace-order-route">
+                          <div className="route-stop">
+                            <span className="route-stop-label">PICKUP</span>
+                            <span className="route-stop-val" title={pickupName}>{pickupName}</span>
+                          </div>
+                          <span className="route-arrow">➔</span>
+                          <div className="route-stop" style={{ textAlign: 'right' }}>
+                            <span className="route-stop-label">DROP-OFF</span>
+                            <span className="route-stop-val" title={dropoffName}>{dropoffName}</span>
+                          </div>
+                        </div>
+
+                        <div className="workspace-order-actions">
+                          <button className="workspace-btn-outline" onClick={() => setSelectedEstimateOrder(order)}>
+                            View details
+                          </button>
+                          <button className="workspace-btn-outline" onClick={() => { setActiveTrackingOrder(order); setActiveTab('tracking'); }}>
+                            Share location
+                          </button>
+                          {isEstimate ? (
+                            <button className="workspace-btn-primary" onClick={() => setSelectedEstimateOrder(order)}>
+                              Review estimate
+                            </button>
+                          ) : (
+                            <button className="workspace-btn-primary" onClick={() => { setActiveTrackingOrder(order); setActiveTab('tracking'); }}>
+                              Confirm delivery
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })
+                ) : (
+                  <div className="workspace-order-card" style={{ gridColumn: '1 / -1', textAlign: 'center', padding: '40px 20px' }}>
+                    <p style={{ color: '#6b7280', margin: '0 0 16px 0' }}>No active deliveries right now.</p>
+                    <button className="workspace-btn-primary" style={{ margin: '0 auto' }} onClick={() => setActiveTab('request')}>
+                      + Request Medicines
+                    </button>
+                  </div>
+                )}
+              </div>
+            </>
+          )}
 
             {/* 4. PHARMACIES TAB */}
             {activeTab === 'pharmacies' && (
@@ -1092,35 +1060,8 @@ export default function CustomerPortal() {
                 )}
               </div>
             )}
-          </>
-        )}
-      </main>
-
-      {/* Mobile Bottom Navigation Bar */}
-      {token && (
-        <nav className="customer-mobile-nav">
-          <button className={`mobile-nav-item ${activeTab === 'home' ? 'active' : ''}`} onClick={() => setActiveTab('home')}>
-            <span className="mobile-nav-icon">🏠</span>
-            <span>Home</span>
-          </button>
-          <button className={`mobile-nav-item ${activeTab === 'pharmacies' ? 'active' : ''}`} onClick={() => setActiveTab('pharmacies')}>
-            <span className="mobile-nav-icon">🏥</span>
-            <span>Shops</span>
-          </button>
-          <button className={`mobile-nav-item ${activeTab === 'request' ? 'active' : ''}`} onClick={() => setActiveTab('request')}>
-            <span className="mobile-nav-icon">＋</span>
-            <span>Request</span>
-          </button>
-          <button className={`mobile-nav-item ${activeTab === 'orders' ? 'active' : ''}`} onClick={() => setActiveTab('orders')}>
-            <span className="mobile-nav-icon">📋</span>
-            <span>Orders</span>
-          </button>
-          <button className={`mobile-nav-item ${activeTab === 'tracking' ? 'active' : ''}`} onClick={() => setActiveTab('tracking')}>
-            <span className="mobile-nav-icon">🛵</span>
-            <span>Tracking</span>
-          </button>
-        </nav>
-      )}
+        </main>
+      </div>
 
       {/* Price Estimate Modal */}
       {selectedEstimateOrder && selectedEstimateOrder.estimates?.[0] && (

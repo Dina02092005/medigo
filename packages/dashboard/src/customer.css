@@ -1740,3 +1740,617 @@ body {
     padding-bottom: 90px;
   }
 }
+
+/* =========================================================================
+   WORKSPACE SAAS DASHBOARD (MATCHING PHOTO EXACTLY)
+   ========================================================================= */
+.workspace-shell {
+  min-height: 100vh;
+  display: flex;
+  background-color: #f8faf8;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  color: #111827;
+}
+
+/* 1. Left Sidebar */
+.workspace-sidebar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: 240px;
+  background-color: #ffffff;
+  border-right: 1px solid #eef2ef;
+  display: flex;
+  flex-direction: column;
+  padding: 24px 16px;
+  z-index: 100;
+  overflow-y: auto;
+}
+
+.workspace-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-decoration: none;
+  margin-bottom: 28px;
+  padding-left: 4px;
+  cursor: pointer;
+}
+
+.workspace-brand-logo {
+  width: 36px;
+  height: 36px;
+  object-fit: contain;
+}
+
+.workspace-brand-text {
+  display: flex;
+  flex-direction: column;
+}
+
+.workspace-brand-title {
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  color: #111827;
+  line-height: 1.1;
+  margin: 0;
+}
+
+.workspace-brand-sub {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  color: #718278;
+  margin-top: 2px;
+  text-transform: uppercase;
+}
+
+.workspace-eyebrow {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1.2px;
+  color: #8a9e94;
+  text-transform: uppercase;
+  margin: 12px 0 10px 10px;
+}
+
+.workspace-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.workspace-nav-btn {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  border: none;
+  background: transparent;
+  color: #4b5563;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.15s ease;
+  width: 100%;
+}
+
+.workspace-nav-btn:hover {
+  background-color: #f3f6f4;
+  color: #176447;
+}
+
+.workspace-nav-btn.active {
+  background-color: #eaf5ee;
+  color: #176447;
+  font-weight: 700;
+}
+
+.workspace-nav-icon {
+  font-size: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+}
+
+.workspace-nav-badge {
+  margin-left: auto;
+  background-color: #fef3c7;
+  color: #b45309;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 99px;
+}
+
+.workspace-sidebar-bottom {
+  margin-top: auto;
+  padding: 14px 10px 4px;
+  border-top: 1px solid #f0f4f1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.workspace-status-dot-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #374151;
+}
+
+.status-dot-green {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: #16a34a;
+  box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.2);
+}
+
+.workspace-user-email {
+  font-size: 11.5px;
+  color: #6b7280;
+  word-break: break-all;
+  margin: 0;
+}
+
+/* 2. Main Panel & Topbar */
+.workspace-main-panel {
+  margin-left: 240px;
+  flex: 1;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background-color: #f8faf8;
+}
+
+.workspace-topbar {
+  height: 60px;
+  background-color: #ffffff;
+  border-bottom: 1px solid #eef2ef;
+  padding: 0 36px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.workspace-breadcrumb {
+  font-size: 14px;
+  color: #4b5563;
+  font-weight: 500;
+}
+
+.workspace-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.workspace-connected-pill {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #16a34a;
+}
+
+.workspace-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background-color: #eaf5ee;
+  color: #176447;
+  font-size: 13px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  border: 1px solid #d0e8d9;
+}
+
+/* 3. Workspace Content */
+.workspace-content {
+  padding: 32px 40px 60px;
+  max-width: 1200px;
+  width: 100%;
+}
+
+.workspace-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1.2px;
+  color: #7d9387;
+  text-transform: uppercase;
+  margin: 0 0 4px 0;
+}
+
+.workspace-heading-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: 24px;
+}
+
+.workspace-title {
+  font-size: 30px;
+  font-weight: 800;
+  color: #111827;
+  margin: 0 0 6px 0;
+  letter-spacing: -0.5px;
+}
+
+.workspace-subtitle {
+  font-size: 14px;
+  color: #6b7280;
+  margin: 0;
+}
+
+.workspace-refresh-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  background-color: #ffffff;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #1f2937;
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgba(0,0,0,0.04);
+  transition: all 0.15s ease;
+}
+
+.workspace-refresh-btn:hover {
+  background-color: #f9fafb;
+  border-color: #9ca3af;
+}
+
+/* 4. Workspace Status Banner Card */
+.workspace-status-card {
+  background-color: #ffffff;
+  border: 1px solid #edf2ee;
+  border-radius: 12px;
+  padding: 16px 20px;
+  margin-bottom: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.02);
+}
+
+.workspace-status-info {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.workspace-status-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background-color: #16a34a;
+  box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.2);
+  flex-shrink: 0;
+}
+
+.workspace-status-texts h4 {
+  font-size: 14px;
+  font-weight: 700;
+  color: #111827;
+  margin: 0 0 2px 0;
+}
+
+.workspace-status-texts p {
+  font-size: 12px;
+  color: #6b7280;
+  margin: 0;
+}
+
+/* Green Toggle Switch (matching photo) */
+.workspace-toggle-switch {
+  position: relative;
+  width: 44px;
+  height: 24px;
+  background-color: #166534;
+  border-radius: 99px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  padding: 2px;
+  transition: background-color 0.2s ease;
+}
+
+.workspace-toggle-switch.off {
+  background-color: #d1d5db;
+}
+
+.workspace-toggle-knob {
+  width: 20px;
+  height: 20px;
+  background-color: #ffffff;
+  border-radius: 50%;
+  transform: translateX(20px);
+  transition: transform 0.2s ease;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+}
+
+.workspace-toggle-switch.off .workspace-toggle-knob {
+  transform: translateX(0);
+}
+
+/* 5. 4 KPI Metric Stat Cards */
+.workspace-metrics-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+  margin-bottom: 32px;
+}
+
+.workspace-stat-card {
+  background-color: #ffffff;
+  border: 1px solid #edf2ee;
+  border-radius: 12px;
+  padding: 18px 20px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.02);
+}
+
+.workspace-stat-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: #6b7280;
+  margin: 0;
+}
+
+.workspace-stat-val {
+  font-size: 32px;
+  font-weight: 800;
+  color: #111827;
+  margin: 8px 0 4px 0;
+  line-height: 1;
+}
+
+.workspace-stat-sub {
+  font-size: 11px;
+  color: #9ca3af;
+  margin: 0;
+}
+
+/* 6. Active Work Section */
+.workspace-section-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1.2px;
+  color: #7d9387;
+  text-transform: uppercase;
+  margin: 0 0 6px 0;
+}
+
+.workspace-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+
+.workspace-section-title {
+  font-size: 22px;
+  font-weight: 800;
+  color: #111827;
+  margin: 0;
+}
+
+.workspace-see-all-link {
+  font-size: 13px;
+  font-weight: 600;
+  color: #176447;
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 0;
+}
+
+.workspace-see-all-link:hover {
+  text-decoration: underline;
+}
+
+/* 2-Column Grid of Order Cards */
+.workspace-orders-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 20px;
+}
+
+.workspace-order-card {
+  background-color: #ffffff;
+  border: 1px solid #edf2ee;
+  border-radius: 14px;
+  padding: 22px 24px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.02);
+  display: flex;
+  flex-direction: column;
+}
+
+.workspace-order-card-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
+.workspace-order-ref-label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  color: #9ca3af;
+  text-transform: uppercase;
+  margin: 0 0 2px 0;
+}
+
+.workspace-order-public-id {
+  font-size: 19px;
+  font-weight: 800;
+  color: #111827;
+  margin: 0;
+}
+
+.workspace-order-timestamp {
+  font-size: 11px;
+  color: #9ca3af;
+  margin: 4px 0 16px 0;
+}
+
+/* Route Row (PICKUP Apollo ➔ DROP-OFF ...) */
+.workspace-order-route {
+  background-color: #fafbf9;
+  border: 1px solid #edf2ee;
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.route-stop {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.route-stop-label {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+  color: #9ca3af;
+  text-transform: uppercase;
+}
+
+.route-stop-val {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #1f2937;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 170px;
+}
+
+.route-arrow {
+  color: #9ca3af;
+  font-size: 14px;
+  flex-shrink: 0;
+}
+
+/* Order Actions Row */
+.workspace-order-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: auto;
+  flex-wrap: wrap;
+}
+
+.workspace-btn-outline {
+  padding: 8px 14px;
+  background-color: #ffffff;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #374151;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.workspace-btn-outline:hover {
+  background-color: #f9fafb;
+  border-color: #9ca3af;
+}
+
+.workspace-btn-primary {
+  padding: 8px 16px;
+  background-color: #176447;
+  border: 1px solid #176447;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #ffffff;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.workspace-btn-primary:hover {
+  background-color: #124d36;
+}
+
+/* Status Pills */
+.pill-purple {
+  background-color: #f3e8ff;
+  color: #7e22ce;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 99px;
+}
+
+.pill-amber {
+  background-color: #fef3c7;
+  color: #b45309;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 99px;
+}
+
+.pill-blue {
+  background-color: #e0f2fe;
+  color: #0369a1;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 99px;
+}
+
+.pill-green {
+  background-color: #dcfce7;
+  color: #15803d;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 99px;
+}
+
+@media (max-width: 860px) {
+  .workspace-sidebar {
+    position: relative;
+    width: 100%;
+    height: auto;
+    border-right: none;
+    border-bottom: 1px solid #eef2ef;
+    padding: 16px;
+  }
+  .workspace-main-panel {
+    margin-left: 0;
+  }
+  .workspace-metrics-row {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .workspace-orders-grid {
+    grid-template-columns: 1fr;
+  }
+  .workspace-content {
+    padding: 24px 16px 40px;
+  }
+}
