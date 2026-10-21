@@ -131,6 +131,7 @@ model DeliveryPartner {
   name        String
   phone       String               @unique
   active      Boolean              @default(true)
+  available   Boolean              @default(true)
   user        User?
   assignments DeliveryAssignment[]
 }
