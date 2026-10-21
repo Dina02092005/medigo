@@ -6,18 +6,22 @@
 - NestJS REST API with Swagger at `/api/docs`, class validation, Helmet, throttling, JWT login and role guards.
 - PostgreSQL/Prisma normalized order, customer, pharmacy, estimates, delivery, WhatsApp event, tracking and audit models.
 - Order search and pagination; pharmacy assignment; itemized estimate creation with server-calculated totals; version and expiry checks on customer decisions; status history; delivery assignment; authorized location updates; hashed expiring tracking links.
+- Customer sessions are routed only to customer-authorized screens. Customers can create orders with medicines from the seeded catalog, choose an active pharmacy, and edit their saved phone/address; prescription uploads are limited to 5 MB PDF/JPG/PNG files.
+- Prescription bytes are stored in PostgreSQL and downloadable only by the owning customer, an administrator, or the assigned pharmacy.
+- The portal has a branded split-screen sign-in. Customers can self-register; administrators create pharmacy and delivery-partner records directly, with optional login credentials for each.
 - In-process mock webhook event handling. WhatsApp webhook verify-token handshake and HMAC SHA-256 request signature validation when live mode is selected.
+- Persisted per-admin notifications for customer orders, delivery dispatch/delivery exceptions, and explicit delivery-partner sign-out. The admin web polls for updates every 15 seconds; sign-out events require the partner to use the app's sign-out action.
 - Local development requires PostgreSQL only; API and web app run directly with Node.js.
 
 ## Deliberate MVP limits
 
-This repository is a development MVP, not a production medicine marketplace. It does not yet implement separate deployable admin, pharmacy, and Capacitor applications; native background GPS, offline device queueing, Android signing, geolocation cleanup jobs; prescription upload/download and private object storage; full Meta message/media parsing, conversation state machine, approved-template outbound sender or notification retries; customer account onboarding; full CRUD for operational directories; reports and exception screens; CSRF-protected cookie sessions/MFA; durable background webhook processing; or integration and end-to-end tests. Mock webhook events are recorded in PostgreSQL and logged in-process; they are not converted into orders. Do not use real prescriptions or customer health data.
+This repository is a development MVP, not a production medicine marketplace. The separate admin and pharmacy React/Vite applications and customer and delivery Expo apps are present. Admin web supports order search/filter/pagination and assignment, pharmacy and delivery-partner management, medicine catalog management, customer lookup, basic date/status reports, and an audit log. Legacy registration-application records are retained in the database but are no longer accepted or reviewed; new pharmacy and delivery-partner accounts are created by administrators. Admin exports, fulfillment-time/performance analytics, customer editing, production-safe cookie sessions/MFA, and admin integration/end-to-end tests remain outstanding. Other limitations include native background GPS and offline device queueing; Android signing and geolocation cleanup jobs; private object storage for prescriptions; full Meta message/media parsing, a conversation state machine, approved-template outbound messaging and retries; customer account onboarding; durable background webhook processing; and integration/end-to-end coverage for remaining workflows. Mock webhook events are recorded in PostgreSQL and logged in-process; they are not converted into orders. Do not use real prescriptions or customer health data.
 
 ## Security and business assumptions
 
 - Access tokens are short-lived bearer JWTs held in browser local storage in this MVP. Production should move to secure, HTTP-only, same-site cookies with CSRF protection and add MFA for administrators.
 - Pharmacy and delivery resource checks are performed in the API. The frontend is not treated as a security boundary.
-- Prescription metadata is modeled but file bytes are not accepted or served.
+- Prescription downloads are authenticated and scoped to the order owner, administrator, or assigned pharmacy. Files are stored in PostgreSQL for this MVP; use private object storage, encryption/key management, retention controls, and audited access before production.
 - Assignment does not imply pickup. A delivery partner can record location only for an active assigned order in `IN_DELIVERY`.
 - Customer tracking tokens are random, stored as SHA-256 digests and expire after a configurable period (24 hours by default).
 - Seed accounts and data are synthetic. Change the demo password before any shared deployment.

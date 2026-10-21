@@ -9,28 +9,95 @@ async function main() {
   const passwordHash = await bcrypt.hash('ChangeMe123!', 12);
   const apollo = await db.pharmacy.upsert({where:{id:'seed-apollo'},update:{},create:{id:'seed-apollo',name:'Apollo Pharmacy',area:'Adyar'}});
   await db.pharmacy.upsert({where:{id:'seed-wellness'},update:{},create:{id:'seed-wellness',name:'Wellness Forever',area:'Besant Nagar'}});
+  const medicines = [
+    { name: 'Paracetamol', strength: '500 mg', dosageForm: 'Tablet' },
+    { name: 'Cetirizine', strength: '10 mg', dosageForm: 'Tablet' },
+    { name: 'Amoxicillin', strength: '500 mg', dosageForm: 'Capsule' },
+    { name: 'Azithromycin', strength: '500 mg', dosageForm: 'Tablet' },
+    { name: 'Metformin', strength: '500 mg', dosageForm: 'Tablet' },
+    { name: 'Omeprazole', strength: '20 mg', dosageForm: 'Capsule' },
+    { name: 'ORS', strength: '21 g', dosageForm: 'Powder sachet' },
+    { name: 'Vitamin C', strength: '500 mg', dosageForm: 'Tablet' },
+    { name: 'Saline nasal spray', strength: '0.65%', dosageForm: 'Nasal spray' },
+    { name: 'Ibuprofen', strength: '200 mg', dosageForm: 'Tablet' }
+  ];
+  for (const medicine of medicines) {
+    await db.medicine.upsert({
+      where: { name_strength_dosageForm: medicine },
+      update: { active: true },
+      create: medicine
+    });
+  }
   const rider = await db.deliveryPartner.upsert({where:{phone:'+919840144320'},update:{},create:{id:'seed-rider',name:'Sanjay Kumar',phone:'+919840144320'}});
+  const rider2 = await db.deliveryPartner.upsert({where:{phone:'+919840155431'},update:{},create:{id:'seed-rider-2',name:'Ramesh Patel',phone:'+919840155431',active:true}});
+  const rider3 = await db.deliveryPartner.upsert({where:{phone:'+919840166542'},update:{},create:{id:'seed-rider-3',name:'Vikram Sethi',phone:'+919840166542',active:true}});
+  const rider4 = await db.deliveryPartner.upsert({where:{phone:'+919840177653'},update:{},create:{id:'seed-rider-4',name:'Karthik Raja',phone:'+919840177653',active:false}});
+
   await db.user.upsert({where:{email:'admin@medigo.local'},update:{passwordHash},create:{email:'admin@medigo.local',passwordHash,role:Role.ADMIN}});
   await db.user.upsert({where:{email:'pharmacy@medigo.local'},update:{passwordHash},create:{email:'pharmacy@medigo.local',passwordHash,role:Role.PHARMACY,pharmacyId:apollo.id}});
   await db.user.upsert({where:{email:'delivery@medigo.local'},update:{passwordHash},create:{email:'delivery@medigo.local',passwordHash,role:Role.DELIVERY,deliveryPartnerId:rider.id}});
-  const customer = await db.customer.upsert({where:{phone:'+919876543210'},update:{},create:{phone:'+919876543210',name:'Priya Raman'}});
-  await db.user.upsert({where:{email:'customer@medigo.local'},update:{passwordHash},create:{email:'customer@medigo.local',passwordHash,role:Role.CUSTOMER,customerId:customer.id}});
+  const customer = await db.customer.upsert({where:{phone:'+919876543210'},update:{name:'Priya Raman'},create:{phone:'+919876543210',name:'Priya Raman'}});
+  await db.user.upsert({where:{email:'ramesh.delivery@medigo.local'},update:{passwordHash},create:{email:'ramesh.delivery@medigo.local',passwordHash,role:Role.DELIVERY,deliveryPartnerId:rider2.id}});
+  await db.user.upsert({where:{email:'vikram.delivery@medigo.local'},update:{passwordHash},create:{email:'vikram.delivery@medigo.local',passwordHash,role:Role.DELIVERY,deliveryPartnerId:rider3.id}});
+  await db.user.upsert({where:{email:'karthik.delivery@medigo.local'},update:{passwordHash},create:{email:'karthik.delivery@medigo.local',passwordHash,role:Role.DELIVERY,deliveryPartnerId:rider4.id,active:false}});
 
-  const ensureOrder = async (publicId:string,status:'NEW'|'ASSIGNED'|'READY'|'ESTIMATED',notes:string[],address?:string) => {
+  await db.user.upsert({where:{email:'customer@medigo.local'},update:{passwordHash},create:{email:'customer@medigo.local',passwordHash,role:Role.CUSTOMER,customerId:customer.id}});
+  const homeAddress = await db.address.findFirst({ where: { customerId: customer.id, label: 'Home' } });
+  const latestAddress = await db.address.findFirst({ where: { customerId: customer.id }, orderBy: { createdAt: 'desc' } });
+  const homeAddressData = { line1: '12, Gandhi Street', area: 'Adyar', city: 'Chennai', postalCode: '600020' };
+  const homeCreatedAt = new Date(Math.max(Date.now(), (latestAddress?.createdAt.getTime() || 0) + 1000));
+  if (homeAddress) {
+    await db.address.update({ where: { id: homeAddress.id }, data: { ...homeAddressData, createdAt: homeCreatedAt } });
+  } else {
+    await db.address.create({
+      data: { customerId: customer.id, label: 'Home', ...homeAddressData, createdAt: homeCreatedAt }
+    });
+  }
+
+  const ensureOrder = async (
+    publicId: string,
+    status: 'NEW'|'ASSIGNED'|'READY'|'ESTIMATED'|'IN_DELIVERY'|'DELIVERED'|'FAILED_DELIVERY',
+    notes: string[],
+    address?: string,
+    partnerId?: string,
+    pharmacyId: string = apollo.id
+  ) => {
     if (await db.order.findUnique({where:{publicId}})) return;
     await db.order.create({data:{
       publicId,status,customer:{connect:{id:customer.id}},
       ...(address?{address:{create:{line1:address,area:address.split(',')[0],city:'Chennai',customer:{connect:{id:customer.id}}}}}:{}),
-      items:{create:{description:'Synthetic prescription order',quantity:1}},statusHistory:{create:{toStatus:status,note:notes.join(' · ')}},
-      ...(status==='ASSIGNED'||status==='READY'?{pharmacyAssignments:{create:{pharmacyId:apollo.id}}}:{}),
-      ...(status==='READY'?{deliveryAssignments:{create:{partnerId:rider.id}}}:{}),
+      items:{create:{description:'Prescription medicines package',quantity:1}},
+      statusHistory:{
+        create: [
+          ...notes.map((n, i) => ({
+            toStatus: i === notes.length - 1 ? status : 'READY',
+            note: n,
+            createdAt: new Date(Date.now() - (notes.length - i) * 1800_000)
+          }))
+        ]
+      },
+      ...(status!=='NEW'&&status!=='ESTIMATED'?{pharmacyAssignments:{create:{pharmacyId}}}:{}),
+      ...(partnerId?{deliveryAssignments:{create:{partnerId,active:status!=='DELIVERED'}}}:{}),
       ...(status==='ESTIMATED'?{estimates:{create:{version:1,total:new Prisma.Decimal('125.50'),expiresAt:new Date(Date.now()+86400000),items:{create:{description:'Synthetic sample item',quantity:1,unitPrice:new Prisma.Decimal('125.50'),lineTotal:new Prisma.Decimal('125.50')}}}}}:{}),
     }});
   };
   await ensureOrder('MG-DEMO001','NEW',['Synthetic intake order']);
   await ensureOrder('MG-DEMO002','ASSIGNED',['Synthetic intake order','Assigned to Apollo Pharmacy'],'Adyar, Chennai');
-  await ensureOrder('MG-DEMO003','READY',['Synthetic intake order','Assigned to pharmacy','Prepared','Ready for pickup'],'Adyar, Chennai');
+  await ensureOrder('MG-DEMO003','READY',['Synthetic intake order','Assigned to pharmacy','Prepared','Ready for pickup'],'Adyar, Chennai',rider.id);
   await ensureOrder('MG-DEMO004','ESTIMATED',['Synthetic intake order','Assigned to pharmacy','Prescription review','Estimate sent']);
+  
+  // MG-DEMO005: Packed and ready at Wellness Forever, awaiting delivery assignment
+  await ensureOrder('MG-DEMO005','READY',['Prescription validated','Medicines packed by pharmacy','Ready for delivery pickup'],'Besant Nagar, Chennai',undefined,'seed-wellness');
+  
+  // MG-DEMO006: In active delivery by Sanjay Kumar
+  await ensureOrder('MG-DEMO006','IN_DELIVERY',['Prescription validated','Packed by pharmacy','Picked up by rider','Out for delivery to customer'],'T. Nagar, Chennai',rider.id);
+  
+  // MG-DEMO007: Completed delivery by Vikram Sethi
+  await ensureOrder('MG-DEMO007','DELIVERED',['Prescription intake','Prepared','Picked up by Vikram Sethi','Delivered successfully to customer door'],'Velachery, Chennai',rider3.id);
+  
+  // MG-DEMO008: Failed delivery case for issues section
+  await ensureOrder('MG-DEMO008','FAILED_DELIVERY',['Intake created','Packed by pharmacy','Out for delivery','Customer phone unreachable at destination gate after 3 attempts'],'Thiruvanmiyur, Chennai',rider3.id);
+
   console.log('Seed complete. Demo accounts: admin@, pharmacy@, delivery@, customer@medigo.local / ChangeMe123!');
 }
 main().finally(()=>db.$disconnect());

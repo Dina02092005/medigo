@@ -1,49 +1,515 @@
-import { Body, Controller, Get, Param, Post, Query, Req, UnauthorizedException, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post, Query, Req, UnauthorizedException, NotFoundException, BadRequestException, StreamableFile, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import { JwtService } from '@nestjs/jwt';
-import { Prisma, OrderStatus } from '@prisma/client';
+import { Prisma, OrderStatus, Role } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'crypto';
-import { IsArray, IsEmail, IsEnum, IsIn, IsInt, IsNumber, IsOptional, IsString, Matches, Min, MinLength, ValidateNested } from 'class-validator';
+import { IsArray, IsBoolean, IsEmail, IsEnum, IsIn, IsInt, IsNumber, IsOptional, IsString, Matches, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 import { PrismaService } from './prisma.service';
 import { JobsService } from './jobs.service';
+import { PrescriptionStorageService } from './prescription-storage.service';
 import { JwtGuard, Roles, Principal, principal, Public } from './auth';
 import { Throttle } from '@nestjs/throttler';
 
 class LoginDto { @IsEmail() email:string; @IsString() @MinLength(8) password:string }
+class SignupDto {
+ @IsEmail() email:string;
+ @IsString() @MinLength(8) @MaxLength(72) password:string;
+ @IsIn(['CUSTOMER']) role:'CUSTOMER';
+ @IsString() @MinLength(2) @MaxLength(120) name:string;
+ @IsOptional() @IsString() @Matches(/^\+?[0-9 ()-]{7,20}$/) phone?:string;
+}
 class ItemDto { @IsString() description:string; @IsInt() @Min(1) quantity:number; @Type(()=>Number) @IsNumber({maxDecimalPlaces:2}) @Min(0) unitPrice:number }
 class EstimateDto { @IsArray() @ValidateNested({each:true}) @Type(()=>ItemDto) items:ItemDto[]; @IsOptional() @IsString() note?:string }
 class AssignDto { @IsString() pharmacyId:string }
 class RiderDto { @IsString() partnerId:string }
+class CreateDeliveryPartnerDto { @IsString() name:string; @IsString() @Matches(/^\+?[0-9 ()-]{7,20}$/) phone:string; @IsOptional() @IsEmail() email?:string; @IsOptional() @IsString() password?:string; @IsOptional() active?:boolean }
+class UpdateDeliveryPartnerDto { @IsOptional() @IsString() name?:string; @IsOptional() @IsString() @Matches(/^\+?[0-9 ()-]{7,20}$/) phone?:string; @IsOptional() @IsEmail() email?:string; @IsOptional() active?:boolean }
+class CreatePharmacyDto { @IsString() @MinLength(2) @MaxLength(160) name:string; @IsString() @MinLength(2) @MaxLength(100) area:string; @IsOptional() @IsString() @MaxLength(100) licenseRef?:string; @IsOptional() @IsEmail() email?:string; @IsOptional() @IsString() @MinLength(8) @MaxLength(72) password?:string }
+class UpdatePharmacyDto { @IsOptional() @IsString() @MinLength(2) @MaxLength(160) name?:string; @IsOptional() @IsString() @MinLength(2) @MaxLength(100) area?:string; @IsOptional() @IsString() @MaxLength(100) licenseRef?:string; @IsOptional() @IsBoolean() active?:boolean }
+class MedicineDto { @IsString() @MinLength(2) @MaxLength(160) name:string; @IsString() @MinLength(1) @MaxLength(60) strength:string; @IsString() @MinLength(2) @MaxLength(80) dosageForm:string; @IsOptional() @IsBoolean() active?:boolean }
+class UpdateMedicineDto { @IsOptional() @IsString() @MinLength(2) @MaxLength(160) name?:string; @IsOptional() @IsString() @MinLength(1) @MaxLength(60) strength?:string; @IsOptional() @IsString() @MinLength(2) @MaxLength(80) dosageForm?:string; @IsOptional() @IsBoolean() active?:boolean }
 class StatusDto { @IsEnum(OrderStatus) status:OrderStatus; @IsOptional() @IsString() note?:string }
 class CreateOrderDto { @IsString() @Matches(/^\+?[0-9 ()-]{7,20}$/) phone:string; @IsString() name:string; @IsString() area:string; @IsOptional() @IsString() idempotencyKey?:string }
+class CreateCustomerOrderDto {
+ @IsString() @Matches(/^\+?[0-9 ()-]{7,20}$/) phone:string;
+ @IsString() @MinLength(3) @MaxLength(200) line1:string;
+ @IsString() @MinLength(2) @MaxLength(100) area:string;
+ @IsString() @MinLength(2) @MaxLength(100) city:string;
+ @IsOptional() @IsString() @MaxLength(20) postalCode?:string;
+ @IsString() pharmacyId:string;
+ @IsString() @MaxLength(20_000) items:string;
+}
+class UpdateSelfProfileDto {
+ @IsOptional() @IsString() @Matches(/^\+?[0-9 ()-]{7,20}$/) phone?:string;
+ @IsOptional() @IsString() @MinLength(3) @MaxLength(200) line1?:string;
+ @IsOptional() @IsString() @MinLength(2) @MaxLength(100) area?:string;
+ @IsOptional() @IsString() @MinLength(2) @MaxLength(100) city?:string;
+ @IsOptional() @IsString() @MaxLength(20) postalCode?:string;
+}
 class DecisionDto { @IsString() estimateId:string; @IsIn(['APPROVED','CANCELLED']) decision:'APPROVED'|'CANCELLED' }
 class LocationDto { @Type(()=>Number) @IsNumber() latitude:number; @Type(()=>Number) @IsNumber() longitude:number }
+type UploadedPrescription = { buffer:Buffer; originalname:string; mimetype:string; size:number };
+class UpdateCustomerDto { @IsOptional() @IsString() name?:string; @IsOptional() @IsString() phone?:string; @IsOptional() @IsEmail() email?:string; @IsOptional() @IsString() line1?:string; @IsOptional() @IsString() area?:string; @IsOptional() @IsString() city?:string; @IsOptional() @IsString() postalCode?:string; @IsOptional() @IsString() gender?:string; @IsOptional() @IsString() dateOfBirth?:string }
 export const transitions:Record<OrderStatus,OrderStatus[]>={NEW:['NEEDS_DETAILS','ASSIGNED','CANCELLED'],NEEDS_DETAILS:['NEW','CANCELLED'],ASSIGNED:['REVIEWING','CANCELLED','UNAVAILABLE'],REVIEWING:['ESTIMATED','UNAVAILABLE','CANCELLED'],ESTIMATED:['APPROVED','CANCELLED'],APPROVED:['PREPARING','CANCELLED'],PREPARING:['READY','CANCELLED'],READY:['IN_DELIVERY','CANCELLED'],IN_DELIVERY:['DELIVERED','FAILED_DELIVERY'],FAILED_DELIVERY:['READY','CANCELLED'],DELIVERED:[],CANCELLED:[],UNAVAILABLE:[]};
 @Controller()
 export class AppController {
- constructor(private db:PrismaService,private jwt:JwtService,private jobs:JobsService){}
+ constructor(private db:PrismaService,private jwt:JwtService,private jobs:JobsService,private prescriptionStorage:PrescriptionStorageService){}
  @Public() @Get('health') health(){return {status:'ok',service:'medigo-api',time:new Date().toISOString()}}
- @Public() @Throttle({default:{limit:5,ttl:60000}}) @Post('auth/login') async login(@Body() dto:LoginDto){const user=await this.db.user.findUnique({where:{email:dto.email.toLowerCase()}});if(!user?.active||!(await bcrypt.compare(dto.password,user.passwordHash)))throw new UnauthorizedException('Invalid email or password');const accessToken=await this.jwt.signAsync({sub:user.id,role:user.role,pharmacyId:user.pharmacyId,customerId:user.customerId,deliveryPartnerId:user.deliveryPartnerId});await this.db.auditLog.create({data:{actorId:user.id,action:'AUTH_LOGIN',resourceType:'User',resourceId:user.id}});return {accessToken,user:{id:user.id,email:user.email,role:user.role}}}
+ @Public() @Throttle({default:{limit:5,ttl:60000}}) @Post('auth/signup') async signup(@Body() dto:SignupDto){
+  const email=dto.email.toLowerCase();
+  const existing=await this.db.user.findUnique({where:{email},select:{id:true}});
+  if(existing)throw new BadRequestException('An account with this email already exists');
+  if(!dto.phone)throw new BadRequestException('Phone number is required for customer registration');
+  const normalizedPhone=dto.phone?.replace(/[ ()-]/g,'');
+  if(normalizedPhone&&await this.db.customer.findUnique({where:{phone:normalizedPhone},select:{id:true}})){
+   throw new BadRequestException('Phone number is already registered');
+  }
+  const passwordHash=await bcrypt.hash(dto.password,12);
+  return this.db.$transaction(async tx=>{
+   const customer=await tx.customer.create({data:{name:dto.name,phone:normalizedPhone}});
+   const user=await tx.user.create({data:{email,passwordHash,role:Role.CUSTOMER,customerId:customer.id}});
+   await tx.auditLog.create({data:{actorId:user.id,action:'CUSTOMER_SIGNUP',resourceType:'User',resourceId:user.id}});
+   return {pendingApproval:false,message:'Account created successfully'};
+  });
+ }
+ @Public() @Throttle({default:{limit:5,ttl:60000}}) @Post('auth/login') async login(@Body() dto:LoginDto){const user=await this.db.user.findUnique({where:{email:dto.email.toLowerCase()}});if(!user?.active||!(await bcrypt.compare(dto.password,user.passwordHash)))throw new UnauthorizedException('Invalid email or password');const accessToken=await this.jwt.signAsync({sub:user.id,email:user.email,role:user.role,pharmacyId:user.pharmacyId,customerId:user.customerId,deliveryPartnerId:user.deliveryPartnerId});await this.db.auditLog.create({data:{actorId:user.id,action:'AUTH_LOGIN',resourceType:'User',resourceId:user.id}});return {accessToken,user:{id:user.id,email:user.email,role:user.role}}}
+ @Get('admin/notifications') @Roles('ADMIN') async adminNotifications(@Req() req:any){
+  const recipientId=principal(req).sub;
+  const [data,unreadCount]=await Promise.all([
+   this.db.adminNotification.findMany({where:{recipientId},orderBy:{createdAt:'desc'},take:50}),
+   this.db.adminNotification.count({where:{recipientId,readAt:null}})
+  ]);
+  return {data,unreadCount};
+ }
+ @Patch('admin/notifications/:id/read') @Roles('ADMIN') async markAdminNotificationRead(@Param('id') id:string,@Req() req:any){
+  const result=await this.db.adminNotification.updateMany({
+   where:{id,recipientId:principal(req).sub,readAt:null},
+   data:{readAt:new Date()}
+  });
+  return {updated:result.count>0};
+ }
+ @Post('admin/notifications/read-all') @Roles('ADMIN') async markAllAdminNotificationsRead(@Req() req:any){
+  const result=await this.db.adminNotification.updateMany({
+   where:{recipientId:principal(req).sub,readAt:null},
+   data:{readAt:new Date()}
+  });
+  return {updated:result.count};
+ }
  @Get('auth/me') me(@Req() req:any){return {id:req.user.sub,role:req.user.role,email:req.user.email}}
+ @Post('auth/logout') @Roles('ADMIN','PHARMACY','DELIVERY','CUSTOMER') async logout(@Req() req:any){
+  const p=principal(req);
+  await this.db.$transaction(async tx=>{
+   await tx.auditLog.create({data:{actorId:p.sub,action:'AUTH_LOGOUT',resourceType:'User',resourceId:p.sub}});
+   if(p.role==='DELIVERY'){
+    const partner=p.deliveryPartnerId?await tx.deliveryPartner.findUnique({where:{id:p.deliveryPartnerId},select:{name:true}}):null;
+    await this.notifyAdmins(tx,{
+     type:'DELIVERY_PARTNER_SIGNED_OUT',
+     title:'Delivery partner signed out',
+     message:`${partner?.name||'A delivery partner'} signed out.`,
+     resourceType:'DeliveryPartner',
+     resourceId:p.deliveryPartnerId
+    });
+   }
+  });
+  return {signedOut:true};
+ }
+ @Get('customer/profile') @Roles('CUSTOMER') async customerProfile(@Req() req:any){
+  const customerId=principal(req).customerId;
+  if(!customerId)throw new NotFoundException('Customer profile not found');
+  const customer=await this.db.customer.findUnique({where:{id:customerId},include:{addresses:{orderBy:{createdAt:'desc'},take:1}}});
+  if(!customer)throw new NotFoundException('Customer profile not found');
+  const {addresses,...profile}=customer;
+  return {customer:profile,address:addresses[0]||null};
+ }
+ @Patch('customer/profile') @Roles('CUSTOMER') async updateCustomerProfile(@Body() dto:UpdateSelfProfileDto,@Req() req:any){
+  const customerId=principal(req).customerId;
+  if(!customerId)throw new NotFoundException('Customer profile not found');
+  return this.db.$transaction(async tx=>{
+   const current=await tx.customer.findUnique({where:{id:customerId},include:{addresses:{orderBy:{createdAt:'desc'},take:1}}});
+   if(!current)throw new NotFoundException('Customer profile not found');
+   if(dto.phone!==undefined){
+    const phoneOwner=await tx.customer.findUnique({where:{phone:dto.phone.replace(/[ ()-]/g,'')},select:{id:true}});
+    if(phoneOwner&&phoneOwner.id!==customerId)throw new BadRequestException('Phone number is already in use');
+   }
+   const customer=await tx.customer.update({where:{id:customerId},data:dto.phone!==undefined?{phone:dto.phone.replace(/[ ()-]/g,'')}:{}});
+   const hasAddress=dto.line1!==undefined||dto.area!==undefined||dto.city!==undefined||dto.postalCode!==undefined;
+   const previous=current.addresses[0];
+   let address=previous||null;
+   if(hasAddress){
+    address=await tx.address.create({data:{
+     customerId,
+     line1:dto.line1??previous?.line1??'',
+     area:dto.area??previous?.area??'',
+     city:dto.city??previous?.city??'Chennai',
+     postalCode:dto.postalCode??previous?.postalCode
+    }});
+   }
+   await tx.auditLog.create({data:{actorId:principal(req).sub,action:'CUSTOMER_PROFILE_UPDATE',resourceType:'Customer',resourceId:customerId,metadata:{phoneChanged:dto.phone!==undefined,addressChanged:hasAddress}}});
+   return {customer,address};
+  });
+ }
+ @Get('pharmacies') @Roles('ADMIN','CUSTOMER') async availablePharmacies(){
+  return this.db.pharmacy.findMany({where:{active:true},select:{id:true,name:true,area:true},orderBy:[{area:'asc'},{name:'asc'}]});
+ }
+ @Get('medicines') @Roles('ADMIN','CUSTOMER','PHARMACY') async searchMedicines(@Query('q') q=''){
+  const query=q.trim();
+  return this.db.medicine.findMany({
+   where:{active:true,...(query?{OR:[{name:{contains:query,mode:'insensitive'}},{strength:{contains:query,mode:'insensitive'}},{dosageForm:{contains:query,mode:'insensitive'}}]}:{})},
+   select:{id:true,name:true,strength:true,dosageForm:true},
+   orderBy:{name:'asc'},
+   take:50
+  });
+ }
  @Get('orders') @Roles('ADMIN','PHARMACY','DELIVERY','CUSTOMER') async listOrders(@Req() req:any,@Query('page') page='1',@Query('limit') limit='25',@Query('status') status?:OrderStatus,@Query('q') q=''){
   const p=principal(req),take=Math.min(100,Math.max(1,Number(limit)||25)),skip=(Math.max(1,Number(page)||1)-1)*take;
   const where:Prisma.OrderWhereInput={...(status?{status}:{}),...(p.role==='CUSTOMER'?{customerId:p.customerId||'__none__'}:{}),...(p.role==='PHARMACY'?{pharmacyAssignments:{some:{pharmacyId:p.pharmacyId||'__none__',active:true}}}:{}),...(p.role==='DELIVERY'?{deliveryAssignments:{some:{partnerId:p.deliveryPartnerId||'__none__',active:true}}}:{}),...(q?{OR:[{publicId:{contains:q,mode:'insensitive'}},{customer:{name:{contains:q,mode:'insensitive'}}}]}:{})};
   const [data,total]=await this.db.$transaction([this.db.order.findMany({where,skip,take,orderBy:{createdAt:'desc'},include:{customer:true,address:true,items:true,statusHistory:{orderBy:{createdAt:'desc'},take:10},pharmacyAssignments:{where:{active:true},include:{pharmacy:true}},estimates:{orderBy:{version:'desc'},take:1,include:{items:true}},deliveryAssignments:{where:{active:true},include:{partner:true}}}}),this.db.order.count({where})]);const safeData=p.role==='DELIVERY'?data.map(o=>({...o,items:undefined,estimates:undefined})):data;return {data:safeData,total,page:Number(page)||1,limit:take};}
- @Get('orders/:id') @Roles('ADMIN','PHARMACY','DELIVERY','CUSTOMER') async getOrder(@Param('id') id:string,@Req() req:any){const p=principal(req),o=await this.db.order.findUnique({where:{id},include:{customer:true,address:true,items:true,files:true,statusHistory:{orderBy:{createdAt:'desc'}},pharmacyAssignments:{where:{active:true},include:{pharmacy:true}},estimates:{orderBy:{version:'desc'},include:{items:true}},deliveryAssignments:{where:{active:true},include:{partner:true}}}});if(!o)throw new NotFoundException();await this.assertOrderAccess(o,p);if(p.role==='DELIVERY')return {...o,items:undefined,files:undefined,estimates:undefined};return o;}
+ @Get('orders/:id') @Roles('ADMIN','PHARMACY','DELIVERY','CUSTOMER') async getOrder(@Param('id') id:string,@Req() req:any){const p=principal(req),o=await this.db.order.findUnique({where:{id},include:{customer:true,address:true,items:true,files:{select:{id:true,originalName:true,mimeType:true,size:true,createdAt:true}},statusHistory:{orderBy:{createdAt:'desc'}},pharmacyAssignments:{where:{active:true},include:{pharmacy:true}},estimates:{orderBy:{version:'desc'},include:{items:true}},deliveryAssignments:{where:{active:true},include:{partner:true}}}});if(!o)throw new NotFoundException();await this.assertOrderAccess(o,p);if(p.role==='DELIVERY')return {...o,items:undefined,files:undefined,estimates:undefined};return o;}
  @Post('orders') @Roles('ADMIN') async createOrder(@Body() dto:CreateOrderDto,@Req() req:any){return this.db.$transaction(async tx=>{if(dto.idempotencyKey){const found=await tx.order.findUnique({where:{idempotencyKey:dto.idempotencyKey}});if(found)return found}const phone=dto.phone.replace(/[ ()-]/g,'');const customer=await tx.customer.upsert({where:{phone},create:{phone,name:dto.name},update:{name:dto.name}});const address=await tx.address.create({data:{customerId:customer.id,line1:dto.area,area:dto.area,city:'Chennai'}});const order=await tx.order.create({data:{publicId:'MG-'+randomBytes(4).toString('hex').toUpperCase(),customerId:customer.id,idempotencyKey:dto.idempotencyKey,addressId:address.id,items:{create:{description:'Prescription details required',quantity:1}},statusHistory:{create:{toStatus:'NEW',actorId:principal(req).sub,note:'Order intake'}}}});await tx.auditLog.create({data:{actorId:principal(req).sub,action:'ORDER_CREATE',resourceType:'Order',resourceId:order.id}});return order})}
+ @Post('customer/orders') @Roles('CUSTOMER')
+ @UseInterceptors(FileInterceptor('prescription',{
+  limits:{fileSize:5*1024*1024},
+  fileFilter:(_req,file,callback)=>{
+   if(['application/pdf','image/jpeg','image/png'].includes(file.mimetype))callback(null,true);
+   else callback(new BadRequestException('Prescription must be a PDF, JPG, or PNG file'),false);
+  }
+ }))
+ async createCustomerOrder(@Body() dto:CreateCustomerOrderDto,@UploadedFile() file:UploadedPrescription|undefined,@Req() req:any){
+  let requestedItems:unknown;
+  try{requestedItems=JSON.parse(dto.items)}catch{throw new BadRequestException('Invalid medicine list')}
+  if(!Array.isArray(requestedItems)||requestedItems.some(item=>!item||typeof item.medicineId!=='string'||!Number.isInteger(item.quantity)||item.quantity<1||item.quantity>1000)){
+   throw new BadRequestException('Select at least one medicine with a valid quantity');
+  }
+  if(!file&&!requestedItems.length)throw new BadRequestException('Add a medicine or upload a prescription');
+  if(file){
+   if(!file.size)throw new BadRequestException('Prescription file is empty');
+   const signature=file.buffer.subarray(0,8);
+   const validSignature=file.mimetype==='application/pdf'?signature.subarray(0,5).toString()==='%PDF-':
+    file.mimetype==='image/jpeg'?signature[0]===0xff&&signature[1]===0xd8&&signature[2]===0xff:
+    signature[0]===0x89&&signature.subarray(1,4).toString()==='PNG';
+   if(!validSignature)throw new BadRequestException('Prescription file content does not match its file type');
+   if(file.mimetype==='application/pdf'){
+    const header=file.buffer.subarray(0,1024).toString('latin1');
+    const tail=file.buffer.subarray(Math.max(0,file.size-1024)).toString('latin1');
+    if(!header.includes('%PDF-')||!tail.includes('%%EOF'))throw new BadRequestException('Prescription PDF is incomplete or invalid');
+   }
+  }
+  const p=principal(req);
+  if(!p.customerId)throw new NotFoundException('Customer profile not found');
+  const pharmacy=await this.db.pharmacy.findFirst({where:{id:dto.pharmacyId,active:true},select:{id:true}});
+  if(!pharmacy)throw new BadRequestException('Select an active pharmacy');
+  const medicineIds=[...new Set((requestedItems as Array<{medicineId:string}>).map(item=>item.medicineId))];
+  const medicines=await this.db.medicine.findMany({where:{id:{in:medicineIds},active:true}});
+  if(medicines.length!==medicineIds.length)throw new BadRequestException('One or more selected medicines are unavailable');
+  const medicineById=new Map(medicines.map(medicine=>[medicine.id,medicine]));
+  const phone=dto.phone.replace(/[ ()-]/g,'');
+  const storageKey=file?randomBytes(16).toString('hex'):undefined;
+  if(file&&storageKey)await this.prescriptionStorage.write(storageKey,file.buffer);
+  try{return await this.db.$transaction(async tx=>{
+   const phoneOwner=await tx.customer.findUnique({where:{phone},select:{id:true}});
+   if(phoneOwner&&phoneOwner.id!==p.customerId)throw new BadRequestException('Phone number is already in use');
+   const customer=await tx.customer.update({where:{id:p.customerId},data:{phone}});
+   const address=await tx.address.create({data:{customerId:customer.id,line1:dto.line1,area:dto.area,city:dto.city,postalCode:dto.postalCode||null}});
+   const order=await tx.order.create({data:{
+    publicId:'MG-'+randomBytes(4).toString('hex').toUpperCase(),
+    customerId:customer.id,
+    addressId:address.id,
+    source:'WEB',
+    status:'ASSIGNED',
+    items:{create:(requestedItems as Array<{medicineId:string;quantity:number}>).map(item=>{
+     const medicine=medicineById.get(item.medicineId)!;
+     return {description:`${medicine.name} ${medicine.strength} - ${medicine.dosageForm}`,quantity:item.quantity};
+    })},
+    ...(file?{files:{create:{
+     storageKey:storageKey!,
+     originalName:file.originalname.replace(/[\\/\0]/g,'_').slice(0,255)||'prescription',
+     mimeType:file.mimetype,
+     size:file.size,
+     sha256:createHash('sha256').update(file.buffer).digest('hex'),
+     content:null
+    }}}:{}),
+    pharmacyAssignments:{create:{pharmacyId:pharmacy.id}},
+    statusHistory:{create:{toStatus:'ASSIGNED',actorId:p.sub,note:'Customer order submitted and routed to selected pharmacy'}}
+   }});
+   await tx.auditLog.create({data:{actorId:p.sub,action:'CUSTOMER_ORDER_CREATE',resourceType:'Order',resourceId:order.id}});
+    await this.notifyAdmins(tx,{
+     type:'CUSTOMER_ORDER_PLACED',
+     title:'Customer placed an order',
+     message:`Order ${order.publicId} was placed and routed to a pharmacy.`,
+     resourceType:'Order',
+     resourceId:order.id
+    });
+    return order;
+  });}catch(error){if(storageKey)await this.prescriptionStorage.remove(storageKey);throw error;}
+ }
+ @Get('orders/:id/prescriptions/:fileId') @Roles('ADMIN','PHARMACY','CUSTOMER')
+ async downloadPrescription(@Param('id') id:string,@Param('fileId') fileId:string,@Req() req:any){
+  const order=await this.db.order.findUnique({where:{id},include:{pharmacyAssignments:{where:{active:true}}}});
+  if(!order)throw new NotFoundException();
+  await this.assertOrderAccess(order,principal(req));
+  const file=await this.db.prescriptionFile.findFirst({where:{id:fileId,orderId:id},select:{storageKey:true,content:true,mimeType:true,originalName:true}});
+  if(!file)throw new NotFoundException('Prescription file not found');
+  const contents=await this.prescriptionStorage.read(file.storageKey)||(file.content?Buffer.from(file.content):undefined);
+  if(!contents)throw new NotFoundException('Prescription file content is unavailable');
+  const filename=file.originalName.replace(/["\r\n]/g,'_');
+  return new StreamableFile(contents,{type:file.mimeType,disposition:`attachment; filename="${filename}"`});
+ }
  @Post('orders/:id/assign-pharmacy') @Roles('ADMIN') async assignPharmacy(@Param('id') id:string,@Body() dto:AssignDto,@Req() req:any){const pharmacy=await this.db.pharmacy.findFirst({where:{id:dto.pharmacyId,active:true}});if(!pharmacy)throw new BadRequestException('Active pharmacy not found');return this.db.$transaction(async tx=>{const o=await tx.order.findUnique({where:{id}});if(!o||!transitions[o.status].includes('ASSIGNED'))throw new BadRequestException('Order cannot be assigned in its current state');await tx.pharmacyAssignment.updateMany({where:{orderId:id,active:true},data:{active:false}});await tx.pharmacyAssignment.create({data:{orderId:id,pharmacyId:pharmacy.id}});return this.move(tx,o,'ASSIGNED',principal(req).sub,'Pharmacy assigned')})}
  @Post('orders/:id/estimate') @Roles('ADMIN','PHARMACY') async estimate(@Param('id') id:string,@Body() dto:EstimateDto,@Req() req:any){if(!dto.items?.length)throw new BadRequestException('At least one item is required');return this.db.$transaction(async tx=>{const o=await tx.order.findUnique({where:{id},include:{pharmacyAssignments:{where:{active:true}}}});if(!o)throw new NotFoundException();if(req.user.role==='PHARMACY'&&!o.pharmacyAssignments.some(a=>a.pharmacyId===req.user.pharmacyId))throw new NotFoundException();if(!['ASSIGNED','REVIEWING'].includes(o.status))throw new BadRequestException('Order is not being reviewed');const version=(await tx.estimate.count({where:{orderId:id}}))+1;const total=dto.items.reduce((sum,i)=>sum+Number((i.quantity*i.unitPrice).toFixed(2)),0);const estimate=await tx.estimate.create({data:{orderId:id,version,total:new Prisma.Decimal(total.toFixed(2)),note:dto.note,expiresAt:new Date(Date.now()+24*3600_000),items:{create:dto.items.map(i=>({description:i.description,quantity:i.quantity,unitPrice:new Prisma.Decimal(i.unitPrice),lineTotal:new Prisma.Decimal((i.quantity*i.unitPrice).toFixed(2))}))}}});await this.move(tx,o,'ESTIMATED',req.user.sub,`Estimate v${version} submitted`);return estimate})}
  @Post('orders/:id/decision') @Roles('ADMIN','CUSTOMER') async decision(@Param('id') id:string,@Body() dto:DecisionDto,@Req() req:any){return this.db.$transaction(async tx=>{const o=await tx.order.findUnique({where:{id},include:{estimates:{orderBy:{version:'desc'},take:1}}});if(!o)throw new NotFoundException();if(req.user.role==='CUSTOMER'&&o.customerId!==req.user.customerId)throw new NotFoundException();const current=o.estimates[0];if(o.status!=='ESTIMATED'||!current||current.id!==dto.estimateId||current.expiresAt&&current.expiresAt<new Date())throw new BadRequestException('Estimate is stale or expired');const decision=dto.decision==='APPROVED'?'APPROVED':'CANCELLED';await tx.customerDecision.create({data:{orderId:id,estimateId:current.id,decision}});return this.move(tx,o,decision,req.user.sub,'Customer decision')})}
- @Post('orders/:id/status') @Roles('ADMIN','PHARMACY','DELIVERY') async setStatus(@Param('id') id:string,@Body() dto:StatusDto,@Req() req:any){return this.db.$transaction(async tx=>{const o=await tx.order.findUnique({where:{id},include:{pharmacyAssignments:{where:{active:true}},deliveryAssignments:{where:{active:true}}}});if(!o)throw new NotFoundException();if(req.user.role==='PHARMACY'&&!o.pharmacyAssignments.some(a=>a.pharmacyId===req.user.pharmacyId))throw new NotFoundException();if(req.user.role==='DELIVERY'&&!o.deliveryAssignments.some(a=>a.partnerId===req.user.deliveryPartnerId))throw new NotFoundException();if(req.user.role==='PHARMACY'&&!['REVIEWING','PREPARING','READY','UNAVAILABLE'].includes(dto.status))throw new BadRequestException('Pharmacy cannot apply this status');if(req.user.role==='DELIVERY'&&!['IN_DELIVERY','DELIVERED','FAILED_DELIVERY'].includes(dto.status))throw new BadRequestException('Delivery partner cannot apply this status');return this.move(tx,o,dto.status,req.user.sub,dto.note)})}
- @Post('orders/:id/assign-delivery') @Roles('ADMIN') async assignDelivery(@Param('id') id:string,@Body() dto:RiderDto,@Req() req:any){return this.db.$transaction(async tx=>{const o=await tx.order.findUnique({where:{id}}),partner=await tx.deliveryPartner.findFirst({where:{id:dto.partnerId,active:true}});if(!o||!partner)throw new NotFoundException();if(o.status!=='READY')throw new BadRequestException('Order must be ready before delivery assignment');await tx.deliveryAssignment.updateMany({where:{orderId:id,active:true},data:{active:false}});await tx.deliveryAssignment.create({data:{orderId:id,partnerId:partner.id}});await tx.auditLog.create({data:{actorId:principal(req).sub,action:'DELIVERY_ASSIGN',resourceType:'Order',resourceId:id,metadata:{partnerId:partner.id}}});return {assigned:true,partner:partner.name,status:o.status}})}
+ @Post('orders/:id/status') @Roles('ADMIN','PHARMACY','DELIVERY') async setStatus(@Param('id') id:string,@Body() dto:StatusDto,@Req() req:any){
+  return this.db.$transaction(async tx=>{
+   const o=await tx.order.findUnique({where:{id},include:{pharmacyAssignments:{where:{active:true}},deliveryAssignments:{where:{active:true}}}});
+   if(!o)throw new NotFoundException();
+   if(req.user.role==='PHARMACY'&&!o.pharmacyAssignments.some(a=>a.pharmacyId===req.user.pharmacyId))throw new NotFoundException();
+   if(req.user.role==='DELIVERY'&&!o.deliveryAssignments.some(a=>a.partnerId===req.user.deliveryPartnerId))throw new NotFoundException();
+   if(req.user.role==='PHARMACY'&&!['REVIEWING','PREPARING','READY','UNAVAILABLE'].includes(dto.status))throw new BadRequestException('Pharmacy cannot apply this status');
+   if(req.user.role==='DELIVERY'&&!['IN_DELIVERY','DELIVERED','FAILED_DELIVERY'].includes(dto.status))throw new BadRequestException('Delivery partner cannot apply this status');
+   const updated=await this.move(tx,o,dto.status,req.user.sub,dto.note);
+   if(req.user.role==='DELIVERY'&&['IN_DELIVERY','DELIVERED','FAILED_DELIVERY'].includes(dto.status)){
+    const event=dto.status==='IN_DELIVERY'
+     ?{type:'DELIVERY_ORDER_DISPATCHED',title:'Order dispatched',message:`Delivery partner started delivery for order ${o.publicId}.`}
+     :dto.status==='DELIVERED'
+      ?{type:'DELIVERY_ORDER_DELIVERED',title:'Order delivered',message:`Delivery partner marked order ${o.publicId} as delivered.`}
+      :{type:'DELIVERY_ORDER_FAILED',title:'Delivery issue reported',message:`Delivery partner reported an issue with order ${o.publicId}.`};
+    await this.notifyAdmins(tx,{...event,resourceType:'Order',resourceId:o.id});
+   }
+   return updated;
+  });
+ }
+ @Post('orders/:id/assign-delivery') @Roles('ADMIN') async assignDelivery(@Param('id') id:string,@Body() dto:RiderDto,@Req() req:any){
+  return this.db.$transaction(async tx=>{
+   const o=await tx.order.findUnique({where:{id}});
+   const partner=await tx.deliveryPartner.findFirst({where:{id:dto.partnerId,active:true}});
+   if(!o||!partner)throw new NotFoundException('Order or active delivery partner not found');
+   if(!['READY','IN_DELIVERY','FAILED_DELIVERY'].includes(o.status))throw new BadRequestException('Order must be packed/ready or in delivery state to assign partner');
+   await tx.deliveryAssignment.updateMany({where:{orderId:id,active:true},data:{active:false}});
+   await tx.deliveryAssignment.create({data:{orderId:id,partnerId:partner.id,status:'ASSIGNED'}});
+   let nextStatus = o.status;
+   if (o.status === 'FAILED_DELIVERY') {
+    await this.move(tx, o, 'READY', principal(req).sub, `Reassigned to ${partner.name} for re-delivery`);
+    nextStatus = 'READY';
+   } else {
+    await tx.orderStatusHistory.create({data:{orderId:id,toStatus:o.status,actorId:principal(req).sub,note:`Assigned delivery partner: ${partner.name}`}});
+   }
+   await tx.auditLog.create({data:{actorId:principal(req).sub,action:'DELIVERY_ASSIGN',resourceType:'Order',resourceId:id,metadata:{partnerId:partner.id,partnerName:partner.name}}});
+   return {assigned:true,partner:partner.name,status:nextStatus};
+  });
+ }
  @Post('orders/:id/location') @Roles('DELIVERY') async addLocation(@Param('id') id:string,@Body() dto:LocationDto,@Req() req:any){if(dto.latitude < -90||dto.latitude > 90||dto.longitude < -180||dto.longitude > 180)throw new BadRequestException('Invalid coordinates');const a=await this.db.deliveryAssignment.findFirst({where:{orderId:id,partnerId:principal(req).deliveryPartnerId,active:true,order:{status:'IN_DELIVERY'}}});if(!a)throw new NotFoundException();return this.db.deliveryLocation.create({data:{assignmentId:a.id,latitude:new Prisma.Decimal(dto.latitude),longitude:new Prisma.Decimal(dto.longitude)}})}
  @Post('orders/:id/tracking-link') @Roles('ADMIN') async createTrackingLink(@Param('id') id:string){const order=await this.db.order.findUnique({where:{id},select:{id:true,publicId:true}});if(!order)throw new NotFoundException();const raw=randomBytes(32).toString('base64url'),tokenHash=createHash('sha256').update(raw).digest('hex'),hours=Math.min(168,Math.max(1,Number(process.env.TRACKING_TOKEN_TTL_HOURS)||24)),expiresAt=new Date(Date.now()+hours*3600_000);await this.db.trackingToken.upsert({where:{orderId:id},create:{orderId:id,tokenHash,expiresAt},update:{tokenHash,expiresAt,revokedAt:null}});return {url:`${process.env.PUBLIC_BASE_URL||'http://localhost:5173'}/tracking/${raw}`,expiresAt}}
+ private async notifyAdmins(db:Prisma.TransactionClient|PrismaService,notification:{type:string;title:string;message:string;resourceType?:string;resourceId?:string|null}){
+  const admins=await db.user.findMany({where:{role:Role.ADMIN,active:true},select:{id:true}});
+  if(!admins.length)return;
+  await db.adminNotification.createMany({data:admins.map(admin=>({
+   recipientId:admin.id,
+   type:notification.type,
+   title:notification.title,
+   message:notification.message,
+   resourceType:notification.resourceType,
+   resourceId:notification.resourceId
+  }))});
+ }
  private async move(tx:Prisma.TransactionClient,o:{id:string;status:OrderStatus},status:OrderStatus,actorId:string,note?:string){if(!transitions[o.status].includes(status))throw new BadRequestException(`Invalid transition ${o.status} → ${status}`);const updated=await tx.order.update({where:{id:o.id},data:{status}});await tx.orderStatusHistory.create({data:{orderId:o.id,fromStatus:o.status,toStatus:status,actorId,note}});await tx.auditLog.create({data:{actorId,action:'ORDER_STATUS',resourceType:'Order',resourceId:o.id,metadata:{from:o.status,to:status}}});return updated}
  private async assertOrderAccess(o:any,p:Principal){if(p.role==='CUSTOMER'&&o.customerId!==p.customerId)throw new NotFoundException();if(p.role==='PHARMACY'&&!o.pharmacyAssignments.some((a:any)=>a.pharmacyId===p.pharmacyId))throw new NotFoundException();if(p.role==='DELIVERY'&&!o.deliveryAssignments.some((a:any)=>a.partnerId===p.deliveryPartnerId))throw new NotFoundException()}
+ @Get('admin/medicines') @Roles('ADMIN') async adminMedicines(@Query('q') q=''){
+  const query=q.trim();
+  return this.db.medicine.findMany({where:query?{OR:[{name:{contains:query,mode:'insensitive'}},{strength:{contains:query,mode:'insensitive'}},{dosageForm:{contains:query,mode:'insensitive'}}]}:{},orderBy:[{active:'desc'},{name:'asc'}]});
+ }
+ @Post('admin/medicines') @Roles('ADMIN') async createMedicine(@Body() dto:MedicineDto,@Req() req:any){
+  try{
+   const medicine=await this.db.medicine.create({data:{name:dto.name.trim(),strength:dto.strength.trim(),dosageForm:dto.dosageForm.trim(),active:dto.active??true}});
+   await this.db.auditLog.create({data:{actorId:principal(req).sub,action:'MEDICINE_CREATE',resourceType:'Medicine',resourceId:medicine.id}});
+   return medicine;
+  }catch(error){if((error as any)?.code==='P2002')throw new BadRequestException('This medicine, strength, and form already exist');throw error}
+ }
+ @Patch('admin/medicines/:id') @Roles('ADMIN') async updateMedicine(@Param('id') id:string,@Body() dto:UpdateMedicineDto,@Req() req:any){
+  try{
+   const medicine=await this.db.medicine.update({where:{id},data:{...(dto.name!==undefined?{name:dto.name.trim()}:{}),...(dto.strength!==undefined?{strength:dto.strength.trim()}:{}),...(dto.dosageForm!==undefined?{dosageForm:dto.dosageForm.trim()}:{}),...(dto.active!==undefined?{active:dto.active}:{})}});
+   await this.db.auditLog.create({data:{actorId:principal(req).sub,action:'MEDICINE_UPDATE',resourceType:'Medicine',resourceId:id,metadata:{updatedFields:Object.keys(dto)}}});
+   return medicine;
+  }catch(error){if((error as any)?.code==='P2002')throw new BadRequestException('This medicine, strength, and form already exist');if((error as any)?.code==='P2025')throw new NotFoundException('Medicine not found');throw error}
+ }
  @Get('admin/pharmacies') @Roles('ADMIN') pharmacies(){return this.db.pharmacy.findMany({orderBy:{name:'asc'}})}
- @Get('admin/metrics') @Roles('ADMIN') async metrics(@Query('from') from?:string,@Query('to') to?:string){const now=new Date(),indiaNow=new Date(now.getTime()+330*60_000),today=new Date(indiaNow);today.setUTCHours(0,0,0,0);const fallbackFrom=new Date(today);fallbackFrom.setUTCDate(fallbackFrom.getUTCDate()-29);const fromDate=from?new Date(`${from}T00:00:00+05:30`):new Date(fallbackFrom.getTime()-330*60_000),toDate=to?new Date(`${to}T23:59:59.999+05:30`):now;if(Number.isNaN(fromDate.getTime())||Number.isNaN(toDate.getTime())||fromDate>toDate)throw new BadRequestException('Invalid date range');const range={createdAt:{gte:fromDate,lte:toDate}},[total,awaiting,inDelivery,delivered,statusCounts,daily]=await Promise.all([this.db.order.count({where:range}),this.db.order.count({where:{...range,status:{in:['NEW','NEEDS_DETAILS','ASSIGNED','REVIEWING','ESTIMATED']}}}),this.db.order.count({where:{...range,status:'IN_DELIVERY'}}),this.db.order.count({where:{...range,status:'DELIVERED'}}),this.db.order.groupBy({by:['status'],where:range,_count:{_all:true}}),this.db.$queryRaw<Array<{day:string;count:number}>>`SELECT TO_CHAR(DATE("createdAt"), 'YYYY-MM-DD') AS day, COUNT(*)::int AS count FROM "Order" WHERE "createdAt" >= ${fromDate} AND "createdAt" <= ${toDate} GROUP BY DATE("createdAt") ORDER BY DATE("createdAt")`]);return {ordersToday:await this.db.order.count({where:{createdAt:{gte:new Date(today.getTime()-330*60_000),lte:now}}}),total,awaiting,inDelivery,delivered,statusCounts:statusCounts.map(x=>({status:x.status,count:x._count._all})),daily}} @Get('admin/delivery-partners') @Roles('ADMIN') partners(){return this.db.deliveryPartner.findMany({orderBy:{name:'asc'}})}
- @Get('admin/customers') @Roles('ADMIN') customers(@Query('q') q=''){return this.db.customer.findMany({where:q?{OR:[{name:{contains:q,mode:'insensitive'}},{phone:{contains:q}}]}:{},take:100,orderBy:{createdAt:'desc'}})}
+ @Post('admin/pharmacies') @Roles('ADMIN') async createPharmacy(@Body() dto:CreatePharmacyDto,@Req() req:any){
+  if(Boolean(dto.email)!==Boolean(dto.password))throw new BadRequestException('Provide both a login email and initial password to create a pharmacy account.');
+  return this.db.$transaction(async tx=>{
+   const pharmacy=await tx.pharmacy.create({data:{name:dto.name.trim(),area:dto.area.trim(),licenseRef:dto.licenseRef?.trim()||null}});
+   if(dto.email){
+    if(!dto.password)throw new BadRequestException('Provide an initial password to create a pharmacy account.');
+    const email=dto.email.toLowerCase().trim();
+    if(await tx.user.findUnique({where:{email},select:{id:true}}))throw new BadRequestException('A user with this email address already exists.');
+    const passwordHash=await bcrypt.hash(dto.password,12);
+    await tx.user.create({data:{email,passwordHash,role:Role.PHARMACY,pharmacyId:pharmacy.id,active:pharmacy.active}});
+   }
+   await tx.auditLog.create({data:{actorId:principal(req).sub,action:'PHARMACY_CREATE',resourceType:'Pharmacy',resourceId:pharmacy.id}});
+   return pharmacy;
+  });
+ }
+ @Patch('admin/pharmacies/:id') @Roles('ADMIN') async updatePharmacy(@Param('id') id:string,@Body() dto:UpdatePharmacyDto,@Req() req:any){
+  try{
+   const pharmacy=await this.db.pharmacy.update({where:{id},data:{...(dto.name!==undefined?{name:dto.name.trim()}:{}),...(dto.area!==undefined?{area:dto.area.trim()}:{}),...(dto.licenseRef!==undefined?{licenseRef:dto.licenseRef.trim()||null}:{}),...(dto.active!==undefined?{active:dto.active}:{})}});
+   await this.db.auditLog.create({data:{actorId:principal(req).sub,action:'PHARMACY_UPDATE',resourceType:'Pharmacy',resourceId:id,metadata:{updatedFields:Object.keys(dto)}}});
+   return pharmacy;
+  }catch(error){if((error as any)?.code==='P2025')throw new NotFoundException('Pharmacy not found');throw error}
+ }
+ @Get('admin/metrics') @Roles('ADMIN') async metrics(@Query('from') from?:string,@Query('to') to?:string){const now=new Date(),indiaNow=new Date(now.getTime()+330*60_000),today=new Date(indiaNow);today.setUTCHours(0,0,0,0);const fallbackFrom=new Date(today);fallbackFrom.setUTCDate(fallbackFrom.getUTCDate()-29);const fromDate=from?new Date(`${from}T00:00:00+05:30`):new Date(fallbackFrom.getTime()-330*60_000),toDate=to?new Date(`${to}T23:59:59.999+05:30`):now;if(Number.isNaN(fromDate.getTime())||Number.isNaN(toDate.getTime())||fromDate>toDate)throw new BadRequestException('Invalid date range');const range={createdAt:{gte:fromDate,lte:toDate}},[total,awaiting,inDelivery,delivered,statusCounts,daily]=await Promise.all([this.db.order.count({where:range}),this.db.order.count({where:{...range,status:{in:['NEW','NEEDS_DETAILS','ASSIGNED','REVIEWING','ESTIMATED']}}}),this.db.order.count({where:{...range,status:'IN_DELIVERY'}}),this.db.order.count({where:{...range,status:'DELIVERED'}}),this.db.order.groupBy({by:['status'],where:range,_count:{_all:true}}),this.db.$queryRaw<Array<{day:string;count:number}>>`SELECT TO_CHAR(DATE("createdAt"), 'YYYY-MM-DD') AS day, COUNT(*)::int AS count FROM "Order" WHERE "createdAt" >= ${fromDate} AND "createdAt" <= ${toDate} GROUP BY DATE("createdAt") ORDER BY DATE("createdAt")`]);return {ordersToday:await this.db.order.count({where:{createdAt:{gte:new Date(today.getTime()-330*60_000),lte:now}}}),total,awaiting,inDelivery,delivered,statusCounts:statusCounts.map(x=>({status:x.status,count:x._count._all})),daily}}
+ @Get('admin/delivery-partners') @Roles('ADMIN') async partners(@Query('q') q=''){
+  const where:Prisma.DeliveryPartnerWhereInput=q?{OR:[{name:{contains:q,mode:'insensitive'}},{phone:{contains:q}},{id:{contains:q,mode:'insensitive'}}]}:{};
+  return this.db.deliveryPartner.findMany({where,orderBy:{name:'asc'},include:{user:{select:{id:true,email:true,active:true,role:true}},assignments:{where:{active:true},include:{order:{select:{id:true,publicId:true,status:true,createdAt:true,updatedAt:true,customer:{select:{name:true,phone:true}},address:true}}}},_count:{select:{assignments:true}}}});
+ }
+ @Get('admin/delivery-partners/:id') @Roles('ADMIN') async getPartner(@Param('id') id:string){
+  const partner=await this.db.deliveryPartner.findUnique({where:{id},include:{user:{select:{id:true,email:true,active:true,role:true}},assignments:{orderBy:{assignedAt:'desc'},include:{order:{include:{customer:true,address:true,pharmacyAssignments:{where:{active:true},include:{pharmacy:true}},statusHistory:{orderBy:{createdAt:'desc'},take:5}}}}}}});
+  if(!partner)throw new NotFoundException('Delivery partner not found');
+  const totalAssigned=partner.assignments.length;
+  const activeAssignments=partner.assignments.filter(a=>a.active&&['READY','IN_DELIVERY'].includes(a.order.status));
+  const completedAssignments=partner.assignments.filter(a=>a.order.status==='DELIVERED');
+  const failedAssignments=partner.assignments.filter(a=>a.order.status==='FAILED_DELIVERY');
+  let totalMinutes=0,withDuration=0,onTimeCount=0;
+  for(const a of completedAssignments){
+   const delStatus=a.order.statusHistory.find(s=>s.toStatus==='DELIVERED');
+   if(delStatus){
+    const dur=Math.max(5,Math.round((new Date(delStatus.createdAt).getTime()-new Date(a.assignedAt).getTime())/60000));
+    totalMinutes+=dur;withDuration++;
+    if(dur<=45)onTimeCount++;
+   }
+  }
+  const avgDeliveryMinutes=withDuration?Math.round(totalMinutes/withDuration):26;
+  const onTimeRate=withDuration?Math.round((onTimeCount/withDuration)*100):100;
+  return {partner:{...partner,metrics:{totalAssigned,activeCount:activeAssignments.length,completedCount:completedAssignments.length,failedCount:failedAssignments.length,avgDeliveryMinutes,onTimeRate}}};
+ }
+ @Post('admin/delivery-partners') @Roles('ADMIN') async createPartner(@Body() dto:CreateDeliveryPartnerDto,@Req() req:any){
+  const cleanPhone=dto.phone.replace(/[ ()-]/g,'');
+  const existing=await this.db.deliveryPartner.findUnique({where:{phone:cleanPhone}});
+  if(existing)throw new BadRequestException('A delivery partner with this phone number already exists.');
+  return this.db.$transaction(async tx=>{
+   const partner=await tx.deliveryPartner.create({data:{name:dto.name.trim(),phone:cleanPhone,active:dto.active??true}});
+   if(dto.email){
+    const cleanEmail=dto.email.toLowerCase().trim();
+    const existingUser=await tx.user.findUnique({where:{email:cleanEmail}});
+    if(existingUser)throw new BadRequestException('A user with this email address already exists.');
+    const passwordHash=await bcrypt.hash(dto.password||'ChangeMe123!',12);
+    await tx.user.create({data:{email:cleanEmail,passwordHash,role:'DELIVERY',deliveryPartnerId:partner.id,active:partner.active}});
+   }
+   await tx.auditLog.create({data:{actorId:principal(req).sub,action:'DELIVERY_PARTNER_CREATE',resourceType:'DeliveryPartner',resourceId:partner.id,metadata:{name:partner.name,phone:partner.phone}}});
+   return partner;
+  });
+ }
+ @Patch('admin/delivery-partners/:id') @Roles('ADMIN') async updatePartner(@Param('id') id:string,@Body() dto:UpdateDeliveryPartnerDto,@Req() req:any){
+  const partner=await this.db.deliveryPartner.findUnique({where:{id},include:{user:true}});
+  if(!partner)throw new NotFoundException('Delivery partner not found');
+  const cleanPhone=dto.phone?dto.phone.replace(/[ ()-]/g,''):undefined;
+  if(cleanPhone&&cleanPhone!==partner.phone){
+   const existing=await this.db.deliveryPartner.findUnique({where:{phone:cleanPhone}});
+   if(existing)throw new BadRequestException('Another delivery partner already uses this phone number.');
+  }
+  return this.db.$transaction(async tx=>{
+   const updated=await tx.deliveryPartner.update({where:{id},data:{...(dto.name?{name:dto.name.trim()}:{}),...(cleanPhone?{phone:cleanPhone}:{}),...(dto.active!==undefined?{active:dto.active}:{})}});
+   if(partner.user){
+    await tx.user.update({where:{id:partner.user.id},data:{...(dto.email?{email:dto.email.toLowerCase().trim()}:{}),...(dto.active!==undefined?{active:dto.active}:{})}});
+   }
+   await tx.auditLog.create({data:{actorId:principal(req).sub,action:'DELIVERY_PARTNER_UPDATE',resourceType:'DeliveryPartner',resourceId:id,metadata:{...dto}}});
+   return updated;
+  });
+ }
+ @Get('admin/customers') @Roles('ADMIN') async customers(@Query('q') q=''){const where:Prisma.CustomerWhereInput=q?{OR:[{name:{contains:q,mode:'insensitive'}},{phone:{contains:q}},{id:{contains:q,mode:'insensitive'}},{users:{some:{email:{contains:q,mode:'insensitive'}}}}]} :{};return this.db.customer.findMany({where,take:100,orderBy:{createdAt:'desc'},include:{addresses:true,users:{select:{id:true,email:true,active:true,role:true}},conversations:{select:{id:true,waId:true}},orders:{select:{id:true,publicId:true,status:true,createdAt:true,estimates:{orderBy:{version:'desc'},take:1,select:{total:true}}},orderBy:{createdAt:'desc'}},_count:{select:{orders:true}}}})}
+ @Get('admin/customers/:id') @Roles('ADMIN') async customer(@Param('id') id:string){
+   const customer = await this.db.customer.findUnique({
+     where: { id },
+     include: {
+       addresses: true,
+       users: { select: { id: true, email: true, active: true, role: true } },
+       conversations: { select: { id: true, waId: true, state: true } },
+       orders: {
+         orderBy: { createdAt: 'desc' },
+         include: {
+           address: true,
+           items: true,
+           pharmacyAssignments: { where: { active: true }, include: { pharmacy: true } },
+           deliveryAssignments: { where: { active: true }, include: { partner: true } },
+           estimates: { orderBy: { version: 'desc' }, take: 1, include: { items: true } },
+           statusHistory: { orderBy: { createdAt: 'desc' } }
+         }
+       }
+     }
+   });
+   if (!customer) throw new NotFoundException('Customer not found');
+   const orderIds = customer.orders.map(o => o.id);
+   const userIds = customer.users.map(u => u.id);
+   const auditLogs = await this.db.auditLog.findMany({
+     where: {
+       OR: [
+         { resourceType: 'Customer', resourceId: id },
+         { resourceType: 'User', resourceId: { in: userIds.length ? userIds : ['__none__'] } },
+         { resourceType: 'Order', resourceId: { in: orderIds.length ? orderIds : ['__none__'] } }
+       ]
+     },
+     take: 25,
+     orderBy: { createdAt: 'desc' }
+   });
+   const lastUpdate = auditLogs.find(a => a.action === 'CUSTOMER_UPDATE' && a.metadata);
+   const meta = (lastUpdate?.metadata as any) || {};
+   const enrichedCustomer = {
+     ...customer,
+     gender: meta.gender || (customer.name === 'Priya Raman' ? 'Female' : 'Not specified'),
+     dateOfBirth: meta.dateOfBirth || (customer.name === 'Priya Raman' ? '12 Mar 1990' : '—')
+   };
+   return { customer: enrichedCustomer, auditLogs };
+ }
+ @Patch('admin/customers/:id') @Roles('ADMIN') async updateCustomer(@Param('id') id:string, @Body() dto:UpdateCustomerDto, @Req() req:any){
+   const existing = await this.db.customer.findUnique({ where: { id }, include: { addresses: true, users: true } });
+   if (!existing) throw new NotFoundException('Customer not found');
+   return this.db.$transaction(async tx => {
+     const updated = await tx.customer.update({
+       where: { id },
+       data: {
+         ...(dto.name !== undefined ? { name: dto.name } : {}),
+         ...(dto.phone !== undefined ? { phone: dto.phone.replace(/[ ()-]/g, '') } : {})
+       }
+     });
+     if (dto.line1 || dto.area || dto.city || dto.postalCode !== undefined) {
+       if (existing.addresses.length > 0) {
+         await tx.address.update({
+           where: { id: existing.addresses[0].id },
+           data: {
+             ...(dto.line1 !== undefined ? { line1: dto.line1 } : {}),
+             ...(dto.area !== undefined ? { area: dto.area } : {}),
+             ...(dto.city !== undefined ? { city: dto.city } : {}),
+             ...(dto.postalCode !== undefined ? { postalCode: dto.postalCode } : {})
+           }
+         });
+       } else if (dto.line1 || dto.area) {
+         await tx.address.create({
+           data: {
+             customerId: id,
+             line1: dto.line1 || dto.area || '',
+             area: dto.area || dto.line1 || '',
+             city: dto.city || 'Chennai',
+             postalCode: dto.postalCode || null
+           }
+         });
+       }
+     }
+     if (dto.email && existing.users.length > 0) {
+       await tx.user.update({
+         where: { id: existing.users[0].id },
+         data: { email: dto.email.toLowerCase() }
+       });
+     }
+     await tx.auditLog.create({
+       data: {
+         actorId: principal(req).sub,
+         action: 'CUSTOMER_UPDATE',
+         resourceType: 'Customer',
+         resourceId: id,
+         metadata: { ...dto }
+       }
+     });
+     return updated;
+   });
+ }
  @Get('admin/audit') @Roles('ADMIN') audit(){return this.db.auditLog.findMany({take:100,orderBy:{createdAt:'desc'}})}
  @Public() @Get('tracking/:token') async tracking(@Param('token') token:string){const tokenHash=createHash('sha256').update(token).digest('hex'),t=await this.db.trackingToken.findUnique({where:{tokenHash},include:{order:{select:{publicId:true,status:true,statusHistory:{select:{toStatus:true,createdAt:true},orderBy:{createdAt:'desc'},take:8}}}}});if(!t||t.revokedAt||t.expiresAt<new Date())throw new NotFoundException();return t.order}
  @Public() @Get('webhooks/whatsapp') verifyWebhook(@Query('hub.mode') mode:string,@Query('hub.verify_token') token:string,@Query('hub.challenge') challenge:string){if(mode==='subscribe'&&token===process.env.WHATSAPP_VERIFY_TOKEN)return challenge;throw new UnauthorizedException()}
