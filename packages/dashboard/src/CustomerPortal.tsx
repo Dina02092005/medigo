@@ -1,6 +1,6 @@
 import React, { useEffect, useState, type FormEvent, type ChangeEvent } from 'react';
 import './customer.css';
-import mascotLogo from './assets/medigo-mascot.png';
+import mascotLogo from './assets/medigo-mascot-transparent.png';
 
 type Session = { accessToken: string; user: { id: string; email: string; role: string } };
 type Medicine = { id: string; name: string; strength: string; dosageForm: string };
@@ -323,17 +323,19 @@ export default function CustomerPortal() {
         </div>
       )}
 
-      {/* Header Bar */}
+      {/* Floating Modern Web Header Bar */}
       <header className="customer-header">
         <div className="header-brand" onClick={() => setActiveTab('home')}>
-          <img src={mascotLogo} alt="Medigo" className="brand-mascot-thumb" />
+          <div className="brand-mascot-badge">
+            <img src={mascotLogo} alt="Medigo" className="brand-mascot-thumb" />
+          </div>
           <div className="brand-title-wrap">
             <h1 className="brand-title">MEDIGO</h1>
             {token && (
-              <button className="location-chip" onClick={() => setProfileModal(true)}>
-                <span>📍</span>
-                <span>{line1}, {area}</span>
-                <span>▼</span>
+              <button className="location-chip" onClick={() => setProfileModal(true)} title="Change delivery location">
+                <span className="location-pin-icon">📍</span>
+                <span className="location-text">{line1}, {area}</span>
+                <span className="location-arrow">▾</span>
               </button>
             )}
           </div>
@@ -341,15 +343,24 @@ export default function CustomerPortal() {
 
         {token && (
           <>
-            {/* Desktop Navigation */}
+            {/* Desktop Navigation Tabs */}
             <nav className="customer-desktop-nav">
-              <button className={`nav-tab-btn ${activeTab === 'home' ? 'active' : ''}`} onClick={() => setActiveTab('home')}>Home</button>
-              <button className={`nav-tab-btn ${activeTab === 'pharmacies' ? 'active' : ''}`} onClick={() => setActiveTab('pharmacies')}>Pharmacies</button>
-              <button className={`nav-tab-btn ${activeTab === 'request' ? 'active' : ''}`} onClick={() => setActiveTab('request')}>+ Request Medicines</button>
-              <button className={`nav-tab-btn ${activeTab === 'orders' ? 'active' : ''}`} onClick={() => setActiveTab('orders')}>
-                Orders {pendingEstimates.length > 0 && <span style={{ color: '#f39c12', fontWeight: 800 }}>({pendingEstimates.length})</span>}
+              <button className={`nav-tab-btn ${activeTab === 'home' ? 'active' : ''}`} onClick={() => setActiveTab('home')}>
+                Home
               </button>
-              <button className={`nav-tab-btn ${activeTab === 'tracking' ? 'active' : ''}`} onClick={() => setActiveTab('tracking')}>Live Tracking</button>
+              <button className={`nav-tab-btn ${activeTab === 'pharmacies' ? 'active' : ''}`} onClick={() => setActiveTab('pharmacies')}>
+                Pharmacies
+              </button>
+              <button className={`nav-tab-btn ${activeTab === 'request' ? 'active' : ''}`} onClick={() => setActiveTab('request')}>
+                <span className="nav-plus">+</span> Request Medicines
+              </button>
+              <button className={`nav-tab-btn ${activeTab === 'orders' ? 'active' : ''}`} onClick={() => setActiveTab('orders')}>
+                Orders {pendingEstimates.length > 0 && <span className="nav-badge-alert">{pendingEstimates.length}</span>}
+              </button>
+              <button className={`nav-tab-btn ${activeTab === 'tracking' ? 'active' : ''}`} onClick={() => setActiveTab('tracking')}>
+                {inDeliveryOrders.length > 0 && <span className="live-pulse-dot"></span>}
+                Live Tracking
+              </button>
             </nav>
 
             <div className="header-actions">
@@ -357,7 +368,7 @@ export default function CustomerPortal() {
                 <span>🔔</span>
                 {pendingEstimates.length > 0 && <span className="header-badge">{pendingEstimates.length}</span>}
               </button>
-              <div className="avatar-circle" title="Profile" onClick={() => setProfileModal(true)}>
+              <div className="avatar-circle" title="Customer Profile" onClick={() => setProfileModal(true)}>
                 {name ? name.charAt(0).toUpperCase() : 'C'}
               </div>
             </div>
@@ -448,130 +459,273 @@ export default function CustomerPortal() {
           <>
             {/* 3. HOME DASHBOARD TAB */}
             {activeTab === 'home' && (
-              <div>
+              <div className="home-dashboard-container">
+                {/* Hero Banner with Modern Aspect Ratio & Transparent Mascot Showcase */}
                 <div className="welcome-banner">
-                  <div>
-                    <div className="welcome-kicker">MEDIGO HEALTH PLATFORM</div>
+                  <div className="welcome-content">
+                    <div className="welcome-kicker-pill">
+                      <span>⚡ EXPRESS HEALTHCARE</span>
+                      <span className="pill-dot">•</span>
+                      <span>VERIFIED PHARMACIES</span>
+                    </div>
                     <h2 className="welcome-title">Hello, {name || 'Customer'}! 👋</h2>
                     <p className="welcome-sub">
-                      What medicines do you need today? Choose your pharmacy, request your medicines, and review the price before confirming.
+                      What medicines do you need today? Select your neighborhood pharmacy, request your medicines, and review transparent itemized price estimates before confirming.
                     </p>
-                    <button className="welcome-cta" onClick={() => setActiveTab('request')}>
-                      Request Medicines →
-                    </button>
-                  </div>
-                  <img src={mascotLogo} alt="Medigo Scooter" style={{ width: 140, height: 110, objectFit: 'contain' }} />
-                </div>
-
-                {/* In-flight Urgent Alerts */}
-                {pendingEstimates.length > 0 && (
-                  <div className="alert-card">
-                    <div>
-                      <span className="alert-kicker">ACTION REQUIRED</span>
-                      <h3 className="alert-heading">Price Estimate Ready · {pendingEstimates[0].publicId}</h3>
-                      <p className="alert-desc">
-                        The pharmacy submitted an itemized estimate for ₹{pendingEstimates[0].estimates[0]?.total}. Tap to approve and authorize fulfillment.
-                      </p>
-                    </div>
-                    <button className="alert-btn" onClick={() => setSelectedEstimateOrder(pendingEstimates[0])}>
-                      Review & Approve Estimate →
-                    </button>
-                  </div>
-                )}
-
-                {inDeliveryOrders.length > 0 && (
-                  <div style={{ backgroundColor: '#ffffff', border: '1.5px solid var(--color-primary)', borderRadius: 'var(--radius-md)', padding: 18, marginBottom: 22, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-                      <span style={{ fontSize: 32 }}>🛵</span>
-                      <div>
-                        <span style={{ fontSize: 10, fontWeight: 800, color: 'var(--color-primary)', letterSpacing: 0.8 }}>OUT FOR DELIVERY</span>
-                        <h4 style={{ margin: '2px 0', fontSize: 16 }}>{inDeliveryOrders[0].publicId}</h4>
-                        <p style={{ margin: 0, fontSize: 12, color: 'var(--color-text-secondary)' }}>
-                          Rider {inDeliveryOrders[0].deliveryAssignments?.[0]?.partner?.name || 'Assigned Partner'} is on the way.
-                        </p>
-                      </div>
-                    </div>
-                    <button className="btn-primary" style={{ width: 'auto', padding: '8px 16px' }} onClick={() => { setActiveTrackingOrder(inDeliveryOrders[0]); setActiveTab('tracking'); }}>
-                      Live Track
-                    </button>
-                  </div>
-                )}
-
-                {/* Quick Actions Grid */}
-                <h3 className="section-title" style={{ marginBottom: 12 }}>Quick Actions</h3>
-                <div className="quick-action-grid">
-                  <div className="quick-action-card" onClick={() => setActiveTab('pharmacies')}>
-                    <div className="action-icon-box" style={{ backgroundColor: 'var(--color-primary-light)' }}>🏥</div>
-                    <h4 className="action-title">Select Pharmacy</h4>
-                    <p className="action-sub">{pharmacies.length} Verified Shops</p>
-                  </div>
-                  <div className="quick-action-card" onClick={() => setActiveTab('orders')}>
-                    <div className="action-icon-box" style={{ backgroundColor: '#ebf5fb' }}>📋</div>
-                    <h4 className="action-title">My Requests</h4>
-                    <p className="action-sub">{orders.length} Total Orders</p>
-                  </div>
-                  <div className="quick-action-card" onClick={() => setActiveTab('orders')}>
-                    <div className="action-icon-box" style={{ backgroundColor: '#fef9e7' }}>💰</div>
-                    <h4 className="action-title">Price Estimates</h4>
-                    <p className="action-sub">{pendingEstimates.length} Waiting Review</p>
-                  </div>
-                  <div className="quick-action-card" onClick={() => setActiveTab('tracking')}>
-                    <div className="action-icon-box" style={{ backgroundColor: '#f4ecf7' }}>🛵</div>
-                    <h4 className="action-title">Track Delivery</h4>
-                    <p className="action-sub">{inDeliveryOrders.length} In Transit</p>
-                  </div>
-                </div>
-
-                {/* Participating Pharmacies preview */}
-                <div className="section-row-header">
-                  <h3 className="section-title">Participating Pharmacies</h3>
-                  <a className="see-all-link" onClick={() => setActiveTab('pharmacies')}>View All →</a>
-                </div>
-                <div className="pharmacies-grid">
-                  {pharmacies.slice(0, 3).map((pharmacy) => (
-                    <div key={pharmacy.id} className="pharmacy-card">
-                      <div className="pharmacy-top">
-                        <div className="pharmacy-logo">⚕️</div>
-                        <div>
-                          <h4 className="pharmacy-name">{pharmacy.name}</h4>
-                          <p className="pharmacy-area">📍 {pharmacy.area}, Chennai</p>
-                        </div>
-                        <span className="pharmacy-badge-open">Open Now</span>
-                      </div>
-                      <button
-                        className="btn-primary"
-                        style={{ backgroundColor: 'var(--color-primary-light)', color: 'var(--color-primary)' }}
-                        onClick={() => { setPharmacyId(pharmacy.id); setActiveTab('request'); }}
-                      >
-                        Choose Shop & Request
+                    <div className="welcome-btn-row">
+                      <button className="welcome-cta-primary" onClick={() => setActiveTab('request')}>
+                        <span>+ Request Medicines</span>
+                        <span className="cta-arrow-icon">→</span>
+                      </button>
+                      <button className="welcome-cta-secondary" onClick={() => setActiveTab('pharmacies')}>
+                        <span>Browse Pharmacies</span>
                       </button>
                     </div>
-                  ))}
+                  </div>
+                  <div className="welcome-mascot-showcase">
+                    <div className="mascot-ambient-glow"></div>
+                    <img src={mascotLogo} alt="Medigo Scooter Mascot" className="welcome-mascot-img" />
+                    <div className="mascot-badge badge-top">
+                      <span>⏱️</span> <strong>45 Mins</strong> Express
+                    </div>
+                    <div className="mascot-badge badge-bottom">
+                      <span>🛡️</span> <strong>100%</strong> Genuine
+                    </div>
+                  </div>
                 </div>
 
-                {/* Recent Orders */}
-                <div className="section-row-header" style={{ marginTop: 24 }}>
-                  <h3 className="section-title">Recent Requests</h3>
-                  <a className="see-all-link" onClick={() => setActiveTab('orders')}>Order History →</a>
-                </div>
-                <div className="orders-grid">
-                  {orders.slice(0, 4).map((order) => (
-                    <div key={order.id} className="order-item-card">
-                      <div className="order-card-header">
-                        <div>
-                          <h4 className="order-id">{order.publicId}</h4>
-                          <span className="order-date">{new Date(order.createdAt).toLocaleDateString()}</span>
+                {/* Active Alerts Grid */}
+                {(pendingEstimates.length > 0 || inDeliveryOrders.length > 0) && (
+                  <div className="active-alerts-grid">
+                    {pendingEstimates.length > 0 && (
+                      <div className="alert-card-estimate">
+                        <div className="alert-card-header">
+                          <span className="alert-kicker-pill">🟡 ACTION REQUIRED</span>
+                          <span className="alert-badge-estimate">Estimate Ready</span>
                         </div>
-                        <span className={`status-badge status-${order.status}`}>{order.status.replaceAll('_', ' ')}</span>
+                        <h3 className="alert-heading">Price Estimate Ready · {pendingEstimates[0].publicId}</h3>
+                        <p className="alert-desc">
+                          The pharmacy submitted an itemized estimate for <strong>₹{pendingEstimates[0].estimates[0]?.total}</strong>. Review medicine line items and authorize fulfillment.
+                        </p>
+                        <div className="alert-card-footer">
+                          <div className="alert-price-callout">
+                            <span className="price-label">Estimated Total</span>
+                            <span className="price-val">₹{pendingEstimates[0].estimates[0]?.total}</span>
+                          </div>
+                          <button className="alert-btn" onClick={() => setSelectedEstimateOrder(pendingEstimates[0])}>
+                            Review & Approve Estimate →
+                          </button>
+                        </div>
                       </div>
-                      <p style={{ margin: 0, fontSize: 13, fontWeight: 700, color: 'var(--color-primary)' }}>
-                        🏥 {order.pharmacyAssignments?.[0]?.pharmacy?.name || 'Selected Pharmacy'}
-                      </p>
-                      <p style={{ margin: 0, fontSize: 12, color: 'var(--color-text-secondary)' }}>
-                        {order.items.map((i) => `${i.description} × ${i.quantity}`).join(', ') || 'Prescription medications'}
-                      </p>
+                    )}
+
+                    {inDeliveryOrders.length > 0 && (
+                      <div className="alert-card-transit">
+                        <div className="alert-card-header">
+                          <span className="alert-kicker-pill transit-pill">🟢 LIVE TRANSIT</span>
+                          <span className="alert-badge-transit">On The Way</span>
+                        </div>
+                        <h3 className="alert-heading">Out for Delivery · {inDeliveryOrders[0].publicId}</h3>
+                        <p className="alert-desc">
+                          Delivery partner <strong>{inDeliveryOrders[0].deliveryAssignments?.[0]?.partner?.name || 'Assigned Partner'}</strong> is en route to your doorstep.
+                        </p>
+                        <div className="alert-card-footer">
+                          <div className="transit-rider-callout">
+                            <span className="rider-emoji">🛵</span>
+                            <span className="rider-status-text">Live GPS Tracking Active</span>
+                          </div>
+                          <button className="btn-primary transit-btn" onClick={() => { setActiveTrackingOrder(inDeliveryOrders[0]); setActiveTab('tracking'); }}>
+                            Live Track Delivery →
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Quick Actions Grid with Balanced Proportions */}
+                <div className="section-header-compact">
+                  <h3 className="section-title">Quick Actions</h3>
+                  <span className="section-hint">Choose a service to get started</span>
+                </div>
+                <div className="quick-action-grid">
+                  <div className="quick-action-card" onClick={() => setActiveTab('pharmacies')}>
+                    <div className="action-icon-box icon-pharmacy">🏥</div>
+                    <div className="action-card-text">
+                      <h4 className="action-title">Select Pharmacy</h4>
+                      <p className="action-sub">{pharmacies.length} Verified Stores</p>
                     </div>
-                  ))}
+                    <span className="action-card-arrow">→</span>
+                  </div>
+                  <div className="quick-action-card" onClick={() => setActiveTab('request')}>
+                    <div className="action-icon-box icon-rx">💊</div>
+                    <div className="action-card-text">
+                      <h4 className="action-title">Order Medicines</h4>
+                      <p className="action-sub">Catalog & Prescription</p>
+                    </div>
+                    <span className="action-card-arrow">→</span>
+                  </div>
+                  <div className="quick-action-card" onClick={() => setActiveTab('orders')}>
+                    <div className="action-icon-box icon-orders">📋</div>
+                    <div className="action-card-text">
+                      <h4 className="action-title">My Orders</h4>
+                      <p className="action-sub">{orders.length} Total Requests</p>
+                    </div>
+                    {pendingEstimates.length > 0 && <span className="action-counter-badge">{pendingEstimates.length}</span>}
+                  </div>
+                  <div className="quick-action-card" onClick={() => setActiveTab('tracking')}>
+                    <div className="action-icon-box icon-tracking">🛵</div>
+                    <div className="action-card-text">
+                      <h4 className="action-title">Live Tracking</h4>
+                      <p className="action-sub">{inDeliveryOrders.length > 0 ? `${inDeliveryOrders.length} In Transit` : 'Map Route & ETA'}</p>
+                    </div>
+                    {inDeliveryOrders.length > 0 && <span className="action-counter-badge pulse-badge">Live</span>}
+                  </div>
+                </div>
+
+                {/* Desktop 2-Column Split: Main Content vs Sidebar */}
+                <div className="dashboard-web-grid">
+                  {/* Left Main Column */}
+                  <div className="dashboard-main-column">
+                    {/* Participating Pharmacies preview */}
+                    <div className="section-row-header">
+                      <div>
+                        <h3 className="section-title">Verified Neighborhood Pharmacies</h3>
+                        <p className="section-subtitle">Licensed medical stores serving your area</p>
+                      </div>
+                      <button className="see-all-link-btn" onClick={() => setActiveTab('pharmacies')}>
+                        View All ({pharmacies.length}) →
+                      </button>
+                    </div>
+
+                    <div className="pharmacies-grid">
+                      {pharmacies.slice(0, 3).map((pharmacy) => (
+                        <div key={pharmacy.id} className="pharmacy-card">
+                          <div className="pharmacy-top">
+                            <div className="pharmacy-logo">⚕️</div>
+                            <div className="pharmacy-details">
+                              <h4 className="pharmacy-name">{pharmacy.name}</h4>
+                              <p className="pharmacy-area">📍 {pharmacy.area}, Chennai</p>
+                            </div>
+                            <span className="pharmacy-badge-open">Verified</span>
+                          </div>
+                          <div className="pharmacy-perks">
+                            <span>✔ Fast Dispense</span>
+                            <span>✔ Genuine Batch</span>
+                          </div>
+                          <button
+                            className="btn-pharmacy-select"
+                            onClick={() => { setPharmacyId(pharmacy.id); setActiveTab('request'); }}
+                          >
+                            Select & Request Medicines →
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+
+                    {/* Recent Orders */}
+                    <div className="section-row-header" style={{ marginTop: 32 }}>
+                      <div>
+                        <h3 className="section-title">Recent Requests & Orders</h3>
+                        <p className="section-subtitle">Track fulfillment progress or review past orders</p>
+                      </div>
+                      <button className="see-all-link-btn" onClick={() => setActiveTab('orders')}>
+                        View Full History →
+                      </button>
+                    </div>
+
+                    <div className="orders-grid">
+                      {orders.slice(0, 4).map((order) => {
+                        const isEst = order.status === 'ESTIMATED';
+                        const isInDel = order.status === 'IN_DELIVERY' || order.status === 'READY';
+                        return (
+                          <div key={order.id} className={`order-item-card ${isEst ? 'order-card-est-border' : ''}`}>
+                            <div className="order-card-header">
+                              <div>
+                                <h4 className="order-id">{order.publicId}</h4>
+                                <span className="order-date">{new Date(order.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</span>
+                              </div>
+                              <span className={`status-badge status-${order.status}`}>{order.status.replaceAll('_', ' ')}</span>
+                            </div>
+                            <p className="order-pharmacy-name">
+                              🏥 {order.pharmacyAssignments?.[0]?.pharmacy?.name || 'Selected Pharmacy'}
+                            </p>
+                            <p className="order-medicines-snippet">
+                              {order.items.map((i) => `${i.description} × ${i.quantity}`).join(', ') || 'Prescription medications'}
+                            </p>
+                            <div className="order-card-actions">
+                              {isEst && (
+                                <button className="btn-mini-primary" onClick={() => setSelectedEstimateOrder(order)}>
+                                  Review Estimate (₹{order.estimates?.[0]?.total}) →
+                                </button>
+                              )}
+                              {isInDel && (
+                                <button className="btn-mini-secondary" onClick={() => { setActiveTrackingOrder(order); setActiveTab('tracking'); }}>
+                                  🛵 Live Track
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Right Sidebar Column */}
+                  <div className="dashboard-side-column">
+                    {/* 1. Quick Prescription Upload Card */}
+                    <div className="side-card upload-shortcut-card">
+                      <div className="side-card-kicker">1-TAP ORDER</div>
+                      <h4 className="side-card-title">Order via Prescription</h4>
+                      <p className="side-card-desc">
+                        Have a doctor's slip? Upload it directly and our pharmacist will generate your transparent price estimate.
+                      </p>
+                      <button className="btn-side-upload" onClick={() => setActiveTab('request')}>
+                        <span>📄 Upload Prescription</span>
+                      </button>
+                      <span className="side-card-subtext">PDF, JPG, PNG up to 5MB</span>
+                    </div>
+
+                    {/* 2. Medigo Trust Guarantee */}
+                    <div className="side-card trust-card">
+                      <h4 className="trust-card-title">🛡️ Medigo Quality Promise</h4>
+                      <ul className="trust-list">
+                        <li>
+                          <div className="trust-icon">💊</div>
+                          <div>
+                            <strong>100% Genuine Medicines</strong>
+                            <p>Directly sourced from licensed local distributors.</p>
+                          </div>
+                        </li>
+                        <li>
+                          <div className="trust-icon">👨‍⚕️</div>
+                          <div>
+                            <strong>Pharmacist Verified</strong>
+                            <p>Every prescription verified by registered pharmacists.</p>
+                          </div>
+                        </li>
+                        <li>
+                          <div className="trust-icon">⚡</div>
+                          <div>
+                            <strong>Price Estimate First</strong>
+                            <p>Approve prices before the pharmacy prepares.</p>
+                          </div>
+                        </li>
+                      </ul>
+                    </div>
+
+                    {/* 3. Need Help Card */}
+                    <div className="side-card help-card">
+                      <div className="help-icon">💬</div>
+                      <div>
+                        <h4 className="help-title">Need Help with Your Order?</h4>
+                        <p className="help-desc">Our dedicated care specialists are here 24/7 to assist with prescriptions and deliveries.</p>
+                        <button className="btn-help-link" onClick={() => setSupportModal(true)}>
+                          Customer Support & FAQs →
+                        </button>
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </div>
             )}
