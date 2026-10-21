@@ -54,6 +54,7 @@ model User {
   pharmacy          Pharmacy?        @relation(fields: [pharmacyId], references: [id])
   deliveryPartner   DeliveryPartner? @relation(fields: [deliveryPartnerId], references: [id])
   customer          Customer?        @relation(fields: [customerId], references: [id])
+  adminNotifications AdminNotification[]
   createdAt         DateTime         @default(now())
 }
 
@@ -337,6 +338,21 @@ model AuditLog {
   createdAt    DateTime @default(now())
 
   @@index([resourceType, resourceId, createdAt])
+}
+
+model AdminNotification {
+  id           String   @id @default(cuid())
+  recipientId  String
+  type         String
+  title        String
+  message      String
+  resourceType String?
+  resourceId   String?
+  readAt       DateTime?
+  createdAt    DateTime @default(now())
+  recipient    User     @relation(fields: [recipientId], references: [id], onDelete: Cascade)
+
+  @@index([recipientId, readAt, createdAt])
 }
 
 // Add the inverse relation for conversations without exposing the relation in client APIs.

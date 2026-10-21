@@ -6,13 +6,13 @@
 | --- | --- | --- | --- |
 | Authentication, signup, roles | NestJS JWT and role guards | NestJS auth module; React and Expo API clients | API exists; cookie sessions and MFA remain outstanding |
 | Orders and status history | NestJS controller, Prisma transactions | NestJS orders module | Existing workflows retained; controller modularization remains |
-| Pharmacy assignment and estimates | NestJS controller, pharmacy-scoped checks | NestJS pharmacy module and pharmacy-web | API exists; dedicated React interface remains |
+| Pharmacy assignment and estimates | NestJS controller, pharmacy-scoped checks | NestJS pharmacy module and pharmacy-web | API and dedicated React workflows exist; controller modularization remains |
 | Customer order entry and tracking | Vue portal and NestJS endpoints | customer-mobile and shared API contracts | Expo app supports medicine/pharmacy selection, prescription upload, history, and estimate decisions |
-| Delivery assignment and GPS | NestJS endpoints and Vue delivery screen | delivery-mobile and NestJS delivery module | Expo app supports assigned work, status changes, maps, and active-order background GPS |
+| Delivery assignment and GPS | NestJS endpoints and Vue delivery screen | delivery-mobile and NestJS delivery module | Web and Expo apps retain assignment, status, map, profile, and filtered dashboard workflows; Android adds SecureStore, offline indication, and active-order background GPS. OTP, notifications, arrival, and pickup verification remain unsupported by the API. |
 | Prescription access | PostgreSQL blobs and authorization endpoint | private storage service and authorized API endpoint | New uploads use private filesystem; legacy blobs remain readable |
 | WhatsApp webhook | NestJS verification/signature checks and event record | webhook module and background worker | Event acceptance exists; parsing, media, order creation, and outbound messaging remain |
 | Background jobs | In-process logger | local memory adapter / production BullMQ worker | Adapter selection and retry configuration implemented; handlers remain placeholders |
-| Admin operations | Vue/Quasar portal | admin-web React/Vite | Orders, metrics, assignment, and registration review migrated; directory CRUD and detailed reports remain in Vue |
+| Admin operations | Vue/Quasar portal | admin-web React/Vite | Order queue/search/filter, order history and assignment, pharmacy and delivery-partner management, medicine catalog, customer lookup, date/status reports, audit log, and persisted operational notifications migrated; exports and detailed fulfillment analytics remain outstanding |
 | Pharmacy operations | Role-scoped Vue portal | pharmacy-web React/Vite | Assigned orders, prescription access, estimates, and preparation statuses migrated |
 | Database | PostgreSQL and Prisma migrations | PostgreSQL and Prisma | Existing schema and checked-in migrations retained |
 
@@ -26,8 +26,8 @@ New prescription uploads are written with restrictive filesystem permissions und
 
 ## Remaining migration work
 
-- Move the Vue portal workflows into separate React + TypeScript + Vite admin and pharmacy applications while retaining the backend's server-side authorization.
-- Migrate remaining Vue directory-management and reporting screens into the React apps.
+- Add admin-web integration and end-to-end tests for order operations, directory/catalog management, customer lookup, and reporting.
+- Add report exports and fulfillment-time/performance analytics if required by operations.
 - Verify customer and delivery Expo flows end to end with seeded accounts; test background location, offline recovery, permissions, and battery impact on real devices.
 - Add delivery handoff verification such as a backend-validated one-time code; the current app only records a manual confirmation.
 - Split the current broad API controller into feature modules without changing route contracts or weakening access checks.
