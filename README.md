@@ -542,6 +542,8 @@ Create the development database and user in PostgreSQL. In PowerShell, connect a
 psql -U postgres
 ```
 
+If PowerShell reports that `psql` is not recognized, add PostgreSQL's `bin` directory (for example, `C:\Program Files\PostgreSQL\18\bin`) to your Windows user `Path`, then open a new PowerShell window. You can also run `psql` directly using its full path, such as `& 'C:\Program Files\PostgreSQL\18\bin\psql.exe' -U postgres`.
+
 Then run these SQL statements at the `psql` prompt:
 
 ```sql

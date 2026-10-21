@@ -61,17 +61,24 @@ function DeliveryApp() {
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Sign in failed'); }
   }
 
-  async function signOut() {
-    await stopTracking();
-    await SecureStore.deleteItemAsync('active-delivery-id');
-    await SecureStore.deleteItemAsync('medigo-token');
-    setToken(''); setPassword(''); setScreen('home');
-    cache.clear();
-  }
-
   async function stopTracking() {
     if (await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK)) await Location.stopLocationUpdatesAsync(LOCATION_TASK);
     await SecureStore.deleteItemAsync('pending-location-updates');
+  }
+
+  async function signOut() {
+    try {
+      if (token) await api('/auth/logout', token, { method: 'POST', body: '{}' });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not record sign out');
+    }
+    finally {
+      await stopTracking();
+      await SecureStore.deleteItemAsync('active-delivery-id');
+      await SecureStore.deleteItemAsync('medigo-token');
+      setToken(''); setPassword(''); setScreen('home');
+      cache.clear();
+    }
   }
 
   const statusMutation = useMutation({

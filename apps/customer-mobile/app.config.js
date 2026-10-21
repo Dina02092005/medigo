@@ -6,7 +6,8 @@ module.exports = ({ config }) => ({
   ...config,
   plugins: [
     ...(config.plugins || []),
-    ['expo-build-properties', { android: { usesCleartextTraffic: true } }],
+    ['expo-build-properties', { android: { usesCleartextTraffic: process.env.NODE_ENV !== 'production' } }],
+    './plugins/withGradleWrapperTimeout',
     ['./plugins/withApiNetworkSecurity', { apiUrl }],
   ],
   extra: { ...config.extra, apiUrl },

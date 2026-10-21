@@ -109,15 +109,22 @@ export default function DeliveryPortal() {
     }, (cause) => setError(cause.message || 'Could not read device location'), { enableHighAccuracy: true, maximumAge: 10000, timeout: 20000 });
   }
 
-  function mapUrl(address: string) {
-    return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
+  async function signOut() {
+    setError('');
+    try {
+      await request('/auth/logout', token, { method: 'POST', body: '{}' });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not record sign out');
+    } finally {
+      stopTracking();
+      localStorage.removeItem(tokenKey);
+      setToken('');
+      setOrders([]);
+    }
   }
 
-  function signOut() {
-    stopTracking();
-    localStorage.removeItem(tokenKey);
-    setToken('');
-    setOrders([]);
+  function mapUrl(address: string) {
+    return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
   }
 
   if (!token) return <main className="portal-login"><form className="portal-card portal-login-card" onSubmit={signIn}><span className="portal-kicker">MEDIGO DELIVERY</span><h1>Delivery partner sign in</h1><p>View your assigned deliveries and update their progress.</p><label>Email<input type="email" autoComplete="username" required value={email} onChange={(event) => setEmail(event.target.value)} /></label><label>Password<input type="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} /></label>{error && <p className="portal-error">{error}</p>}<button className="portal-primary" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button></form></main>;
