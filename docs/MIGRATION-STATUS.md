@@ -8,7 +8,7 @@
 | Orders and status history | NestJS controller, Prisma transactions | NestJS orders module | Existing workflows retained; controller modularization remains |
 | Pharmacy assignment and estimates | NestJS controller, pharmacy-scoped checks | NestJS pharmacy module and pharmacy-web | API and dedicated React workflows exist; controller modularization remains |
 | Customer order entry and tracking | Vue portal and NestJS endpoints | customer-mobile and shared API contracts | Expo app supports medicine/pharmacy selection, prescription upload, history, and estimate decisions |
-| Delivery assignment and GPS | NestJS endpoints and Vue delivery screen | delivery-mobile and NestJS delivery module | Expo app supports assigned work, status changes, maps, and active-order background GPS |
+| Delivery assignment and GPS | NestJS endpoints and Vue delivery screen | delivery-mobile and NestJS delivery module | Web and Expo apps retain assignment, status, map, profile, and filtered dashboard workflows; Android adds SecureStore, offline indication, and active-order background GPS. OTP, notifications, arrival, and pickup verification remain unsupported by the API. |
 | Prescription access | PostgreSQL blobs and authorization endpoint | private storage service and authorized API endpoint | New uploads use private filesystem; legacy blobs remain readable |
 | WhatsApp webhook | NestJS verification/signature checks and event record | webhook module and background worker | Event acceptance exists; parsing, media, order creation, and outbound messaging remain |
 | Background jobs | In-process logger | local memory adapter / production BullMQ worker | Adapter selection and retry configuration implemented; handlers remain placeholders |
