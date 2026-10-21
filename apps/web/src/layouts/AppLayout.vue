@@ -118,7 +118,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="app-shell">
+  <div class="app-shell" :class="{ 'dashboard-shell': activeNavPage === 'dashboard' }">
     <aside class="sidebar" :class="{ open: mobileNav }">
       <a class="brand" href="#" @click.prevent="router.push(homePath)">
         <img class="brand-mark" :src="medigoLogo" alt="" aria-hidden="true" />
