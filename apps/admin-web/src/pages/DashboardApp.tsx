@@ -19,13 +19,14 @@ type Order = {
   pharmacyAssignments?: Array<{ pharmacy: { id: string; name: string } }>;
 };
 type Choice = { id: string; name: string; active?: boolean };
-type Registration = { id: string; role: string; name: string; organizationName?: string; area?: string; phone?: string; email?: string; user?: { email: string } };
+type Registration = { id: string; role: string; name: string; organizationName?: string; area?: string; phone?: string; email?: string; licenseRef?: string | null; user?: { email: string } };
 type OrderFilters = { query: string; status: string; page: number; total: number };
 type AdminNotification = { id: string; type: string; title: string; message: string; resourceType?: string | null; resourceId?: string | null; readAt?: string | null; createdAt: string };
 
 const apiUrl = import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 'http://localhost:3000/api' : '/api');
 const medigoLogo = new URL('../medigo-logo.png', import.meta.url).href;
-const adminPages = ['Dashboard', 'Orders', 'Applications', 'Pharmacies', 'Delivery partners', 'Medicines', 'Customers', 'Reports', 'Audit log'];
+const adminPages = ['Dashboard', 'Orders', 'Pharmacies', 'Delivery partners', 'Medicines', 'Customers', 'Reports', 'Audit log'];
+const adminInternalPages = ['Manage pharmacy access', 'Manage delivery access', 'Add pharmacy', 'Add delivery partner'];
 
 function pageSlug(page: string) {
   return page.toLowerCase().replace(/\s+/g, '-');
@@ -58,7 +59,7 @@ function getPharmacyReadNotificationIds(email: string) {
 
 function pageFromLocation(application: Role) {
   const pages = application === 'ADMIN'
-    ? adminPages
+    ? [...adminPages, ...adminInternalPages]
     : ['Dashboard', 'Orders', 'Order List', 'Order Approval', 'Medicine Inventory', 'Reports & Analytics', 'Settings & User Roles'];
   const slug = window.location.hash.slice(1);
   if (application === 'ADMIN' && slug === 'overview') return 'Dashboard';
@@ -82,14 +83,133 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   return body as T;
 }
 
+function PartnerRegistrationForm({ onBack }: { onBack: () => void }) {
+  const [role, setRole] = useState<'PHARMACY' | 'DELIVERY'>('PHARMACY');
+  const [phone, setPhone] = useState('');
+  const [otp, setOtp] = useState('');
+  const [otpSent, setOtpSent] = useState(false);
+  const [verificationToken, setVerificationToken] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [submitted, setSubmitted] = useState(false);
+
+  async function sendOtp() {
+    if (!phone.trim()) {
+      setError('Enter a mobile number before requesting an OTP.');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    try {
+      await request('/auth/phone-verification/send', { method: 'POST', body: JSON.stringify({ phone }) });
+      setOtpSent(true);
+      setVerificationToken('');
+      setOtp('');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not send verification code');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function verifyOtp() {
+    setBusy(true);
+    setError('');
+    try {
+      const result = await request<{ verificationToken: string }>('/auth/phone-verification/verify', {
+        method: 'POST',
+        body: JSON.stringify({ phone, otp }),
+      });
+      setVerificationToken(result.verificationToken);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not verify phone number');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!verificationToken) {
+      setError('Verify your mobile number with the OTP before submitting.');
+      return;
+    }
+    const form = new FormData(event.currentTarget);
+    setBusy(true);
+    setError('');
+    try {
+      await request('/auth/signup', {
+        method: 'POST',
+        body: JSON.stringify({
+          role,
+          name: form.get('name'),
+          email: form.get('email'),
+          password: form.get('password'),
+          phone,
+          phoneVerificationToken: verificationToken,
+          ...(role === 'PHARMACY' ? {
+            organizationName: form.get('organizationName'),
+            area: form.get('area'),
+            licenseRef: form.get('licenseRef'),
+          } : {}),
+        }),
+      });
+      setSubmitted(true);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not submit registration');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (submitted) {
+    return <section className="login-card partner-register-card">
+      <img className="brand-logo brand-logo-login" src={medigoLogo} alt="MediGo" />
+      <p className="eyebrow">APPLICATION RECEIVED</p>
+      <h1>Thanks for registering</h1>
+      <p className="muted">Your details are awaiting MediGo admin approval. We’ll send an SMS and email when your registration is approved.</p>
+      <button type="button" className="primary" onClick={onBack}>Back to sign in</button>
+    </section>;
+  }
+
+  return <form className="login-card partner-register-card" onSubmit={submit}>
+    <img className="brand-logo brand-logo-login" src={medigoLogo} alt="MediGo" />
+    <p className="eyebrow">PARTNER ONBOARDING</p>
+    <h1>Register with MediGo</h1>
+    <label>Partner type<select name="role" value={role} onChange={(event) => { const value = event.currentTarget.value; if (value === 'PHARMACY' || value === 'DELIVERY') setRole(value); }}><option value="PHARMACY">Pharmacy</option><option value="DELIVERY">Delivery partner</option></select></label>
+    <label>{role === 'PHARMACY' ? 'Owner / contact name' : 'Full name'}<input name="name" autoComplete="name" required minLength={2} maxLength={120} /></label>
+    {role === 'PHARMACY' && <>
+      <label>Pharmacy / organization name<input name="organizationName" required minLength={2} maxLength={160} /></label>
+      <label>Area<input name="area" required minLength={2} maxLength={100} /></label>
+      <label>Drug license number <span className="onboarding-optional">Optional for initial review</span><input name="licenseRef" maxLength={100} /></label>
+    </>}
+    <label>Mobile number<input name="phone" type="tel" autoComplete="tel" inputMode="tel" placeholder="+91 98765 43210" required value={phone} onChange={(event) => { setPhone(event.currentTarget.value); setOtpSent(false); setOtp(''); setVerificationToken(''); }} /></label>
+    <div className="partner-register-otp">
+      <button type="button" disabled={busy} onClick={() => void sendOtp()}>{busy ? 'Please wait…' : otpSent ? 'Resend OTP' : 'Send OTP'}</button>
+      {otpSent && <>
+        <label>Verification code<input name="otp" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{4,8}" maxLength={8} value={otp} onChange={(event) => setOtp(event.currentTarget.value)} /></label>
+        {verificationToken ? <p className="onboarding-phone-verified">Mobile number verified</p> : <button type="button" disabled={busy || otp.length < 4} onClick={() => void verifyOtp()}>{busy ? 'Verifying…' : 'Verify OTP'}</button>}
+      </>}
+    </div>
+    <label>Email address<input name="email" type="email" autoComplete="email" required /></label>
+    <label>Create password<input name="password" type="password" autoComplete="new-password" minLength={8} maxLength={72} required /></label>
+    {error && <p className="error">{error}</p>}
+    <button className="primary" disabled={busy || !verificationToken}>{busy ? 'Submitting…' : 'Submit application'}</button>
+    <button className="quiet" type="button" onClick={onBack}>Back to sign in</button>
+  </form>;
+}
+
 function DashboardApp({ application }: { application: Role }) {
   const [session, setSession] = useState<Session | null>(() => {
     const accessToken = localStorage.getItem('medigo-token');
     const user = localStorage.getItem('medigo-user');
     return accessToken && user ? { accessToken, user: JSON.parse(user) } : null;
   });
+  const [registrationOpen, setRegistrationOpen] = useState(false);
   const [page, setPage] = useState(() => pageFromLocation(application));
+  const [openPartnerMenu, setOpenPartnerMenu] = useState<'pharmacies' | 'delivery' | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [adminSidebarOpen, setAdminSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [pharmacyDarkMode, setPharmacyDarkMode] = useState(() => localStorage.getItem('medigo-pharmacy-theme') === 'dark');
   const [orders, setOrders] = useState<Order[]>([]);
@@ -111,6 +231,7 @@ function DashboardApp({ application }: { application: Role }) {
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [pharmacyNotificationsOpen, setPharmacyNotificationsOpen] = useState(false);
   const [pharmacyReadVersion, setPharmacyReadVersion] = useState(0);
+  const adminNotificationMenuRef = useRef<HTMLDivElement>(null);
   const pharmacyNotificationMenuRef = useRef<HTMLDivElement>(null);
   const [notificationError, setNotificationError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -130,6 +251,7 @@ function DashboardApp({ application }: { application: Role }) {
   function navigateToPage(nextPage: string) {
     setPage(nextPage);
     setSelected(null);
+    if (application === 'ADMIN') setAdminSidebarOpen(false);
     const hash = `#${pageSlug(nextPage)}`;
     if (window.location.hash !== hash) window.history.pushState(null, '', hash);
   }
@@ -157,6 +279,24 @@ function DashboardApp({ application }: { application: Role }) {
   }, [application]);
 
   useEffect(() => {
+    if (!notificationsOpen) return;
+    const closeOnOutsideClick = (event: PointerEvent) => {
+      if (event.target instanceof Node && !adminNotificationMenuRef.current?.contains(event.target)) {
+        setNotificationsOpen(false);
+      }
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setNotificationsOpen(false);
+    };
+    document.addEventListener('pointerdown', closeOnOutsideClick);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutsideClick);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [notificationsOpen]);
+
+  useEffect(() => {
     if (!pharmacyNotificationsOpen) return;
     const closeOnOutsideClick = (event: PointerEvent) => {
       if (event.target instanceof Node && !pharmacyNotificationMenuRef.current?.contains(event.target)) {
@@ -173,6 +313,15 @@ function DashboardApp({ application }: { application: Role }) {
       document.removeEventListener('keydown', closeOnEscape);
     };
   }, [pharmacyNotificationsOpen]);
+
+  useEffect(() => {
+    if (application !== 'ADMIN' || !adminSidebarOpen) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setAdminSidebarOpen(false);
+    };
+    document.addEventListener('keydown', closeOnEscape);
+    return () => document.removeEventListener('keydown', closeOnEscape);
+  }, [application, adminSidebarOpen]);
 
   const loadNotifications = useCallback(async () => {
     try {
@@ -301,6 +450,26 @@ function DashboardApp({ application }: { application: Role }) {
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Update failed'); }
   }
 
+  async function reviewRegistration(id: string, decision: 'approve' | 'reject') {
+    setError('');
+    setNotice('');
+    try {
+      const result = await request<{ notificationDelivery?: { errors?: string[] } }>(`/admin/registrations/${id}/${decision}`, {
+        method: 'POST',
+        body: '{}',
+      });
+      setRegistrations(await request<Registration[]>('/admin/registrations'));
+      if (result.notificationDelivery?.errors?.length) {
+        const outcome = decision === 'approve' ? 'approved' : 'rejected';
+        setError(`Registration ${outcome}, but notification delivery needs attention: ${result.notificationDelivery.errors.join(' ')}`);
+      } else if (decision === 'approve') {
+        setNotice('Registration approved. SMS and email confirmation sent.');
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : `Could not ${decision} registration`);
+    }
+  }
+
   async function downloadPrescription(orderId: string, fileId: string, filename: string) {
     const response = await fetch(`${apiUrl}/orders/${orderId}/prescriptions/${fileId}`, { headers: { authorization: `Bearer ${localStorage.getItem('medigo-token')}` } });
     if (!response.ok) throw new Error('Prescription download was denied');
@@ -312,7 +481,10 @@ function DashboardApp({ application }: { application: Role }) {
     URL.revokeObjectURL(url);
   }
 
-  if (!session) return <main className="login-wrap"><form className="login-card" onSubmit={login}><img className="brand-logo brand-logo-login" src={medigoLogo} alt="MediGo" /><p className="eyebrow">MEDIGO OPERATIONS</p><h1>{application === 'ADMIN' ? 'Admin sign in' : 'Pharmacy sign in'}</h1><label>Email<input name="email" type="email" autoComplete="username" required /></label><label>Password<input name="password" type="password" autoComplete="current-password" required /></label>{error && <p className="error">{error}</p>}<button className="primary">Sign in</button></form></main>;
+  if (!session) return <main className="login-wrap">{registrationOpen
+    ? <PartnerRegistrationForm onBack={() => setRegistrationOpen(false)} />
+    : <div className="login-card"><form className="partner-sign-in-form" onSubmit={login}><img className="brand-logo brand-logo-login" src={medigoLogo} alt="MediGo" /><p className="eyebrow">MEDIGO OPERATIONS</p><h1>{application === 'ADMIN' ? 'Admin sign in' : 'Pharmacy sign in'}</h1><label>Email<input name="email" type="email" autoComplete="username" required /></label><label>Password<input name="password" type="password" autoComplete="current-password" required /></label>{error && <p className="error">{error}</p>}<button className="primary">Sign in</button></form><button type="button" className="quiet partner-register-link" onClick={() => setRegistrationOpen(true)}>Register as a pharmacy or delivery partner</button></div>}
+  </main>;
   if (session.user.role !== application) return <main className="login-wrap"><p>This portal requires a {application.toLowerCase()} account.</p><button onClick={() => void signOut()}>Sign out</button></main>;
 
   const navigation = application === 'ADMIN'
@@ -334,8 +506,9 @@ function DashboardApp({ application }: { application: Role }) {
     localStorage.setItem(pharmacyReadNotificationsKey(email), JSON.stringify([...readIds]));
     setPharmacyReadVersion((version) => version + 1);
   }
-  return <div className={'dashboard-shell ' + (application === 'PHARMACY' ? `pharmacy-shell${sidebarOpen ? '' : ' pharmacy-sidebar-closed'}${sidebarCollapsed ? ' pharmacy-sidebar-collapsed' : ''}${pharmacyDarkMode ? ' pharmacy-dark' : ''}` : '')}>
-    <aside className="sidebar">
+  return <div className={'dashboard-shell ' + (application === 'PHARMACY' ? `pharmacy-shell${sidebarOpen ? '' : ' pharmacy-sidebar-closed'}${sidebarCollapsed ? ' pharmacy-sidebar-collapsed' : ''}${pharmacyDarkMode ? ' pharmacy-dark' : ''}` : application === 'ADMIN' ? `admin-mobile-navigation${adminSidebarOpen ? ' is-open' : ''}` : '')}>
+    {application === 'ADMIN' && adminSidebarOpen && <button type="button" className="admin-sidebar-backdrop" aria-label="Close navigation menu" onClick={() => setAdminSidebarOpen(false)} />}
+    <aside className="sidebar" id={application === 'ADMIN' ? 'admin-sidebar-navigation' : undefined}>
       <div className="pharmacy-brand-row">
         <a className="brand"><img className="brand-logo" src={medigoLogo} alt="" /><span>MediGo<small>OPERATIONS</small></span></a>
         {application === 'PHARMACY' && <button className="pharmacy-sidebar-mode-toggle" aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} onClick={() => setSidebarCollapsed((collapsed) => !collapsed)}>
@@ -345,7 +518,26 @@ function DashboardApp({ application }: { application: Role }) {
       <p className="eyebrow">WORKSPACE</p>
       {application === 'PHARMACY' ? <>
         {navigation.map((item) => <button className={page === item || (item === 'Orders' && ['Order List', 'Order Approval'].includes(page)) ? 'nav active' : 'nav'} key={item} aria-label={sidebarCollapsed ? item : undefined} data-tooltip={sidebarCollapsed ? item : undefined} onClick={() => navigateToPage(item)}><span className="pharmacy-nav-icon" aria-hidden="true">{pharmacyNavIcon(item)}</span><span className="pharmacy-nav-label">{item}</span></button>)}
-      </> : navigation.map((item) => <button className={page === item ? 'nav active' : 'nav'} key={item} onClick={() => navigateToPage(item)}>{item}</button>)}
+      </> : navigation.map((item) => {
+        if (application !== 'ADMIN' || !['Pharmacies', 'Delivery partners'].includes(item)) {
+          return <button className={page === item ? 'nav active' : 'nav'} key={item} onClick={() => navigateToPage(item)}>{item}</button>;
+        }
+        const pharmacies = item === 'Pharmacies';
+        const group = pharmacies ? 'pharmacies' : 'delivery';
+        const tablePage = pharmacies ? 'Pharmacies' : 'Delivery partners';
+        const accessPage = pharmacies ? 'Manage pharmacy access' : 'Manage delivery access';
+        const active = page === tablePage || page === (pharmacies ? 'Add pharmacy' : 'Add delivery partner') || page === accessPage;
+        const expanded = openPartnerMenu === group;
+        return <div className={'admin-nav-group' + (active ? ' active' : '') + (expanded ? ' expanded' : '')} key={item} onMouseEnter={() => setOpenPartnerMenu(group)} onMouseLeave={(event) => { if (!event.currentTarget.contains(document.activeElement)) setOpenPartnerMenu((current) => current === group ? null : current); }} onFocus={() => setOpenPartnerMenu(group)} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOpenPartnerMenu((current) => current === group ? null : current); }}>
+          <div className="admin-nav-group-heading">
+            <button className={'nav' + (active ? ' active' : '')} aria-current={active ? 'page' : undefined} aria-expanded={expanded} aria-controls={`admin-menu-${group}`} onClick={() => setOpenPartnerMenu((current) => current === group ? null : group)}>{item}</button>
+          </div>
+          <div className="admin-nav-submenu" id={`admin-menu-${group}`} aria-label={`${item} options`} aria-hidden={!expanded}>
+            <button className={page === accessPage ? 'active' : ''} aria-current={page === accessPage ? 'page' : undefined} tabIndex={expanded ? 0 : -1} onClick={() => { setOpenPartnerMenu(null); navigateToPage(accessPage); }}>Manage access</button>
+            <button className={page === tablePage || page === (pharmacies ? 'Add pharmacy' : 'Add delivery partner') ? 'active' : ''} aria-current={page === tablePage || page === (pharmacies ? 'Add pharmacy' : 'Add delivery partner') ? 'page' : undefined} tabIndex={expanded ? 0 : -1} onClick={() => { setOpenPartnerMenu(null); navigateToPage(tablePage); }}>{pharmacies ? 'Pharmacy table' : 'Delivery partner table'}</button>
+          </div>
+        </div>;
+      })}
       <div className="user-bottom">
         <span>{session.user.email}</span>
         <button className="nav pharmacy-sign-out" aria-label={application === 'PHARMACY' && sidebarCollapsed ? 'Sign out' : undefined} data-tooltip={application === 'PHARMACY' && sidebarCollapsed ? 'Sign out' : undefined} onClick={() => void signOut()}>{application === 'PHARMACY' && <span className="pharmacy-nav-icon" aria-hidden="true">↪</span>}<span className="pharmacy-nav-label">Sign out</span></button>
@@ -353,6 +545,7 @@ function DashboardApp({ application }: { application: Role }) {
     </aside>
     <main className="main">
       <header className="topbar">
+        {application === 'ADMIN' && <button type="button" className="admin-sidebar-toggle" aria-label={adminSidebarOpen ? 'Close navigation menu' : 'Open navigation menu'} aria-expanded={adminSidebarOpen} aria-controls="admin-sidebar-navigation" onClick={() => setAdminSidebarOpen((open) => !open)}><span aria-hidden="true">{adminSidebarOpen ? '×' : '☰'}</span></button>}
         {application === 'PHARMACY' && <button className="pharmacy-sidebar-menu-toggle" aria-label={sidebarOpen ? 'Close sidebar' : 'Open sidebar'} title={sidebarOpen ? 'Close sidebar' : 'Open sidebar'} onClick={() => setSidebarOpen((open) => !open)}><span aria-hidden="true">☰</span></button>}
         {application === 'ADMIN' ? <nav className="breadcrumbs" aria-label="Breadcrumb">
           <button className="breadcrumb-link" onClick={() => navigateToPage('Dashboard')}>Home</button>
@@ -382,7 +575,7 @@ function DashboardApp({ application }: { application: Role }) {
               </button>) : <p className="muted empty">No order updates yet.</p>}
             </div>}
           </div>}
-          {application === 'ADMIN' && <div className="notification-menu">
+          {application === 'ADMIN' && <div className="notification-menu" ref={adminNotificationMenuRef}>
             <button className="notification-trigger" aria-expanded={notificationsOpen} aria-label={unreadCount ? 'Open notifications, ' + unreadCount + ' unread' : 'Open notifications'} onClick={() => { setNotificationsOpen((open) => !open); void loadNotifications(); }}>
               <svg className="notification-bell" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
               <span className="notification-trigger-label">Notifications</span>
@@ -418,10 +611,10 @@ function DashboardApp({ application }: { application: Role }) {
         {notice && <p className="success">{notice}</p>}
         {busy && <p className="muted">Loading...</p>}
         {selected ? <OrderDetails key={selected.id} application={application} order={selected} pharmacies={pharmacies} partners={partners} mutate={mutate} back={() => setSelected(null)} download={downloadPrescription} onError={(message) => setError(message)} />
-          : application === 'ADMIN' && page === 'Applications' ? <section className="panel"><h2>Pending access requests</h2>{registrations.length ? registrations.map((item) => <div className="list-row" key={item.id}><div><strong>{item.organizationName || item.name}</strong><small>{item.role} - {item.user?.email || item.email || item.phone} - {item.area || ''}</small></div><div className="actions"><button onClick={() => void request('/admin/registrations/' + item.id + '/approve', { method: 'POST', body: '{}' }).then(() => request<Registration[]>('/admin/registrations').then(setRegistrations)).catch((cause) => setError(cause.message))}>Approve</button><button className="quiet" onClick={() => void request('/admin/registrations/' + item.id + '/reject', { method: 'POST', body: '{}' }).then(() => request<Registration[]>('/admin/registrations').then(setRegistrations)).catch((cause) => setError(cause.message))}>Reject</button></div></div>) : <p className="muted">No requests awaiting review.</p>}</section>
-          : application === 'ADMIN' && page === 'Dashboard' ? <><AdminOverview metrics={metrics} pendingApplications={registrations.length} pharmacies={pharmacies.length} deliveryPartners={partners.length} navigate={navigateToPage} /><OrdersPanel orders={orders} openOrder={openOrder} total={orderFilters.total} page={orderFilters.page} filters={orderFilters} onFiltersChange={updateOrderFilters} /><button className="quiet" onClick={() => navigateToPage('Reports')}>View reports</button></>
+          : application === 'ADMIN' && ['Manage pharmacy access', 'Manage delivery access'].includes(page) ? <PartnerAccessRequests role={page === 'Manage pharmacy access' ? 'PHARMACY' : 'DELIVERY'} registrations={registrations} onReview={reviewRegistration} />
+          : application === 'ADMIN' && page === 'Dashboard' ? <><AdminOverview metrics={metrics} pharmacies={pharmacies.length} deliveryPartners={partners.length} navigate={navigateToPage} /><OrdersPanel orders={orders} openOrder={openOrder} total={orderFilters.total} page={orderFilters.page} filters={orderFilters} onFiltersChange={updateOrderFilters} /><button className="quiet" onClick={() => navigateToPage('Reports')}>View reports</button></>
           : application === 'ADMIN' && page === 'Orders' ? <OrdersPanel orders={orders} openOrder={openOrder} total={orderFilters.total} page={orderFilters.page} filters={orderFilters} onFiltersChange={updateOrderFilters} />
-          : application === 'ADMIN' ? <AdminOperations page={page} request={request} openOrder={openOrder} />
+          : application === 'ADMIN' ? <AdminOperations page={page} request={request} openOrder={openOrder} navigate={navigateToPage} />
           : page === 'Dashboard' ? <PharmacyDashboard orders={orders} total={orderFilters.total} openOrder={openOrder} onViewAll={() => navigateToPage('Order List')} />
           : page === 'Orders' ? <PharmacyOrdersHome orders={orders} total={orderFilters.total} onOpenList={() => navigateToPage('Order List')} onOpenApproval={() => navigateToPage('Order Approval')} />
           : page === 'Order List' ? <PharmacyOrdersPage orders={orders} total={orderFilters.total} openOrder={openOrder} />
@@ -434,7 +627,6 @@ function DashboardApp({ application }: { application: Role }) {
 
 function AdminOverview({
   metrics,
-  pendingApplications,
   pharmacies,
   deliveryPartners,
   navigate,
@@ -447,7 +639,6 @@ function AdminOverview({
     total: number;
     statusCounts: Array<{ status: string; count: number }>;
   };
-  pendingApplications: number;
   pharmacies: number;
   deliveryPartners: number;
   navigate: (page: string) => void;
@@ -459,7 +650,6 @@ function AdminOverview({
     { label: 'Delivered', value: metrics?.delivered, detail: 'Completed orders', tone: 'neutral' },
   ];
   const workspaces = [
-    { label: 'Applications', value: pendingApplications, detail: 'Pending access requests', page: 'Applications', action: 'Review requests' },
     { label: 'Pharmacies', value: pharmacies, detail: 'In the MediGo network', page: 'Pharmacies', action: 'Manage pharmacies' },
     { label: 'Delivery partners', value: deliveryPartners, detail: 'Available partner records', page: 'Delivery partners', action: 'Manage delivery' },
   ];
@@ -493,6 +683,41 @@ function AdminOverview({
       </div>
     </section>
   </>;
+}
+
+function PartnerAccessRequests({
+  role,
+  registrations,
+  onReview,
+}: {
+  role: 'PHARMACY' | 'DELIVERY';
+  registrations: Registration[];
+  onReview: (id: string, decision: 'approve' | 'reject') => Promise<void>;
+}) {
+  const requests = registrations.filter((registration) => registration.role === role);
+  const label = role === 'PHARMACY' ? 'pharmacy' : 'delivery partner';
+
+  return <section className="panel partner-access-panel">
+    <header className="partner-access-heading">
+      <div><span className="eyebrow">PARTNER ONBOARDING</span><h2>{label === 'pharmacy' ? 'Pharmacy access requests' : 'Delivery partner access requests'}</h2><p className="muted">Review and decide who can join the MediGo {label} network.</p></div>
+      <span className="partner-access-count">{requests.length} pending</span>
+    </header>
+    {requests.length ? <div className="partner-access-list">{requests.map((item) => <article className="partner-access-row" key={item.id}>
+      <span className="partner-access-avatar" aria-hidden="true">{(item.organizationName || item.name).slice(0, 1).toUpperCase()}</span>
+      <div className="partner-access-details">
+        <strong>{item.organizationName || item.name}</strong>
+        <span>{item.name}{item.area ? ` · ${item.area}` : ''}</span>
+        <small>{item.user?.email || item.email || 'No email'}{item.phone ? ` · ${item.phone}` : ''}</small>
+      </div>
+      {item.licenseRef && <span className="partner-access-license">License {item.licenseRef}</span>}
+      <div className="partner-access-actions">
+        <button className="primary" onClick={() => void onReview(item.id, 'approve')}>Approve</button>
+        <button className="quiet" onClick={() => void onReview(item.id, 'reject')}>Decline</button>
+      </div>
+    </article>)}</div> : <div className="partner-access-empty">
+      <span aria-hidden="true">✓</span><strong>No pending {label} requests</strong><p>New {label} applications will appear here for review.</p>
+    </div>}
+  </section>;
 }
 
 function pharmacyDateValue(date: Date) {
