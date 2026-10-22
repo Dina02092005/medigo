@@ -258,52 +258,6 @@
 .pharmacy-shell .topbar button:hover{border-color:#ffffff60;background:#ffffff25;color:#fff}
 .pharmacy-shell .pharmacy-sidebar-menu-toggle{margin-right:2px}
 .pharmacy-theme-toggle{display:grid;width:38px;height:38px;flex:none;place-items:center;padding:0;font-size:17px}
-.prescription-file{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid #eef2ef;font-size:13px}
-.prescription-file-info{display:flex;align-items:flex-start;flex-direction:column;gap:8px;min-width:0}
-.prescription-thumbnail-button{width:min(360px,100%);padding:0;border:0;border-radius:8px;background:transparent;line-height:0}
-.prescription-thumbnail-button:hover{background:transparent;box-shadow:0 0 0 2px #26735c}
-.prescription-thumbnail{display:block;width:100%;height:280px;object-fit:contain;border:1px solid #e1e9e4;border-radius:8px;background:#f5f7f5}
-.prescription-file-name{overflow-wrap:anywhere;color:#52685e;font-size:12px}
-.prescription-file .actions{align-items:center}
-.prescription-file .file-button{margin:0}
-.pharmacy-estimate{display:grid;gap:12px;max-width:900px;margin:14px 0 18px;padding:17px;border:1px solid #e3ebe5;border-radius:10px;background:#f8faf8}
-.pharmacy-estimate h3{margin:0 0 2px}
-.estimate-category{display:grid;gap:9px;padding:12px;border:1px solid #e7ede9;border-radius:8px;background:#fff}
-.estimate-category>h4{margin:0;color:#30483c;font-size:13px}
-.estimate-category .pharmacy-estimate-head,.estimate-category .pharmacy-estimate-row{grid-template-columns:minmax(180px,1fr) 75px minmax(140px,170px) minmax(100px,125px) 74px}
-.estimate-category .requested-estimate-head{grid-template-columns:minmax(180px,1fr) 75px minmax(140px,170px) minmax(100px,125px)}
-.estimate-category .requested-estimate-row{grid-template-columns:minmax(180px,1fr) 75px minmax(140px,170px) minmax(100px,125px)}
-.estimate-fixed-count{display:grid;height:36px;place-items:center;border:1px solid #e3ebe5;border-radius:7px;background:#f7faf8;color:#52685e;font-size:12px;font-weight:700}
-.estimate-category-total{display:flex;justify-content:flex-end;align-items:center;gap:22px;padding-top:8px;border-top:1px solid #edf1ee;color:#52685e;font-size:12px}
-.estimate-category-total strong{min-width:125px;text-align:right;color:#40574c}
-.pharmacy-estimate-head,.pharmacy-estimate-row{display:grid;grid-template-columns:minmax(180px,1fr) 75px minmax(140px,170px) minmax(100px,125px) 74px;align-items:center;gap:10px}
-.pharmacy-estimate-head{color:#788980;font-size:11px;font-weight:650}
-.pharmacy-estimate-row{padding:9px 0;border-top:1px solid #e8eeea}
-.pharmacy-estimate-item{font-size:12px;color:#40574c}
-.pharmacy-estimate-row label{display:block}
-.pharmacy-estimate-row input{width:100%;min-width:0;border:1px solid #dce6df;border-radius:7px;padding:9px;background:#fff}
-.pharmacy-estimate-row input:focus{outline:0;border-color:#3b9172;box-shadow:0 0 0 3px #26735c20}
-.pharmacy-count-control{display:grid;grid-template-columns:30px minmax(0,1fr) 30px;align-items:center;gap:4px}
-.pharmacy-count-control>button{display:grid;width:30px;height:32px;place-items:center;padding:0;border:1px solid #d6e7dd;border-radius:8px;background:#edf6f0;color:#26735c;font-size:17px;font-weight:700;line-height:1}
-.pharmacy-count-control>button:hover{border-color:#9bc8ad;background:#dff0e5;color:#195945}
-.pharmacy-count-control>label{min-width:0}
-.pharmacy-count-control input{height:36px;padding:7px 4px;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
-.pharmacy-estimate-row>strong{text-align:right;font-size:12px}
-.pharmacy-estimate-add{justify-self:start;color:#26735c}
-.pharmacy-estimate-remove{padding:7px 9px;border-color:#f0d5d2;background:#fff;color:#a64c43;font-size:11px}
-.pharmacy-estimate-remove:hover:not(:disabled){border-color:#d9a5a0;background:#fff6f5}
-.pharmacy-estimate-remove:disabled{cursor:not-allowed;opacity:.45}
-.pharmacy-estimate-total{display:flex;justify-content:flex-end;align-items:center;gap:24px;padding-top:11px;border-top:1px solid #dce6df;font-size:14px}
-.pharmacy-estimate-total strong{min-width:125px;text-align:right;color:#1f674f;font-size:17px}
-.pharmacy-actions>form{display:none}
-.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
-.prescription-viewer-backdrop{position:fixed;z-index:50;inset:0;display:grid;place-items:center;padding:24px;background:#10251dcc}
-.prescription-viewer{display:flex;width:min(960px,100%);height:min(820px,92vh);flex-direction:column;overflow:hidden;border:1px solid #dfe8e2;border-radius:12px;background:#fff;box-shadow:0 20px 70px #0005}
-.prescription-viewer>header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-bottom:1px solid #e7ede9;color:#263d33;font-size:13px}
-.prescription-viewer>header strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.prescription-viewer>img{width:100%;height:100%;min-height:0;object-fit:contain;background:#f5f7f5}
-.prescription-viewer>iframe{width:100%;height:100%;min-height:0;border:0;background:#f5f7f5}
-@media(max-width:620px){.prescription-file{align-items:flex-start;flex-direction:column}.prescription-file-info{align-items:flex-start;width:100%}.prescription-thumbnail-button{width:min(320px,100%)}.prescription-thumbnail{height:240px}.pharmacy-estimate{padding:12px}.estimate-category{padding:9px}.pharmacy-estimate-head{display:none}.pharmacy-estimate-row,.estimate-category .requested-estimate-row{grid-template-columns:minmax(0,1fr) 80px;gap:8px}.pharmacy-estimate-name{grid-column:1/-1}.pharmacy-estimate-row>strong{text-align:right}.pharmacy-estimate-remove{justify-self:end}.estimate-fixed-count{grid-column:1/-1;justify-self:start;width:80px}.estimate-category-total{gap:12px}.pharmacy-estimate-total{gap:12px}.prescription-viewer-backdrop{padding:10px}.prescription-viewer{height:92vh}.prescription-viewer>header{padding:10px}}
 .pharmacy-theme-toggle span{line-height:1}
 .pharmacy-shell .topbar-actions{gap:8px}
 .pharmacy-shell.pharmacy-dark{--pharmacy-green:#69c59a;--pharmacy-green-dark:#82d7ad;--pharmacy-mint:#203b30;--pharmacy-canvas:#101a16;--pharmacy-border:#2b4037;background:#101a16;color:#e6efe9;color-scheme:dark}
