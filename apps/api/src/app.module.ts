@@ -8,5 +8,76 @@ import { PrismaService } from './prisma.service';
 import { JwtGuard, RolesGuard } from './auth';
 import { JobsService } from './jobs.service';
 import { PrescriptionStorageService } from './prescription-storage.service';
-@Module({imports:[ConfigModule.forRoot({isGlobal:true,envFilePath:['../../.env','.env'],validate:(env)=>{if(env.NODE_ENV==='production'&&(!env.JWT_SECRET||env.JWT_SECRET.length<32))throw new Error('JWT_SECRET must be at least 32 characters in production');if(env.NODE_ENV==='production'&&env.WHATSAPP_ADAPTER!=='meta')throw new Error('Production cannot run with the mock WhatsApp adapter');if(env.NODE_ENV==='production'&&env.JOB_ADAPTER!=='bullmq')throw new Error('Production requires JOB_ADAPTER=bullmq');if(env.JOB_ADAPTER&& !['memory','bullmq'].includes(env.JOB_ADAPTER))throw new Error('JOB_ADAPTER must be memory or bullmq');if(env.JOB_ADAPTER==='bullmq'&&!env.REDIS_URL)throw new Error('REDIS_URL is required when JOB_ADAPTER=bullmq');if(!env.DATABASE_URL)throw new Error('DATABASE_URL is required');return env;}}),JwtModule.registerAsync({useFactory:(config:ConfigService)=>({secret:config.get('JWT_SECRET')||'local-development-secret-change-before-production',signOptions:{expiresIn:'8h'}}),inject:[ConfigService]}),ThrottlerModule.forRoot([{ttl:60000,limit:120}])],controllers:[AppController],providers:[PrismaService,JobsService,PrescriptionStorageService,JwtGuard,RolesGuard,{provide:APP_GUARD,useClass:ThrottlerGuard},{provide:APP_GUARD,useClass:JwtGuard},{provide:APP_GUARD,useClass:RolesGuard}]})
-export class AppModule{}
+import { OnboardingDataService } from './onboarding-data.service';
+import { PartnerMessagingService } from './partner-messaging.service';
+
+@Module({
+  imports: [
+    ConfigModule.forRoot({
+      isGlobal: true,
+      envFilePath: ['../../.env', '.env'],
+      validate: (env) => {
+        const onboardingKey = env.ONBOARDING_DATA_KEY;
+        if (
+          !onboardingKey ||
+          Buffer.from(onboardingKey, 'base64').length !== 32 ||
+          Buffer.from(onboardingKey, 'base64').toString('base64') !== onboardingKey
+        ) {
+          throw new Error('ONBOARDING_DATA_KEY must be a base64-encoded 32-byte key');
+        }
+        if (env.NODE_ENV === 'production' && (!env.JWT_SECRET || env.JWT_SECRET.length < 32)) {
+          throw new Error('JWT_SECRET must be at least 32 characters in production');
+        }
+        if (env.NODE_ENV === 'production' && env.WHATSAPP_ADAPTER !== 'meta') {
+          throw new Error('Production cannot run with the mock WhatsApp adapter');
+        }
+        if (env.NODE_ENV === 'production' && (!env.MSG91_AUTH_KEY || !env.MSG91_OTP_TEMPLATE_ID || !env.MSG91_FLOW_TEMPLATE_ID || !env.MSG91_SENDER_ID)) {
+          throw new Error('MSG91 authentication, OTP template, SMS flow template, and sender ID are required in production');
+        }
+        if (env.NODE_ENV === 'production' && (!env.SMTP_HOST || !env.SMTP_PORT || !env.SMTP_USER || !env.SMTP_PASSWORD || !env.SMTP_FROM)) {
+          throw new Error('SMTP host, port, username, password, and sender address are required in production');
+        }
+        if (env.NODE_ENV === 'production' && (!Number.isInteger(Number(env.SMTP_PORT)) || Number(env.SMTP_PORT) < 1 || Number(env.SMTP_PORT) > 65535)) {
+          throw new Error('SMTP_PORT must be a valid TCP port');
+        }
+        if (env.NODE_ENV === 'production' && env.JOB_ADAPTER !== 'bullmq') {
+          throw new Error('Production requires JOB_ADAPTER=bullmq');
+        }
+        if (env.JOB_ADAPTER && !['memory', 'bullmq'].includes(env.JOB_ADAPTER)) {
+          throw new Error('JOB_ADAPTER must be memory or bullmq');
+        }
+        if (env.JOB_ADAPTER === 'bullmq' && !env.REDIS_URL) {
+          throw new Error('REDIS_URL is required when JOB_ADAPTER=bullmq');
+        }
+        if (!env.DATABASE_URL) throw new Error('DATABASE_URL is required');
+        return env;
+      },
+    }),
+    JwtModule.registerAsync({
+      useFactory: (config: ConfigService) => ({
+        secret: config.get('JWT_SECRET') || 'local-development-secret-change-before-production',
+        signOptions: { expiresIn: '8h' },
+      }),
+      inject: [ConfigService],
+    }),
+    ThrottlerModule.forRoot([{ ttl: 60000, limit: 120 }]),
+  ],
+  controllers: [AppController],
+  providers: [
+    PrismaService,
+    JobsService,
+    PrescriptionStorageService,
+    PartnerMessagingService,
+    {
+      provide: OnboardingDataService,
+      useFactory: (config: ConfigService) => new OnboardingDataService(config.getOrThrow('ONBOARDING_DATA_KEY')),
+      inject: [ConfigService],
+    },
+    JwtGuard,
+    RolesGuard,
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    { provide: APP_GUARD, useClass: JwtGuard },
+    { provide: APP_GUARD, useClass: RolesGuard },
+  ],
+})
+export class AppModule {}

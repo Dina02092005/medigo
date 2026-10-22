@@ -42,20 +42,20 @@ enum RegistrationStatus {
 }
 
 model User {
-  id                String           @id @default(cuid())
-  email             String           @unique
-  passwordHash      String
-  role              Role
-  active            Boolean          @default(true)
-  pharmacyId        String?
-  deliveryPartnerId String?          @unique
-  customerId        String?          @unique
-  registration      RegistrationApplication?
-  pharmacy          Pharmacy?        @relation(fields: [pharmacyId], references: [id])
-  deliveryPartner   DeliveryPartner? @relation(fields: [deliveryPartnerId], references: [id])
-  customer          Customer?        @relation(fields: [customerId], references: [id])
+  id                 String                   @id @default(cuid())
+  email              String                   @unique
+  passwordHash       String
+  role               Role
+  active             Boolean                  @default(true)
+  pharmacyId         String?
+  deliveryPartnerId  String?                  @unique
+  customerId         String?                  @unique
+  registration       RegistrationApplication?
+  pharmacy           Pharmacy?                @relation(fields: [pharmacyId], references: [id])
+  deliveryPartner    DeliveryPartner?         @relation(fields: [deliveryPartnerId], references: [id])
+  customer           Customer?                @relation(fields: [customerId], references: [id])
   adminNotifications AdminNotification[]
-  createdAt         DateTime         @default(now())
+  createdAt          DateTime                 @default(now())
 }
 
 model RegistrationApplication {
@@ -74,6 +74,18 @@ model RegistrationApplication {
   createdAt        DateTime           @default(now())
 
   @@index([status, createdAt])
+}
+
+model PhoneVerification {
+  id        String    @id
+  phone     String
+  purpose   String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([phone, purpose, expiresAt])
 }
 
 model Customer {
@@ -103,13 +115,28 @@ model Address {
 }
 
 model Pharmacy {
-  id          String               @id @default(cuid())
-  name        String
-  area        String
-  licenseRef  String?
-  active      Boolean              @default(true)
-  users       User[]
-  assignments PharmacyAssignment[]
+  id                        String               @id @default(cuid())
+  name                      String
+  legalName                 String?
+  ownerName                 String?
+  phone                     String?
+  contactEmail              String?
+  addressLine1              String?
+  area                      String
+  city                      String?
+  state                     String?
+  postalCode                String?
+  licenseType               String?
+  licenseRef                String?
+  pharmacistName            String?
+  pharmacistRegistrationRef String?
+  panNumberEncrypted        String?
+  gstin                     String?
+  openingTime               String?
+  closingTime               String?
+  active                    Boolean              @default(true)
+  users                     User[]
+  assignments               PharmacyAssignment[]
 
   @@index([area, active])
 }
@@ -127,13 +154,25 @@ model Medicine {
 }
 
 model DeliveryPartner {
-  id          String               @id @default(cuid())
-  name        String
-  phone       String               @unique
-  active      Boolean              @default(true)
-  available   Boolean              @default(true)
-  user        User?
-  assignments DeliveryAssignment[]
+  id                           String               @id @default(cuid())
+  name                         String
+  phone                        String               @unique
+  contactEmail                 String?
+  addressLine1                 String?
+  area                         String?
+  city                         String?
+  state                        String?
+  postalCode                   String?
+  identityDocumentType         String?
+  identityDocumentRefEncrypted String?
+  panNumberEncrypted           String?
+  drivingLicenseRefEncrypted   String?
+  ageConfirmed                 Boolean              @default(false)
+  vehicleType                  String?
+  active                       Boolean              @default(true)
+  available                    Boolean              @default(true)
+  user                         User?
+  assignments                  DeliveryAssignment[]
 }
 
 model Order {
@@ -342,7 +381,7 @@ model AuditLog {
 }
 
 model AdminNotification {
-  id           String   @id @default(cuid())
+  id           String    @id @default(cuid())
   recipientId  String
   type         String
   title        String
@@ -350,8 +389,8 @@ model AdminNotification {
   resourceType String?
   resourceId   String?
   readAt       DateTime?
-  createdAt    DateTime @default(now())
-  recipient    User     @relation(fields: [recipientId], references: [id], onDelete: Cascade)
+  createdAt    DateTime  @default(now())
+  recipient    User      @relation(fields: [recipientId], references: [id], onDelete: Cascade)
 
   @@index([recipientId, readAt, createdAt])
 }
