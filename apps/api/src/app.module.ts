@@ -31,11 +31,8 @@ import { PartnerMessagingService } from './partner-messaging.service';
         if (env.NODE_ENV === 'production' && env.WHATSAPP_ADAPTER !== 'meta') {
           throw new Error('Production cannot run with the mock WhatsApp adapter');
         }
-        if (env.NODE_ENV === 'production' && (!env.MSG91_AUTH_KEY || !env.MSG91_OTP_TEMPLATE_ID || !env.MSG91_FLOW_TEMPLATE_ID || !env.MSG91_SENDER_ID)) {
-          throw new Error('MSG91 authentication, OTP template, SMS flow template, and sender ID are required in production');
-        }
         if (env.NODE_ENV === 'production' && (!env.SMTP_HOST || !env.SMTP_PORT || !env.SMTP_USER || !env.SMTP_PASSWORD || !env.SMTP_FROM)) {
-          throw new Error('SMTP host, port, username, password, and sender address are required in production');
+          throw new Error('SMTP host, port, username, app password, and sender address are required in production');
         }
         if (env.NODE_ENV === 'production' && (!Number.isInteger(Number(env.SMTP_PORT)) || Number(env.SMTP_PORT) < 1 || Number(env.SMTP_PORT) > 65535)) {
           throw new Error('SMTP_PORT must be a valid TCP port');

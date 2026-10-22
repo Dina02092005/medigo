@@ -86,8 +86,8 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
   const [saving, setSaving] = useState(false);
   const [otpBusy, setOtpBusy] = useState(false);
   const [otpCode, setOtpCode] = useState('');
-  const [currentPhone, setCurrentPhone] = useState('');
-  const [phoneVerification, setPhoneVerification] = useState<{ phone: string; token: string; sent: boolean }>({ phone: '', token: '', sent: false });
+  const [currentEmail, setCurrentEmail] = useState('');
+  const [emailVerification, setEmailVerification] = useState<{ email: string; token: string; sent: boolean }>({ email: '', token: '', sent: false });
   const isNew = editor === 'new';
   const steps = pharmacy
     ? [
@@ -109,58 +109,58 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
     setError('');
     setFormStep(0);
     setOtpCode('');
-    setCurrentPhone(record === 'new' ? '' : record.phone || '');
-    setPhoneVerification({ phone: '', token: '', sent: false });
+    setCurrentEmail(record === 'new' ? '' : record.contactEmail || '');
+    setEmailVerification({ email: '', token: '', sent: false });
     setEditor(record);
   }
 
-  function phoneValue(form: HTMLFormElement) {
-    return String(new FormData(form).get('phone') ?? '').trim();
+  function contactEmailValue(form: HTMLFormElement) {
+    return String(new FormData(form).get('contactEmail') ?? '').trim().toLowerCase();
   }
 
-  function requiresPhoneVerification(form: HTMLFormElement) {
-    const phone = phoneValue(form);
-    return editor === 'new' || (editor !== null && phone !== (editor.phone || '').trim());
+  function requiresEmailVerification(form: HTMLFormElement) {
+    const email = contactEmailValue(form);
+    return editor === 'new' || (editor !== null && email !== (editor.contactEmail || '').trim().toLowerCase());
   }
 
-  function phoneIsVerified(form: HTMLFormElement) {
-    const phone = phoneValue(form);
-    return !requiresPhoneVerification(form) || (phoneVerification.phone === phone && Boolean(phoneVerification.token));
+  function emailIsVerified(form: HTMLFormElement) {
+    const email = contactEmailValue(form);
+    return !requiresEmailVerification(form) || (emailVerification.email === email && Boolean(emailVerification.token));
   }
 
-  const phoneVerificationRequired = isNew || (typeof editor === 'object' && editor !== null && currentPhone !== (editor.phone || '').trim());
+  const emailVerificationRequired = isNew || (typeof editor === 'object' && editor !== null && currentEmail !== (editor.contactEmail || '').trim().toLowerCase());
 
-  async function sendPhoneOtp(form: HTMLFormElement) {
-    const phone = phoneValue(form);
-    if (!phone) {
-      setError('Enter a mobile number before requesting an OTP.');
+  async function sendEmailOtp(form: HTMLFormElement) {
+    const email = contactEmailValue(form);
+    if (!email) {
+      setError('Enter a contact email before requesting an OTP.');
       return;
     }
     setOtpBusy(true);
     setError('');
     try {
-      await request('/admin/phone-verification/send', { method: 'POST', body: JSON.stringify({ phone }) });
-      setPhoneVerification({ phone, token: '', sent: true });
+      await request('/admin/email-verification/send', { method: 'POST', body: JSON.stringify({ email }) });
+      setEmailVerification({ email, token: '', sent: true });
       setOtpCode('');
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not send phone verification code');
+      setError(cause instanceof Error ? cause.message : 'Could not send email verification code');
     } finally {
       setOtpBusy(false);
     }
   }
 
-  async function verifyPhoneOtp(form: HTMLFormElement) {
-    const phone = phoneValue(form);
+  async function verifyEmailOtp(form: HTMLFormElement) {
+    const email = contactEmailValue(form);
     setOtpBusy(true);
     setError('');
     try {
-      const result = await request<{ verificationToken: string }>('/admin/phone-verification/verify', {
+      const result = await request<{ verificationToken: string }>('/admin/email-verification/verify', {
         method: 'POST',
-        body: JSON.stringify({ phone, otp: otpCode }),
+        body: JSON.stringify({ email, otp: otpCode }),
       });
-      setPhoneVerification({ phone, token: result.verificationToken, sent: true });
+      setEmailVerification({ email, token: result.verificationToken, sent: true });
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not verify phone number');
+      setError(cause instanceof Error ? cause.message : 'Could not verify email address');
     } finally {
       setOtpBusy(false);
     }
@@ -203,9 +203,9 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
         setFormStep(step);
         return;
       }
-      if (step === 0 && !phoneIsVerified(form)) {
+      if (step === 0 && !emailIsVerified(form)) {
         setFormStep(0);
-        setError('Verify the mobile number with the OTP before continuing.');
+        setError('Verify the contact email with the OTP before continuing.');
         return;
       }
     }
@@ -228,7 +228,7 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
           legalName: value('legalName'),
           ownerName: value('ownerName'),
           phone: value('phone'),
-          ...(requiresPhoneVerification(form) ? { phoneVerificationToken: phoneVerification.token } : {}),
+          ...(requiresEmailVerification(form) ? { emailVerificationToken: emailVerification.token } : {}),
           contactEmail: value('contactEmail'),
           addressLine1: value('addressLine1'),
           area: value('area'),
@@ -248,7 +248,7 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
       : {
           name: value('name'),
           phone: value('phone'),
-          ...(requiresPhoneVerification(form) ? { phoneVerificationToken: phoneVerification.token } : {}),
+          ...(requiresEmailVerification(form) ? { emailVerificationToken: emailVerification.token } : {}),
           contactEmail: value('contactEmail'),
           addressLine1: value('addressLine1'),
           area: value('area'),
@@ -267,7 +267,7 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
     setError('');
     try {
       const id = isNew ? '' : `/${editor.id}`;
-      const result = await request<{ notificationDelivery?: { sms: string; email: string; errors?: string[] } }>(`${endpoint}${id}`, { method: isNew ? 'POST' : 'PATCH', body: JSON.stringify(payload) });
+      const result = await request<{ notificationDelivery?: { email: string; errors?: string[] } }>(`${endpoint}${id}`, { method: isNew ? 'POST' : 'PATCH', body: JSON.stringify(payload) });
       setEditor(null);
       await load();
       if (result.notificationDelivery?.errors?.length) {
@@ -283,8 +283,8 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
 
   function continueForm(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (formStep === 0 && !phoneIsVerified(event.currentTarget)) {
-      setError('Verify the mobile number with the OTP before continuing.');
+    if (formStep === 0 && !emailIsVerified(event.currentTarget)) {
+      setError('Verify the contact email with the OTP before continuing.');
       return;
     }
     if (validateStep(event.currentTarget, formStep)) {
@@ -350,15 +350,15 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
                   <label>Outlet name<input className={inputClass} name="name" required maxLength={160} defaultValue={editor === 'new' ? '' : editor.name} /></label>
                   <label>Legal business name<input className={inputClass} name="legalName" required maxLength={160} defaultValue={editor === 'new' ? '' : editor.legalName || ''} /></label>
                   <label>Owner / authorized contact<input className={inputClass} name="ownerName" required maxLength={120} defaultValue={editor === 'new' ? '' : editor.ownerName || ''} /></label>
-                  <label>Contact phone<input className={inputClass} name="phone" type="tel" required autoComplete="tel" placeholder="+91 98765 43210" defaultValue={editor === 'new' ? '' : editor.phone || ''} onChange={(event) => { const phone = event.currentTarget.value.trim(); setCurrentPhone(phone); setPhoneVerification((current) => current.phone === phone ? current : { phone: '', token: '', sent: false }); setOtpCode(''); }} /></label>
-                  {phoneVerificationRequired && <div className="onboarding-phone-verification">
-                    <button type="button" disabled={otpBusy} onClick={(event) => { const form = event.currentTarget.form; if (form) void sendPhoneOtp(form); }}>{otpBusy ? 'Sending…' : phoneVerification.sent ? 'Resend code' : 'Send OTP'}</button>
-                    {phoneVerification.sent && <>
-                      <label>6-digit verification code<input className={inputClass} inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{4,8}" maxLength={8} value={otpCode} onChange={(event) => setOtpCode(event.currentTarget.value)} /></label>
-                      {phoneVerification.token ? <p className="onboarding-phone-verified">Mobile number verified</p> : <button type="button" disabled={otpBusy || otpCode.length < 4} onClick={(event) => { const form = event.currentTarget.form; if (form) void verifyPhoneOtp(form); }}>{otpBusy ? 'Verifying…' : 'Verify OTP'}</button>}
+                  <label>Contact phone<input className={inputClass} name="phone" type="tel" required autoComplete="tel" placeholder="+91 98765 43210" defaultValue={editor === 'new' ? '' : editor.phone || ''} /></label>
+                  <label className="wide">Business email<input className={inputClass} name="contactEmail" type="email" required autoComplete="email" placeholder="name@pharmacy.com" defaultValue={editor === 'new' ? '' : editor.contactEmail || ''} onChange={(event) => { const email = event.currentTarget.value.trim().toLowerCase(); setCurrentEmail(email); setEmailVerification((current) => current.email === email ? current : { email: '', token: '', sent: false }); setOtpCode(''); }} /></label>
+                  {emailVerificationRequired && <div className="onboarding-email-verification">
+                    <button type="button" disabled={otpBusy} onClick={(event) => { const form = event.currentTarget.form; if (form) void sendEmailOtp(form); }}>{otpBusy ? 'Sending…' : emailVerification.sent ? 'Resend email code' : 'Send code to email'}</button>
+                    {emailVerification.sent && <>
+                      <label>6-digit verification code<input className={inputClass} inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={otpCode} onChange={(event) => setOtpCode(event.currentTarget.value)} /></label>
+                      {emailVerification.token ? <p className="onboarding-email-verified">Email verified</p> : <button type="button" disabled={otpBusy || otpCode.length !== 6} onClick={(event) => { const form = event.currentTarget.form; if (form) void verifyEmailOtp(form); }}>{otpBusy ? 'Verifying…' : 'Verify email'}</button>}
                     </>}
                   </div>}
-                  <label>Business email<input className={inputClass} name="contactEmail" type="email" required autoComplete="email" placeholder="name@pharmacy.com" defaultValue={editor === 'new' ? '' : editor.contactEmail || ''} /></label>
                 </div>
               </section>
               <section className="onboarding-step-panel" data-onboarding-step="1" hidden={formStep !== 1}>
@@ -395,15 +395,15 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
                 <div className="onboarding-section-heading"><span>01</span><div><h4>Personal and contact details</h4><p>Enter the delivery partner’s legal name and primary contact information.</p></div></div>
                 <div className="onboarding-fields">
                   <label>Full name<input className={inputClass} name="name" required maxLength={120} autoComplete="name" defaultValue={editor === 'new' ? '' : editor.name} /></label>
-                  <label>Phone<input className={inputClass} name="phone" type="tel" required autoComplete="tel" placeholder="+91 98765 43210" defaultValue={editor === 'new' ? '' : editor.phone || ''} onChange={(event) => { const phone = event.currentTarget.value.trim(); setCurrentPhone(phone); setPhoneVerification((current) => current.phone === phone ? current : { phone: '', token: '', sent: false }); setOtpCode(''); }} /></label>
-                  {phoneVerificationRequired && <div className="onboarding-phone-verification">
-                    <button type="button" disabled={otpBusy} onClick={(event) => { const form = event.currentTarget.form; if (form) void sendPhoneOtp(form); }}>{otpBusy ? 'Sending…' : phoneVerification.sent ? 'Resend code' : 'Send OTP'}</button>
-                    {phoneVerification.sent && <>
-                      <label>6-digit verification code<input className={inputClass} inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{4,8}" maxLength={8} value={otpCode} onChange={(event) => setOtpCode(event.currentTarget.value)} /></label>
-                      {phoneVerification.token ? <p className="onboarding-phone-verified">Mobile number verified</p> : <button type="button" disabled={otpBusy || otpCode.length < 4} onClick={(event) => { const form = event.currentTarget.form; if (form) void verifyPhoneOtp(form); }}>{otpBusy ? 'Verifying…' : 'Verify OTP'}</button>}
+                  <label>Phone<input className={inputClass} name="phone" type="tel" required autoComplete="tel" placeholder="+91 98765 43210" defaultValue={editor === 'new' ? '' : editor.phone || ''} /></label>
+                  <label className="wide">Contact email<input className={inputClass} name="contactEmail" type="email" required autoComplete="email" placeholder="name@example.com" defaultValue={editor === 'new' ? '' : editor.contactEmail || ''} onChange={(event) => { const email = event.currentTarget.value.trim().toLowerCase(); setCurrentEmail(email); setEmailVerification((current) => current.email === email ? current : { email: '', token: '', sent: false }); setOtpCode(''); }} /></label>
+                  {emailVerificationRequired && <div className="onboarding-email-verification">
+                    <button type="button" disabled={otpBusy} onClick={(event) => { const form = event.currentTarget.form; if (form) void sendEmailOtp(form); }}>{otpBusy ? 'Sending…' : emailVerification.sent ? 'Resend email code' : 'Send code to email'}</button>
+                    {emailVerification.sent && <>
+                      <label>6-digit verification code<input className={inputClass} inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={otpCode} onChange={(event) => setOtpCode(event.currentTarget.value)} /></label>
+                      {emailVerification.token ? <p className="onboarding-email-verified">Email verified</p> : <button type="button" disabled={otpBusy || otpCode.length !== 6} onClick={(event) => { const form = event.currentTarget.form; if (form) void verifyEmailOtp(form); }}>{otpBusy ? 'Verifying…' : 'Verify email'}</button>}
                     </>}
                   </div>}
-                  <label className="wide">Contact email<input className={inputClass} name="contactEmail" type="email" required autoComplete="email" placeholder="name@example.com" defaultValue={editor === 'new' ? '' : editor.contactEmail || ''} /></label>
                 </div>
               </section>
               <section className="onboarding-step-panel" data-onboarding-step="1" hidden={formStep !== 1}>
@@ -466,7 +466,7 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
             <span className="partner-aside-icon" aria-hidden="true">✓</span>
             <h3>Before you begin</h3>
             <ul>
-              <li>Keep the registered mobile phone nearby for OTP verification.</li>
+              <li>Check the contact email inbox for a verification code.</li>
               <li>Have your business or identity details ready to enter.</li>
               <li>Bank and payout information is not required.</li>
             </ul>
