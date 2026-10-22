@@ -59,7 +59,11 @@ async function api<T>(path: string, token: string, options: RequestInit = {}): P
   if (!(options.body instanceof FormData)) headers.set('content-type', 'application/json');
   const response = await fetch(`${apiBase}${path}`, { ...options, headers });
   const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(Array.isArray(body.message) ? body.message.join(', ') : body.message || 'Request failed');
+  if (!response.ok) {
+    const error: any = new Error(Array.isArray(body.message) ? body.message.join(', ') : body.message || 'Request failed');
+    error.status = response.status;
+    throw error;
+  }
   return body as T;
 }
 
@@ -143,8 +147,14 @@ export default function App() {
       } else if (orderResult.data[0]) {
         setActiveTrackingOrder(orderResult.data[0]);
       }
-    } catch (cause) {
-      setErrorNotice(cause instanceof Error ? cause.message : 'Failed to synchronize with Medigo server');
+    } catch (cause: any) {
+      const msg = cause instanceof Error ? cause.message : 'Failed to synchronize with Medigo server';
+      if (cause?.status === 401 || msg.toLowerCase().includes('session') || msg.toLowerCase().includes('unauthorized')) {
+        await signOut();
+        setErrorNotice('Your session has expired. Please sign in again.');
+        return;
+      }
+      setErrorNotice(msg);
     } finally {
       setBusy(false);
     }
@@ -271,8 +281,14 @@ export default function App() {
       setSuccessNotice(`Medicine request ${newOrder.publicId} submitted! Assigned to pharmacy for review.`);
       await load();
       setActiveTab('orders');
-    } catch (cause) {
-      setErrorNotice(cause instanceof Error ? cause.message : 'Could not submit medicine request');
+    } catch (cause: any) {
+      const msg = cause instanceof Error ? cause.message : 'Could not submit medicine request';
+      if (cause?.status === 401 || msg.toLowerCase().includes('session') || msg.toLowerCase().includes('unauthorized')) {
+        await signOut();
+        setErrorNotice('Your session has expired. Please sign in again.');
+        return;
+      }
+      setErrorNotice(msg);
     } finally {
       setBusy(false);
     }
@@ -288,8 +304,14 @@ export default function App() {
       setSelectedOrderForEstimate(null);
       setSuccessNotice(decision === 'APPROVED' ? 'Estimate approved! Pharmacy is preparing your medicines.' : 'Order estimate cancelled.');
       await load();
-    } catch (cause) {
-      Alert.alert('Error', cause instanceof Error ? cause.message : 'Could not submit decision');
+    } catch (cause: any) {
+      const msg = cause instanceof Error ? cause.message : 'Could not submit decision';
+      if (cause?.status === 401 || msg.toLowerCase().includes('session') || msg.toLowerCase().includes('unauthorized')) {
+        await signOut();
+        setErrorNotice('Your session has expired. Please sign in again.');
+        return;
+      }
+      Alert.alert('Error', msg);
     } finally {
       setBusy(false);
     }
@@ -303,7 +325,11 @@ export default function App() {
     return (
       <SafeAreaView style={styles.authContainer}>
         <StatusBar barStyle="dark-content" />
-        <AuthScreen onLoginSuccess={handleLoginSuccess} />
+        <AuthScreen
+          onLoginSuccess={handleLoginSuccess}
+          initialError={errorNotice}
+          onClearError={() => setErrorNotice('')}
+        />
       </SafeAreaView>
     );
   }
@@ -352,9 +378,15 @@ export default function App() {
       {errorNotice ? (
         <View style={styles.errorBanner}>
           <Text style={styles.errorBannerText}>{errorNotice}</Text>
-          <Pressable onPress={() => setErrorNotice('')}>
-            <Text style={styles.bannerClose}>✕</Text>
-          </Pressable>
+          {errorNotice.toLowerCase().includes('session') ? (
+            <Pressable onPress={() => void signOut()} style={styles.bannerActionBtn}>
+              <Text style={styles.bannerActionText}>Sign In</Text>
+            </Pressable>
+          ) : (
+            <Pressable onPress={() => setErrorNotice('')}>
+              <Text style={styles.bannerClose}>✕</Text>
+            </Pressable>
+          )}
         </View>
       ) : null}
 
@@ -771,18 +803,31 @@ function SplashScreen({ onFinish }: { onFinish: () => void }) {
 /* =========================================================================
    2. AUTHENTICATION (LOGIN & REGISTRATION) SCREEN
    ========================================================================= */
-function AuthScreen({ onLoginSuccess }: { onLoginSuccess: (token: string, user: User) => void }) {
+function AuthScreen({
+  onLoginSuccess,
+  initialError,
+  onClearError,
+}: {
+  onLoginSuccess: (token: string, user: User) => void;
+  initialError?: string;
+  onClearError?: () => void;
+}) {
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [email, setEmail] = useState('customer@medigo.local');
   const [password, setPassword] = useState('ChangeMe123!');
   const [name, setName] = useState('Priya Raman');
   const [phone, setPhone] = useState('9876543210');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(initialError || '');
+
+  useEffect(() => {
+    if (initialError) setError(initialError);
+  }, [initialError]);
 
   async function handleAuth() {
     setBusy(true);
     setError('');
+    onClearError?.();
     try {
       if (mode === 'login') {
         const result = await fetch(`${apiBase}/auth/login`, {
@@ -844,13 +889,13 @@ function AuthScreen({ onLoginSuccess }: { onLoginSuccess: (token: string, user: 
         <View style={styles.authToggle}>
           <Pressable
             style={[styles.authToggleBtn, mode === 'login' && styles.authToggleBtnActive]}
-            onPress={() => { setMode('login'); setError(''); }}
+            onPress={() => { setMode('login'); setError(''); onClearError?.(); }}
           >
             <Text style={[styles.authToggleText, mode === 'login' && styles.authToggleTextActive]}>Sign In</Text>
           </Pressable>
           <Pressable
             style={[styles.authToggleBtn, mode === 'register' && styles.authToggleBtnActive]}
-            onPress={() => { setMode('register'); setError(''); }}
+            onPress={() => { setMode('register'); setError(''); onClearError?.(); }}
           >
             <Text style={[styles.authToggleText, mode === 'register' && styles.authToggleTextActive]}>Register</Text>
           </Pressable>
@@ -2480,6 +2525,8 @@ const styles = StyleSheet.create({
   // Notices
   errorBanner: { backgroundColor: '#FDF2F2', padding: 12, marginHorizontal: 16, marginTop: 8, borderRadius: 8, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderWidth: 1, borderColor: '#F5C6CB' },
   errorBannerText: { color: '#D9534F', fontSize: 12, fontWeight: '600', flex: 1 },
+  bannerActionBtn: { backgroundColor: '#D9534F', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6, marginLeft: 8 },
+  bannerActionText: { color: '#FFFFFF', fontSize: 11, fontWeight: '700' },
   successBanner: { backgroundColor: '#E8F5ED', padding: 12, marginHorizontal: 16, marginTop: 8, borderRadius: 8, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderWidth: 1, borderColor: '#C3E3D0' },
   successBannerText: { color: '#176447', fontSize: 12, fontWeight: '600', flex: 1 },
   bannerClose: { fontSize: 14, color: '#5E7569', paddingLeft: 8 },
