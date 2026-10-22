@@ -4,19 +4,16 @@
     "private":  true,
     "workspaces":  [
                        "apps/api",
-                       "apps/web",
                        "apps/admin-web",
                        "apps/pharmacy-web",
                        "apps/customer-web",
                        "apps/delivery-web",
-                       "apps/customer-mobile",
-                       "apps/delivery-mobile",
-                       "packages/shared",
-                       "packages/dashboard"
+                       "apps/mobile/customer",
+                       "apps/mobile/delivery",
+                       "packages/shared-types"
                    ],
     "scripts":  {
                     "dev":  "npm run dev --workspace @medigo/api",
-                    "dev:web":  "npm run dev --workspace @medigo/web",
                     "dev:admin":  "npm run dev --workspace @medigo/admin-web",
                     "dev:pharmacy":  "npm run dev --workspace @medigo/pharmacy-web",
                     "dev:customer-web":  "npm run dev --workspace @medigo/customer-web",
