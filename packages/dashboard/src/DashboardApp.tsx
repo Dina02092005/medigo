@@ -25,7 +25,7 @@ type AdminNotification = { id: string; type: string; title: string; message: str
 
 const apiUrl = import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 'http://localhost:3000/api' : '/api');
 const medigoLogo = new URL('./medigo-logo.png', import.meta.url).href;
-const adminPages = ['Overview', 'Orders', 'Applications', 'Pharmacies', 'Delivery partners', 'Medicines', 'Customers', 'Reports', 'Audit log'];
+const adminPages = ['Dashboard', 'Orders', 'Applications', 'Pharmacies', 'Delivery partners', 'Medicines', 'Customers', 'Reports', 'Audit log'];
 
 function pageSlug(page: string) {
   return page.toLowerCase().replace(/\s+/g, '-');
@@ -36,6 +36,7 @@ function pageFromLocation(application: Role) {
     ? adminPages
     : ['Dashboard', 'Assigned orders', 'Medicine Inventory', 'Reports & Analytics', 'Notifications', 'Settings & User Roles'];
   const slug = window.location.hash.slice(1);
+  if (application === 'ADMIN' && slug === 'overview') return 'Dashboard';
   return pages.find((page) => pageSlug(page) === slug) || pages[0];
 }
 
@@ -68,7 +69,14 @@ function DashboardApp({ application }: { application: Role }) {
   const [registrations, setRegistrations] = useState<Registration[]>([]);
   const [pharmacies, setPharmacies] = useState<Choice[]>([]);
   const [partners, setPartners] = useState<Choice[]>([]);
-  const [metrics, setMetrics] = useState<{ ordersToday: number; awaiting: number; inDelivery: number; delivered: number }>();
+  const [metrics, setMetrics] = useState<{
+    ordersToday: number;
+    awaiting: number;
+    inDelivery: number;
+    delivered: number;
+    total: number;
+    statusCounts: Array<{ status: string; count: number }>;
+  }>();
   const [notifications, setNotifications] = useState<AdminNotification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
@@ -255,7 +263,18 @@ function DashboardApp({ application }: { application: Role }) {
     </aside>
     <main className="main">
       <header className="topbar">
-        <span>{application === 'ADMIN' ? 'Administration' : 'Pharmacy workspace'}</span>
+        <nav className="breadcrumbs" aria-label="Breadcrumb">
+          <button className="breadcrumb-link" onClick={() => navigateToPage('Dashboard')}>Home</button>
+          {selected ? <>
+            <span className="breadcrumb-separator" aria-hidden="true">›</span>
+            <button className="breadcrumb-link" onClick={() => navigateToPage('Orders')}>Orders</button>
+            <span className="breadcrumb-separator" aria-hidden="true">›</span>
+            <span className="breadcrumb-current">{selected.publicId}</span>
+          </> : page !== 'Dashboard' && <>
+            <span className="breadcrumb-separator" aria-hidden="true">›</span>
+            <span className="breadcrumb-current">{page}</span>
+          </>}
+        </nav>
         <div className="topbar-actions">
           {application === 'ADMIN' && <div className="notification-menu">
             <button className="notification-trigger" aria-expanded={notificationsOpen} aria-label={unreadCount ? 'Open notifications, ' + unreadCount + ' unread' : 'Open notifications'} onClick={() => { setNotificationsOpen((open) => !open); void loadNotifications(); }}>
@@ -274,15 +293,16 @@ function DashboardApp({ application }: { application: Role }) {
           <button onClick={() => void loadOrders()}>Refresh</button>
         </div>
       </header>
-      <section className="content">
+      <section className={'content' + (application === 'ADMIN' && page === 'Dashboard' && !selected ? ' admin-dashboard-content' : '')}>
         <p className="eyebrow">{page.toUpperCase()}</p>
         <h1>{selected ? 'Order ' + selected.publicId : page}</h1>
+        {!selected && application === 'ADMIN' && page === 'Dashboard' && <p className="page-subtitle">Order activity and operational priorities at a glance.</p>}
         {error && <p className="error">{error}</p>}
         {notice && <p className="success">{notice}</p>}
         {busy && <p className="muted">Loading...</p>}
         {selected ? <OrderDetails key={selected.id} application={application} order={selected} pharmacies={pharmacies} partners={partners} mutate={mutate} back={() => setSelected(null)} download={downloadPrescription} onError={(message) => setError(message)} />
           : application === 'ADMIN' && page === 'Applications' ? <section className="panel"><h2>Pending access requests</h2>{registrations.length ? registrations.map((item) => <div className="list-row" key={item.id}><div><strong>{item.organizationName || item.name}</strong><small>{item.role} - {item.user?.email || item.email || item.phone} - {item.area || ''}</small></div><div className="actions"><button onClick={() => void request('/admin/registrations/' + item.id + '/approve', { method: 'POST', body: '{}' }).then(() => request<Registration[]>('/admin/registrations').then(setRegistrations)).catch((cause) => setError(cause.message))}>Approve</button><button className="quiet" onClick={() => void request('/admin/registrations/' + item.id + '/reject', { method: 'POST', body: '{}' }).then(() => request<Registration[]>('/admin/registrations').then(setRegistrations)).catch((cause) => setError(cause.message))}>Reject</button></div></div>) : <p className="muted">No requests awaiting review.</p>}</section>
-          : application === 'ADMIN' && page === 'Overview' ? <><div className="metrics">{[['Orders today', metrics?.ordersToday], ['Awaiting action', metrics?.awaiting], ['In delivery', metrics?.inDelivery], ['Delivered', metrics?.delivered]].map(([label, value]) => <article className="metric" key={String(label)}><span>{label}</span><strong>{value ?? 'N/A'}</strong></article>)}</div><OrdersPanel orders={orders} openOrder={openOrder} total={orderFilters.total} page={orderFilters.page} filters={orderFilters} onFiltersChange={updateOrderFilters} /><button className="quiet" onClick={() => navigateToPage('Reports')}>View reports</button></>
+          : application === 'ADMIN' && page === 'Dashboard' ? <><AdminOverview metrics={metrics} pendingApplications={registrations.length} pharmacies={pharmacies.length} deliveryPartners={partners.length} navigate={navigateToPage} /><OrdersPanel orders={orders} openOrder={openOrder} total={orderFilters.total} page={orderFilters.page} filters={orderFilters} onFiltersChange={updateOrderFilters} /><button className="quiet" onClick={() => navigateToPage('Reports')}>View reports</button></>
           : application === 'ADMIN' && page === 'Orders' ? <OrdersPanel orders={orders} openOrder={openOrder} total={orderFilters.total} page={orderFilters.page} filters={orderFilters} onFiltersChange={updateOrderFilters} />
           : application === 'ADMIN' ? <AdminOperations page={page} request={request} openOrder={openOrder} />
           : page === 'Dashboard' ? <PharmacyDashboard orders={orders} total={orderFilters.total} openOrder={openOrder} onViewAll={() => navigateToPage('Assigned orders')} />
@@ -291,6 +311,69 @@ function DashboardApp({ application }: { application: Role }) {
       </section>
     </main>
   </div>;
+}
+
+function AdminOverview({
+  metrics,
+  pendingApplications,
+  pharmacies,
+  deliveryPartners,
+  navigate,
+}: {
+  metrics?: {
+    ordersToday: number;
+    awaiting: number;
+    inDelivery: number;
+    delivered: number;
+    total: number;
+    statusCounts: Array<{ status: string; count: number }>;
+  };
+  pendingApplications: number;
+  pharmacies: number;
+  deliveryPartners: number;
+  navigate: (page: string) => void;
+}) {
+  const orderMetrics = [
+    { label: 'Orders today', value: metrics?.ordersToday, detail: 'Created today', tone: 'green' },
+    { label: 'Awaiting action', value: metrics?.awaiting, detail: 'Needs operational review', tone: 'amber' },
+    { label: 'In delivery', value: metrics?.inDelivery, detail: 'Currently with delivery', tone: 'blue' },
+    { label: 'Delivered', value: metrics?.delivered, detail: 'Completed orders', tone: 'neutral' },
+  ];
+  const workspaces = [
+    { label: 'Applications', value: pendingApplications, detail: 'Pending access requests', page: 'Applications', action: 'Review requests' },
+    { label: 'Pharmacies', value: pharmacies, detail: 'In the MediGo network', page: 'Pharmacies', action: 'Manage pharmacies' },
+    { label: 'Delivery partners', value: deliveryPartners, detail: 'Available partner records', page: 'Delivery partners', action: 'Manage delivery' },
+  ];
+  const statuses = [...(metrics?.statusCounts || [])].sort((a, b) => b.count - a.count);
+  return <>
+    <div className="admin-metrics" aria-label="Order summary">
+      {orderMetrics.map((item) => <article className={'admin-metric ' + item.tone} key={item.label}>
+        <div><span>{item.label}</span><i aria-hidden="true" /></div>
+        <strong>{item.value ?? '—'}</strong>
+        <small>{item.detail}</small>
+      </article>)}
+    </div>
+    <section className="admin-status-panel" aria-label="Order status breakdown">
+      <header><div><h2>Order status</h2><p>Breakdown for the last 30 days</p></div><span>{metrics?.total ?? '—'} orders</span></header>
+      {statuses.length ? <div className="admin-status-list">{statuses.map((item) => {
+        const percentage = metrics?.total ? Math.round(item.count / metrics.total * 100) : 0;
+        return <div className="admin-status-row" key={item.status}>
+          <div className="admin-status-label"><span>{formatOrderStatus(item.status)}</span><strong>{item.count}</strong></div>
+          <div className="admin-status-track"><i className={'status-' + item.status.toLowerCase().replaceAll('_', '-')} style={{ width: `${percentage}%` }} /></div>
+        </div>;
+      })}</div> : <p className="admin-status-empty">No order activity in this period.</p>}
+    </section>
+    <section className="admin-operations" aria-label="Operational areas">
+      <header><div><h2>Operations</h2><p>Keep the care network and incoming requests moving.</p></div></header>
+      <div className="admin-operation-grid">
+        {workspaces.map((item) => <button className="admin-operation-card" key={item.page} onClick={() => navigate(item.page)}>
+          <span className="admin-operation-count">{item.value}</span>
+          <span className="admin-operation-copy"><strong>{item.label}</strong><small>{item.detail}</small></span>
+          <span className="admin-operation-action">{item.action}<b aria-hidden="true">→</b></span>
+        </button>)}
+      </div>
+    </section>
+  </>;
 }
 
 function pharmacyDateValue(date: Date) {
