@@ -76,16 +76,16 @@ model RegistrationApplication {
   @@index([status, createdAt])
 }
 
-model PhoneVerification {
+model EmailVerification {
   id        String    @id
-  phone     String
+  email     String
   purpose   String
   tokenHash String    @unique
   expiresAt DateTime
   usedAt    DateTime?
   createdAt DateTime  @default(now())
 
-  @@index([phone, purpose, expiresAt])
+  @@index([email, purpose, expiresAt])
 }
 
 model Customer {

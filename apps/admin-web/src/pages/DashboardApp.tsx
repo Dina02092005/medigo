@@ -86,6 +86,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 function PartnerRegistrationForm({ onBack }: { onBack: () => void }) {
   const [role, setRole] = useState<'PHARMACY' | 'DELIVERY'>('PHARMACY');
   const [phone, setPhone] = useState('');
+  const [email, setEmail] = useState('');
   const [otp, setOtp] = useState('');
   const [otpSent, setOtpSent] = useState(false);
   const [verificationToken, setVerificationToken] = useState('');
@@ -94,19 +95,19 @@ function PartnerRegistrationForm({ onBack }: { onBack: () => void }) {
   const [submitted, setSubmitted] = useState(false);
 
   async function sendOtp() {
-    if (!phone.trim()) {
-      setError('Enter a mobile number before requesting an OTP.');
+    if (!email.trim()) {
+      setError('Enter an email address before requesting an OTP.');
       return;
     }
     setBusy(true);
     setError('');
     try {
-      await request('/auth/phone-verification/send', { method: 'POST', body: JSON.stringify({ phone }) });
+      await request('/auth/email-verification/send', { method: 'POST', body: JSON.stringify({ email: email.trim().toLowerCase() }) });
       setOtpSent(true);
       setVerificationToken('');
       setOtp('');
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not send verification code');
+      setError(cause instanceof Error ? cause.message : 'Could not send email verification code');
     } finally {
       setBusy(false);
     }
@@ -116,13 +117,13 @@ function PartnerRegistrationForm({ onBack }: { onBack: () => void }) {
     setBusy(true);
     setError('');
     try {
-      const result = await request<{ verificationToken: string }>('/auth/phone-verification/verify', {
+      const result = await request<{ verificationToken: string }>('/auth/email-verification/verify', {
         method: 'POST',
-        body: JSON.stringify({ phone, otp }),
+        body: JSON.stringify({ email: email.trim().toLowerCase(), otp }),
       });
       setVerificationToken(result.verificationToken);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not verify phone number');
+      setError(cause instanceof Error ? cause.message : 'Could not verify email address');
     } finally {
       setBusy(false);
     }
@@ -131,7 +132,7 @@ function PartnerRegistrationForm({ onBack }: { onBack: () => void }) {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!verificationToken) {
-      setError('Verify your mobile number with the OTP before submitting.');
+      setError('Verify your email address with the OTP before submitting.');
       return;
     }
     const form = new FormData(event.currentTarget);
@@ -143,10 +144,10 @@ function PartnerRegistrationForm({ onBack }: { onBack: () => void }) {
         body: JSON.stringify({
           role,
           name: form.get('name'),
-          email: form.get('email'),
+          email: email.trim().toLowerCase(),
           password: form.get('password'),
           phone,
-          phoneVerificationToken: verificationToken,
+          emailVerificationToken: verificationToken,
           ...(role === 'PHARMACY' ? {
             organizationName: form.get('organizationName'),
             area: form.get('area'),
@@ -167,7 +168,7 @@ function PartnerRegistrationForm({ onBack }: { onBack: () => void }) {
       <img className="brand-logo brand-logo-login" src={medigoLogo} alt="MediGo" />
       <p className="eyebrow">APPLICATION RECEIVED</p>
       <h1>Thanks for registering</h1>
-      <p className="muted">Your details are awaiting MediGo admin approval. We’ll send an SMS and email when your registration is approved.</p>
+      <p className="muted">Your details are awaiting MediGo admin approval. We’ll send an email when your registration is approved.</p>
       <button type="button" className="primary" onClick={onBack}>Back to sign in</button>
     </section>;
   }
@@ -183,15 +184,15 @@ function PartnerRegistrationForm({ onBack }: { onBack: () => void }) {
       <label>Area<input name="area" required minLength={2} maxLength={100} /></label>
       <label>Drug license number <span className="onboarding-optional">Optional for initial review</span><input name="licenseRef" maxLength={100} /></label>
     </>}
-    <label>Mobile number<input name="phone" type="tel" autoComplete="tel" inputMode="tel" placeholder="+91 98765 43210" required value={phone} onChange={(event) => { setPhone(event.currentTarget.value); setOtpSent(false); setOtp(''); setVerificationToken(''); }} /></label>
+    <label>Mobile number<input name="phone" type="tel" autoComplete="tel" inputMode="tel" placeholder="+91 98765 43210" required value={phone} onChange={(event) => setPhone(event.currentTarget.value)} /></label>
+    <label>Email address<input name="email" type="email" autoComplete="email" required value={email} onChange={(event) => { setEmail(event.currentTarget.value); setOtpSent(false); setOtp(''); setVerificationToken(''); }} /></label>
     <div className="partner-register-otp">
-      <button type="button" disabled={busy} onClick={() => void sendOtp()}>{busy ? 'Please wait…' : otpSent ? 'Resend OTP' : 'Send OTP'}</button>
+      <button type="button" disabled={busy || !email.trim()} onClick={() => void sendOtp()}>{busy ? 'Please wait…' : otpSent ? 'Resend email code' : 'Send code to email'}</button>
       {otpSent && <>
-        <label>Verification code<input name="otp" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{4,8}" maxLength={8} value={otp} onChange={(event) => setOtp(event.currentTarget.value)} /></label>
-        {verificationToken ? <p className="onboarding-phone-verified">Mobile number verified</p> : <button type="button" disabled={busy || otp.length < 4} onClick={() => void verifyOtp()}>{busy ? 'Verifying…' : 'Verify OTP'}</button>}
+        <label>6-digit verification code<input name="otp" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={otp} onChange={(event) => setOtp(event.currentTarget.value)} /></label>
+        {verificationToken ? <p className="onboarding-email-verified">Email verified</p> : <button type="button" disabled={busy || otp.length !== 6} onClick={() => void verifyOtp()}>{busy ? 'Verifying…' : 'Verify email'}</button>}
       </>}
     </div>
-    <label>Email address<input name="email" type="email" autoComplete="email" required /></label>
     <label>Create password<input name="password" type="password" autoComplete="new-password" minLength={8} maxLength={72} required /></label>
     {error && <p className="error">{error}</p>}
     <button className="primary" disabled={busy || !verificationToken}>{busy ? 'Submitting…' : 'Submit application'}</button>
@@ -463,7 +464,7 @@ function DashboardApp({ application }: { application: Role }) {
         const outcome = decision === 'approve' ? 'approved' : 'rejected';
         setError(`Registration ${outcome}, but notification delivery needs attention: ${result.notificationDelivery.errors.join(' ')}`);
       } else if (decision === 'approve') {
-        setNotice('Registration approved. SMS and email confirmation sent.');
+        setNotice('Registration approved. Email confirmation sent.');
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : `Could not ${decision} registration`);

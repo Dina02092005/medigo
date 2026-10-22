@@ -412,17 +412,13 @@ WHATSAPP_ACCESS_TOKEN=
 WHATSAPP_VERIFY_TOKEN=
 WHATSAPP_APP_SECRET=
 
-# Partner registration SMS and email
-MSG91_AUTH_KEY=
-MSG91_OTP_TEMPLATE_ID=
-MSG91_FLOW_TEMPLATE_ID=
-MSG91_SENDER_ID=
-SMTP_HOST=
+# Partner verification and registration email (Gmail SMTP)
+SMTP_HOST=smtp.gmail.com
 SMTP_PORT=587
 SMTP_SECURE=false
-SMTP_USER=
-SMTP_PASSWORD=
-SMTP_FROM=
+SMTP_USER=your-gmail-address@gmail.com
+SMTP_PASSWORD=your-16-character-google-app-password
+SMTP_FROM=your-gmail-address@gmail.com
 
 # Prescription storage
 UPLOAD_STORAGE_PATH=/var/medigo/uploads
@@ -437,20 +433,20 @@ configuration. Never commit real tokens, passwords, API keys, or
 customer data. Configure upload limits and supported file types
 according to the implementation and provider constraints.
 
-Pharmacy and delivery-partner applications require a verified mobile
-number. OTPs and post-approval SMS use MSG91, and post-approval email
-uses SMTP. Configure MSG91 OTP and Flow templates approved for your
-account; the Flow template should accept `var1` (partner name), `var2`
-(partner type), and `var3` (the public portal URL). SMTP and MSG91
-credentials are server-side only. Production startup requires these
-settings. A public application is notified after admin approval; a
-profile created directly by an admin is notified after it is saved.
-Notification delivery failures are shown to the admin and do not undo
-the saved registration.
+Pharmacy and delivery-partner applications require a verified email
+address. OTP and registration approval messages are sent by email through
+Gmail SMTP. Set `SMTP_USER` and `SMTP_FROM` to the Gmail account and
+`SMTP_PASSWORD` to a Google App Password (not the account password).
+Generate an App Password from the Google Account Security settings after
+enabling 2-Step Verification. Keep all SMTP credentials server-side and
+out of source control. Production startup requires these settings. Public
+applicants receive an email after admin approval; profiles created
+directly by an admin receive an email after they are saved. Delivery
+failures are shown to the admin and do not undo the saved registration.
 
-The phone-verification migration must be applied with
+Apply pending API database migrations with
 `npm run prisma:migrate:deploy --workspace @medigo/api` before using the
-registration flows.
+registration flows. This includes the email-verification migration.
 
 ## Development Roadmap
 

@@ -15,11 +15,11 @@ import { JwtGuard, Roles, Principal, principal, Public } from './auth';
 import { Throttle } from '@nestjs/throttler';
 
 class LoginDto { @IsEmail() email:string; @IsString() @MinLength(8) password:string }
-class PhoneOtpDto {
- @IsString() @Matches(/^\+?[0-9 ()-]{7,20}$/) phone:string;
+class EmailOtpDto {
+ @IsEmail() email:string;
 }
-class VerifyPhoneOtpDto extends PhoneOtpDto {
- @IsString() @Matches(/^\d{4,8}$/) otp:string;
+class VerifyEmailOtpDto extends EmailOtpDto {
+ @IsString() @Matches(/^\d{6}$/) otp:string;
 }
 class SignupDto {
  @IsEmail() email:string;
@@ -30,7 +30,7 @@ class SignupDto {
  @IsOptional() @IsString() @MinLength(2) @MaxLength(160) organizationName?:string;
  @IsOptional() @IsString() @MinLength(2) @MaxLength(100) area?:string;
  @IsOptional() @IsString() @MaxLength(100) licenseRef?:string;
- @IsOptional() @IsString() @MinLength(20) @MaxLength(2048) phoneVerificationToken?:string;
+ @IsOptional() @IsString() @MinLength(20) @MaxLength(2048) emailVerificationToken?:string;
 }
 class ItemDto { @IsString() description:string; @IsInt() @Min(1) quantity:number; @Type(()=>Number) @IsNumber({maxDecimalPlaces:2}) @Min(0) unitPrice:number }
 class EstimateDto { @IsArray() @ValidateNested({each:true}) @Type(()=>ItemDto) items:ItemDto[]; @IsOptional() @IsString() note?:string }
@@ -53,12 +53,13 @@ class CreateDeliveryPartnerDto {
  @IsIn(['CYCLE','E_BIKE','TWO_WHEELER']) vehicleType:'CYCLE'|'E_BIKE'|'TWO_WHEELER';
  @IsOptional() @IsEmail() email?:string;
  @IsOptional() @IsString() @MinLength(8) @MaxLength(72) password?:string;
- @IsString() @MinLength(20) @MaxLength(2048) phoneVerificationToken:string;
+ @IsString() @MinLength(20) @MaxLength(2048) emailVerificationToken:string;
 }
 class UpdateDeliveryPartnerDto {
  @IsOptional() @IsString() @MinLength(2) @MaxLength(120) name?:string;
  @IsOptional() @IsString() @Matches(/^\+?[0-9 ()-]{7,20}$/) phone?:string;
  @IsOptional() @IsEmail() contactEmail?:string;
+ @IsOptional() @IsString() @MinLength(20) @MaxLength(2048) emailVerificationToken?:string;
  @IsOptional() @IsString() @MinLength(3) @MaxLength(200) addressLine1?:string;
  @IsOptional() @IsString() @MinLength(2) @MaxLength(100) area?:string;
  @IsOptional() @IsString() @MinLength(2) @MaxLength(100) city?:string;
@@ -94,7 +95,7 @@ class CreatePharmacyDto {
  @IsString() @Matches(/^([01]\d|2[0-3]):[0-5]\d$/) closingTime:string;
  @IsOptional() @IsEmail() email?:string;
  @IsOptional() @IsString() @MinLength(8) @MaxLength(72) password?:string;
- @IsString() @MinLength(20) @MaxLength(2048) phoneVerificationToken:string;
+ @IsString() @MinLength(20) @MaxLength(2048) emailVerificationToken:string;
 }
 class UpdatePharmacyDto {
  @IsOptional() @IsString() @MinLength(2) @MaxLength(160) name?:string;
@@ -102,6 +103,7 @@ class UpdatePharmacyDto {
  @IsOptional() @IsString() @MinLength(2) @MaxLength(120) ownerName?:string;
  @IsOptional() @IsString() @Matches(/^\+?[0-9 ()-]{7,20}$/) phone?:string;
  @IsOptional() @IsEmail() contactEmail?:string;
+ @IsOptional() @IsString() @MinLength(20) @MaxLength(2048) emailVerificationToken?:string;
  @IsOptional() @IsString() @MinLength(3) @MaxLength(200) addressLine1?:string;
  @IsOptional() @IsString() @MinLength(2) @MaxLength(100) area?:string;
  @IsOptional() @IsString() @MinLength(2) @MaxLength(100) city?:string;
@@ -161,34 +163,32 @@ export class AppController {
   return {...record,identityDocumentRef:this.onboardingData.decrypt(identityDocumentRefEncrypted),panNumber:this.onboardingData.decrypt(panNumberEncrypted),drivingLicenseRef:this.onboardingData.decrypt(drivingLicenseRefEncrypted)};
  }
  @Public() @Get('health') health(){return {status:'ok',service:'medigo-api',time:new Date().toISOString()}}
- @Public() @Throttle({default:{limit:3,ttl:300000}}) @Post('auth/phone-verification/send') async sendRegistrationOtp(@Body() dto:PhoneOtpDto){
-  await this.partnerMessaging.sendPhoneOtp(normalizePartnerPhone(dto.phone));
-  return {sent:true,message:'Verification code sent'};
+ @Public() @Throttle({default:{limit:3,ttl:300000}}) @Post('auth/email-verification/send') async sendRegistrationOtp(@Body() dto:EmailOtpDto){
+  await this.partnerMessaging.sendEmailOtp(dto.email,'PUBLIC_REGISTRATION');
+  return {sent:true,message:'Verification code sent by email'};
  }
- @Public() @Throttle({default:{limit:5,ttl:300000}}) @Post('auth/phone-verification/verify') async verifyRegistrationOtp(@Body() dto:VerifyPhoneOtpDto){
-  const phone=normalizePartnerPhone(dto.phone);
-  return {verificationToken:await this.partnerMessaging.verifyPhoneOtp(phone,dto.otp,'PUBLIC_REGISTRATION')};
+ @Public() @Throttle({default:{limit:5,ttl:300000}}) @Post('auth/email-verification/verify') async verifyRegistrationOtp(@Body() dto:VerifyEmailOtpDto){
+  return {verificationToken:await this.partnerMessaging.verifyEmailOtp(dto.email,dto.otp,'PUBLIC_REGISTRATION')};
  }
- @Roles('ADMIN') @Throttle({default:{limit:3,ttl:300000}}) @Post('admin/phone-verification/send') async sendAdminProfileOtp(@Body() dto:PhoneOtpDto){
-  await this.partnerMessaging.sendPhoneOtp(normalizePartnerPhone(dto.phone));
-  return {sent:true,message:'Verification code sent'};
+ @Roles('ADMIN') @Throttle({default:{limit:3,ttl:300000}}) @Post('admin/email-verification/send') async sendAdminProfileOtp(@Body() dto:EmailOtpDto){
+  await this.partnerMessaging.sendEmailOtp(dto.email,'ADMIN_PROFILE');
+  return {sent:true,message:'Verification code sent by email'};
  }
- @Roles('ADMIN') @Throttle({default:{limit:5,ttl:300000}}) @Post('admin/phone-verification/verify') async verifyAdminProfileOtp(@Body() dto:VerifyPhoneOtpDto){
-  const phone=normalizePartnerPhone(dto.phone);
-  return {verificationToken:await this.partnerMessaging.verifyPhoneOtp(phone,dto.otp,'ADMIN_PROFILE')};
+ @Roles('ADMIN') @Throttle({default:{limit:5,ttl:300000}}) @Post('admin/email-verification/verify') async verifyAdminProfileOtp(@Body() dto:VerifyEmailOtpDto){
+  return {verificationToken:await this.partnerMessaging.verifyEmailOtp(dto.email,dto.otp,'ADMIN_PROFILE')};
  }
  @Public() @Throttle({default:{limit:5,ttl:60000}}) @Post('auth/signup') async signup(@Body() dto:SignupDto){
-  const email=dto.email.toLowerCase();
+  const email=dto.email.trim().toLowerCase();
   const existing=await this.db.user.findUnique({where:{email},select:{id:true}});
   if(existing)throw new BadRequestException('An account with this email already exists');
   if(dto.role!=='CUSTOMER'){
    if(!dto.phone)throw new BadRequestException('Phone number is required');
    if(dto.role==='PHARMACY'&&(!dto.organizationName?.trim()||!dto.area?.trim()))throw new BadRequestException('Pharmacy name and area are required');
-   if(!dto.phoneVerificationToken)throw new BadRequestException('Verify the registration phone number before continuing');
+   if(!dto.emailVerificationToken)throw new BadRequestException('Verify the registration email address before continuing');
    const normalizedPhone=normalizePartnerPhone(dto.phone);
    const passwordHash=await bcrypt.hash(dto.password,12);
    return this.db.$transaction(async tx=>{
-    await this.partnerMessaging.consumePhoneVerification(dto.phoneVerificationToken!,normalizedPhone,'PUBLIC_REGISTRATION',tx);
+    await this.partnerMessaging.consumeEmailVerification(dto.emailVerificationToken!,email,'PUBLIC_REGISTRATION',tx);
     const user=await tx.user.create({data:{email,passwordHash,role:dto.role,active:false}});
     const application=await tx.registrationApplication.create({data:{userId:user.id,role:dto.role,name:dto.name.trim(),phone:normalizedPhone,organizationName:dto.organizationName?.trim(),area:dto.area?.trim(),licenseRef:dto.licenseRef?.trim()}});
     await tx.auditLog.create({data:{actorId:user.id,action:'REGISTRATION_SUBMITTED',resourceType:'RegistrationApplication',resourceId:application.id}});
@@ -258,8 +258,6 @@ export class AppController {
   if(!application)throw new NotFoundException('Registration application not found');
   if(application.status!=='PENDING')throw new BadRequestException('Registration application has already been reviewed');
   const approved=decision==='approve';
-  if(approved&&!application.phone)throw new BadRequestException('Application is missing a verified phone number');
-  const notificationPhone=approved&&application.phone?normalizePartnerPhone(application.phone):undefined;
   try{
    const reviewed=await this.db.$transaction(async tx=>{
     const result=await tx.registrationApplication.updateMany({where:{id,status:'PENDING'},data:{status:approved?'APPROVED':'REJECTED',reviewedAt:new Date(),reviewedBy:principal(req).sub}});
@@ -279,11 +277,10 @@ export class AppController {
     await tx.auditLog.create({data:{actorId:principal(req).sub,action:approved?'REGISTRATION_APPROVE':'REGISTRATION_REJECT',resourceType:'RegistrationApplication',resourceId:id}});
     return tx.registrationApplication.findUnique({where:{id}});
    });
-   if(approved&&notificationPhone&&(application.role==='PHARMACY'||application.role==='DELIVERY')){
+   if(approved&&(application.role==='PHARMACY'||application.role==='DELIVERY')){
     const notificationDelivery=await this.partnerMessaging.sendRegistrationApproved({
      name:application.organizationName||application.name,
      role:application.role,
-     phone:notificationPhone,
      email:application.user.email
     });
     return {...reviewed,notificationDelivery};
@@ -548,7 +545,7 @@ export class AppController {
   try{
    const phone=normalizePartnerPhone(dto.phone);
    const pharmacy=await this.db.$transaction(async tx=>{
-    await this.partnerMessaging.consumePhoneVerification(dto.phoneVerificationToken,phone,'ADMIN_PROFILE',tx);
+    await this.partnerMessaging.consumeEmailVerification(dto.emailVerificationToken,dto.contactEmail,'ADMIN_PROFILE',tx);
     const record=await tx.pharmacy.create({data:{
      name:dto.name.trim(),legalName:dto.legalName.trim(),ownerName:dto.ownerName.trim(),phone,contactEmail:dto.contactEmail.toLowerCase().trim(),
      addressLine1:dto.addressLine1.trim(),area:dto.area.trim(),city:dto.city.trim(),state:dto.state.trim(),postalCode:dto.postalCode.trim(),
@@ -566,7 +563,7 @@ export class AppController {
     return record;
    });
    const notificationDelivery=await this.partnerMessaging.sendRegistrationApproved({
-    name:pharmacy.name,role:'PHARMACY',phone,email:pharmacy.contactEmail||dto.contactEmail.toLowerCase().trim()
+    name:pharmacy.name,role:'PHARMACY',email:pharmacy.contactEmail||dto.contactEmail.toLowerCase().trim()
    });
    return {...this.pharmacyForAdmin(pharmacy),notificationDelivery};
   }catch(error){if((error as any)?.code==='P2002')throw new BadRequestException('A pharmacy or user with these details already exists.');throw error}
@@ -574,18 +571,28 @@ export class AppController {
  @Patch('admin/pharmacies/:id') @Roles('ADMIN') async updatePharmacy(@Param('id') id:string,@Body() dto:UpdatePharmacyDto,@Req() req:any){
   if(Object.values(dto).some(value=>value===null))throw new BadRequestException('Profile fields cannot be null');
   try{
-   const pharmacy=await this.db.pharmacy.update({where:{id},data:{
-    ...(dto.name!==undefined?{name:dto.name.trim()}:{}),...(dto.legalName!==undefined?{legalName:dto.legalName.trim()}:{}),...(dto.ownerName!==undefined?{ownerName:dto.ownerName.trim()}:{}),
-    ...(dto.phone!==undefined?{phone:dto.phone.replace(/[ ()-]/g,'')}:{}),...(dto.contactEmail!==undefined?{contactEmail:dto.contactEmail.toLowerCase().trim()}:{}),
-    ...(dto.addressLine1!==undefined?{addressLine1:dto.addressLine1.trim()}:{}),...(dto.area!==undefined?{area:dto.area.trim()}:{}),...(dto.city!==undefined?{city:dto.city.trim()}:{}),
-    ...(dto.state!==undefined?{state:dto.state.trim()}:{}),...(dto.postalCode!==undefined?{postalCode:dto.postalCode.trim()}:{}),
-    ...(dto.licenseType!==undefined?{licenseType:dto.licenseType}:{}),...(dto.licenseRef!==undefined?{licenseRef:dto.licenseRef.trim()}:{}),
-    ...(dto.pharmacistName!==undefined?{pharmacistName:dto.pharmacistName.trim()}:{}),...(dto.pharmacistRegistrationRef!==undefined?{pharmacistRegistrationRef:dto.pharmacistRegistrationRef.trim()}:{}),
-    ...(dto.panNumber!==undefined?{panNumberEncrypted:this.onboardingData.encrypt(dto.panNumber.toUpperCase())}:{}),...(dto.gstin!==undefined?{gstin:dto.gstin.toUpperCase().trim()||null}:{}),
-    ...(dto.openingTime!==undefined?{openingTime:dto.openingTime}:{}),...(dto.closingTime!==undefined?{closingTime:dto.closingTime}:{}),
-    ...(dto.active!==undefined?{active:dto.active}:{})
-   }});
-   await this.db.auditLog.create({data:{actorId:principal(req).sub,action:'PHARMACY_UPDATE',resourceType:'Pharmacy',resourceId:id,metadata:{updatedFields:Object.keys(dto)}}});
+   const pharmacy=await this.db.$transaction(async tx=>{
+    const current=await tx.pharmacy.findUnique({where:{id},select:{contactEmail:true}});
+    if(!current)throw new NotFoundException('Pharmacy not found');
+    const contactEmail=dto.contactEmail?.toLowerCase().trim();
+    if(contactEmail&&contactEmail!==(current.contactEmail||'').trim().toLowerCase()){
+     if(!dto.emailVerificationToken)throw new BadRequestException('Verify the new contact email before saving this profile');
+     await this.partnerMessaging.consumeEmailVerification(dto.emailVerificationToken,contactEmail,'ADMIN_PROFILE',tx);
+    }
+    const updated=await tx.pharmacy.update({where:{id},data:{
+     ...(dto.name!==undefined?{name:dto.name.trim()}:{}),...(dto.legalName!==undefined?{legalName:dto.legalName.trim()}:{}),...(dto.ownerName!==undefined?{ownerName:dto.ownerName.trim()}:{}),
+     ...(dto.phone!==undefined?{phone:dto.phone.replace(/[ ()-]/g,'')}:{}),...(dto.contactEmail!==undefined?{contactEmail}:{}),
+     ...(dto.addressLine1!==undefined?{addressLine1:dto.addressLine1.trim()}:{}),...(dto.area!==undefined?{area:dto.area.trim()}:{}),...(dto.city!==undefined?{city:dto.city.trim()}:{}),
+     ...(dto.state!==undefined?{state:dto.state.trim()}:{}),...(dto.postalCode!==undefined?{postalCode:dto.postalCode.trim()}:{}),
+     ...(dto.licenseType!==undefined?{licenseType:dto.licenseType}:{}),...(dto.licenseRef!==undefined?{licenseRef:dto.licenseRef.trim()}:{}),
+     ...(dto.pharmacistName!==undefined?{pharmacistName:dto.pharmacistName.trim()}:{}),...(dto.pharmacistRegistrationRef!==undefined?{pharmacistRegistrationRef:dto.pharmacistRegistrationRef.trim()}:{}),
+     ...(dto.panNumber!==undefined?{panNumberEncrypted:this.onboardingData.encrypt(dto.panNumber.toUpperCase())}:{}),...(dto.gstin!==undefined?{gstin:dto.gstin.toUpperCase().trim()||null}:{}),
+     ...(dto.openingTime!==undefined?{openingTime:dto.openingTime}:{}),...(dto.closingTime!==undefined?{closingTime:dto.closingTime}:{}),
+     ...(dto.active!==undefined?{active:dto.active}:{})
+    }});
+    await tx.auditLog.create({data:{actorId:principal(req).sub,action:'PHARMACY_UPDATE',resourceType:'Pharmacy',resourceId:id,metadata:{updatedFields:Object.keys(dto)}}});
+    return updated;
+   });
    return this.pharmacyForAdmin(pharmacy);
   }catch(error){if((error as any)?.code==='P2025')throw new NotFoundException('Pharmacy not found');throw error}
  }
@@ -623,7 +630,7 @@ export class AppController {
   if(existing)throw new BadRequestException('A delivery partner with this phone number already exists.');
   try{
    const partner=await this.db.$transaction(async tx=>{
-    await this.partnerMessaging.consumePhoneVerification(dto.phoneVerificationToken,cleanPhone,'ADMIN_PROFILE',tx);
+    await this.partnerMessaging.consumeEmailVerification(dto.emailVerificationToken,dto.contactEmail,'ADMIN_PROFILE',tx);
     const record=await tx.deliveryPartner.create({data:{
      name:dto.name.trim(),phone:cleanPhone,contactEmail:dto.contactEmail.toLowerCase().trim(),
      addressLine1:dto.addressLine1.trim(),area:dto.area.trim(),city:dto.city.trim(),state:dto.state.trim(),postalCode:dto.postalCode.trim(),
@@ -642,7 +649,7 @@ export class AppController {
     return record;
    });
    const notificationDelivery=await this.partnerMessaging.sendRegistrationApproved({
-    name:partner.name,role:'DELIVERY',phone:partner.phone,email:partner.contactEmail||dto.contactEmail.toLowerCase().trim()
+    name:partner.name,role:'DELIVERY',email:partner.contactEmail||dto.contactEmail.toLowerCase().trim()
    });
    return {...this.deliveryPartnerForAdmin(partner),notificationDelivery};
   }catch(error){if((error as any)?.code==='P2002')throw new BadRequestException('A delivery partner or user with these details already exists.');throw error}
@@ -659,8 +666,15 @@ export class AppController {
   }
   if((dto.vehicleType??partner.vehicleType)!=='CYCLE'&&!(dto.drivingLicenseRef||partner.drivingLicenseRefEncrypted))throw new BadRequestException('A driving licence is required for motorized delivery vehicles.');
   return this.db.$transaction(async tx=>{
+   const current=await tx.deliveryPartner.findUnique({where:{id},select:{contactEmail:true}});
+   if(!current)throw new NotFoundException('Delivery partner not found');
+   const contactEmail=dto.contactEmail?.toLowerCase().trim();
+   if(contactEmail&&contactEmail!==(current.contactEmail||'').trim().toLowerCase()){
+    if(!dto.emailVerificationToken)throw new BadRequestException('Verify the new contact email before saving this profile');
+    await this.partnerMessaging.consumeEmailVerification(dto.emailVerificationToken,contactEmail,'ADMIN_PROFILE',tx);
+   }
    const updated=await tx.deliveryPartner.update({where:{id},data:{
-    ...(dto.name!==undefined?{name:dto.name.trim()}:{}),...(cleanPhone?{phone:cleanPhone}:{}),...(dto.contactEmail!==undefined?{contactEmail:dto.contactEmail.toLowerCase().trim()}:{}),
+    ...(dto.name!==undefined?{name:dto.name.trim()}:{}),...(cleanPhone?{phone:cleanPhone}:{}),...(dto.contactEmail!==undefined?{contactEmail}:{}),
     ...(dto.addressLine1!==undefined?{addressLine1:dto.addressLine1.trim()}:{}),...(dto.area!==undefined?{area:dto.area.trim()}:{}),...(dto.city!==undefined?{city:dto.city.trim()}:{}),
     ...(dto.state!==undefined?{state:dto.state.trim()}:{}),...(dto.postalCode!==undefined?{postalCode:dto.postalCode.trim()}:{}),
     ...(dto.identityDocumentType!==undefined?{identityDocumentType:dto.identityDocumentType}:{}),
