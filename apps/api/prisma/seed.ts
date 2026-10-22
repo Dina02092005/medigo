@@ -3,6 +3,7 @@ import * as bcrypt from 'bcrypt';
 import { config } from 'dotenv';
 
 config({ path: '../../.env' });
+process.env.DATABASE_URL ??= 'postgresql://medigo:medigo_dev_only@localhost:5432/medigo?schema=public';
 
 const db = new PrismaClient();
 async function main() {

@@ -14,7 +14,7 @@ type Order = {
   address?: { line1: string; area: string; city: string };
   statusHistory?: Array<{ id: string; fromStatus?: string | null; toStatus: string; createdAt: string; note?: string | null }>;
   items?: Array<{ id: string; description: string; quantity: number }>;
-  files?: Array<{ id: string; originalName: string }>;
+  files?: Array<{ id: string; originalName: string; mimeType: string }>;
   estimates?: Array<{ id: string; version: number; total: string; items: Array<{ description: string; quantity: number; unitPrice: string }> }>;
   pharmacyAssignments?: Array<{ pharmacy: { id: string; name: string } }>;
 };
@@ -312,6 +312,12 @@ function DashboardApp({ application }: { application: Role }) {
     URL.revokeObjectURL(url);
   }
 
+  const viewPrescription = useCallback(async (orderId: string, fileId: string) => {
+    const response = await fetch(`${apiUrl}/orders/${orderId}/prescriptions/${fileId}`, { headers: { authorization: `Bearer ${localStorage.getItem('medigo-token')}` } });
+    if (!response.ok) throw new Error('Prescription could not be opened');
+    return URL.createObjectURL(await response.blob());
+  }, []);
+
   if (!session) return <main className="login-wrap"><form className="login-card" onSubmit={login}><img className="brand-logo brand-logo-login" src={medigoLogo} alt="MediGo" /><p className="eyebrow">MEDIGO OPERATIONS</p><h1>{application === 'ADMIN' ? 'Admin sign in' : 'Pharmacy sign in'}</h1><label>Email<input name="email" type="email" autoComplete="username" required /></label><label>Password<input name="password" type="password" autoComplete="current-password" required /></label>{error && <p className="error">{error}</p>}<button className="primary">Sign in</button></form></main>;
   if (session.user.role !== application) return <main className="login-wrap"><p>This portal requires a {application.toLowerCase()} account.</p><button onClick={() => void signOut()}>Sign out</button></main>;
 
@@ -417,7 +423,7 @@ function DashboardApp({ application }: { application: Role }) {
         {error && <p className="error">{error}</p>}
         {notice && <p className="success">{notice}</p>}
         {busy && <p className="muted">Loading...</p>}
-        {selected ? <OrderDetails key={selected.id} application={application} order={selected} pharmacies={pharmacies} partners={partners} mutate={mutate} back={() => setSelected(null)} download={downloadPrescription} onError={(message) => setError(message)} />
+        {selected ? <OrderDetails key={selected.id} application={application} order={selected} pharmacies={pharmacies} partners={partners} mutate={mutate} back={() => setSelected(null)} download={downloadPrescription} view={viewPrescription} onError={(message) => setError(message)} />
           : application === 'ADMIN' && page === 'Applications' ? <section className="panel"><h2>Pending access requests</h2>{registrations.length ? registrations.map((item) => <div className="list-row" key={item.id}><div><strong>{item.organizationName || item.name}</strong><small>{item.role} - {item.user?.email || item.email || item.phone} - {item.area || ''}</small></div><div className="actions"><button onClick={() => void request('/admin/registrations/' + item.id + '/approve', { method: 'POST', body: '{}' }).then(() => request<Registration[]>('/admin/registrations').then(setRegistrations)).catch((cause) => setError(cause.message))}>Approve</button><button className="quiet" onClick={() => void request('/admin/registrations/' + item.id + '/reject', { method: 'POST', body: '{}' }).then(() => request<Registration[]>('/admin/registrations').then(setRegistrations)).catch((cause) => setError(cause.message))}>Reject</button></div></div>) : <p className="muted">No requests awaiting review.</p>}</section>
           : application === 'ADMIN' && page === 'Dashboard' ? <><AdminOverview metrics={metrics} pendingApplications={registrations.length} pharmacies={pharmacies.length} deliveryPartners={partners.length} navigate={navigateToPage} /><OrdersPanel orders={orders} openOrder={openOrder} total={orderFilters.total} page={orderFilters.page} filters={orderFilters} onFiltersChange={updateOrderFilters} /><button className="quiet" onClick={() => navigateToPage('Reports')}>View reports</button></>
           : application === 'ADMIN' && page === 'Orders' ? <OrdersPanel orders={orders} openOrder={openOrder} total={orderFilters.total} page={orderFilters.page} filters={orderFilters} onFiltersChange={updateOrderFilters} />
@@ -874,14 +880,81 @@ function OrdersPanel({
   </section>;
 }
 
-function OrderDetails({ application, order, pharmacies, partners, mutate, back, download, onError }: { application: Role; order: Order; pharmacies: Choice[]; partners: Choice[]; mutate: (path: string, body: unknown, message: string) => Promise<void>; back: () => void; download: (orderId: string, fileId: string, filename: string) => Promise<void>; onError: (message: string) => void }) {
-  const [estimateItems, setEstimateItems] = useState(() => (order.items || []).map((item) => ({ description: item.description, quantity: item.quantity, unitPrice: '' })));
+function PharmacyEstimateForm({ orderId, requestedItems, mutate }: { orderId: string; requestedItems: Array<{ description: string; quantity: number }>; mutate: (path: string, body: unknown, message: string) => Promise<void> }) {
+  const [requestLines, setRequestLines] = useState(() => requestedItems.map((item) => ({ ...item, unitPrice: '' })));
+  const [prescriptionLines, setPrescriptionLines] = useState(() => [{ description: '', quantity: 0, unitPrice: '' }]);
+  const requestedTotal = requestLines.reduce((sum, item) => sum + item.quantity * (Number(item.unitPrice) || 0), 0);
+  const prescriptionTotal = prescriptionLines.reduce((sum, item) => sum + item.quantity * (Number(item.unitPrice) || 0), 0);
+
+  return <form className="pharmacy-estimate" onSubmit={(event) => {
+    event.preventDefault();
+    const items = [...requestLines, ...prescriptionLines].map((item) => ({ ...item, unitPrice: Number(item.unitPrice) }));
+    void mutate(`/orders/${orderId}/estimate`, { items }, 'Estimate submitted');
+  }}>
+    <h3>Submit itemized estimate</h3>
+    <section className="estimate-category">
+      <h4>Customer requested items</h4>
+      {requestLines.length ? <>
+        <div className="pharmacy-estimate-head requested-estimate-head"><span>Medicine name</span><span>Count</span><span>Amount / item (₹)</span><span>Item total (₹)</span></div>
+        {requestLines.map((item, index) => <div className="pharmacy-estimate-row requested-estimate-row" key={index}>
+          <span className="pharmacy-estimate-item">{item.description}</span><span className="estimate-fixed-count">{item.quantity}</span>
+          <label><span className="sr-only">{item.description} amount per item</span><input aria-label={`${item.description} amount per item`} type="number" min="0" step="0.01" required placeholder="0.00" value={item.unitPrice} onChange={(event) => setRequestLines((current) => current.map((line, lineIndex) => lineIndex === index ? { ...line, unitPrice: event.target.value } : line))} /></label>
+          <strong>₹{(item.quantity * (Number(item.unitPrice) || 0)).toFixed(2)}</strong>
+        </div>)}
+      </> : <p className="muted">No requested items on this order.</p>}
+      <div className="estimate-category-total"><span>Requested items amount</span><strong>₹{requestedTotal.toFixed(2)}</strong></div>
+    </section>
+    <section className="estimate-category">
+      <h4>Prescription items</h4>
+      <div className="pharmacy-estimate-head"><span>Medicine name</span><span>Count</span><span>Amount / item (₹)</span><span>Item total (₹)</span><span></span></div>
+      {prescriptionLines.map((item, index) => <div className="pharmacy-estimate-row" key={index}>
+        <label className="pharmacy-estimate-name"><span className="sr-only">Prescription medicine name</span><input aria-label="Prescription medicine name" type="text" required placeholder="Enter medicine name" value={item.description} onChange={(event) => setPrescriptionLines((current) => current.map((line, lineIndex) => lineIndex === index ? { ...line, description: event.target.value } : line))} /></label>
+        <div className="pharmacy-count-control"><button type="button" aria-label="Decrease prescription medicine count" onClick={() => setPrescriptionLines((current) => current.map((line, lineIndex) => lineIndex === index ? { ...line, quantity: Math.max(0, line.quantity - 1) } : line))}>−</button><label><span className="sr-only">Prescription medicine count</span><input aria-label="Prescription medicine count" type="number" min="1" step="1" required value={item.quantity === 0 ? '' : item.quantity} placeholder="0" onChange={(event) => setPrescriptionLines((current) => current.map((line, lineIndex) => lineIndex === index ? { ...line, quantity: Number(event.target.value) } : line))} /></label><button type="button" aria-label="Increase prescription medicine count" onClick={() => setPrescriptionLines((current) => current.map((line, lineIndex) => lineIndex === index ? { ...line, quantity: line.quantity + 1 } : line))}>+</button></div>
+        <label><span className="sr-only">{item.description || 'Prescription medicine'} amount per item</span><input aria-label={`${item.description || 'Prescription medicine'} amount per item`} type="number" min="0" step="0.01" required placeholder="0.00" value={item.unitPrice} onChange={(event) => setPrescriptionLines((current) => current.map((line, lineIndex) => lineIndex === index ? { ...line, unitPrice: event.target.value } : line))} /></label>
+        <strong>₹{(item.quantity * (Number(item.unitPrice) || 0)).toFixed(2)}</strong>
+        <button className="pharmacy-estimate-remove" type="button" aria-label={`Remove ${item.description || 'prescription medicine row'}`} disabled={prescriptionLines.length === 1} onClick={() => setPrescriptionLines((current) => current.filter((_, lineIndex) => lineIndex !== index))}>Remove</button>
+      </div>)}
+      <button className="pharmacy-estimate-add" type="button" onClick={() => setPrescriptionLines((current) => [...current, { description: '', quantity: 0, unitPrice: '' }])}>+ Add prescription medicine</button>
+      <div className="estimate-category-total"><span>Prescription items amount</span><strong>₹{prescriptionTotal.toFixed(2)}</strong></div>
+    </section>
+    <div className="pharmacy-estimate-total"><span>Final estimation total</span><strong>₹{(requestedTotal + prescriptionTotal).toFixed(2)}</strong></div>
+    <button className="primary">Submit estimate</button>
+  </form>;
+}
+
+function OrderDetails({ application, order, pharmacies, partners, mutate, back, download, view, onError }: { application: Role; order: Order; pharmacies: Choice[]; partners: Choice[]; mutate: (path: string, body: unknown, message: string) => Promise<void>; back: () => void; download: (orderId: string, fileId: string, filename: string) => Promise<void>; view: (orderId: string, fileId: string) => Promise<string>; onError: (message: string) => void }) {
+  const [prescriptionPreview, setPrescriptionPreview] = useState<{ url: string; name: string; mimeType: string } | null>(null);
+  const [prescriptionThumbnails, setPrescriptionThumbnails] = useState<Record<string, string>>({});
+  useEffect(() => {
+    let active = true;
+    const objectUrls: string[] = [];
+    void Promise.all((order.files || []).filter((file) => file.mimeType.startsWith('image/')).map(async (file) => {
+      try {
+        const url = await view(order.id, file.id);
+        if (active) {
+          objectUrls.push(url);
+          setPrescriptionThumbnails((current) => ({ ...current, [file.id]: url }));
+        } else URL.revokeObjectURL(url);
+      } catch {
+        // Keep the file row and View button available if thumbnail loading fails.
+      }
+    }));
+    return () => {
+      active = false;
+      objectUrls.forEach((url) => URL.revokeObjectURL(url));
+    };
+  }, [order.id, order.files, view]);
+  useEffect(() => () => {
+    if (prescriptionPreview) URL.revokeObjectURL(prescriptionPreview.url);
+  }, [prescriptionPreview]);
   return <section className="panel detail"><button className="quiet" onClick={back}>← All orders</button><div className="detail-grid"><div><span className="muted">STATUS</span><strong>{order.status.replaceAll('_', ' ')}</strong></div>{application === 'ADMIN' && <><div><span className="muted">CUSTOMER</span><strong>{order.customer?.name || order.customer?.phone || 'Customer'}</strong></div><div><span className="muted">DELIVERY ADDRESS</span><strong>{[order.address?.line1, order.address?.area, order.address?.city].filter(Boolean).join(', ') || 'Not provided'}</strong></div></>}<div><span className="muted">PHARMACY</span><strong>{order.pharmacyAssignments?.[0]?.pharmacy?.name || 'Unassigned'}</strong></div><div><span className="muted">ORDERED</span><strong>{new Date(order.createdAt).toLocaleString()}</strong></div></div>
     {order.statusHistory?.length ? <div><h3>Order history</h3>{order.statusHistory.map((event) => <div className="list-row" key={event.id}><span><strong>{event.toStatus.replaceAll('_', ' ')}</strong>{application === 'ADMIN' && event.note ? <small>{event.note}</small> : null}</span><time className="muted">{new Date(event.createdAt).toLocaleString()}</time></div>)}</div> : null}
-    {order.files?.length ? <div><h3>Prescription files</h3>{order.files.map((file) => <button className="text-button file-button" key={file.id} onClick={() => void download(order.id, file.id, file.originalName).catch((cause) => onError(cause instanceof Error ? cause.message : 'Could not download prescription'))}>{application === 'ADMIN' ? `${file.originalName} · Download` : 'Download prescription'}</button>)}</div> : null}
+    {order.files?.length ? <div><h3>Prescription files</h3>{order.files.map((file) => <div className="prescription-file" key={file.id}><div className="prescription-file-info">{prescriptionThumbnails[file.id] && <button className="prescription-thumbnail-button" type="button" aria-label={`View prescription ${file.originalName}`} title="View prescription" onClick={() => void view(order.id, file.id).then((url) => setPrescriptionPreview({ url, name: file.originalName, mimeType: file.mimeType })).catch((cause) => onError(cause instanceof Error ? cause.message : 'Could not open prescription'))}><img className="prescription-thumbnail" src={prescriptionThumbnails[file.id]} alt="" /></button>}<span className="prescription-file-name">{file.originalName}</span></div><div className="actions"><button type="button" onClick={() => void view(order.id, file.id).then((url) => setPrescriptionPreview({ url, name: file.originalName, mimeType: file.mimeType })).catch((cause) => onError(cause instanceof Error ? cause.message : 'Could not open prescription'))}>View</button><button className="text-button file-button" onClick={() => void download(order.id, file.id, file.originalName).catch((cause) => onError(cause instanceof Error ? cause.message : 'Could not download prescription'))}>Download</button></div></div>)}</div> : null}
     <h3>Requested items</h3>{order.items?.map((item) => <div className="list-row" key={item.id}><span>{item.description}</span><strong>× {item.quantity}</strong></div>)}
+    {application === 'PHARMACY' && ['ASSIGNED', 'REVIEWING'].includes(order.status) && <PharmacyEstimateForm orderId={order.id} requestedItems={order.items || []} mutate={mutate} />}
     {order.estimates?.[0] && <div className="estimate-summary"><h3>Current estimate · v{order.estimates[0].version}</h3>{order.estimates[0].items.map((item, index) => <div className="list-row" key={index}><span>{item.description} × {item.quantity}</span><strong>₹{item.unitPrice}</strong></div>)}<p>Total: ₹{order.estimates[0].total}</p></div>}
-    {application === 'ADMIN' ? <div className="action-grid"><label>Assign pharmacy<select id="pharmacy-choice"><option value="">Choose pharmacy</option>{pharmacies.filter((item) => item.active !== false).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select><button onClick={() => { const pharmacyId = (document.getElementById('pharmacy-choice') as HTMLSelectElement).value; if (pharmacyId) void mutate(`/orders/${order.id}/assign-pharmacy`, { pharmacyId }, 'Pharmacy assigned'); }}>Assign</button></label><label>Assign delivery partner<select id="partner-choice"><option value="">Choose partner</option>{partners.filter((item) => item.active !== false).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select><button onClick={() => { const partnerId = (document.getElementById('partner-choice') as HTMLSelectElement).value; if (partnerId) void mutate(`/orders/${order.id}/assign-delivery`, { partnerId }, 'Delivery partner assigned'); }}>Assign</button></label></div> : <div className="pharmacy-actions"><h3>Pharmacy workflow</h3><div className="actions">{order.status === 'ASSIGNED' && <button onClick={() => void mutate(`/orders/${order.id}/status`, { status: 'REVIEWING' }, 'Order marked as reviewing')}>Start review</button>}{order.status === 'APPROVED' && <button onClick={() => void mutate(`/orders/${order.id}/status`, { status: 'PREPARING' }, 'Preparation started')}>Start preparation</button>}{order.status === 'PREPARING' && <button onClick={() => void mutate(`/orders/${order.id}/status`, { status: 'READY' }, 'Order ready for pickup')}>Ready for pickup</button>}</div>{['ASSIGNED', 'REVIEWING'].includes(order.status) && <form onSubmit={(event) => { event.preventDefault(); void mutate(`/orders/${order.id}/estimate`, { items: estimateItems.map((item) => ({ ...item, unitPrice: Number(item.unitPrice) })) }, 'Estimate submitted'); }}><h4>Submit itemized estimate</h4>{estimateItems.map((item, index) => <label className="estimate-row" key={`${item.description}-${index}`}>{item.description}<input aria-label={`${item.description} unit price`} type="number" min="0" step="0.01" required value={item.unitPrice} onChange={(event) => setEstimateItems((current) => current.map((line, lineIndex) => lineIndex === index ? { ...line, unitPrice: event.target.value } : line))} /></label>)}<button className="primary">Submit estimate</button></form>}</div>}
+    {application === 'ADMIN' ? <div className="action-grid"><label>Assign pharmacy<select id="pharmacy-choice"><option value="">Choose pharmacy</option>{pharmacies.filter((item) => item.active !== false).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select><button onClick={() => { const pharmacyId = (document.getElementById('pharmacy-choice') as HTMLSelectElement).value; if (pharmacyId) void mutate(`/orders/${order.id}/assign-pharmacy`, { pharmacyId }, 'Pharmacy assigned'); }}>Assign</button></label><label>Assign delivery partner<select id="partner-choice"><option value="">Choose partner</option>{partners.filter((item) => item.active !== false).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select><button onClick={() => { const partnerId = (document.getElementById('partner-choice') as HTMLSelectElement).value; if (partnerId) void mutate(`/orders/${order.id}/assign-delivery`, { partnerId }, 'Delivery partner assigned'); }}>Assign</button></label></div> : <div className="pharmacy-actions"><h3>Pharmacy workflow</h3><div className="actions">{order.status === 'ASSIGNED' && <button onClick={() => void mutate(`/orders/${order.id}/status`, { status: 'REVIEWING' }, 'Order marked as reviewing')}>Start review</button>}{order.status === 'APPROVED' && <button onClick={() => void mutate(`/orders/${order.id}/status`, { status: 'PREPARING' }, 'Preparation started')}>Start preparation</button>}{order.status === 'PREPARING' && <button onClick={() => void mutate(`/orders/${order.id}/status`, { status: 'READY' }, 'Order ready for pickup')}>Ready for pickup</button>}</div></div>}
+    {prescriptionPreview && <div className="prescription-viewer-backdrop" onClick={() => setPrescriptionPreview(null)}><section className="prescription-viewer" role="dialog" aria-modal="true" aria-label={`Prescription: ${prescriptionPreview.name}`} onClick={(event) => event.stopPropagation()}><header><strong>{prescriptionPreview.name}</strong><button type="button" aria-label="Close prescription viewer" onClick={() => setPrescriptionPreview(null)}>Close</button></header>{prescriptionPreview.mimeType.startsWith('image/') ? <img src={prescriptionPreview.url} alt={`Prescription ${prescriptionPreview.name}`} /> : <iframe src={prescriptionPreview.url} title={`Prescription ${prescriptionPreview.name}`} />}</section></div>}
   </section>;
 }
 
