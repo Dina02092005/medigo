@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import AdminOperations from './AdminOperations';
 import { formatOrderStatus, orderStatuses } from './order-statuses';
 import './dashboard.css';
@@ -31,12 +31,38 @@ function pageSlug(page: string) {
   return page.toLowerCase().replace(/\s+/g, '-');
 }
 
+function pharmacyNavIcon(page: string) {
+  const icons: Record<string, string> = {
+    Dashboard: '▦',
+    Orders: '▤',
+    'Medicine Inventory': '◈',
+    'Reports & Analytics': '▥',
+    'Settings & User Roles': '⚙',
+  };
+  return icons[page] || '•';
+}
+
+function pharmacyReadNotificationsKey(email: string) {
+  return `medigo-pharmacy-read-notifications:${email.toLowerCase()}`;
+}
+
+function getPharmacyReadNotificationIds(email: string) {
+  try {
+    const stored = localStorage.getItem(pharmacyReadNotificationsKey(email));
+    const parsed: unknown = stored ? JSON.parse(stored) : [];
+    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
 function pageFromLocation(application: Role) {
   const pages = application === 'ADMIN'
     ? adminPages
-    : ['Dashboard', 'Assigned orders', 'Medicine Inventory', 'Reports & Analytics', 'Notifications', 'Settings & User Roles'];
+    : ['Dashboard', 'Orders', 'Order List', 'Order Approval', 'Medicine Inventory', 'Reports & Analytics', 'Settings & User Roles'];
   const slug = window.location.hash.slice(1);
   if (application === 'ADMIN' && slug === 'overview') return 'Dashboard';
+  if (application === 'PHARMACY' && slug === 'assigned-orders') return 'Order List';
   return pages.find((page) => pageSlug(page) === slug) || pages[0];
 }
 
@@ -63,6 +89,9 @@ function DashboardApp({ application }: { application: Role }) {
     return accessToken && user ? { accessToken, user: JSON.parse(user) } : null;
   });
   const [page, setPage] = useState(() => pageFromLocation(application));
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [pharmacyDarkMode, setPharmacyDarkMode] = useState(() => localStorage.getItem('medigo-pharmacy-theme') === 'dark');
   const [orders, setOrders] = useState<Order[]>([]);
   const [orderFilters, setOrderFilters] = useState<OrderFilters>({ query: '', status: '', page: 1, total: 0 });
   const [selected, setSelected] = useState<Order | null>(null);
@@ -80,10 +109,21 @@ function DashboardApp({ application }: { application: Role }) {
   const [notifications, setNotifications] = useState<AdminNotification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [pharmacyNotificationsOpen, setPharmacyNotificationsOpen] = useState(false);
+  const [pharmacyReadVersion, setPharmacyReadVersion] = useState(0);
+  const pharmacyNotificationMenuRef = useRef<HTMLDivElement>(null);
   const [notificationError, setNotificationError] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const pharmacyNotifications = useMemo(() => orders
+    .flatMap((order) => (order.statusHistory || []).map((entry) => ({ ...entry, order })))
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()), [orders]);
+  const readPharmacyNotificationIds = useMemo(
+    () => new Set(getPharmacyReadNotificationIds(session?.user.email || '')),
+    [session?.user.email, pharmacyReadVersion]
+  );
+  const pharmacyUnreadCount = pharmacyNotifications.filter((notification) => !readPharmacyNotificationIds.has(notification.id)).length;
   const updateOrderFilters = useCallback((filters: Partial<OrderFilters>) => {
     setOrderFilters((current) => ({ ...current, ...filters }));
   }, []);
@@ -94,9 +134,18 @@ function DashboardApp({ application }: { application: Role }) {
     if (window.location.hash !== hash) window.history.pushState(null, '', hash);
   }
 
+  function togglePharmacyTheme() {
+    setPharmacyDarkMode((dark) => {
+      const next = !dark;
+      localStorage.setItem('medigo-pharmacy-theme', next ? 'dark' : 'light');
+      return next;
+    });
+  }
+
   useEffect(() => {
     const restorePageFromLocation = () => {
-      setPage(pageFromLocation(application));
+      const nextPage = pageFromLocation(application);
+      setPage(nextPage);
       setSelected(null);
     };
     window.addEventListener('popstate', restorePageFromLocation);
@@ -106,6 +155,24 @@ function DashboardApp({ application }: { application: Role }) {
       window.removeEventListener('hashchange', restorePageFromLocation);
     };
   }, [application]);
+
+  useEffect(() => {
+    if (!pharmacyNotificationsOpen) return;
+    const closeOnOutsideClick = (event: PointerEvent) => {
+      if (event.target instanceof Node && !pharmacyNotificationMenuRef.current?.contains(event.target)) {
+        setPharmacyNotificationsOpen(false);
+      }
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setPharmacyNotificationsOpen(false);
+    };
+    document.addEventListener('pointerdown', closeOnOutsideClick);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutsideClick);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [pharmacyNotificationsOpen]);
 
   const loadNotifications = useCallback(async () => {
     try {
@@ -250,20 +317,44 @@ function DashboardApp({ application }: { application: Role }) {
 
   const navigation = application === 'ADMIN'
     ? adminPages
-    : ['Dashboard', 'Assigned orders', 'Medicine Inventory', 'Reports & Analytics', 'Notifications', 'Settings & User Roles'];
-  return <div className={'dashboard-shell ' + (application === 'PHARMACY' ? 'pharmacy-shell' : '')}>
+    : ['Dashboard', 'Orders', 'Medicine Inventory', 'Reports & Analytics', 'Settings & User Roles'];
+
+  function markPharmacyNotificationRead(notificationId: string) {
+    const email = session?.user.email || '';
+    const readIds = new Set(getPharmacyReadNotificationIds(email));
+    readIds.add(notificationId);
+    localStorage.setItem(pharmacyReadNotificationsKey(email), JSON.stringify([...readIds]));
+    setPharmacyReadVersion((version) => version + 1);
+  }
+
+  function markAllPharmacyNotificationsRead() {
+    const email = session?.user.email || '';
+    const readIds = new Set(getPharmacyReadNotificationIds(email));
+    pharmacyNotifications.forEach((notification) => readIds.add(notification.id));
+    localStorage.setItem(pharmacyReadNotificationsKey(email), JSON.stringify([...readIds]));
+    setPharmacyReadVersion((version) => version + 1);
+  }
+  return <div className={'dashboard-shell ' + (application === 'PHARMACY' ? `pharmacy-shell${sidebarOpen ? '' : ' pharmacy-sidebar-closed'}${sidebarCollapsed ? ' pharmacy-sidebar-collapsed' : ''}${pharmacyDarkMode ? ' pharmacy-dark' : ''}` : '')}>
     <aside className="sidebar">
-      <a className="brand"><img className="brand-logo" src={medigoLogo} alt="" /><span>MediGo<small>OPERATIONS</small></span></a>
+      <div className="pharmacy-brand-row">
+        <a className="brand"><img className="brand-logo" src={medigoLogo} alt="" /><span>MediGo<small>OPERATIONS</small></span></a>
+        {application === 'PHARMACY' && <button className="pharmacy-sidebar-mode-toggle" aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} onClick={() => setSidebarCollapsed((collapsed) => !collapsed)}>
+          <span aria-hidden="true">{sidebarCollapsed ? '⇥' : '⇤'}</span>
+        </button>}
+      </div>
       <p className="eyebrow">WORKSPACE</p>
-      {navigation.map((item) => <button className={page === item ? 'nav active' : 'nav'} key={item} onClick={() => navigateToPage(item)}>{item}</button>)}
+      {application === 'PHARMACY' ? <>
+        {navigation.map((item) => <button className={page === item || (item === 'Orders' && ['Order List', 'Order Approval'].includes(page)) ? 'nav active' : 'nav'} key={item} aria-label={sidebarCollapsed ? item : undefined} data-tooltip={sidebarCollapsed ? item : undefined} onClick={() => navigateToPage(item)}><span className="pharmacy-nav-icon" aria-hidden="true">{pharmacyNavIcon(item)}</span><span className="pharmacy-nav-label">{item}</span></button>)}
+      </> : navigation.map((item) => <button className={page === item ? 'nav active' : 'nav'} key={item} onClick={() => navigateToPage(item)}>{item}</button>)}
       <div className="user-bottom">
         <span>{session.user.email}</span>
-        <button className="nav" onClick={() => void signOut()}>Sign out</button>
+        <button className="nav pharmacy-sign-out" aria-label={application === 'PHARMACY' && sidebarCollapsed ? 'Sign out' : undefined} data-tooltip={application === 'PHARMACY' && sidebarCollapsed ? 'Sign out' : undefined} onClick={() => void signOut()}>{application === 'PHARMACY' && <span className="pharmacy-nav-icon" aria-hidden="true">↪</span>}<span className="pharmacy-nav-label">Sign out</span></button>
       </div>
     </aside>
     <main className="main">
       <header className="topbar">
-        <nav className="breadcrumbs" aria-label="Breadcrumb">
+        {application === 'PHARMACY' && <button className="pharmacy-sidebar-menu-toggle" aria-label={sidebarOpen ? 'Close sidebar' : 'Open sidebar'} title={sidebarOpen ? 'Close sidebar' : 'Open sidebar'} onClick={() => setSidebarOpen((open) => !open)}><span aria-hidden="true">☰</span></button>}
+        {application === 'ADMIN' ? <nav className="breadcrumbs" aria-label="Breadcrumb">
           <button className="breadcrumb-link" onClick={() => navigateToPage('Dashboard')}>Home</button>
           {selected ? <>
             <span className="breadcrumb-separator" aria-hidden="true">›</span>
@@ -274,8 +365,23 @@ function DashboardApp({ application }: { application: Role }) {
             <span className="breadcrumb-separator" aria-hidden="true">›</span>
             <span className="breadcrumb-current">{page}</span>
           </>}
-        </nav>
+        </nav> : <span>Pharmacy workspace</span>}
         <div className="topbar-actions">
+          {application === 'PHARMACY' && <button className="pharmacy-theme-toggle" aria-label={pharmacyDarkMode ? 'Switch to light mode' : 'Switch to dark mode'} title={pharmacyDarkMode ? 'Switch to light mode' : 'Switch to dark mode'} onClick={togglePharmacyTheme}>
+            <span aria-hidden="true">{pharmacyDarkMode ? '☀' : '◐'}</span>
+          </button>}
+          {application === 'PHARMACY' && <div className="notification-menu" ref={pharmacyNotificationMenuRef}>
+            <button className="notification-trigger pharmacy-notification-trigger" aria-expanded={pharmacyNotificationsOpen} aria-label={pharmacyUnreadCount ? `Open notifications, ${pharmacyUnreadCount} unread` : 'Open notifications'} onClick={() => setPharmacyNotificationsOpen((open) => !open)}>
+              <svg className="notification-bell" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
+              {pharmacyUnreadCount > 0 && <span className="notification-count">{pharmacyUnreadCount > 99 ? '99+' : pharmacyUnreadCount}</span>}
+            </button>
+            {pharmacyNotificationsOpen && <div className="notification-popover pharmacy-notification-popover">
+              <div className="notification-heading"><strong>Notifications</strong><button className="text-button" disabled={!pharmacyUnreadCount} onClick={markAllPharmacyNotificationsRead}>Mark all as read</button></div>
+              {pharmacyNotifications.length ? pharmacyNotifications.map((notification) => <button className={'notification-item' + (readPharmacyNotificationIds.has(notification.id) ? '' : ' unread')} key={`${notification.order.id}-${notification.id}`} onClick={() => { markPharmacyNotificationRead(notification.id); setPharmacyNotificationsOpen(false); navigateToPage('Order List'); void openOrder(notification.order.id); }}>
+                <strong>{formatOrderStatus(notification.toStatus)}</strong><span>{notification.order.publicId}</span><time>{new Date(notification.createdAt).toLocaleString()}</time>
+              </button>) : <p className="muted empty">No order updates yet.</p>}
+            </div>}
+          </div>}
           {application === 'ADMIN' && <div className="notification-menu">
             <button className="notification-trigger" aria-expanded={notificationsOpen} aria-label={unreadCount ? 'Open notifications, ' + unreadCount + ' unread' : 'Open notifications'} onClick={() => { setNotificationsOpen((open) => !open); void loadNotifications(); }}>
               <svg className="notification-bell" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
@@ -294,6 +400,17 @@ function DashboardApp({ application }: { application: Role }) {
         </div>
       </header>
       <section className={'content' + (application === 'ADMIN' && page === 'Dashboard' && !selected ? ' admin-dashboard-content' : '')}>
+        {application === 'PHARMACY' && <nav className="pharmacy-breadcrumb" aria-label="Breadcrumb">
+          <button className={page === 'Dashboard' && !selected ? 'breadcrumb-current' : 'breadcrumb-link'} onClick={() => navigateToPage('Dashboard')}>Home</button>
+          {(page !== 'Dashboard' || selected) && <>
+            <span className="breadcrumb-separator" aria-hidden="true">›</span>
+            {selected ? <>
+              <button className="breadcrumb-link" onClick={() => { setSelected(null); navigateToPage(page === 'Order Approval' ? 'Order Approval' : 'Order List'); }}>{page === 'Order Approval' ? 'Order Approval' : 'Order List'}</button>
+              <span className="breadcrumb-separator" aria-hidden="true">›</span>
+              <span className="breadcrumb-current" aria-current="page">Order {selected.publicId}</span>
+            </> : <span className="breadcrumb-current" aria-current="page">{page}</span>}
+          </>}
+        </nav>}
         <p className="eyebrow">{page.toUpperCase()}</p>
         <h1>{selected ? 'Order ' + selected.publicId : page}</h1>
         {!selected && application === 'ADMIN' && page === 'Dashboard' && <p className="page-subtitle">Order activity and operational priorities at a glance.</p>}
@@ -305,9 +422,11 @@ function DashboardApp({ application }: { application: Role }) {
           : application === 'ADMIN' && page === 'Dashboard' ? <><AdminOverview metrics={metrics} pendingApplications={registrations.length} pharmacies={pharmacies.length} deliveryPartners={partners.length} navigate={navigateToPage} /><OrdersPanel orders={orders} openOrder={openOrder} total={orderFilters.total} page={orderFilters.page} filters={orderFilters} onFiltersChange={updateOrderFilters} /><button className="quiet" onClick={() => navigateToPage('Reports')}>View reports</button></>
           : application === 'ADMIN' && page === 'Orders' ? <OrdersPanel orders={orders} openOrder={openOrder} total={orderFilters.total} page={orderFilters.page} filters={orderFilters} onFiltersChange={updateOrderFilters} />
           : application === 'ADMIN' ? <AdminOperations page={page} request={request} openOrder={openOrder} />
-          : page === 'Dashboard' ? <PharmacyDashboard orders={orders} total={orderFilters.total} openOrder={openOrder} onViewAll={() => navigateToPage('Assigned orders')} />
-          : page === 'Assigned orders' ? <OrdersPanel orders={orders} openOrder={openOrder} total={orderFilters.total} page={1} showFilters={false} />
-          : <PharmacyWorkspacePage page={page} orders={orders} accountEmail={session.user.email} openOrder={openOrder} onViewOrders={() => navigateToPage('Assigned orders')} />}
+          : page === 'Dashboard' ? <PharmacyDashboard orders={orders} total={orderFilters.total} openOrder={openOrder} onViewAll={() => navigateToPage('Order List')} />
+          : page === 'Orders' ? <PharmacyOrdersHome orders={orders} total={orderFilters.total} onOpenList={() => navigateToPage('Order List')} onOpenApproval={() => navigateToPage('Order Approval')} />
+          : page === 'Order List' ? <PharmacyOrdersPage orders={orders} total={orderFilters.total} openOrder={openOrder} />
+          : page === 'Order Approval' ? <PharmacyOrdersPage orders={orders} total={orderFilters.total} openOrder={openOrder} approvalOnly />
+          : <PharmacyWorkspacePage page={page} orders={orders} accountEmail={session.user.email} openOrder={openOrder} onViewOrders={() => navigateToPage('Order List')} />}
       </section>
     </main>
   </div>;
@@ -381,6 +500,83 @@ function pharmacyDateValue(date: Date) {
   const month = String(date.getMonth() + 1).padStart(2, '0');
   const day = String(date.getDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
+}
+
+function PharmacyOrdersHome({ orders, total, onOpenList, onOpenApproval }: {
+  orders: Order[];
+  total: number;
+  onOpenList: () => void;
+  onOpenApproval: () => void;
+}) {
+  const approvalCount = orders.filter((order) => ['ASSIGNED', 'REVIEWING'].includes(order.status)).length;
+
+  return <section className="pharmacy-order-module-cards" aria-label="Order modules">
+    <button className="pharmacy-order-module-card" onClick={onOpenList}>
+      <span className="pharmacy-order-module-icon blue" aria-hidden="true">▤</span>
+      <span className="pharmacy-order-module-copy"><strong>Order List</strong><small>View and filter all orders assigned to your pharmacy.</small></span>
+      <span className="pharmacy-order-module-total"><strong>{total}</strong><small>Total</small></span>
+      <span className="pharmacy-order-module-action">Open order list <span aria-hidden="true">→</span></span>
+    </button>
+    <button className="pharmacy-order-module-card" onClick={onOpenApproval}>
+      <span className="pharmacy-order-module-icon amber" aria-hidden="true">✓</span>
+      <span className="pharmacy-order-module-copy"><strong>Order Approval</strong><small>Review assigned orders and prepare itemized estimates.</small></span>
+      <span className="pharmacy-order-module-total"><strong>{approvalCount}</strong><small>To review</small></span>
+      <span className="pharmacy-order-module-action">Open approvals <span aria-hidden="true">→</span></span>
+    </button>
+  </section>;
+}
+
+function PharmacyOrdersPage({ orders, total, openOrder, approvalOnly = false }: { orders: Order[]; total: number; openOrder: (id: string) => void; approvalOnly?: boolean }) {
+  const [statusFilter, setStatusFilter] = useState('ALL');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const rangeError = dateFrom && dateTo && dateFrom > dateTo ? 'The start date must be on or before the end date.' : '';
+  const approvalStatuses = ['ASSIGNED', 'REVIEWING'];
+  const availableStatuses = approvalOnly ? approvalStatuses : ['NEW', 'NEEDS_DETAILS', 'ASSIGNED', 'REVIEWING', 'ESTIMATED', 'APPROVED', 'PREPARING', 'READY', 'IN_DELIVERY', 'DELIVERED', 'FAILED_DELIVERY', 'UNAVAILABLE', 'CANCELLED'];
+  const visibleOrders = useMemo(() => orders.filter((order) => {
+    if (approvalOnly && !approvalStatuses.includes(order.status)) return false;
+    if (statusFilter !== 'ALL' && order.status !== statusFilter) return false;
+    const created = pharmacyDateValue(new Date(order.createdAt));
+    return (!dateFrom || created >= dateFrom) && (!dateTo || created <= dateTo);
+  }), [approvalOnly, dateFrom, dateTo, orders, statusFilter]);
+  const statuses = [
+    { label: 'Total orders', color: 'blue' },
+    { label: 'Needs review', color: 'amber' },
+    { label: 'Estimated', color: 'purple' },
+    { label: 'Preparing', color: 'cyan' },
+    { label: 'Ready', color: 'green' },
+    { label: 'In delivery', color: 'teal' },
+    { label: 'Completed', color: 'slate' },
+  ];
+  const counts: Record<string, number> = {
+    'Total orders': total,
+    'Needs review': orders.filter((order) => ['NEW', 'NEEDS_DETAILS', 'ASSIGNED', 'REVIEWING'].includes(order.status)).length,
+    Estimated: orders.filter((order) => order.status === 'ESTIMATED').length,
+    Preparing: orders.filter((order) => ['APPROVED', 'PREPARING'].includes(order.status)).length,
+    Ready: orders.filter((order) => order.status === 'READY').length,
+    'In delivery': orders.filter((order) => order.status === 'IN_DELIVERY').length,
+    Completed: orders.filter((order) => order.status === 'DELIVERED').length,
+  };
+
+  return <>
+    <section className="pharmacy-order-status-cards" aria-label="Order status summary">
+      {(approvalOnly ? statuses.filter((status) => ['Total orders', 'Needs review'].includes(status.label)) : statuses).map((status) => <article className={`pharmacy-order-status-card ${status.color}`} key={status.label}>
+        <div><span>{status.label}</span><i aria-hidden="true">{status.label === 'Total orders' ? '▦' : status.label === 'Needs review' ? '◷' : status.label === 'Estimated' ? '₹' : status.label === 'Preparing' ? '＋' : status.label === 'Ready' ? '✓' : status.label === 'In delivery' ? '↗' : '▣'}</i></div>
+        <strong>{approvalOnly && status.label === 'Total orders' ? orders.filter((order) => approvalStatuses.includes(order.status)).length : approvalOnly && status.label === 'Needs review' ? orders.filter((order) => order.status === 'ASSIGNED').length : counts[status.label]}</strong>
+      </article>)}
+    </section>
+    <div className="pharmacy-order-filters" aria-label="Filter orders">
+      <label>Status<select aria-label="Filter orders by status" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
+        <option value="ALL">All statuses</option>
+        {availableStatuses.map((status) => <option key={status} value={status}>{formatOrderStatus(status)}</option>)}
+      </select></label>
+      <label>From<input aria-label="Orders from date" type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} /></label>
+      <label>To<input aria-label="Orders to date" type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} /></label>
+      <span className="pharmacy-order-filter-count">Showing {rangeError ? 0 : visibleOrders.length} of {approvalOnly ? orders.filter((order) => approvalStatuses.includes(order.status)).length : total} orders</span>
+    </div>
+    {rangeError && <p className="error">{rangeError}</p>}
+    <OrdersPanel orders={rangeError ? [] : visibleOrders} openOrder={openOrder} total={rangeError ? 0 : visibleOrders.length} page={1} showFilters={false} showCustomerDetails={false} />
+  </>;
 }
 
 function PharmacyDashboard({ orders, total, openOrder, onViewAll }: { orders: Order[]; total: number; openOrder: (id: string) => void; onViewAll: () => void }) {
@@ -637,6 +833,7 @@ function OrdersPanel({
   filters,
   onFiltersChange,
   showFilters = true,
+  showCustomerDetails = true,
 }: {
   orders: Order[];
   openOrder: (id: string) => void;
@@ -645,6 +842,7 @@ function OrdersPanel({
   filters?: OrderFilters;
   onFiltersChange?: (filters: Partial<OrderFilters>) => void;
   showFilters?: boolean;
+  showCustomerDetails?: boolean;
 }) {
   const [search, setSearch] = useState(filters?.query || '');
   useEffect(() => setSearch(filters?.query || ''), [filters?.query]);
@@ -655,7 +853,7 @@ function OrdersPanel({
   }, [search, filters?.query, onFiltersChange]);
 
   return <section className="panel">
-    <h2>{page === 1 && showFilters ? 'Orders' : 'Recent orders'} <span className="muted">{total} results</span></h2>
+    <h2>{!showCustomerDetails || (page === 1 && showFilters) ? 'Orders' : 'Recent orders'} <span className="muted">{total} results</span></h2>
     {showFilters && <div className="admin-toolbar order-toolbar">
       <input className="admin-input" aria-label="Search orders" placeholder="Search order ID or customer name" value={search} onChange={(event) => setSearch(event.target.value)} />
       <select className="admin-input" aria-label="Filter by status" value={filters?.status || ''} onChange={(event) => onFiltersChange?.({ status: event.target.value, page: 1 })}>
@@ -663,11 +861,14 @@ function OrdersPanel({
         {orderStatuses.map((status) => <option key={status} value={status}>{formatOrderStatus(status)}</option>)}
       </select>
     </div>}
-    <div className="table-wrap"><table><thead><tr><th>Order</th><th>Customer</th><th>Pharmacy</th><th>Status</th><th>Age</th><th>Created</th></tr></thead><tbody>{orders.map((order) => {
+    <div className="table-wrap"><table><thead><tr><th>Order</th><th>{showCustomerDetails ? 'Customer' : 'Order details'}</th>{showCustomerDetails && <th>Pharmacy</th>}<th>Status</th><th>Age</th><th>Created</th></tr></thead><tbody>{orders.map((order) => {
       const ageHours = Math.floor((Date.now() - new Date(order.createdAt).getTime()) / 3_600_000);
       const isAwaiting = ['NEW', 'NEEDS_DETAILS', 'ASSIGNED', 'REVIEWING', 'ESTIMATED'].includes(order.status);
       const age = ageHours < 24 ? `${Math.max(0, ageHours)}h` : `${Math.floor(ageHours / 24)}d`;
-      return <tr key={order.id} onClick={() => openOrder(order.id)}><td><button className="text-button">{order.publicId}</button></td><td>{order.customer?.name || order.customer?.phone || 'Customer'}</td><td>{order.pharmacyAssignments?.[0]?.pharmacy?.name || 'Unassigned'}</td><td><span className="status">{formatOrderStatus(order.status)}</span></td><td><span className={isAwaiting && ageHours >= 24 ? 'overdue' : ''}>{age}</span></td><td>{new Date(order.createdAt).toLocaleDateString()}</td></tr>;
+      const orderSummary = order.items?.length
+        ? `${order.items[0].description}${order.items.length > 1 ? ` +${order.items.length - 1} more` : ''}`
+        : order.files?.length ? 'Prescription attached' : 'Order details unavailable';
+      return <tr key={order.id} onClick={() => openOrder(order.id)}><td><button className="text-button">{order.publicId}</button></td><td>{showCustomerDetails ? order.customer?.name || order.customer?.phone || 'Customer' : orderSummary}</td>{showCustomerDetails && <td>{order.pharmacyAssignments?.[0]?.pharmacy?.name || 'Unassigned'}</td>}<td><span className="status">{formatOrderStatus(order.status)}</span></td><td><span className={isAwaiting && ageHours >= 24 ? 'overdue' : ''}>{age}</span></td><td>{new Date(order.createdAt).toLocaleDateString()}</td></tr>;
     })}</tbody></table>{orders.length === 0 && <p className="muted empty">No orders found.</p>}</div>
     {onFiltersChange && <div className="admin-pagination"><span className="muted">Showing {total === 0 ? 0 : (page - 1) * 25 + 1}–{Math.min(page * 25, total)} of {total}</span><div className="actions"><button disabled={page <= 1} onClick={() => onFiltersChange({ page: page - 1 })}>Previous</button><button disabled={page * 25 >= total} onClick={() => onFiltersChange({ page: page + 1 })}>Next</button></div></div>}
   </section>;
@@ -675,9 +876,9 @@ function OrdersPanel({
 
 function OrderDetails({ application, order, pharmacies, partners, mutate, back, download, onError }: { application: Role; order: Order; pharmacies: Choice[]; partners: Choice[]; mutate: (path: string, body: unknown, message: string) => Promise<void>; back: () => void; download: (orderId: string, fileId: string, filename: string) => Promise<void>; onError: (message: string) => void }) {
   const [estimateItems, setEstimateItems] = useState(() => (order.items || []).map((item) => ({ description: item.description, quantity: item.quantity, unitPrice: '' })));
-  return <section className="panel detail"><button className="quiet" onClick={back}>← All orders</button><div className="detail-grid"><div><span className="muted">STATUS</span><strong>{order.status.replaceAll('_', ' ')}</strong></div><div><span className="muted">CUSTOMER</span><strong>{order.customer?.name || order.customer?.phone || 'Customer'}</strong></div><div><span className="muted">DELIVERY ADDRESS</span><strong>{[order.address?.line1, order.address?.area, order.address?.city].filter(Boolean).join(', ') || 'Not provided'}</strong></div><div><span className="muted">PHARMACY</span><strong>{order.pharmacyAssignments?.[0]?.pharmacy?.name || 'Unassigned'}</strong></div></div>
-    {order.statusHistory?.length ? <div><h3>Order history</h3>{order.statusHistory.map((event) => <div className="list-row" key={event.id}><span><strong>{event.toStatus.replaceAll('_', ' ')}</strong>{event.note ? <small>{event.note}</small> : null}</span><time className="muted">{new Date(event.createdAt).toLocaleString()}</time></div>)}</div> : null}
-    {order.files?.length ? <div><h3>Prescription files</h3>{order.files.map((file) => <button className="text-button file-button" key={file.id} onClick={() => void download(order.id, file.id, file.originalName).catch((cause) => onError(cause instanceof Error ? cause.message : 'Could not download prescription'))}>{file.originalName} · Download</button>)}</div> : null}
+  return <section className="panel detail"><button className="quiet" onClick={back}>← All orders</button><div className="detail-grid"><div><span className="muted">STATUS</span><strong>{order.status.replaceAll('_', ' ')}</strong></div>{application === 'ADMIN' && <><div><span className="muted">CUSTOMER</span><strong>{order.customer?.name || order.customer?.phone || 'Customer'}</strong></div><div><span className="muted">DELIVERY ADDRESS</span><strong>{[order.address?.line1, order.address?.area, order.address?.city].filter(Boolean).join(', ') || 'Not provided'}</strong></div></>}<div><span className="muted">PHARMACY</span><strong>{order.pharmacyAssignments?.[0]?.pharmacy?.name || 'Unassigned'}</strong></div><div><span className="muted">ORDERED</span><strong>{new Date(order.createdAt).toLocaleString()}</strong></div></div>
+    {order.statusHistory?.length ? <div><h3>Order history</h3>{order.statusHistory.map((event) => <div className="list-row" key={event.id}><span><strong>{event.toStatus.replaceAll('_', ' ')}</strong>{application === 'ADMIN' && event.note ? <small>{event.note}</small> : null}</span><time className="muted">{new Date(event.createdAt).toLocaleString()}</time></div>)}</div> : null}
+    {order.files?.length ? <div><h3>Prescription files</h3>{order.files.map((file) => <button className="text-button file-button" key={file.id} onClick={() => void download(order.id, file.id, file.originalName).catch((cause) => onError(cause instanceof Error ? cause.message : 'Could not download prescription'))}>{application === 'ADMIN' ? `${file.originalName} · Download` : 'Download prescription'}</button>)}</div> : null}
     <h3>Requested items</h3>{order.items?.map((item) => <div className="list-row" key={item.id}><span>{item.description}</span><strong>× {item.quantity}</strong></div>)}
     {order.estimates?.[0] && <div className="estimate-summary"><h3>Current estimate · v{order.estimates[0].version}</h3>{order.estimates[0].items.map((item, index) => <div className="list-row" key={index}><span>{item.description} × {item.quantity}</span><strong>₹{item.unitPrice}</strong></div>)}<p>Total: ₹{order.estimates[0].total}</p></div>}
     {application === 'ADMIN' ? <div className="action-grid"><label>Assign pharmacy<select id="pharmacy-choice"><option value="">Choose pharmacy</option>{pharmacies.filter((item) => item.active !== false).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select><button onClick={() => { const pharmacyId = (document.getElementById('pharmacy-choice') as HTMLSelectElement).value; if (pharmacyId) void mutate(`/orders/${order.id}/assign-pharmacy`, { pharmacyId }, 'Pharmacy assigned'); }}>Assign</button></label><label>Assign delivery partner<select id="partner-choice"><option value="">Choose partner</option>{partners.filter((item) => item.active !== false).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select><button onClick={() => { const partnerId = (document.getElementById('partner-choice') as HTMLSelectElement).value; if (partnerId) void mutate(`/orders/${order.id}/assign-delivery`, { partnerId }, 'Delivery partner assigned'); }}>Assign</button></label></div> : <div className="pharmacy-actions"><h3>Pharmacy workflow</h3><div className="actions">{order.status === 'ASSIGNED' && <button onClick={() => void mutate(`/orders/${order.id}/status`, { status: 'REVIEWING' }, 'Order marked as reviewing')}>Start review</button>}{order.status === 'APPROVED' && <button onClick={() => void mutate(`/orders/${order.id}/status`, { status: 'PREPARING' }, 'Preparation started')}>Start preparation</button>}{order.status === 'PREPARING' && <button onClick={() => void mutate(`/orders/${order.id}/status`, { status: 'READY' }, 'Order ready for pickup')}>Ready for pickup</button>}</div>{['ASSIGNED', 'REVIEWING'].includes(order.status) && <form onSubmit={(event) => { event.preventDefault(); void mutate(`/orders/${order.id}/estimate`, { items: estimateItems.map((item) => ({ ...item, unitPrice: Number(item.unitPrice) })) }, 'Estimate submitted'); }}><h4>Submit itemized estimate</h4>{estimateItems.map((item, index) => <label className="estimate-row" key={`${item.description}-${index}`}>{item.description}<input aria-label={`${item.description} unit price`} type="number" min="0" step="0.01" required value={item.unitPrice} onChange={(event) => setEstimateItems((current) => current.map((line, lineIndex) => lineIndex === index ? { ...line, unitPrice: event.target.value } : line))} /></label>)}<button className="primary">Submit estimate</button></form>}</div>}

@@ -114,7 +114,6 @@
 .topbar-actions{display:flex;align-items:center;gap:10px}.notification-menu{position:relative}.notification-count{display:inline-grid;min-width:19px;height:19px;place-items:center;margin-left:7px;padding:0 5px;border-radius:99px;background:#c5463d;color:#fff;font-size:10px}.notification-popover{position:absolute;z-index:10;top:calc(100% + 10px);right:0;width:min(390px,calc(100vw - 28px));max-height:min(70vh,560px);overflow:auto;padding:12px;background:#fff;border:1px solid #e5ece7;border-radius:11px;box-shadow:0 12px 36px #233d3020}.notification-heading{display:flex;justify-content:space-between;align-items:center;padding:4px 5px 10px}.notification-item{display:grid;width:100%;gap:5px;padding:12px 10px;text-align:left;border:0;border-top:1px solid #eef2ef;border-radius:0;background:#fff}.notification-item.unread{background:#f2f8f4}.notification-item span{font-size:12px;font-weight:400;color:#52685e;white-space:normal}.notification-item time{font-size:10px;color:#91a099}.notification-popover .error{margin:4px}.notification-popover .empty{margin:0;text-align:center}@media(max-width:620px){.topbar{gap:8px}.topbar-actions{gap:6px}.notification-popover{position:fixed;top:60px;right:10px}}
 .notification-trigger{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:38px;padding:7px 11px}.notification-bell{width:19px;height:19px}.notification-trigger .notification-count{position:absolute;top:-6px;right:-6px;min-width:18px;height:18px;margin:0;border:2px solid #fff;font-size:9px}.reports-heading{display:flex;justify-content:space-between;align-items:flex-end;gap:18px;margin-bottom:18px}.reports-heading h2{margin:7px 0 5px;font-size:21px}.reports-heading>div>p{margin:0}.report-filters{margin:0}.report-grid{align-items:stretch}.chart-card{min-width:0;padding:18px;background:#fff;border:1px solid #e8eeea;border-radius:11px}.chart-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:20px}.chart-heading h3{margin:0;font-size:14px}.chart-heading p{margin:5px 0 0;color:#8b9a92;font-size:11px}.chart-total{flex:none;padding:5px 9px;border:1px solid #edf1ee;border-radius:99px;color:#6f8177;font-size:10px}.status-chart{display:grid;gap:16px}.status-chart-row{min-width:0}.status-chart-label{display:flex;justify-content:space-between;gap:12px;margin-bottom:7px;color:#52685e;font-size:11px;text-transform:capitalize}.status-chart-label strong{color:#1c3028}.status-track{height:8px;overflow:hidden;border-radius:99px;background:#f0f4f1}.status-fill{display:block;height:100%;min-width:4px;border-radius:inherit;background:#4b9b78;transition:width .35s ease}.status-fill-new,.status-fill-needs-details,.status-fill-assigned,.status-fill-reviewing,.status-fill-estimated{background:#e2a94d}.status-fill-in-delivery,.status-fill-ready{background:#5794c4}.status-fill-cancelled,.status-fill-failed-delivery,.status-fill-unavailable{background:#d2766b}.volume-card{overflow:hidden}.volume-chart-scroll{overflow-x:auto;padding:3px 0 5px}.volume-chart{display:grid;grid-auto-columns:minmax(38px,1fr);grid-auto-flow:column;align-items:end;gap:10px;min-width:max-content;height:190px;padding:12px 3px 0;background:repeating-linear-gradient(to bottom,transparent 0,transparent 46px,#edf1ee 47px,#edf1ee 48px)}.volume-bar-column{display:grid;grid-template-rows:16px minmax(0,1fr) 22px;justify-items:center;align-items:end;height:100%;gap:5px}.volume-bar-value{color:#667b70;font-size:10px;font-variant-numeric:tabular-nums}.volume-bar-track{display:flex;width:24px;height:100%;align-items:flex-end;justify-content:center}.volume-bar{width:100%;min-height:4px;border-radius:5px 5px 2px 2px;background:linear-gradient(180deg,#62ad87 0%,#26735c 100%);transition:height .35s ease}.volume-bar-column time{color:#8b9a92;font-size:9px;white-space:nowrap}.chart-empty{display:grid;min-height:130px;place-items:center;margin:0;color:#8b9a92;font-size:12px}.reports-panel>.metrics{margin-top:10px}@media(max-width:980px){.reports-heading{align-items:stretch;flex-direction:column}.report-filters{justify-content:flex-start}}@media(max-width:620px){.notification-trigger{width:38px;padding:7px}.notification-trigger-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}.reports-heading h2{font-size:18px}.chart-card{padding:14px}.chart-heading{margin-bottom:16px}.chart-total{font-size:9px}}
 .brand-logo{display:block;flex:none;width:50px;height:44px;object-fit:contain;border-radius:8px;background:#f5f5ef}.brand-logo-login{width:104px;height:88px;border-radius:15px;box-shadow:0 5px 18px #233d3012}.login-card>.brand-logo-login{margin:0 auto 2px}
-
 .admin-dashboard-content{max-width:1500px;background:#f5f8f6}
 .admin-dashboard-content>h1{margin:5px 0 3px;color:#1e342b;font-size:29px;letter-spacing:-.6px}
 .admin-dashboard-content>.page-subtitle{margin:0 0 22px;color:#77877e;font-size:13px}
@@ -169,3 +168,217 @@
 .admin-status-empty{margin:0;padding:18px 0;color:#89968e;font-size:11px;text-align:center}
 @media(max-width:900px){.admin-status-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:620px){.breadcrumbs{gap:6px;font-size:11px}.breadcrumb-link{font-size:11px}.admin-status-panel{padding:13px}.admin-status-list{grid-template-columns:1fr;gap:10px}}
+.pharmacy-breadcrumb{display:flex;align-items:center;gap:10px;min-height:24px;margin:0 0 20px;color:#7c8990;font-size:12px}
+.pharmacy-breadcrumb button{padding:0;border:0;background:transparent;color:#667982;font-size:12px;font-weight:500}
+.pharmacy-breadcrumb button:hover{background:transparent;color:#26735c;text-decoration:underline}
+.pharmacy-breadcrumb .breadcrumb-current{color:#344b55;font-weight:650}
+.pharmacy-breadcrumb .breadcrumb-link{cursor:pointer}
+.pharmacy-breadcrumb .breadcrumb-separator{color:#a2adb2;font-size:18px;line-height:1}
+.pharmacy-notification-trigger{width:40px;height:40px;padding:8px;color:#52685e}
+.pharmacy-notification-trigger:hover{color:#26735c}
+.pharmacy-notification-popover{width:min(360px,calc(100vw - 28px))}
+.pharmacy-notification-popover .notification-heading{padding-bottom:8px}
+.pharmacy-shell .sidebar,.pharmacy-shell .main{transition:width .18s ease,margin-left .18s ease,transform .18s ease}
+.pharmacy-sidebar-menu-toggle{display:grid;width:38px;height:38px;flex:none;place-items:center;padding:0;border:1px solid #dfe8e2;border-radius:8px;background:#fff;color:#365548;font-size:17px}
+.pharmacy-sidebar-menu-toggle:hover{background:#f0f6f2}
+.pharmacy-shell .pharmacy-brand-row{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:32px}
+.pharmacy-shell .sidebar .pharmacy-brand-row .brand{min-width:0;margin:0 0 0 5px}
+.pharmacy-sidebar-mode-toggle{display:grid;width:30px;height:30px;flex:none;place-items:center;padding:0;border:1px solid #e1e9e4;border-radius:7px;background:#fff;color:#65786e;font-size:16px}
+.pharmacy-sidebar-mode-toggle:hover{background:#f2f6f3;color:#195945}
+.pharmacy-shell .sidebar .nav{display:flex;align-items:center;gap:11px;min-height:38px;padding:9px 10px}
+.pharmacy-nav-icon{display:grid;width:20px;flex:none;place-items:center;color:#82938a;font-size:15px;font-weight:700}
+.pharmacy-shell .sidebar .nav.active .pharmacy-nav-icon{color:#26735c}
+.pharmacy-sign-out{width:100%}
+.pharmacy-sidebar-closed .sidebar{display:none}
+.pharmacy-sidebar-closed .main{margin-left:0}
+.pharmacy-sidebar-collapsed .sidebar{width:88px;padding-right:8px;padding-left:8px}
+.pharmacy-sidebar-collapsed .main{margin-left:88px}
+.pharmacy-sidebar-collapsed .pharmacy-brand-row{justify-content:center;gap:4px;margin-bottom:32px}
+.pharmacy-sidebar-collapsed .sidebar .brand{justify-content:center;margin:0;flex:0 1 auto}
+.pharmacy-sidebar-collapsed .sidebar .brand>span,.pharmacy-sidebar-collapsed .sidebar>.eyebrow,.pharmacy-sidebar-collapsed .sidebar .pharmacy-nav-label,.pharmacy-sidebar-collapsed .sidebar .user-bottom>span{display:none}
+.pharmacy-sidebar-collapsed .sidebar .brand-logo{width:38px;height:38px}
+.pharmacy-sidebar-collapsed .pharmacy-sidebar-mode-toggle{width:28px;height:28px}
+.pharmacy-sidebar-collapsed .sidebar .nav{justify-content:center;gap:0;padding:9px 0}
+.pharmacy-sidebar-collapsed .pharmacy-nav-icon{width:100%;font-size:17px}
+.pharmacy-sidebar-collapsed .sidebar .user-bottom{justify-items:center}
+.pharmacy-sidebar-collapsed .pharmacy-sign-out{justify-content:center}
+.pharmacy-sidebar-collapsed .sidebar{overflow:visible}
+.pharmacy-sidebar-collapsed .sidebar .nav[data-tooltip]{position:relative}
+.pharmacy-sidebar-collapsed .sidebar .nav[data-tooltip]::after{position:absolute;z-index:30;top:50%;left:calc(100% + 10px);display:block;visibility:hidden;transform:translateY(-50%);padding:7px 10px;border:1px solid #dce6df;border-radius:7px;background:#173d31;color:#fff;content:attr(data-tooltip);font-size:11px;font-weight:600;line-height:1.2;white-space:nowrap;box-shadow:0 4px 12px #1833282b;opacity:0;pointer-events:none;transition:opacity .12s ease,visibility .12s ease}
+.pharmacy-sidebar-collapsed .sidebar .nav[data-tooltip]:hover::after,.pharmacy-sidebar-collapsed .sidebar .nav[data-tooltip]:focus-visible::after{visibility:visible;opacity:1}
+.pharmacy-order-status-cards{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px;margin:0 0 16px}
+.pharmacy-order-status-card{min-width:0;min-height:80px;padding:12px 13px;border:1px solid #e4e9ed;border-radius:10px;background:#fff;box-shadow:0 2px 7px #1932400a}
+.pharmacy-order-status-card>div{display:flex;align-items:center;justify-content:space-between;gap:6px;color:#657781;font-size:10px;font-weight:650}
+.pharmacy-order-status-card i{display:grid;width:27px;height:27px;flex:none;place-items:center;border-radius:8px;background:#e9eff8;color:#54739d;font-size:14px;font-style:normal;font-weight:750}
+.pharmacy-order-status-card>strong{display:block;margin-top:6px;color:#293f4b;font-size:21px;line-height:1}
+.pharmacy-order-status-card.amber i{background:#fff1d9;color:#d3912e}
+.pharmacy-order-status-card.purple i{background:#f1e7fa;color:#8d56bd}
+.pharmacy-order-status-card.cyan i{background:#e3f5f7;color:#3894a0}
+.pharmacy-order-status-card.green i{background:#e5f4e9;color:#4b9964}
+.pharmacy-order-status-card.teal i{background:#e3f3f0;color:#338b7d}
+.pharmacy-order-status-card.slate i{background:#edf0f2;color:#66757d}
+.pharmacy-order-module-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.pharmacy-order-module-card{position:relative;display:grid;min-height:172px;grid-template-columns:42px minmax(0,1fr) auto;grid-template-rows:auto 1fr auto;align-items:start;gap:12px;padding:18px;text-align:left;border:1px solid #e4e9ed;border-radius:12px;background:#fff;box-shadow:0 2px 8px #19324008;transition:transform .16s ease,box-shadow .16s ease,border-color .16s ease}
+.pharmacy-order-module-card:hover{transform:translateY(-2px);border-color:#c9ddd2;background:#fff;box-shadow:0 8px 20px #19324012}
+.pharmacy-order-module-icon{display:grid;width:40px;height:40px;place-items:center;border-radius:10px;background:#e9eff8;color:#54739d;font-size:19px;font-weight:750}
+.pharmacy-order-module-icon.amber{background:#fff1d9;color:#d3912e}
+.pharmacy-order-module-copy{display:grid;gap:6px;padding-top:3px}
+.pharmacy-order-module-copy strong{color:#263d48;font-size:14px}
+.pharmacy-order-module-copy small{max-width:330px;color:#87949b;font-size:11px;font-weight:400;line-height:1.5}
+.pharmacy-order-module-total{display:grid;justify-items:center;gap:2px;padding:0 5px;color:#263d48}
+.pharmacy-order-module-total strong{font-size:20px;line-height:1}
+.pharmacy-order-module-total small{color:#87949b;font-size:9px;font-weight:500}
+.pharmacy-order-module-action{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;padding-top:11px;border-top:1px solid #edf1f3;color:#26735c;font-size:11px;font-weight:700}
+.pharmacy-order-module-action span{font-size:16px}
+.pharmacy-order-filters{display:flex;align-items:end;gap:12px;flex-wrap:wrap;margin:0 0 12px;padding:14px 16px;border:1px solid #e4e9ed;border-radius:10px;background:#fff;box-shadow:0 2px 7px #19324008}
+.pharmacy-order-filters label{display:grid;gap:5px;color:#687a83;font-size:10px;font-weight:650}
+.pharmacy-order-filters input,.pharmacy-order-filters select{width:175px;height:35px;padding:0 9px;border:1px solid #dfe6e9;border-radius:7px;background:#fff;color:#465a64;font-size:11px}
+.pharmacy-order-filters select{min-width:165px}
+.pharmacy-order-filter-count{margin-left:auto;padding:0 0 9px;color:#84929a;font-size:10px}
+@media(max-width:1200px){.pharmacy-order-status-cards{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:620px){.pharmacy-order-status-cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.pharmacy-order-status-card{min-height:72px;padding:10px}.pharmacy-order-status-card>div{font-size:9px}.pharmacy-order-module-cards{grid-template-columns:1fr;gap:10px}.pharmacy-order-module-card{min-height:150px;padding:14px}.pharmacy-order-filters{align-items:stretch;gap:9px;padding:12px}.pharmacy-order-filters label{flex:1;min-width:120px}.pharmacy-order-filters input,.pharmacy-order-filters select{width:100%;min-width:0}.pharmacy-order-filter-count{width:100%;margin-left:0;padding:0}}
+@media(max-width:620px){.pharmacy-sidebar-closed .sidebar{display:none}.pharmacy-sidebar-collapsed .sidebar{width:100%;padding:10px 12px;overflow:visible}.pharmacy-sidebar-collapsed .pharmacy-brand-row{justify-content:space-between;gap:6px;margin:0 0 3px}.pharmacy-sidebar-collapsed .sidebar .brand{justify-content:flex-start;margin:0;flex:initial}.pharmacy-sidebar-collapsed .sidebar .brand>span,.pharmacy-sidebar-collapsed .sidebar .pharmacy-nav-label,.pharmacy-sidebar-collapsed .sidebar .user-bottom>span{display:initial}.pharmacy-sidebar-collapsed .sidebar>.eyebrow{display:none}.pharmacy-sidebar-collapsed .sidebar .nav{justify-content:center;gap:6px;padding:9px 10px}.pharmacy-sidebar-collapsed .pharmacy-nav-icon{width:auto;font-size:14px}.pharmacy-sidebar-collapsed .sidebar .user-bottom{justify-items:initial}.pharmacy-sidebar-collapsed .pharmacy-sign-out{justify-content:flex-start}.pharmacy-sidebar-menu-toggle{width:34px;height:34px}}
+@media(max-width:620px){.pharmacy-breadcrumb{gap:7px;margin-bottom:15px;font-size:11px}.pharmacy-breadcrumb button{font-size:11px}}
+
+/* Pharmacy workspace density, branded header, and dark theme */
+.pharmacy-shell .content{width:100%;max-width:none;margin:0;padding:22px clamp(18px,2.4vw,36px) 32px}
+.pharmacy-shell .content>h1{margin:4px 0 14px}
+.pharmacy-shell .content>.eyebrow{margin:0;color:#899b92}
+.pharmacy-shell .content>.panel{margin:10px 0;padding:16px}
+.pharmacy-shell .pharmacy-dashboard{display:grid;gap:10px}
+.pharmacy-shell .pharmacy-date-filter,.pharmacy-shell .pharmacy-order-filters{margin-bottom:0;padding:12px 14px}
+.pharmacy-shell .pharmacy-data-note{margin:0}
+.pharmacy-shell .pharmacy-metrics,.pharmacy-shell .pharmacy-highlights,.pharmacy-shell .pharmacy-chart-grid,.pharmacy-shell .pharmacy-bottom-grid{margin-bottom:0;gap:10px}
+.pharmacy-shell .pharmacy-panel{padding:13px}
+.pharmacy-shell .pharmacy-order-status-cards{gap:8px;margin-bottom:10px}
+.pharmacy-shell .pharmacy-order-module-cards{gap:10px}
+.pharmacy-shell .topbar{position:sticky;top:0;z-index:5;height:60px;padding:0 24px;background:linear-gradient(90deg,#1b4d3e 0%,#246b55 100%);border-bottom:1px solid #1b4d3e;color:#f4fbf7;box-shadow:0 2px 10px #255d3b12}
+.pharmacy-shell .topbar>span{font-size:13px;font-weight:650}
+.pharmacy-shell .topbar button{border-color:#ffffff38;background:#ffffff12;color:#f4fbf7}
+.pharmacy-shell .topbar button:hover{border-color:#ffffff60;background:#ffffff25;color:#fff}
+.pharmacy-shell .pharmacy-sidebar-menu-toggle{margin-right:2px}
+.pharmacy-theme-toggle{display:grid;width:38px;height:38px;flex:none;place-items:center;padding:0;font-size:17px}
+.pharmacy-theme-toggle span{line-height:1}
+.pharmacy-shell .topbar-actions{gap:8px}
+.pharmacy-shell.pharmacy-dark{--pharmacy-green:#69c59a;--pharmacy-green-dark:#82d7ad;--pharmacy-mint:#203b30;--pharmacy-canvas:#101a16;--pharmacy-border:#2b4037;background:#101a16;color:#e6efe9;color-scheme:dark}
+.pharmacy-dark .main,.pharmacy-dark .content{background:#101a16;color:#e6efe9}
+.pharmacy-dark .sidebar{background:#14231c;border-right-color:#263b31;color:#dfe9e2}
+.pharmacy-dark .sidebar .brand,.pharmacy-dark .sidebar .user-bottom,.pharmacy-dark .sidebar .nav{color:#dfe9e2}
+.pharmacy-dark .sidebar .brand small,.pharmacy-dark .sidebar>.eyebrow{color:#9aafa2}
+.pharmacy-dark .sidebar .nav.active{background:#203b30;color:#a3e1bd}
+.pharmacy-dark .sidebar .nav:hover{background:#20352b;color:#b5e8c9}
+.pharmacy-dark .content h1,.pharmacy-dark .content h2,.pharmacy-dark .content h3,.pharmacy-dark .content strong{color:#e5eee8}
+.pharmacy-dark .content .eyebrow,.pharmacy-dark .content .muted,.pharmacy-dark .content small{color:#a2b2a8}
+.pharmacy-dark .panel,.pharmacy-dark .pharmacy-panel,.pharmacy-dark .pharmacy-metric,.pharmacy-dark .pharmacy-highlights>article,.pharmacy-dark .pharmacy-order-status-card,.pharmacy-dark .pharmacy-order-module-card,.pharmacy-dark .pharmacy-order-filters,.pharmacy-dark .pharmacy-date-filter{border-color:#2a4035;background:#192820;color:#e3ede6;box-shadow:0 2px 8px #00000018}
+.pharmacy-dark .pharmacy-order-module-card:hover{border-color:#4d8065;background:#1d3026}
+.pharmacy-dark .pharmacy-order-module-copy strong,.pharmacy-dark .pharmacy-order-module-total,.pharmacy-dark .pharmacy-order-status-card>strong,.pharmacy-dark .pharmacy-highlights strong,.pharmacy-dark .pharmacy-metric>strong{color:#e5eee8}
+.pharmacy-dark .pharmacy-panel>header h2,.pharmacy-dark .pharmacy-activity-row strong{color:#dfeae2}
+.pharmacy-dark .pharmacy-date-filter label,.pharmacy-dark .pharmacy-order-filters label,.pharmacy-dark .pharmacy-order-status-card>div{color:#b2c0b7}
+.pharmacy-dark .pharmacy-date-filter input,.pharmacy-dark .pharmacy-order-filters input,.pharmacy-dark .pharmacy-order-filters select,.pharmacy-dark .admin-input{border-color:#385144;background:#122019;color:#e6efe9}
+.pharmacy-dark .pharmacy-date-presets button{background:#24382d;color:#d4e3d9}
+.pharmacy-dark table th{background:#1c2c23;color:#a7b8ad;border-bottom-color:#2a3d32}
+.pharmacy-dark table td{color:#d4e0d8;border-bottom-color:#283a30}
+.pharmacy-dark tbody tr:hover{background:#203229}
+.pharmacy-dark .status{background:#293a30;color:#cfe4d5}
+.pharmacy-dark .pharmacy-breadcrumb,.pharmacy-dark .pharmacy-breadcrumb button,.pharmacy-dark .pharmacy-breadcrumb .breadcrumb-current{color:#bdcec3}
+.pharmacy-dark .pharmacy-breadcrumb .breadcrumb-separator{color:#7e9486}
+.pharmacy-dark .notification-popover{border-color:#354b3e;background:#1a2a21;color:#e5eee8}
+.pharmacy-dark .notification-heading{color:#e5eee8}
+.pharmacy-dark .notification-item{border-top-color:#2d4035;background:#1a2a21}
+.pharmacy-dark .notification-item.unread{background:#223a2d}
+.pharmacy-dark .notification-item strong{color:#e5eee8}
+.pharmacy-dark .notification-item span,.pharmacy-dark .notification-item time{color:#b4c4b9}
+.pharmacy-dark .notification-popover .text-button,.pharmacy-dark .pharmacy-order-module-action{color:#8ed5aa}
+.pharmacy-dark .pharmacy-sidebar-mode-toggle{border-color:#385144;background:#203229;color:#c6d8cc}
+.pharmacy-dark .topbar{background:linear-gradient(105deg,#1f4331 0%,#244b37 58%,#294c3a 100%);border-bottom-color:#365d45;color:#f0f8f2}
+.pharmacy-dark .topbar button{border-color:#55765f;background:#345740;color:#f0f8f2}
+.pharmacy-dark .topbar button:hover{background:#42694e}
+.pharmacy-dark .pharmacy-sidebar-menu-toggle,.pharmacy-dark .pharmacy-theme-toggle{border-color:#55765f;background:#345740;color:#f0f8f2}
+.pharmacy-dark .pharmacy-sidebar-collapsed .sidebar .nav[data-tooltip]::after{border-color:#466653;background:#e2f2e8;color:#173d2d}
+@media(max-width:620px){.pharmacy-shell .content{padding:17px 12px 24px}.pharmacy-shell .topbar{height:54px;padding:0 12px}.pharmacy-shell .pharmacy-dashboard{gap:8px}.pharmacy-shell .pharmacy-metrics,.pharmacy-shell .pharmacy-highlights,.pharmacy-shell .pharmacy-chart-grid,.pharmacy-shell .pharmacy-bottom-grid{gap:8px}.pharmacy-shell .pharmacy-panel,.pharmacy-shell .content>.panel{padding:11px}.pharmacy-shell .topbar-actions{gap:5px}}
+.pharmacy-shell .content{font-size:14px}
+.pharmacy-shell .content>h1{font-size:31px;line-height:1.2;margin-bottom:18px}
+.pharmacy-shell .content>.eyebrow{font-size:11px;letter-spacing:1.4px}
+.pharmacy-shell .topbar>span{font-size:15px}
+.pharmacy-shell .topbar button{font-size:13px}
+.pharmacy-shell .pharmacy-date-filter{padding:16px 18px;gap:14px}
+.pharmacy-shell .pharmacy-date-filter label,.pharmacy-shell .pharmacy-order-filters label{font-size:12px}
+.pharmacy-shell .pharmacy-date-filter input,.pharmacy-shell .pharmacy-order-filters input,.pharmacy-shell .pharmacy-order-filters select{height:40px;font-size:13px;padding-right:11px;padding-left:11px}
+.pharmacy-shell .pharmacy-date-presets button{min-height:34px;padding:0 12px;font-size:12px}
+.pharmacy-shell .pharmacy-data-note{font-size:12px}
+.pharmacy-shell .pharmacy-metric{padding:15px 17px;min-height:108px}
+.pharmacy-shell .pharmacy-metric>div{font-size:12px}
+.pharmacy-shell .pharmacy-metric>div i{width:34px;height:34px;font-size:18px}
+.pharmacy-shell .pharmacy-metric>strong{font-size:27px;margin-top:8px}
+.pharmacy-shell .pharmacy-metric small{font-size:11px}
+.pharmacy-shell .pharmacy-highlights>article{min-height:66px;padding:13px 16px}
+.pharmacy-shell .pharmacy-highlights small{font-size:12px}
+.pharmacy-shell .pharmacy-highlights strong{font-size:19px}
+.pharmacy-shell .highlight-symbol{width:38px;height:38px;font-size:20px}
+.pharmacy-shell .pharmacy-panel{padding:17px}
+.pharmacy-shell .pharmacy-panel>header h2{font-size:16px}
+.pharmacy-shell .pharmacy-panel>header p{font-size:12px}
+.pharmacy-shell .pharmacy-trend-chart{grid-template-rows:175px 23px}
+.pharmacy-shell .trend-axis,.pharmacy-shell .trend-dates{font-size:11px}
+.pharmacy-shell .pharmacy-status-chart{height:195px}
+.pharmacy-shell .pharmacy-status-column>strong{font-size:11px}
+.pharmacy-shell .pharmacy-status-column small{font-size:10px}
+.pharmacy-shell .pharmacy-status-track{height:120px}
+.pharmacy-shell .pharmacy-order-status-card{min-height:96px;padding:15px}
+.pharmacy-shell .pharmacy-order-status-card>div{font-size:12px}
+.pharmacy-shell .pharmacy-order-status-card i{width:32px;height:32px;font-size:17px}
+.pharmacy-shell .pharmacy-order-status-card>strong{font-size:25px;margin-top:9px}
+.pharmacy-shell .pharmacy-order-module-card{min-height:190px;padding:22px;gap:15px}
+.pharmacy-shell .pharmacy-order-module-icon{width:46px;height:46px;font-size:22px}
+.pharmacy-shell .pharmacy-order-module-copy strong{font-size:17px}
+.pharmacy-shell .pharmacy-order-module-copy small{font-size:13px}
+.pharmacy-shell .pharmacy-order-module-total strong{font-size:24px}
+.pharmacy-shell .pharmacy-order-module-total small,.pharmacy-shell .pharmacy-order-filter-count{font-size:11px}
+.pharmacy-shell .pharmacy-order-module-action{font-size:13px;padding-top:13px}
+.pharmacy-shell .pharmacy-order-filters{padding:16px 18px;gap:15px}
+.pharmacy-shell .pharmacy-order-filter-count{padding-bottom:11px}
+.pharmacy-shell .panel h2{font-size:18px}
+.pharmacy-shell .panel h2 .muted{font-size:13px}
+.pharmacy-shell .content table th{font-size:11px;padding:13px 14px}
+.pharmacy-shell .content table td{font-size:13px;padding:15px 14px}
+.pharmacy-shell .content .status{font-size:11px;padding:6px 10px}
+.pharmacy-shell .pharmacy-recent-orders td{font-size:12px}
+.pharmacy-shell .pharmacy-recent-orders .status{font-size:10px}
+.pharmacy-shell .pharmacy-activity-row{gap:11px;padding:12px 0}
+.pharmacy-shell .pharmacy-activity-row strong{font-size:12px}
+.pharmacy-shell .pharmacy-activity-row small{font-size:11px}
+.pharmacy-shell .pharmacy-workspace-page{gap:16px}
+.pharmacy-shell .workspace-note{font-size:14px}
+.pharmacy-shell .workspace-setting{font-size:14px;padding:16px 0}
+.pharmacy-shell .workspace-notification{padding:16px 4px;gap:14px}
+.pharmacy-shell .workspace-notification strong{font-size:14px}
+.pharmacy-shell .workspace-notification small{font-size:13px}
+.pharmacy-shell .workspace-notification time{font-size:12px}
+.pharmacy-shell .detail-grid strong{font-size:15px}
+.pharmacy-shell .detail-grid .muted{font-size:12px}
+.pharmacy-shell .detail h3{font-size:16px}
+.pharmacy-shell .list-row{font-size:14px;padding:14px 0}
+.pharmacy-shell .content button{font-size:13px}
+.pharmacy-shell .pharmacy-sidebar-closed .content{padding-right:clamp(24px,3vw,48px);padding-left:clamp(24px,3vw,48px)}
+@media(max-width:900px){.pharmacy-shell .pharmacy-order-status-cards{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:620px){.pharmacy-shell .content>h1{font-size:26px}.pharmacy-shell .pharmacy-date-filter{padding:13px}.pharmacy-shell .pharmacy-metric{padding:12px;min-height:94px}.pharmacy-shell .pharmacy-metric>strong{font-size:24px}.pharmacy-shell .pharmacy-panel{padding:13px}.pharmacy-shell .pharmacy-order-status-card{min-height:82px;padding:11px}.pharmacy-shell .pharmacy-order-status-card>div{font-size:10px}.pharmacy-shell .pharmacy-order-status-card>strong{font-size:22px}.pharmacy-shell .content table th{font-size:10px;padding:11px}.pharmacy-shell .content table td{font-size:12px;padding:13px 11px}.pharmacy-shell .pharmacy-order-module-card{min-height:166px;padding:16px}}
+.pharmacy-shell .sidebar{background:linear-gradient(180deg,#081713 0%,#0d2d23 48%,#164532 100%);border-right-color:#164532;color:#e7eff1}
+.pharmacy-shell .sidebar .brand,.pharmacy-shell .sidebar .brand>span{color:#f6fbfa}
+.pharmacy-shell .sidebar .brand small,.pharmacy-shell .sidebar>.eyebrow{color:#a8c4b5}
+.pharmacy-shell .sidebar .nav,.pharmacy-shell .sidebar .user-bottom,.pharmacy-shell .sidebar .user-bottom .nav{color:#c9dbd0}
+.pharmacy-shell .sidebar .nav:hover{background:linear-gradient(100deg,#174b36 0%,#123b2b 100%);color:#fff}
+.pharmacy-shell .sidebar .nav.active{background:linear-gradient(100deg,#24724f 0%,#18583c 100%);color:#f5fffb}
+.pharmacy-shell .sidebar .nav.active .pharmacy-nav-icon{color:#a5e4c1}
+.pharmacy-shell .sidebar .pharmacy-nav-icon{color:#91b5a0}
+.pharmacy-shell .sidebar .pharmacy-sidebar-mode-toggle{border-color:#244a38;background:#0d2c20;color:#dce9e4}
+.pharmacy-shell .sidebar .pharmacy-sidebar-mode-toggle:hover{background:#164632;color:#fff}
+.pharmacy-shell.pharmacy-dark .sidebar{background:linear-gradient(180deg,#081713 0%,#0d2d23 48%,#164532 100%);border-right-color:#164532;color:#e7eff1}
+.pharmacy-shell .sidebar{width:252px;background:linear-gradient(180deg,#081713 0%,#0d2d23 48%,#164532 100%)}
+.pharmacy-shell .main{margin-left:252px}
+.pharmacy-shell .topbar{height:76px;padding-right:30px;padding-left:30px;background:linear-gradient(90deg,#2d8062 0%,#1b4d3e 52%,#0b201c 100%);border-bottom-color:#153f35}
+.pharmacy-shell.pharmacy-dark .sidebar{background:linear-gradient(180deg,#081713 0%,#0d2d23 48%,#164532 100%)}
+.pharmacy-dark .topbar{height:76px;background:linear-gradient(90deg,#2d8062 0%,#1b4d3e 52%,#0b201c 100%);border-bottom-color:#153f35}
+.pharmacy-sidebar-collapsed .sidebar{width:92px}
+.pharmacy-sidebar-collapsed .main{margin-left:92px}
+@media(max-width:850px){.pharmacy-shell .sidebar{width:205px}.pharmacy-shell .main{margin-left:205px}.pharmacy-sidebar-collapsed .sidebar{width:92px}.pharmacy-sidebar-collapsed .main{margin-left:92px}}
+@media(max-width:620px){.pharmacy-shell .sidebar{width:100%}.pharmacy-shell .main,.pharmacy-sidebar-collapsed .main{margin-left:0}.pharmacy-sidebar-collapsed .sidebar{width:100%}.pharmacy-shell .topbar,.pharmacy-dark .topbar{height:62px;padding-right:12px;padding-left:12px}}
