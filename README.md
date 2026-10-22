@@ -391,9 +391,8 @@ repository.
 ## Configuration
 
 Use environment variables or a secure secrets mechanism for
-deployment-specific settings. The exact variables depend on
-implementation; a future `.env.example` should document the required
-names without containing real credentials.
+deployment-specific settings. The checked-in `.env.example` documents
+the implemented variables without containing real credentials.
 
 Typical configuration categories include:
 
@@ -413,6 +412,18 @@ WHATSAPP_ACCESS_TOKEN=
 WHATSAPP_VERIFY_TOKEN=
 WHATSAPP_APP_SECRET=
 
+# Partner registration SMS and email
+MSG91_AUTH_KEY=
+MSG91_OTP_TEMPLATE_ID=
+MSG91_FLOW_TEMPLATE_ID=
+MSG91_SENDER_ID=
+SMTP_HOST=
+SMTP_PORT=587
+SMTP_SECURE=false
+SMTP_USER=
+SMTP_PASSWORD=
+SMTP_FROM=
+
 # Prescription storage
 UPLOAD_STORAGE_PATH=/var/medigo/uploads
 MAX_UPLOAD_SIZE_MB=15
@@ -425,6 +436,21 @@ These are illustrative placeholders, not a complete production
 configuration. Never commit real tokens, passwords, API keys, or
 customer data. Configure upload limits and supported file types
 according to the implementation and provider constraints.
+
+Pharmacy and delivery-partner applications require a verified mobile
+number. OTPs and post-approval SMS use MSG91, and post-approval email
+uses SMTP. Configure MSG91 OTP and Flow templates approved for your
+account; the Flow template should accept `var1` (partner name), `var2`
+(partner type), and `var3` (the public portal URL). SMTP and MSG91
+credentials are server-side only. Production startup requires these
+settings. A public application is notified after admin approval; a
+profile created directly by an admin is notified after it is saved.
+Notification delivery failures are shown to the admin and do not undo
+the saved registration.
+
+The phone-verification migration must be applied with
+`npm run prisma:migrate:deploy --workspace @medigo/api` before using the
+registration flows.
 
 ## Development Roadmap
 
@@ -557,6 +583,11 @@ CREATE DATABASE medigo OWNER medigo;
 If the `medigo` role already exists, use `ALTER ROLE medigo WITH LOGIN PASSWORD 'medigo_dev_only';` instead of `CREATE ROLE`.
 
 In `.env`, set `DATABASE_URL` to the PostgreSQL user, password, and database you created.
+Generate a separate key for encrypting pharmacy and delivery-partner identity numbers, then put it in `.env` as `ONBOARDING_DATA_KEY`. Keep it private and back it up separately from the database; losing it makes those encrypted fields unreadable.
+
+```powershell
+node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
+```
 
 ### Install and run locally
 
@@ -567,7 +598,7 @@ npm run db:setup
 npm run dev:all
 ```
 
-`db:setup` applies the checked-in migration and seeds demo data; it does not require the database user to create databases. `npm run dev:all` starts the API and admin web app together. The API is at <http://localhost:3000/api> and Swagger is at <http://localhost:3000/api/docs>. Press Ctrl+C to stop both. The synthetic admin account is `admin@medigo.local` / `ChangeMe123!`; change or remove it before any shared deployment. PostgreSQL must already be running locally, and its connection URL must be set in `.env`.
+`db:setup` applies the checked-in migration and seeds demo data; it does not require the database user to create databases. `npm run dev:all` starts the API and admin web app together. The API is at <http://localhost:3000/api> and Swagger is at <http://localhost:3000/api/docs>. Press Ctrl+C to stop both. The synthetic admin account is `admin@medigo.local` / `ChangeMe123!`; change or remove it before any shared deployment. PostgreSQL must already be running locally, and its connection URL and `ONBOARDING_DATA_KEY` must be set in `.env`.
 
 ### React web apps
 
