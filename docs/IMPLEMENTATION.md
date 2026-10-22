@@ -2,7 +2,7 @@
 
 ## Available now
 
-- Vue 3, TypeScript, Quasar, Vite and Pinia single-page role portal.
+- Separate React + TypeScript + Vite admin, pharmacy, customer, and delivery web portals.
 - NestJS REST API with Swagger at `/api/docs`, class validation, Helmet, throttling, JWT login and role guards.
 - PostgreSQL/Prisma normalized order, customer, pharmacy, estimates, delivery, WhatsApp event, tracking and audit models.
 - Order search and pagination; pharmacy assignment; itemized estimate creation with server-calculated totals; version and expiry checks on customer decisions; status history; delivery assignment; authorized location updates; hashed expiring tracking links.
@@ -36,13 +36,13 @@ Set `WHATSAPP_ADAPTER=meta`, `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET`, `WH
 
 ## Delivery mobile implementation and limits
 
-`apps/delivery-mobile` is an Expo SDK 58 / React Native 0.88 TypeScript application. It uses TanStack Query for API state, SecureStore for the bearer token, NetInfo for connection indication, and Expo Location/TaskManager for active-delivery GPS. The mobile and delivery web portals retain the existing API-backed assignment, status, maps, and tracking workflows. The delivery profile endpoint returns only the authenticated partner's ID, name, phone, email, and active state.
+`apps/mobile/delivery` is an Expo SDK 58 / React Native 0.88 TypeScript application. It uses TanStack Query for API state, SecureStore for the bearer token, NetInfo for connection indication, and Expo Location/TaskManager for active-delivery GPS. The mobile and delivery web portals retain the existing API-backed assignment, status, maps, and tracking workflows. The delivery profile endpoint returns only the authenticated partner's ID, name, phone, email, and active state.
 
 Configuration: set `EXPO_PUBLIC_API_URL` in the root `.env` before starting Metro or building. Optional `EXPO_PUBLIC_LOCATION_INTERVAL_MS` (10,000–120,000; default 20,000) and `EXPO_PUBLIC_LOCATION_DISTANCE_METERS` (25–250; default 75) tune best-effort location update frequency. Android emulator default: `http://10.0.2.2:3000/api`; physical-device development requires a LAN-reachable API URL. Production must use an HTTPS API URL. The Android network-security config permits cleartext only to the configured HTTP API host and rejects other cleartext hosts. Never put API server credentials in the app configuration.
 
 The current pharmacy schema stores a pharmacy name and area, but no street address or coordinates. Pickup map handoff therefore opens the pharmacy area as a search and may require dispatch or pharmacy staff to provide the exact location.
 
-Build/install a release variant with `npm run android:delivery` (Android Studio and Android SDK required). The command runs Expo prebuild and `expo run:android --variant release`; the generated APK is under `apps/delivery-mobile/android/app/build/outputs/apk/release/` after a successful native build. Expo Go does not support background location. The app requests foreground and background access only when the partner starts tracking an active delivery, and Android displays a foreground-service notification. Android 13+ also requires notification permission. Location is restricted on the client to the active delivery and on the API to an authenticated partner's active assignment in `IN_DELIVERY`.
+Build/install a release variant with `npm run android:delivery` (Android Studio and Android SDK required). The command runs Expo prebuild and `expo run:android --variant release`; the generated APK is under `apps/mobile/delivery/android/app/build/outputs/apk/release/` after a successful native build. Expo Go does not support background location. The app requests foreground and background access only when the partner starts tracking an active delivery, and Android displays a foreground-service notification. Android 13+ also requires notification permission. Location is restricted on the client to the active delivery and on the API to an authenticated partner's active assignment in `IN_DELIVERY`.
 
 The app queues at most 20 location points for up to one hour and retries them on later task runs. It first revalidates the order assignment; a 401/404 response stops the task and discards the queue. API location records do not currently support idempotency keys, so a timeout after server acceptance can lead to a duplicate when retrying. Updates are best-effort; force-stop, reboot, permission revocation, GPS loss, network loss, and battery restrictions may pause or stop them. Physical-device testing is still required for foreground, minimized, locked-screen, offline, denied-permission, disabled-GPS, battery-restricted, completion, and reassignment scenarios.
 

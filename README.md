@@ -202,7 +202,7 @@ implementation.
   -----------------------------------------------------------------------
   Layer                               Technology
   ----------------------------------- -----------------------------------
-  Customer/admin/pharmacy/delivery    Vue 3, TypeScript, Quasar
+  Admin, pharmacy, customer, delivery web React, TypeScript, Vite
   web interfaces                      
 
   Backend API and webhook receiver    Node.js, NestJS
@@ -490,22 +490,25 @@ Use synthetic or properly anonymized data in development and testing.
 
 ## Project Structure
 
-A possible repository layout:
+The current implementation uses these independent workspaces:
 
 ``` text
 medigo/
 ├── apps/
-│   ├── web/                 # Vue 3 + Quasar dashboards
+│   ├── admin-web/           # Independent admin React portal
+│   ├── pharmacy-web/        # Independent pharmacy React portal
+│   ├── customer-web/        # Independent customer React portal
+│   ├── delivery-web/        # Independent delivery React portal
+│   ├── mobile/              # Customer and delivery Expo apps
 │   └── api/                 # NestJS API and webhook handlers
 ├── packages/
-│   └── shared/              # Shared types and validation schemas
+│   └── shared-types/        # Shared TypeScript contracts
 ├── docs/                    # Architecture, workflows, API notes
 ├── .env.example             # Placeholder configuration only
 └── README.md
 ```
 
-This is a proposed structure; it can be adapted to the repository as
-development progresses.
+The API remains NestJS under `apps/api`; each portal owns its UI source, and the two mobile apps live under `apps/mobile`.
 
 ## Contributing
 
@@ -526,7 +529,7 @@ secure implementation, and operational testing.
 
 ## Running the development MVP
 
-The repository includes a NestJS API, Prisma schema, and Quasar/Vue operations portal. The only external service required for local development is PostgreSQL. See [docs/IMPLEMENTATION.md](docs/IMPLEMENTATION.md) for the implemented scope and critical gaps. This build uses synthetic demo data only and is not ready to process real prescriptions.
+The repository includes a NestJS API, Prisma schema, four independent web portals, and separate customer/delivery Expo apps. The only external service required for local development is PostgreSQL. See [docs/IMPLEMENTATION.md](docs/IMPLEMENTATION.md) for the implemented scope and critical gaps. This build uses synthetic demo data only and is not ready to process real prescriptions.
 
 ### Prerequisites
 
@@ -564,11 +567,11 @@ npm run db:setup
 npm run dev:all
 ```
 
-`db:setup` applies the checked-in migration and seeds demo data; it does not require the database user to create databases. `npm run dev:all` starts the API and legacy Vue app together. The legacy portal opens at <http://localhost:5175>; the API is at <http://localhost:3000/api> and Swagger is at <http://localhost:3000/api/docs>. Press Ctrl+C to stop both. The synthetic admin account is `admin@medigo.local` / `ChangeMe123!`; change or remove it before any shared deployment. PostgreSQL must already be running locally, and its connection URL must be set in `.env`.
+`db:setup` applies the checked-in migration and seeds demo data; it does not require the database user to create databases. `npm run dev:all` starts the API and admin web app together. The API is at <http://localhost:3000/api> and Swagger is at <http://localhost:3000/api/docs>. Press Ctrl+C to stop both. The synthetic admin account is `admin@medigo.local` / `ChangeMe123!`; change or remove it before any shared deployment. PostgreSQL must already be running locally, and its connection URL must be set in `.env`.
 
 ### React web apps
 
-The React admin and pharmacy apps are separate Vite workspaces and call the NestJS API. Run the API in one terminal, then start either portal in another:
+The admin and pharmacy portals are separate React + TypeScript Vite apps and call the NestJS API. Run the API in one terminal, then start either portal in another:
 
 ```powershell
 npm run dev
@@ -576,11 +579,11 @@ npm run dev:admin
 npm run dev:pharmacy
 ```
 
-The admin portal is at <http://localhost:5173>, the pharmacy portal is at <http://localhost:5174>, and the legacy Vue portal is at <http://localhost:5175>. The React apps include sign-in, order lists and details, admin metrics and registration review, pharmacy assignment, pharmacy estimates and status updates, and authorized prescription downloads. The legacy portal remains available through `npm run dev:all` during migration.
+The admin portal is at <http://localhost:5173> and the pharmacy portal is at <http://localhost:5174>. Each app keeps portal code under its own `src/pages`, `src/components`, `src/services`, and `src/types` directories. The portals include sign-in, order lists and details, admin metrics and registration review, pharmacy assignment, pharmacy estimates and status updates, and authorized prescription downloads.
 
 ### Customer and delivery web apps
 
-Run the API, then start either browser portal with `npm run dev:customer-web` or `npm run dev:delivery-web`. The customer portal opens at <http://localhost:5176> and supports customer sign-in, medicine/pharmacy selection, prescription upload, order history, and estimate decisions. The delivery portal opens at <http://localhost:5177> and supports delivery sign-in, assigned orders, status updates, map links, and foreground location sharing.
+Run the API, then start either browser portal with `npm run dev:customer-web` or `npm run dev:delivery-web`. The customer portal opens at <http://localhost:5176> and supports customer sign-in, medicine/pharmacy selection, prescription upload, order history, and estimate decisions. The delivery portal opens at <http://localhost:5177> and supports delivery sign-in, assigned orders, status updates, map links, and foreground location sharing. Customer and delivery mobile apps are separate Expo workspaces under `apps/mobile/customer` and `apps/mobile/delivery`.
 
 Both portals are responsive for desktop and mobile Safari. For iPhone testing on the same Wi-Fi, open `http://<your-computer-LAN-IP>:5176` or `:5177`; the Vite dev server proxies API requests to the local backend. Allow the ports through Windows Firewall if prompted. Browser geolocation generally requires a secure context: local HTTP supports login and order/status workflows, but location sharing from an iPhone requires HTTPS. Browser location sharing only runs while the page is open and is not a replacement for native background tracking. Production serves these portals under `/customer/` and `/delivery/` over HTTPS.
 
@@ -618,7 +621,7 @@ docker compose ps
 docker compose logs -f api worker
 ```
 
-Only Nginx publishes ports 80 and 443. PostgreSQL and Redis have no host ports and use persistent Docker volumes. Compose waits for PostgreSQL and Redis health checks, runs committed Prisma migrations, then starts the API, worker, and built web assets. The legacy Vue portal remains at `/`; the React admin and pharmacy portals are served at `/admin/` and `/pharmacy/`. Expo Android builds are performed separately.
+Only Nginx publishes ports 80 and 443. PostgreSQL and Redis have no host ports and use persistent Docker volumes. Compose waits for PostgreSQL and Redis health checks, runs committed Prisma migrations, then starts the API, worker, and built web assets. Admin, pharmacy, customer, and delivery portals are served at `/admin/`, `/pharmacy/`, `/customer/`, and `/delivery/`; `/` redirects to `/admin/`. Expo Android builds are performed separately.
 
 Back up the database and prescription volume separately, then store both backups off the host:
 
@@ -632,4 +635,4 @@ The prescription volume contains new uploads; older prescription blobs remain in
 
 ## Architecture migration status
 
-The existing NestJS API and PostgreSQL/Prisma schema preserve the current order, account, estimate, assignment, tracking, audit, and webhook-event workflows. Separate React admin and pharmacy apps, Expo customer and delivery apps, production job processing, and private prescription-file storage are now present. The Vue/Quasar portal remains during workflow migration; the new React apps cover the most-used workflows, while directory management and some operational screens remain in Vue. The WhatsApp handler validates and records events but does not create orders or send messages. See [docs/MIGRATION-STATUS.md](docs/MIGRATION-STATUS.md) for the feature mapping and remaining work.
+The NestJS API and PostgreSQL/Prisma schema preserve the order, account, estimate, assignment, tracking, audit, and webhook-event workflows. Independent React admin, pharmacy, customer, and delivery portals and separate Expo customer/delivery apps use the existing API. The WhatsApp handler validates and records events but does not create orders or send messages. See [docs/MIGRATION-STATUS.md](docs/MIGRATION-STATUS.md) for remaining feature work.
