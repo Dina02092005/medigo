@@ -2,28 +2,71 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import '../portals.css';
 
 type Session = { accessToken: string; user: { id: string; email: string; role: string } };
-type Order = { id: string; publicId: string; status: string; createdAt: string; updatedAt: string; customer?: { name?: string; phone?: string }; address?: { line1: string; area: string; city: string }; pharmacyAssignments?: Array<{ assignedAt: string; pharmacy?: { name: string; area: string } }>; deliveryAssignments?: Array<{ assignedAt: string; status: string }> };
-type Profile = { id: string; name: string; phone: string; email: string; active: boolean; available: boolean };
-type Tab = 'home' | 'deliveries' | 'history' | 'notifications' | 'profile';
+type Order = {
+  id: string;
+  publicId: string;
+  status: string;
+  createdAt: string;
+  updatedAt: string;
+  customer?: { name?: string; phone?: string };
+  address?: { line1: string; area: string; city: string };
+  pharmacyAssignments?: Array<{ assignedAt: string; pharmacy?: { name: string; area: string; addressLine1?: string; city?: string; state?: string; postalCode?: string } }>;
+  deliveryAssignments?: Array<{ assignedAt: string; status: string; packageIntegrityConfirmed?: boolean; handoverTemperature?: number | null }>;
+  deliveryAttempts?: Array<{ outcome: string; reason?: string | null; notes?: string | null; createdAt: string }>;
+  handlingInstructions?: string | null;
+  requiresTemperatureControl?: boolean;
+  packageIntegrityConfirmed?: boolean;
+  handoverTemperature?: number | null;
+};
+type Profile = { id: string; name: string; phone: string; email: string; area?: string | null; vehicleType?: string | null; active: boolean; available: boolean };
+type DeliveryNotification = { id: string; type: string; title: string; message: string; readAt?: string | null; resourceType?: string | null; resourceId?: string | null; createdAt: string };
+type Tab = 'home' | 'deliveries' | 'history' | 'earnings' | 'support' | 'notifications' | 'profile';
+type SupportTicket = { id: string; category: string; message: string; status: string; response?: string | null; createdAt: string; resourceId?: string | null };
+type PayoutRecord = { id: string; payoutReference: string; amount: number; currency: string; status: string; settlementReference?: string | null; paidAt?: string | null; createdAt: string };
+type DisputeRecord = { id: string; reason: string; description: string; status: string; resolutionNotes?: string | null; earningId?: string | null; payoutId?: string | null; createdAt: string; resolvedAt?: string | null };
+type EarningsRecord = { id: string; orderReference: string; amount: number; currency: string; status: string; note?: string | null; payoutId?: string | null; payoutReference?: string | null; payoutStatus?: string | null; settlementReference?: string | null; createdAt: string; settledAt?: string | null };
+type EarningsStatus = {
+  ledgerConfigured: boolean;
+  payoutsConfigured: boolean;
+  currency: string;
+  today: number;
+  week: number;
+  month: number;
+  pendingSettlement: number;
+  inProcessing: number;
+  totalSettled: number;
+  disputedAmount: number;
+  records: EarningsRecord[];
+  payouts: PayoutRecord[];
+  disputes: DisputeRecord[];
+  message: string;
+};
 
 const apiUrl = '/api';
 const deliveryBasePath = '/delivery/';
-const tabs: Tab[] = ['home', 'deliveries', 'history', 'notifications', 'profile'];
+const tabs: Tab[] = ['home', 'deliveries', 'history', 'earnings', 'support', 'notifications', 'profile'];
+type SidebarTab = 'home' | 'deliveries' | 'history' | 'earnings' | 'support';
+const sidebarTabs: SidebarTab[] = ['home', 'deliveries', 'history', 'earnings', 'support'];
 const mascotLogo = new URL('../assets/medigo-mascot.png', import.meta.url).href;
 const tokenKey = 'medigo-delivery-web-token';
-const statusLabel = (status: string) => status.replaceAll('_', ' ').toLowerCase().replace(/^./, (letter) => letter.toUpperCase());
+const text = (value: unknown, fallback = '—') => typeof value === 'string' && value.trim() ? value : fallback;
+const statusLabel = (status: unknown) => text(status, 'Unknown').replaceAll('_', ' ').toLowerCase().replace(/^./, (letter) => letter.toUpperCase());
+const dateTime = (value: unknown) => {
+  const date = typeof value === 'string' || typeof value === 'number' ? new Date(value) : null;
+  return date && !Number.isNaN(date.getTime()) ? date.toLocaleString() : 'Date unavailable';
+};
+const list = <T,>(value: unknown): T[] => Array.isArray(value) ? value as T[] : [];
 const terminalStatuses = ['DELIVERED', 'FAILED_DELIVERY', 'CANCELLED'];
 
 function tabFromPath(pathname: string): Tab {
   const route = pathname.startsWith(deliveryBasePath)
     ? pathname.slice(deliveryBasePath.length).replace(/\/+$/, '')
     : '';
-  return tabs.includes(route as Tab) ? route as Tab : 'home';
+  return tabs.includes(route as Tab) ? (route as Tab) : 'home';
 }
 
 function isDeliveryPath(pathname: string): boolean {
-  return pathname === deliveryBasePath
-    || tabs.some((tab) => pathname === `${deliveryBasePath}${tab}` || pathname === `${deliveryBasePath}${tab}/`);
+  return pathname === deliveryBasePath || tabs.some((tab) => pathname === `${deliveryBasePath}${tab}` || pathname === `${deliveryBasePath}${tab}/`);
 }
 
 async function request<T>(path: string, token: string, options: RequestInit = {}): Promise<T> {
@@ -32,6 +75,11 @@ async function request<T>(path: string, token: string, options: RequestInit = {}
   if (!(options.body instanceof FormData)) headers.set('content-type', 'application/json');
   const response = await fetch(`${apiUrl}${path}`, { ...options, headers });
   const body = await response.json().catch(() => ({}));
+  if (response.status === 401) {
+    localStorage.removeItem(tokenKey);
+    window.dispatchEvent(new CustomEvent('medigo:session-expired'));
+    throw new Error('Your session has expired. Please sign in again.');
+  }
   if (!response.ok) throw new Error(Array.isArray(body.message) ? body.message.join(', ') : body.message || 'Request failed');
   return body as T;
 }
@@ -46,6 +94,12 @@ export default function DeliveryPortal() {
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
   const [showPassword, setShowPassword] = useState(false);
   const [orders, setOrders] = useState<Order[]>([]);
+  const [notifications, setNotifications] = useState<DeliveryNotification[]>([]);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
+  const [supportTickets, setSupportTickets] = useState<SupportTicket[]>([]);
+  const [supportCategory, setSupportCategory] = useState('DELIVERY_PROBLEM');
+  const [supportMessage, setSupportMessage] = useState('');
+  const [earningsStatus, setEarningsStatus] = useState<EarningsStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -61,8 +115,63 @@ export default function DeliveryPortal() {
   const [online, setOnline] = useState(navigator.onLine);
   const [loading, setLoading] = useState(false);
 
-  useEffect(() => { const timer = window.setTimeout(() => setSplashVisible(false), 1850); return () => window.clearTimeout(timer); }, []);
-  useEffect(() => { if (token) { void load(); void request<Profile>('/delivery/profile', token).then(setProfile).catch((cause) => setError(cause.message)); } }, [token]);
+  // Special handling handover state
+  const [handoverOrder, setHandoverOrder] = useState<Order | null>(null);
+  const [handoverIntegrityChecked, setHandoverIntegrityChecked] = useState(false);
+  const [handoverTempInput, setHandoverTempInput] = useState('');
+
+  // Earnings dispute state
+  const [disputeModalTarget, setDisputeModalTarget] = useState<{ earningId?: string; payoutId?: string; reference: string } | null>(null);
+  const [disputeReason, setDisputeReason] = useState<'INCORRECT_AMOUNT' | 'MISSING_PAYOUT' | 'DELAYED_SETTLEMENT' | 'OTHER'>('INCORRECT_AMOUNT');
+  const [disputeDescription, setDisputeDescription] = useState('');
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSplashVisible(false), 1850);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
+    const handleExpired = () => {
+      setToken('');
+      setError('Your session has expired. Please sign in again.');
+    };
+    window.addEventListener('medigo:session-expired', handleExpired);
+    return () => window.removeEventListener('medigo:session-expired', handleExpired);
+  }, []);
+
+  useEffect(() => {
+    if (token) {
+      void load();
+      void request<Profile>('/delivery/profile', token).then(setProfile).catch((cause) => setError(cause.message));
+      void loadNotifications();
+    }
+  }, [token]);
+
+  useEffect(() => {
+    if (!token || tab !== 'notifications') return;
+    const timer = window.setInterval(() => void loadNotifications(), 30_000);
+    return () => window.clearInterval(timer);
+  }, [token, tab]);
+
+  useEffect(() => {
+    if (token && tab === 'support') void loadSupportTickets();
+  }, [token, tab]);
+
+  const loadEarnings = async () => {
+    if (!token) return;
+    try {
+      const data = await request<EarningsStatus>('/delivery/earnings', token);
+      setEarningsStatus(data);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not load earnings status');
+    }
+  };
+
+  useEffect(() => {
+    if (!token || tab !== 'earnings') return;
+    void loadEarnings();
+  }, [token, tab]);
+
   useEffect(() => {
     const restoreTabFromPath = () => {
       const { pathname } = window.location;
@@ -82,91 +191,308 @@ export default function DeliveryPortal() {
     }
     return () => window.removeEventListener('popstate', restoreTabFromPath);
   }, [token]);
-  useEffect(() => { const update = () => setOnline(navigator.onLine); window.addEventListener('online', update); window.addEventListener('offline', update); return () => { window.removeEventListener('online', update); window.removeEventListener('offline', update); }; }, []);
-  useEffect(() => () => { if (watchId.current !== undefined && navigator.geolocation) navigator.geolocation.clearWatch(watchId.current); }, []);
 
-  function navigateTo(nextTab: Tab, replace = false) {
-    const method = replace ? 'replaceState' : 'pushState';
-    window.history[method](null, '', `${deliveryBasePath}${nextTab}`);
-    setTab(nextTab);
-    setSelectedOrderId('');
-  }
+  useEffect(() => {
+    const update = () => setOnline(navigator.onLine);
+    window.addEventListener('online', update);
+    window.addEventListener('offline', update);
+    return () => {
+      window.removeEventListener('online', update);
+      window.removeEventListener('offline', update);
+    };
+  }, []);
+
+  useEffect(() => () => {
+    if (watchId.current !== undefined && navigator.geolocation) navigator.geolocation.clearWatch(watchId.current);
+  }, []);
 
   async function load() {
-    setLoading(true); setError('');
-    try { const result = await request<{ data: Order[] }>('/orders?page=1&limit=100', token); setOrders(result.data); }
-    catch (cause) { if (cause instanceof Error && /expired|invalid session/i.test(cause.message)) void signOut(); setError(cause instanceof Error ? cause.message : 'Could not load assigned deliveries'); }
-    finally { setLoading(false); }
-  }
-
-  async function signIn(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); setBusy(true); setError('');
+    if (!token) return;
+    setLoading(true);
+    setError('');
     try {
-      const session = await request<Session>('/auth/login', '', { method: 'POST', body: JSON.stringify({ email: email.trim().toLowerCase(), password }) });
-      if (session.user.role !== 'DELIVERY') throw new Error('Sign in with an approved delivery partner account.');
-      await request<Profile>('/delivery/profile', session.accessToken);
-      localStorage.setItem(tokenKey, session.accessToken);
-      if (window.location.pathname === deliveryBasePath) navigateTo('home', true);
-      setToken(session.accessToken); setPassword('');
-    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Sign in failed'); }
-    finally { setBusy(false); }
+      const payload = await request<{ data?: unknown }>('/orders', token);
+      setOrders(list<Order>(payload.data));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not load assignments');
+    } finally {
+      setLoading(false);
+    }
   }
 
-  async function register(event: FormEvent<HTMLFormElement>) {
+  async function loadNotifications() {
+    if (!token) return;
+    try {
+      const payload = await request<{ data: DeliveryNotification[]; unreadCount: number }>('/delivery/notifications', token);
+      setNotifications(payload.data || []);
+      setUnreadNotifications(payload.unreadCount || 0);
+    } catch {
+      // non-blocking
+    }
+  }
+
+  async function loadSupportTickets() {
+    if (!token) return;
+    try {
+      const payload = await request<unknown>('/delivery/support', token);
+      setSupportTickets(list<SupportTicket>(Array.isArray(payload) ? payload : (payload as { data?: unknown })?.data));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not load support tickets');
+    }
+  }
+
+  async function submitSupportTicket(event: FormEvent) {
     event.preventDefault();
+    if (!token || supportMessage.trim().length < 5 || busy) return;
     setBusy(true);
     setError('');
     setNotice('');
     try {
-      const result = await request<{ pendingApproval: boolean; message: string }>('/auth/signup', '', {
+      await request('/delivery/support', token, {
         method: 'POST',
-        body: JSON.stringify({
-          name: name.trim(),
-          email: email.trim().toLowerCase(),
-          password,
-          phone: phone.trim(),
-          role: 'DELIVERY',
-        }),
+        body: JSON.stringify({ category: supportCategory, message: supportMessage.trim() }),
       });
-      setPassword('');
-      setAuthMode('login');
-      setNotice(result.message || 'Registration submitted. An administrator must approve your account before you can sign in.');
+      setSupportMessage('');
+      setNotice('Support request saved. You can track its status below.');
+      await loadSupportTickets();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Registration failed');
+      setError(cause instanceof Error ? cause.message : 'Could not save support ticket');
     } finally {
       setBusy(false);
     }
   }
 
+  async function submitEarningsDispute(event: FormEvent) {
+    event.preventDefault();
+    if (!token || !disputeModalTarget || disputeDescription.trim().length < 5 || busy) return;
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      await request('/delivery/earnings/disputes', token, {
+        method: 'POST',
+        body: JSON.stringify({
+          earningId: disputeModalTarget.earningId || undefined,
+          payoutId: disputeModalTarget.payoutId || undefined,
+          reason: disputeReason,
+          description: disputeDescription.trim(),
+        }),
+      });
+      setDisputeModalTarget(null);
+      setDisputeDescription('');
+      setNotice('Earnings dispute submitted. Admin has been notified for review.');
+      await loadEarnings();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not submit earnings dispute');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function signIn(event: FormEvent) {
+    event.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      if (authMode === 'register') {
+        const application = await request<{ message?: string }>('/auth/signup', '', {
+          method: 'POST',
+          body: JSON.stringify({ email: email.trim().toLowerCase(), password, name: name.trim(), phone: phone.trim() || undefined, role: 'DELIVERY' }),
+        });
+        setNotice(application.message || 'Application submitted. Sign in once operations approves your account.');
+        setAuthMode('login');
+        setPassword('');
+        return;
+      }
+      const session = await request<Session>('/auth/login', '', {
+        method: 'POST',
+        body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
+      });
+      if (session.user.role !== 'DELIVERY') throw new Error('Use a delivery partner account to access this portal.');
+      localStorage.setItem(tokenKey, session.accessToken);
+      setToken(session.accessToken);
+      setPassword('');
+      navigateTo('home');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Authentication failed');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function signOut() {
+    try {
+      if (token) await request('/auth/logout', token, { method: 'POST', body: '{}' });
+    } catch {
+      // safe fallback
+    } finally {
+      stopTracking();
+      localStorage.removeItem(tokenKey);
+      setToken('');
+      setPassword('');
+      setTab('home');
+      setSelectedOrderId('');
+      setHandoverOrder(null);
+    }
+  }
+
   async function setAvailability(available: boolean) {
-    if (!profile || busy) return;
-    setBusy(true); setError(''); setNotice('');
-    try { const result = await request<{ available: boolean }>('/delivery/availability', token, { method: 'PATCH', body: JSON.stringify({ available }) }); setProfile({ ...profile, available: result.available }); setNotice(available ? 'You’re available for new assignments.' : 'You’re offline and won’t receive new assignments.'); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not update availability'); }
-    finally { setBusy(false); }
+    if (!token || busy) return;
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const updated = await request<{ available: boolean }>('/delivery/availability', token, {
+        method: 'PATCH',
+        body: JSON.stringify({ available }),
+      });
+      setProfile((current) => (current ? { ...current, available: updated.available } : current));
+      setNotice(updated.available ? 'You are now online for assignments.' : 'You are now offline.');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not update availability');
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function updateStatus(order: Order, status: 'IN_DELIVERY' | 'DELIVERED' | 'FAILED_DELIVERY') {
-    const prompt = status === 'IN_DELIVERY' ? `Confirm pickup and start delivery for ${order.publicId}?` : status === 'DELIVERED' ? `Confirm ${order.publicId} has been handed to the customer?` : `Report a delivery issue for ${order.publicId}?`;
+    if (busy) return;
+    if (status === 'IN_DELIVERY') {
+      const assignmentStatus = order.deliveryAssignments?.[0]?.status;
+      if (assignmentStatus === 'ACCEPTED') {
+        await confirmAssignmentStage(order, 'arrive');
+      } else if (assignmentStatus === 'ARRIVED_AT_PHARMACY') {
+        // Open handover verification dialog
+        setHandoverOrder(order);
+        setHandoverIntegrityChecked(false);
+        setHandoverTempInput('');
+      }
+      return;
+    }
+    let failureReason: string | undefined;
+    let verificationCode: string | undefined;
+    if (status === 'FAILED_DELIVERY') {
+      const input = window.prompt(`Select failure reason for ${order.publicId}:\n1. CUSTOMER_UNAVAILABLE\n2. INCORRECT_ADDRESS\n3. CUSTOMER_REFUSED\n4. OTP_FAILURE\n5. PACKAGE_DAMAGED\n6. PACKAGE_MISSING\n7. OTHER\n\nType the reason exactly as shown above:`);
+      if (!input) return;
+      failureReason = input.trim().toUpperCase();
+      if (!['CUSTOMER_UNAVAILABLE', 'INCORRECT_ADDRESS', 'CUSTOMER_REFUSED', 'OTP_FAILURE', 'PACKAGE_DAMAGED', 'PACKAGE_MISSING', 'OTHER'].includes(failureReason)) {
+        setError('Enter one of the valid failure reasons.');
+        return;
+      }
+    }
+    if (status === 'DELIVERED') {
+      verificationCode = window.prompt(`Enter the six-digit customer delivery code for ${order.publicId}:`)?.trim();
+      if (!verificationCode) return;
+      if (!/^\d{6}$/.test(verificationCode)) {
+        setError('Enter the six-digit code shown in the customer app.');
+        return;
+      }
+    }
+    const prompt = status === 'DELIVERED' ? `Confirm ${order.publicId} has been handed to the customer?` : `Report a delivery issue for ${order.publicId}?`;
     if (!window.confirm(prompt)) return;
-    setBusy(true); setError(''); setNotice('');
+    setBusy(true);
+    setError('');
+    setNotice('');
     try {
-      await request(`/orders/${order.id}/status`, token, { method: 'POST', body: JSON.stringify({ status, note: status === 'DELIVERED' ? 'Delivery partner confirmed handoff' : undefined }) });
-      if (status !== 'IN_DELIVERY' && trackingOrderId) stopTracking();
-      setNotice(status === 'IN_DELIVERY' ? 'Delivery started.' : status === 'DELIVERED' ? 'Handoff confirmed by the server.' : 'Delivery issue reported.');
+      await request(`/orders/${order.id}/status`, token, {
+        method: 'POST',
+        body: JSON.stringify({ status, failureReason, verificationCode, note: status === 'DELIVERED' ? 'Customer handoff code verified' : undefined }),
+      });
+      if (trackingOrderId) stopTracking();
+      setNotice(status === 'DELIVERED' ? 'Handoff code verified and delivery completed.' : 'Delivery issue reported and saved.');
       await load();
-    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not update delivery status'); }
-    finally { setBusy(false); }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not update delivery status');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function completeHandoverPickup(event: FormEvent) {
+    event.preventDefault();
+    if (!handoverOrder || !token || busy) return;
+    if (!handoverIntegrityChecked) {
+      setError('You must confirm package integrity before accepting handover.');
+      return;
+    }
+    let temperature: number | undefined;
+    if (handoverTempInput.trim()) {
+      const parsed = parseFloat(handoverTempInput);
+      if (isNaN(parsed) || parsed < -50 || parsed > 50) {
+        setError('Enter a valid temperature between -50°C and 50°C.');
+        return;
+      }
+      temperature = parsed;
+    }
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      await request(`/delivery/orders/${handoverOrder.id}/pickup`, token, {
+        method: 'POST',
+        body: JSON.stringify({
+          packageIntegrityConfirmed: true,
+          temperature,
+        }),
+      });
+      setNotice('Package handover confirmed. Delivery is now in progress.');
+      setHandoverOrder(null);
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not confirm package handover');
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function decideAssignment(order: Order, decision: 'accept' | 'reject') {
-    setBusy(true); setError(''); setNotice('');
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    setNotice('');
     try {
       await request(`/delivery/orders/${order.id}/${decision}`, token, { method: 'POST', body: '{}' });
       setNotice(decision === 'accept' ? `${order.publicId} accepted. Confirm pickup when you reach the pharmacy.` : `${order.publicId} declined.`);
       await load();
-    } catch (cause) { setError(cause instanceof Error ? cause.message : `Could not ${decision} this assignment`); }
-    finally { setBusy(false); }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : `Could not ${decision} this assignment`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function confirmAssignmentStage(order: Order, stage: 'arrive') {
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      await request(`/delivery/orders/${order.id}/${stage}`, token, { method: 'POST', body: '{}' });
+      setNotice('Pharmacy arrival recorded. Inspect the sealed package handover from pharmacy staff.');
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not update the pickup workflow');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function returnDamagedPackage(order: Order) {
+    if (!window.confirm(`Confirm that ${order.publicId} has been physically handed back to the pharmacy? Pharmacy review is required before another dispatch.`)) return;
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      await request(`/delivery/orders/${order.id}/return`, token, { method: 'POST', body: '{}' });
+      setNotice('Package return recorded. Pharmacy review is required before any further dispatch.');
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not record the package return');
+    } finally {
+      setBusy(false);
+    }
   }
 
   function stopTracking() {
@@ -176,95 +502,844 @@ export default function DeliveryPortal() {
   }
 
   function startTracking(order: Order) {
-    if (!window.isSecureContext || !navigator.geolocation) { setError('Location sharing needs HTTPS (or localhost) and browser location permission.'); return; }
-    if (trackingOrderId) stopTracking();
-    setError(''); setNotice('Location sharing is active for this delivery while this page remains open.');
-    watchId.current = navigator.geolocation.watchPosition(async (position) => {
-      try { await request(`/orders/${order.id}/location`, token, { method: 'POST', body: JSON.stringify({ latitude: position.coords.latitude, longitude: position.coords.longitude }) }); }
-      catch (cause) { setError(cause instanceof Error ? cause.message : 'Location update failed'); }
-    }, (cause) => setError(cause.message || 'Could not read device location'), { enableHighAccuracy: true, maximumAge: 10000, timeout: 20000 });
+    if (!navigator.geolocation) {
+      setError('Location sharing is not supported by this browser.');
+      return;
+    }
+    stopTracking();
     setTrackingOrderId(order.id);
+    setNotice(`Sharing location for ${order.publicId}.`);
+    watchId.current = navigator.geolocation.watchPosition(
+      (position) => {
+        void request(`/orders/${order.id}/location`, token, {
+          method: 'POST',
+          body: JSON.stringify({ latitude: position.coords.latitude, longitude: position.coords.longitude }),
+        }).catch(() => {});
+      },
+      (geoError) => setError(`Location sharing issue: ${geoError.message}`),
+      { enableHighAccuracy: true, maximumAge: 10_000, timeout: 20_000 }
+    );
   }
 
-  async function signOut() {
-    try { if (token) await request('/auth/logout', token, { method: 'POST', body: '{}' }); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not record sign out'); }
-    finally {
-      stopTracking();
-      localStorage.removeItem(tokenKey);
-      setToken('');
-      setOrders([]);
-      setProfile(null);
-      window.history.replaceState(null, '', deliveryBasePath);
-      setTab('home');
+  async function markNotificationRead(item: DeliveryNotification) {
+    if (!token || item.readAt) return;
+    try {
+      await request(`/delivery/notifications/${item.id}/read`, token, { method: 'PATCH', body: '{}' });
+      setNotifications((current) => current.map((entry) => (entry.id === item.id ? { ...entry, readAt: new Date().toISOString() } : entry)));
+      setUnreadNotifications((count) => Math.max(0, count - 1));
+    } catch {
+      // non-blocking
     }
   }
 
+  function navigateTo(nextTab: Tab) {
+    setTab(nextTab);
+    setSelectedOrderId('');
+    setHandoverOrder(null);
+    setDisputeModalTarget(null);
+    window.history.pushState(null, '', `${deliveryBasePath}${nextTab}`);
+  }
+
+  const selectedOrder = useMemo(() => orders.find((order) => order.id === selectedOrderId) || null, [orders, selectedOrderId]);
   const activeOrders = useMemo(() => orders.filter((order) => ['READY', 'IN_DELIVERY'].includes(order.status)), [orders]);
-  const selectedOrder = orders.find((order) => order.id === selectedOrderId);
-  const visibleOrders = orders.filter((order) => tab === 'history'
-    ? terminalStatuses.includes(order.status) && order.publicId.toLowerCase().includes(historyQuery.trim().toLowerCase()) && (!historyDate || order.updatedAt.slice(0, 10) === historyDate) && (historyStatus === 'ALL' || order.status === historyStatus)
-    : filter === 'ALL' || (filter === 'HISTORY' ? terminalStatuses.includes(order.status) : order.status === filter));
+  const visibleOrders = orders.filter((order) =>
+    tab === 'history'
+      ? terminalStatuses.includes(text(order.status, '')) &&
+        text(order.publicId, '').toLowerCase().includes(historyQuery.trim().toLowerCase()) &&
+        (!historyDate || order.updatedAt?.slice(0, 10) === historyDate) &&
+        (historyStatus === 'ALL' || order.status === historyStatus)
+      : filter === 'ALL' || (filter === 'HISTORY' ? terminalStatuses.includes(order.status) : order.status === filter)
+  );
 
   if (splashVisible) return <main className="delivery-splash"><img src={mascotLogo} alt="MediGo" /><span className="delivery-splash-lines" /><strong>MEDIGO</strong><span>Your Health, Delivered with Care.</span><i /></main>;
-  if (!token) return <main className="delivery-auth"><form className="delivery-auth-card" onSubmit={authMode === 'login' ? signIn : register}>
-    <img className="delivery-auth-logo" src={mascotLogo} alt="MediGo" />
-    <span className="delivery-eyebrow">DELIVERY PARTNER</span>
-    <h1>{authMode === 'login' ? 'Welcome Back' : 'Join MediGo'}</h1>
-    <p>{authMode === 'login' ? 'Your next delivery starts here.' : 'Create an account to apply as a delivery partner.'}</p>
-    <div className="delivery-auth-toggle" role="group" aria-label="Account access">
-      <button type="button" className={authMode === 'login' ? 'active' : ''} aria-pressed={authMode === 'login'} onClick={() => { setAuthMode('login'); setError(''); setNotice(''); }}>Sign in</button>
-      <button type="button" className={authMode === 'register' ? 'active' : ''} aria-pressed={authMode === 'register'} onClick={() => { setAuthMode('register'); setError(''); setNotice(''); }}>Register</button>
-    </div>
-    {authMode === 'register' && <label>Full name<input type="text" autoComplete="name" minLength={2} maxLength={120} required value={name} onChange={(event) => setName(event.target.value)} placeholder="Your full name" /></label>}
-    <label>Email address<input type="email" autoComplete="username" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" /></label>
-    {authMode === 'register' && <label>Phone number<input type="tel" autoComplete="tel" minLength={7} maxLength={20} pattern="\\+?[0-9 ()-]{7,20}" title="Enter a phone number with 7–20 digits, spaces, parentheses, or hyphens." required value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="+91 98765 43210" /></label>}
-    <label>Password<span className="delivery-password-field"><input type={showPassword ? 'text' : 'password'} autoComplete={authMode === 'login' ? 'current-password' : 'new-password'} minLength={8} maxLength={72} required value={password} onChange={(event) => setPassword(event.target.value)} placeholder={authMode === 'login' ? 'Enter your password' : 'At least 8 characters'} /><button className="delivery-password-toggle" type="button" aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword} onClick={() => setShowPassword((visible) => !visible)}>{showPassword ? 'Hide' : 'Show'}</button></span></label>
-    {error && <p className="delivery-error" role="alert">{error}</p>}
-    {notice && <p className="delivery-success" role="status">{notice}</p>}
-    <button className="delivery-primary" disabled={busy}>{busy ? (authMode === 'login' ? 'Signing in…' : 'Submitting…') : authMode === 'login' ? 'Sign in' : 'Submit registration'}</button>
-    <small>{authMode === 'login' ? 'Use your approved delivery partner account.' : 'Registration requires administrator approval before sign-in.'}</small>
-  </form></main>;
+
+  if (!token) {
+    return (
+      <main className="delivery-auth-shell">
+        <form className="delivery-auth-card" onSubmit={(event) => void signIn(event)}>
+          <img src={mascotLogo} alt="" className="delivery-auth-logo" />
+          <span className="delivery-eyebrow">DELIVERY PARTNER</span>
+          <h1>{authMode === 'login' ? 'Partner sign in' : 'Partner registration'}</h1>
+          <p>{authMode === 'login' ? 'Sign in to access assignments and track earnings.' : 'Register to deliver essential medicines safely in your city.'}</p>
+          {error && <p className="delivery-error" role="alert">{error}</p>}
+          {notice && <p className="delivery-success" role="status">{notice}</p>}
+          {authMode === 'register' && (
+            <>
+              <label>Full name<input required value={name} onChange={(event) => setName(event.target.value)} /></label>
+              <label>Phone number<input value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="+91..." /></label>
+            </>
+          )}
+          <label>Email address<input type="email" required value={email} onChange={(event) => setEmail(event.target.value)} /></label>
+          <label>Password
+            <div className="delivery-password-wrap">
+              <input type={showPassword ? 'text' : 'password'} required value={password} onChange={(event) => setPassword(event.target.value)} />
+              <button type="button" onClick={() => setShowPassword((show) => !show)}>{showPassword ? 'Hide' : 'Show'}</button>
+            </div>
+          </label>
+          <button className="delivery-primary" disabled={busy}>{busy ? 'Processing…' : authMode === 'login' ? 'Sign in' : 'Submit registration'}</button>
+          <div className="delivery-auth-switch">
+            {authMode === 'login' ? (
+              <p>Need an account? <button type="button" onClick={() => { setAuthMode('register'); setError(''); setNotice(''); }}>Apply as partner</button></p>
+            ) : (
+              <p>Already approved? <button type="button" onClick={() => { setAuthMode('login'); setError(''); setNotice(''); }}>Back to sign in</button></p>
+            )}
+          </div>
+        </form>
+      </main>
+    );
+  }
 
   const pickupCount = orders.filter((order) => order.status === 'READY').length;
   const inProgressCount = orders.filter((order) => order.status === 'IN_DELIVERY').length;
   const completedToday = orders.filter((order) => order.status === 'DELIVERED' && new Date(order.updatedAt).toDateString() === new Date().toDateString()).length;
   const attentionCount = orders.filter((order) => order.status === 'FAILED_DELIVERY').length;
 
-  return <div className="delivery-shell">
-    <aside className="delivery-sidebar"><div className="delivery-brand"><img src={mascotLogo} alt="" /><span><b>MEDIGO</b><small>DELIVERY PARTNER</small></span></div><p className="delivery-nav-caption">WORKSPACE</p><nav>{tabs.map((item) => <button key={item} className={tab === item ? 'active' : ''} onClick={() => navigateTo(item)}><span>{({ home: '⌂', deliveries: '▣', history: '◷', notifications: '♧', profile: '◉' })[item]}</span>{({ home: 'Home', deliveries: 'Deliveries', history: 'History', notifications: 'Notifications', profile: 'Profile' })[item]}</button>)}</nav><div className="delivery-sidebar-bottom"><span className={`delivery-online-dot ${profile?.available ? 'is-online' : ''}`} />{profile?.available ? 'Available for assignments' : 'Currently offline'}<small>{profile?.email}</small></div></aside>
-    <main className="delivery-main"><header className="delivery-topbar"><span>Delivery partner</span><div className="delivery-top-actions"><span className={`delivery-connectivity ${online ? '' : 'is-offline'}`}>{online ? 'Connected' : 'Offline'}</span><button className="delivery-avatar" onClick={() => navigateTo('profile')} aria-label="Open profile">{(profile?.name || 'D').slice(0, 1).toUpperCase()}</button></div></header>
-      <div className="delivery-content">
-        {error && <p className="delivery-error delivery-message" role="alert">{error}<button onClick={() => void load()}>Retry</button></p>}{notice && <p className="delivery-success delivery-message">{notice}</p>}{!online && <p className="delivery-offline-note">You’re offline. Showing the latest assignments loaded in this session. Actions need a connection.</p>}
-        {tab === 'home' && <>
-          <div className="delivery-page-heading"><div><span className="delivery-eyebrow">YOUR WORKSPACE</span><h1>Hello, {profile?.name || 'Partner'}</h1><p>Here’s what’s happening with your deliveries today.</p></div><button className="delivery-secondary" onClick={() => void load()} disabled={loading}>↻ &nbsp;Refresh</button></div>
-          <section className="delivery-availability"><div><span className={`delivery-online-dot ${profile?.available ? 'is-online' : ''}`} /><div><b>{profile?.available ? 'You’re online' : 'You’re offline'}</b><small>{profile?.available ? 'You can receive new delivery assignments.' : 'You won’t receive new assignments while offline.'}</small></div></div><button className={profile?.available ? 'delivery-toggle is-on' : 'delivery-toggle'} aria-label="Toggle availability" aria-pressed={!!profile?.available} disabled={busy || !profile?.active} onClick={() => void setAvailability(!profile?.available)}><i /></button></section>
-          <div className="delivery-stats">{[[pickupCount, 'Ready for pickup', 'Current assigned orders'], [inProgressCount, 'In progress', 'Currently on the way'], [completedToday, 'Completed today', 'Confirmed handoffs'], [attentionCount, 'Needs attention', 'Failed deliveries']].map(([value, label, hint]) => <article key={String(label)} className="delivery-stat"><span>{label}</span><strong>{loading ? '—' : value}</strong><small>{hint}</small></article>)}</div>
-          <section className="delivery-panel"><div className="delivery-panel-heading"><div><span className="delivery-eyebrow">ACTIVE WORK</span><h2>Continue a delivery</h2></div><button className="delivery-text-button" onClick={() => navigateTo('deliveries')}>All deliveries →</button></div>{loading && !orders.length ? <div className="delivery-empty">Loading your assignments…</div> : activeOrders.length ? <div className="delivery-order-list">{activeOrders.slice(0, 2).map((order) => <OrderCard key={order.id} order={order} busy={busy} tracking={trackingOrderId === order.id} onOpen={() => setSelectedOrderId(order.id)} onStatus={updateStatus} onTrack={startTracking} onDecision={decideAssignment} />)}</div> : <div className="delivery-empty"><span>✓</span><b>No active deliveries</b><p>New assignments will appear here when available.</p><button className="delivery-secondary" onClick={() => void load()}>Refresh assignments</button></div>}</section>
-        </>}
-        {tab === 'deliveries' && <><div className="delivery-page-heading"><div><span className="delivery-eyebrow">ASSIGNMENTS</span><h1>My deliveries</h1><p>Pickup, progress, and handoff details for your assigned orders.</p></div><button className="delivery-secondary" onClick={() => void load()} disabled={loading}>↻ &nbsp;Refresh</button></div><div className="delivery-filter-row">{(['ALL', 'READY', 'IN_DELIVERY'] as const).map((item) => <button key={item} className={filter === item ? 'selected' : ''} onClick={() => setFilter(item)}>{item === 'ALL' ? 'All' : item === 'READY' ? 'Ready for pickup' : 'In progress'}</button>)}</div>{loading && !orders.length ? <div className="delivery-empty">Loading assignments…</div> : visibleOrders.length ? <div className="delivery-order-list">{visibleOrders.map((order) => <OrderCard key={order.id} order={order} busy={busy} tracking={trackingOrderId === order.id} onOpen={() => setSelectedOrderId(order.id)} onStatus={updateStatus} onTrack={startTracking} onDecision={decideAssignment} />)}</div> : <Empty title="No assignments in this view" copy="Assigned delivery work will appear here when available." onRetry={() => void load()} />}</>}
-        {tab === 'history' && <><div className="delivery-page-heading"><div><span className="delivery-eyebrow">PAST WORK</span><h1>Delivery history</h1><p>Completed and reported deliveries from your assignments.</p></div><button className="delivery-secondary" onClick={() => void load()} disabled={loading}>↻ &nbsp;Refresh</button></div><div className="delivery-history-filters"><input type="search" aria-label="Search by delivery ID" placeholder="Search delivery ID" value={historyQuery} onChange={(event) => setHistoryQuery(event.target.value)} /><input type="date" aria-label="Filter by date" value={historyDate} onChange={(event) => setHistoryDate(event.target.value)} /><select aria-label="Filter by status" value={historyStatus} onChange={(event) => setHistoryStatus(event.target.value)}><option value="ALL">All statuses</option><option value="DELIVERED">Delivered</option><option value="FAILED_DELIVERY">Failed</option><option value="CANCELLED">Cancelled</option></select></div>{loading && !orders.length ? <div className="delivery-empty">Loading history…</div> : visibleOrders.length ? <div className="delivery-order-list">{visibleOrders.map((order) => <OrderCard key={order.id} order={order} busy={busy} tracking={false} onOpen={() => setSelectedOrderId(order.id)} onStatus={updateStatus} onTrack={startTracking} onDecision={decideAssignment} history />)}</div> : <Empty title="No deliveries match these filters" copy="Try another search, date, or status." onRetry={() => void load()} />}</>}
-        {tab === 'notifications' && <><div className="delivery-page-heading"><div><span className="delivery-eyebrow">UPDATES</span><h1>Notifications</h1><p>Important updates about your account and assignments.</p></div></div><div className="delivery-empty delivery-panel"><span>♧</span><b>Notifications aren’t available yet</b><p>Your assigned deliveries are refreshed from the server. This app does not have a delivery notification feed yet.</p></div></>}
-        {tab === 'profile' && <><div className="delivery-page-heading"><div><span className="delivery-eyebrow">YOUR ACCOUNT</span><h1>Profile</h1><p>Partner details and account settings.</p></div></div><section className="delivery-profile-card"><div className="delivery-profile-heading"><span className="delivery-avatar large">{(profile?.name || 'D').slice(0, 1).toUpperCase()}</span><div><h2>{profile?.name || 'Delivery partner'}</h2><p>{profile?.active ? 'Active account' : 'Account unavailable'}</p></div></div><dl><div><dt>Partner ID</dt><dd>{profile?.id || '—'}</dd></div><div><dt>Registered email</dt><dd>{profile?.email || '—'}</dd></div><div><dt>Phone</dt><dd>{profile?.phone || 'Not available'}</dd></div><div><dt>Availability</dt><dd>{profile?.available ? 'Online' : 'Offline'}</dd></div></dl><div className="delivery-profile-actions"><button className="delivery-secondary" onClick={() => void setAvailability(!profile?.available)} disabled={busy || !profile?.active}>{profile?.available ? 'Go offline' : 'Go online'}</button><button className="delivery-secondary" onClick={() => void signOut()}>Sign out</button></div><p className="delivery-profile-note">Location is shared only for an active delivery after you start location sharing. Vehicle details, notification preferences, and in-app support are not configured for this account.</p></section></>}
-        {selectedOrder && <div className="delivery-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelectedOrderId(''); }}><section className="delivery-detail-modal"><button className="delivery-close" onClick={() => setSelectedOrderId('')} aria-label="Close details">×</button><span className="delivery-eyebrow">DELIVERY DETAILS</span><h2>{selectedOrder.publicId}</h2><p className="delivery-status">{statusLabel(selectedOrder.status)}</p><OrderDetails order={selectedOrder} />{selectedOrder.status === 'READY' && selectedOrder.deliveryAssignments?.[0]?.status === 'ASSIGNED' && <><button className="delivery-primary" disabled={busy} onClick={() => void decideAssignment(selectedOrder, 'accept')}>Accept delivery</button><button className="delivery-secondary" disabled={busy} onClick={() => void decideAssignment(selectedOrder, 'reject')}>Decline assignment</button></>}{selectedOrder.status === 'READY' && selectedOrder.deliveryAssignments?.[0]?.status === 'ACCEPTED' && <button className="delivery-primary" disabled={busy} onClick={() => void updateStatus(selectedOrder, 'IN_DELIVERY')}>Confirm pickup · Start delivery</button>}{selectedOrder.status === 'IN_DELIVERY' && <><button className="delivery-secondary" onClick={() => startTracking(selectedOrder)}>Share location for this delivery</button><button className="delivery-primary" disabled={busy} onClick={() => void updateStatus(selectedOrder, 'DELIVERED')}>Confirm delivery</button><button className="delivery-secondary" disabled={busy} onClick={() => void updateStatus(selectedOrder, 'FAILED_DELIVERY')}>Report delivery issue</button></>}</section></div>}
-      </div><nav className="delivery-bottom-nav">{tabs.map((item) => <button key={item} className={tab === item ? 'active' : ''} onClick={() => navigateTo(item)}><span>{({ home: '⌂', deliveries: '▣', history: '◷', notifications: '♧', profile: '◉' })[item]}</span>{({ home: 'Home', deliveries: 'Deliveries', history: 'History', notifications: 'Alerts', profile: 'Profile' })[item]}</button>)}</nav>
-    </main>
-  </div>;
+  return (
+    <div className="delivery-shell">
+      <aside className="delivery-sidebar">
+        <div className="delivery-brand">
+          <img src={mascotLogo} alt="" />
+          <span><b>MEDIGO</b><small>DELIVERY PARTNER</small></span>
+        </div>
+        <p className="delivery-nav-caption">WORKSPACE</p>
+        <nav>
+          {sidebarTabs.map((item) => (
+            <button key={item} className={tab === item ? 'active' : ''} onClick={() => navigateTo(item)}>
+              <span>{({ home: '⌂', deliveries: '▣', history: '◷', earnings: '₹', support: '?' })[item]}</span>
+              {({ home: 'Home', deliveries: 'Deliveries', history: 'History', earnings: 'Earnings', support: 'Help & support' })[item]}
+            </button>
+          ))}
+        </nav>
+        <div className="delivery-sidebar-bottom">
+          <span className={`delivery-online-dot ${profile?.available ? 'is-online' : ''}`} />
+          {profile?.available ? 'Available for assignments' : 'Currently offline'}
+          <small>{profile?.email}</small>
+        </div>
+      </aside>
+      <main className="delivery-main">
+        <header className="delivery-topbar">
+          <span>Delivery partner</span>
+          <div className="delivery-top-actions">
+            <span className={`delivery-connectivity ${online ? '' : 'is-offline'}`}>{online ? 'Connected' : 'Offline'}</span>
+            <button className={`delivery-notification-bell${tab === 'notifications' ? ' active' : ''}`} onClick={() => navigateTo('notifications')} aria-label={unreadNotifications > 0 ? `Notifications, ${unreadNotifications} unread` : 'Notifications'}>
+              <svg viewBox="0 0 24 24" fill="none" width="20" height="20"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
+              {unreadNotifications > 0 && <span className="delivery-notification-count">{unreadNotifications > 99 ? '99+' : unreadNotifications}</span>}
+            </button>
+            <button className={`delivery-avatar${tab === 'profile' ? ' active' : ''}`} onClick={() => navigateTo('profile')} aria-label="Open profile">
+              {(profile?.name || 'D').slice(0, 1).toUpperCase()}
+            </button>
+          </div>
+        </header>
+        <div className="delivery-content">
+          {error && <p className="delivery-error delivery-message" role="alert">{error}<button onClick={() => void load()}>Retry</button></p>}
+          {notice && <p className="delivery-success delivery-message">{notice}</p>}
+          {!online && <p className="delivery-offline-note">You’re offline. Showing the latest assignments loaded in this session. Actions need a connection.</p>}
+
+          {tab === 'home' && (
+            <>
+              <div className="delivery-page-heading">
+                <div>
+                  <span className="delivery-eyebrow">YOUR WORKSPACE</span>
+                  <h1>Hello, {profile?.name || 'Partner'}</h1>
+                  <p>Here’s what’s happening with your deliveries today.</p>
+                </div>
+                <button className="delivery-secondary" onClick={() => void load()} disabled={loading}>↻ &nbsp;Refresh</button>
+              </div>
+              <section className="delivery-availability">
+                <div>
+                  <span className={`delivery-online-dot ${profile?.available ? 'is-online' : ''}`} />
+                  <div>
+                    <b>{profile?.available ? 'You’re online' : 'You’re offline'}</b>
+                    <small>{profile?.available ? 'You can receive new delivery assignments.' : 'You won’t receive new assignments while offline.'}</small>
+                  </div>
+                </div>
+                <button
+                  className={profile?.available ? 'delivery-toggle is-on' : 'delivery-toggle'}
+                  aria-label="Toggle availability"
+                  aria-pressed={!!profile?.available}
+                  disabled={busy || !profile?.active}
+                  onClick={() => void setAvailability(!profile?.available)}
+                >
+                  <i />
+                </button>
+              </section>
+              <div className="delivery-stats">
+                {[[pickupCount, 'Ready for pickup', 'Current assigned orders'], [inProgressCount, 'In progress', 'Currently on the way'], [completedToday, 'Completed today', 'Confirmed handoffs'], [attentionCount, 'Needs attention', 'Failed deliveries']].map(([value, label, hint]) => (
+                  <article key={String(label)} className="delivery-stat">
+                    <span>{label}</span>
+                    <strong>{loading ? '—' : value}</strong>
+                    <small>{hint}</small>
+                  </article>
+                ))}
+              </div>
+              <section className="delivery-panel">
+                <div className="delivery-panel-heading">
+                  <div>
+                    <span className="delivery-eyebrow">ACTIVE WORK</span>
+                    <h2>Continue a delivery</h2>
+                  </div>
+                  <button className="delivery-text-button" onClick={() => navigateTo('deliveries')}>All deliveries →</button>
+                </div>
+                {loading && !orders.length ? (
+                  <div className="delivery-empty">Loading your assignments…</div>
+                ) : activeOrders.length ? (
+                  <div className="delivery-order-list">
+                    {activeOrders.slice(0, 2).map((order) => (
+                      <OrderCard key={order.id} order={order} busy={busy} tracking={trackingOrderId === order.id} onOpen={() => setSelectedOrderId(order.id)} onStatus={updateStatus} onTrack={startTracking} onDecision={decideAssignment} />
+                    ))}
+                  </div>
+                ) : (
+                  <div className="delivery-empty">
+                    <span>✓</span>
+                    <b>No active deliveries</b>
+                    <p>New assignments will appear here when available.</p>
+                    <button className="delivery-secondary" onClick={() => void load()}>Refresh assignments</button>
+                  </div>
+                )}
+              </section>
+            </>
+          )}
+
+          {tab === 'deliveries' && (
+            <>
+              <div className="delivery-page-heading">
+                <div>
+                  <span className="delivery-eyebrow">ASSIGNMENTS</span>
+                  <h1>My deliveries</h1>
+                  <p>Pickup, special handling, and handoff details for your assigned orders.</p>
+                </div>
+                <button className="delivery-secondary" onClick={() => void load()} disabled={loading}>↻ &nbsp;Refresh</button>
+              </div>
+              <div className="delivery-filter-row">
+                {(['ALL', 'READY', 'IN_DELIVERY'] as const).map((item) => (
+                  <button key={item} className={filter === item ? 'selected' : ''} onClick={() => setFilter(item)}>
+                    {item === 'ALL' ? 'All' : item === 'READY' ? 'Ready for pickup' : 'In progress'}
+                  </button>
+                ))}
+              </div>
+              {loading && !orders.length ? (
+                <div className="delivery-empty">Loading assignments…</div>
+              ) : visibleOrders.length ? (
+                <div className="delivery-order-list">
+                  {visibleOrders.map((order) => (
+                    <OrderCard key={order.id} order={order} busy={busy} tracking={trackingOrderId === order.id} onOpen={() => setSelectedOrderId(order.id)} onStatus={updateStatus} onTrack={startTracking} onDecision={decideAssignment} />
+                  ))}
+                </div>
+              ) : (
+                <Empty title="No assignments in this view" copy="Assigned delivery work will appear here when available." onRetry={() => void load()} />
+              )}
+            </>
+          )}
+
+          {tab === 'history' && (
+            <>
+              <div className="delivery-page-heading">
+                <div>
+                  <span className="delivery-eyebrow">PAST WORK</span>
+                  <h1>Delivery history</h1>
+                  <p>Completed and reported deliveries from your assignments.</p>
+                </div>
+                <button className="delivery-secondary" onClick={() => void load()} disabled={loading}>↻ &nbsp;Refresh</button>
+              </div>
+              <div className="delivery-history-filters">
+                <input type="search" aria-label="Search by delivery ID" placeholder="Search delivery ID" value={historyQuery} onChange={(event) => setHistoryQuery(event.target.value)} />
+                <input type="date" aria-label="Filter by date" value={historyDate} onChange={(event) => setHistoryDate(event.target.value)} />
+                <select aria-label="Filter by status" value={historyStatus} onChange={(event) => setHistoryStatus(event.target.value)}>
+                  <option value="ALL">All statuses</option>
+                  <option value="DELIVERED">Delivered</option>
+                  <option value="FAILED_DELIVERY">Failed</option>
+                  <option value="CANCELLED">Cancelled</option>
+                </select>
+              </div>
+              {loading && !orders.length ? (
+                <div className="delivery-empty">Loading history…</div>
+              ) : visibleOrders.length ? (
+                <div className="delivery-order-list">
+                  {visibleOrders.map((order) => (
+                    <OrderCard key={order.id} order={order} busy={busy} tracking={false} onOpen={() => setSelectedOrderId(order.id)} onStatus={updateStatus} onTrack={startTracking} onDecision={decideAssignment} history />
+                  ))}
+                </div>
+              ) : (
+                <Empty title="No deliveries match these filters" copy="Try another search, date, or status." onRetry={() => void load()} />
+              )}
+            </>
+          )}
+
+          {tab === 'earnings' && (
+            <>
+              <div className="delivery-page-heading">
+                <div>
+                  <span className="delivery-eyebrow">PAYMENTS & SETTLEMENTS</span>
+                  <h1>Earnings & payouts</h1>
+                  <p>Delivery credits, payout records, and earnings dispute resolutions.</p>
+                </div>
+                <button className="delivery-secondary" onClick={() => void loadEarnings()} disabled={loading}>↻ &nbsp;Refresh</button>
+              </div>
+              {earningsStatus?.ledgerConfigured ? (
+                <>
+                  <section className="delivery-stats">
+                    <article className="delivery-stat">
+                      <span>Total settled</span>
+                      <strong>{earningsStatus.currency} {earningsStatus.totalSettled.toFixed(2)}</strong>
+                      <small>Paid via manual settlement</small>
+                    </article>
+                    <article className="delivery-stat">
+                      <span>Pending settlement</span>
+                      <strong>{earningsStatus.currency} {earningsStatus.pendingSettlement.toFixed(2)}</strong>
+                      <small>Eligible for next payout</small>
+                    </article>
+                    <article className="delivery-stat">
+                      <span>In processing</span>
+                      <strong>{earningsStatus.currency} {earningsStatus.inProcessing.toFixed(2)}</strong>
+                      <small>Included in active batch</small>
+                    </article>
+                    <article className="delivery-stat">
+                      <span>This month</span>
+                      <strong>{earningsStatus.currency} {earningsStatus.month.toFixed(2)}</strong>
+                      <small>Credited this month</small>
+                    </article>
+                  </section>
+                  <p className="delivery-muted">{earningsStatus.message}</p>
+
+                  <section className="delivery-panel" style={{ marginBottom: 20 }}>
+                    <div className="delivery-panel-heading">
+                      <div>
+                        <span className="delivery-eyebrow">SETTLEMENTS</span>
+                        <h2>Confirmed payouts</h2>
+                      </div>
+                    </div>
+                    {earningsStatus.payouts.length ? (
+                      <div className="delivery-order-list">
+                        {earningsStatus.payouts.map((payout) => (
+                          <article className="payout-card" key={payout.id}>
+                            <div className="delivery-order-top">
+                              <h3>{payout.payoutReference}</h3>
+                              <strong>{payout.currency} {payout.amount.toFixed(2)}</strong>
+                            </div>
+                            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                              <span className={`delivery-status status-${payout.status.toLowerCase()}`}>{statusLabel(payout.status)}</span>
+                              {payout.settlementReference && <small>Ref: {payout.settlementReference}</small>}
+                            </div>
+                            <small>Created {new Date(payout.createdAt).toLocaleString()}{payout.paidAt ? ` · Settled ${new Date(payout.paidAt).toLocaleDateString()}` : ''}</small>
+                            {['PENDING', 'PROCESSING', 'PAID'].includes(payout.status) && (
+                              <button
+                                className="delivery-secondary"
+                                style={{ justifySelf: 'start', marginTop: 4 }}
+                                onClick={() => setDisputeModalTarget({ payoutId: payout.id, reference: payout.payoutReference })}
+                              >
+                                Dispute this payout
+                              </button>
+                            )}
+                          </article>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="delivery-muted" style={{ padding: '8px 0' }}>No payouts recorded yet. Completed orders will appear below and be bundled into manual settlements by admin.</p>
+                    )}
+                  </section>
+
+                  <section className="delivery-panel" style={{ marginBottom: 20 }}>
+                    <div className="delivery-panel-heading">
+                      <div>
+                        <span className="delivery-eyebrow">LEDGER CREDITS</span>
+                        <h2>Per-delivery earnings</h2>
+                      </div>
+                    </div>
+                    {earningsStatus.records.length ? (
+                      <div className="delivery-order-list">
+                        {earningsStatus.records.map((record) => (
+                          <article className="delivery-order-card" key={record.id}>
+                            <div className="delivery-order-top">
+                              <h3>{record.orderReference}</h3>
+                              <strong>{record.currency} {record.amount.toFixed(2)}</strong>
+                            </div>
+                            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                              <span className={`delivery-status status-${record.status.toLowerCase()}`}>{statusLabel(record.status)}</span>
+                              {record.payoutReference && <small>Payout: {record.payoutReference}</small>}
+                            </div>
+                            <small>{new Date(record.createdAt).toLocaleString()}</small>
+                            {record.status !== 'DISPUTED' && (
+                              <button
+                                className="delivery-secondary"
+                                style={{ justifySelf: 'start', marginTop: 4 }}
+                                onClick={() => setDisputeModalTarget({ earningId: record.id, reference: record.orderReference })}
+                              >
+                                Dispute credit
+                              </button>
+                            )}
+                          </article>
+                        ))}
+                      </div>
+                    ) : (
+                      <Empty title="No delivery credits yet" copy="Completed deliveries will appear here after they are credited." onRetry={() => void loadEarnings()} />
+                    )}
+                  </section>
+
+                  {earningsStatus.disputes.length > 0 && (
+                    <section className="delivery-panel">
+                      <div className="delivery-panel-heading">
+                        <div>
+                          <span className="delivery-eyebrow">RESOLUTIONS</span>
+                          <h2>Raised disputes</h2>
+                        </div>
+                      </div>
+                      <div className="delivery-order-list">
+                        {earningsStatus.disputes.map((dispute) => (
+                          <article className="payout-card" key={dispute.id}>
+                            <div className="delivery-order-top">
+                              <h3>{dispute.reason.replaceAll('_', ' ')}</h3>
+                              <span className={`dispute-badge ${dispute.status.toLowerCase()}`}>{dispute.status}</span>
+                            </div>
+                            <p style={{ fontSize: 11, margin: '4px 0' }}>{dispute.description}</p>
+                            {dispute.resolutionNotes && (
+                              <div className="handling-banner">
+                                <strong>Admin resolution:</strong> {dispute.resolutionNotes}
+                              </div>
+                            )}
+                            <small>Submitted {new Date(dispute.createdAt).toLocaleString()}{dispute.resolvedAt ? ` · Resolved ${new Date(dispute.resolvedAt).toLocaleDateString()}` : ''}</small>
+                          </article>
+                        ))}
+                      </div>
+                    </section>
+                  )}
+                </>
+              ) : (
+                <section className="delivery-empty delivery-panel">
+                  <span>₹</span>
+                  <b>Earnings ledger is not configured</b>
+                  <p>{earningsStatus?.message || 'Checking the earnings ledger…'}</p>
+                </section>
+              )}
+            </>
+          )}
+
+          {tab === 'support' && (
+            <>
+              <div className="delivery-page-heading">
+                <div>
+                  <span className="delivery-eyebrow">HELP</span>
+                  <h1>Help & support</h1>
+                  <p>Report a delivery, package, vehicle, or operational issue.</p>
+                </div>
+              </div>
+              <form className="delivery-profile-card" onSubmit={(event) => void submitSupportTicket(event)}>
+                <label>Issue type
+                  <select value={supportCategory} onChange={(event) => setSupportCategory(event.target.value)}>
+                    <option value="DELIVERY_PROBLEM">Delivery problem</option>
+                    <option value="PACKAGE_DAMAGED_OR_MISSING">Damaged or missing package</option>
+                    <option value="VEHICLE_ISSUE">Vehicle issue</option>
+                    <option value="EARNINGS_DISCREPANCY">Earnings discrepancy</option>
+                    <option value="OTHER">Other</option>
+                  </select>
+                </label>
+                <label>Details
+                  <textarea required minLength={5} maxLength={2000} value={supportMessage} onChange={(event) => setSupportMessage(event.target.value)} placeholder="Describe what happened and include an order reference if relevant." />
+                </label>
+                <button className="delivery-primary" disabled={busy || supportMessage.trim().length < 5}>
+                  {busy ? 'Submitting…' : 'Submit support request'}
+                </button>
+              </form>
+              <h2>My support requests</h2>
+              {supportTickets.length ? (
+                <div className="delivery-order-list">
+                  {supportTickets.map((ticket) => (
+                    <article className="delivery-order-card" key={ticket.id}>
+                      <div className="delivery-order-top">
+                        <h3>{statusLabel(ticket.category)}</h3>
+                        <span>{statusLabel(ticket.status)}</span>
+                      </div>
+                      <p>{text(ticket.message, 'No details provided.')}</p>
+                      {ticket.response && <p><strong>Support response:</strong> {ticket.response}</p>}
+                      <small>{dateTime(ticket.createdAt)}</small>
+                    </article>
+                  ))}
+                </div>
+              ) : (
+                <Empty title="No support requests yet" copy="Submit a request above and its status will appear here." onRetry={() => void loadSupportTickets()} />
+              )}
+            </>
+          )}
+
+          {tab === 'notifications' && (
+            <>
+              <div className="delivery-page-heading">
+                <div>
+                  <span className="delivery-eyebrow">UPDATES</span>
+                  <h1>Notifications</h1>
+                  <p>{unreadNotifications} unread · Updates refresh while this page is open.</p>
+                </div>
+                <button className="delivery-secondary" onClick={() => void loadNotifications()}>Refresh</button>
+              </div>
+              {notifications.length ? (
+                <div className="delivery-order-list">
+                  {notifications.map((item) => (
+                    <article className="delivery-order-card" key={item.id} style={{ borderLeft: item.readAt ? undefined : '4px solid #198754' }}>
+                      <div className="delivery-order-top">
+                        <h3>{item.title}</h3>
+                        <span>{new Date(item.createdAt).toLocaleString()}</span>
+                      </div>
+                      <p>{item.message}</p>
+                      <div className="delivery-card-actions">
+                        {item.resourceType === 'Order' && item.resourceId && (
+                          <button className="delivery-secondary" onClick={() => { void markNotificationRead(item); setTab('deliveries'); setSelectedOrderId(item.resourceId!); window.history.pushState(null, '', `${deliveryBasePath}deliveries`); }}>
+                            View delivery
+                          </button>
+                        )}
+                        {!item.readAt && <button className="delivery-primary" onClick={() => void markNotificationRead(item)}>Mark as read</button>}
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              ) : (
+                <Empty title="You’re all caught up" copy="New assignments and delivery changes will appear here." onRetry={() => void loadNotifications()} />
+              )}
+            </>
+          )}
+
+          {tab === 'profile' && (
+            <>
+              <div className="delivery-page-heading">
+                <div>
+                  <span className="delivery-eyebrow">YOUR ACCOUNT</span>
+                  <h1>Profile</h1>
+                  <p>Partner details and account settings.</p>
+                </div>
+              </div>
+              <section className="delivery-profile-card">
+                <div className="delivery-profile-heading">
+                  <span className="delivery-avatar large">{(profile?.name || 'D').slice(0, 1).toUpperCase()}</span>
+                  <div>
+                    <h2>{profile?.name || 'Delivery partner'}</h2>
+                    <p>{profile?.active ? 'Active account' : 'Account unavailable'}</p>
+                  </div>
+                </div>
+                <dl>
+                  <div><dt>Partner ID</dt><dd>{profile?.id || '—'}</dd></div>
+                  <div><dt>Registered email</dt><dd>{profile?.email || '—'}</dd></div>
+                  <div><dt>Phone</dt><dd>{profile?.phone || 'Not available'}</dd></div>
+                  <div><dt>Vehicle</dt><dd>{profile?.vehicleType?.replaceAll('_', ' ') || 'Not provided'}</dd></div>
+                  <div><dt>Service area</dt><dd>{profile?.area || 'Not provided'}</dd></div>
+                  <div><dt>Availability</dt><dd>{profile?.available ? 'Online' : 'Offline'}</dd></div>
+                </dl>
+                <div className="delivery-profile-actions">
+                  <button className="delivery-secondary" onClick={() => void setAvailability(!profile?.available)} disabled={busy || !profile?.active}>
+                    {profile?.available ? 'Go offline' : 'Go online'}
+                  </button>
+                  <button className="delivery-secondary" onClick={() => void signOut()}>Sign out</button>
+                </div>
+                <p className="delivery-profile-note">Location is shared only for an active delivery after you start location sharing.</p>
+              </section>
+            </>
+          )}
+
+          {/* Details Modal */}
+          {selectedOrder && (
+            <div className="delivery-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelectedOrderId(''); }}>
+              <section className="delivery-detail-modal">
+                <button className="delivery-close" onClick={() => setSelectedOrderId('')} aria-label="Close details">×</button>
+                <span className="delivery-eyebrow">DELIVERY DETAILS</span>
+                <h2>{selectedOrder.publicId}</h2>
+                <p className="delivery-status">{statusLabel(selectedOrder.status)}</p>
+                <OrderDetails order={selectedOrder} />
+
+                {selectedOrder.status === 'READY' && selectedOrder.deliveryAssignments?.[0]?.status === 'ASSIGNED' && (
+                  <>
+                    <button className="delivery-primary" disabled={busy} onClick={() => void decideAssignment(selectedOrder, 'accept')}>Accept delivery</button>
+                    <button className="delivery-secondary" disabled={busy} onClick={() => void decideAssignment(selectedOrder, 'reject')}>Decline assignment</button>
+                  </>
+                )}
+                {selectedOrder.status === 'READY' && selectedOrder.deliveryAssignments?.[0]?.status === 'ACCEPTED' && (
+                  <button className="delivery-primary" disabled={busy} onClick={() => void updateStatus(selectedOrder, 'IN_DELIVERY')}>Confirm arrival at pharmacy</button>
+                )}
+                {selectedOrder.status === 'READY' && selectedOrder.deliveryAssignments?.[0]?.status === 'ARRIVED_AT_PHARMACY' && (
+                  <button className="delivery-primary" disabled={busy} onClick={() => void updateStatus(selectedOrder, 'IN_DELIVERY')}>Inspect package & confirm handover</button>
+                )}
+                {selectedOrder.status === 'IN_DELIVERY' && (
+                  <>
+                    <button className="delivery-secondary" onClick={() => startTracking(selectedOrder)}>{trackingOrderId === selectedOrder.id ? 'Location sharing active' : 'Share location for this delivery'}</button>
+                    <button className="delivery-primary" disabled={busy} onClick={() => void updateStatus(selectedOrder, 'DELIVERED')}>Confirm delivery</button>
+                    <button className="delivery-secondary" disabled={busy} onClick={() => void updateStatus(selectedOrder, 'FAILED_DELIVERY')}>Report delivery issue</button>
+                  </>
+                )}
+                {selectedOrder.status === 'FAILED_DELIVERY' && ['PACKAGE_DAMAGED', 'PACKAGE_MISSING'].includes(selectedOrder.deliveryAttempts?.[0]?.reason || '') && (
+                  <button className="delivery-primary" disabled={busy} onClick={() => void returnDamagedPackage(selectedOrder)}>Confirm return to pharmacy</button>
+                )}
+              </section>
+            </div>
+          )}
+
+          {/* Handover Inspection Modal */}
+          {handoverOrder && (
+            <div className="delivery-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setHandoverOrder(null); }}>
+              <section className="delivery-detail-modal">
+                <button className="delivery-close" onClick={() => setHandoverOrder(null)} aria-label="Close handover">×</button>
+                <span className="delivery-eyebrow">PHARMACY HANDOVER VERIFICATION</span>
+                <h2>{handoverOrder.publicId}</h2>
+                <p>Inspect the medicine package thoroughly before receiving it from pharmacy staff.</p>
+
+                {handoverOrder.handlingInstructions && (
+                  <div className="handling-banner">
+                    <strong>Pharmacy Handling Instructions:</strong>
+                    <p style={{ margin: '4px 0 0' }}>{handoverOrder.handlingInstructions}</p>
+                  </div>
+                )}
+
+                {handoverOrder.requiresTemperatureControl && (
+                  <div className="coldchain-badge">
+                    ❄ Cold Chain Item · Temperature Monitoring Required
+                  </div>
+                )}
+
+                <form onSubmit={(event) => void completeHandoverPickup(event)} className="handover-box">
+                  <label className="handover-checkbox">
+                    <input
+                      type="checkbox"
+                      checked={handoverIntegrityChecked}
+                      onChange={(e) => setHandoverIntegrityChecked(e.target.checked)}
+                      required
+                    />
+                    <span><b>Package integrity check passed:</b> Tamper-evident seal is intact, undamaged, and package matches dispatch specification.</span>
+                  </label>
+
+                  {handoverOrder.requiresTemperatureControl && (
+                    <label style={{ display: 'grid', gap: 4, fontSize: 11 }}>
+                      <span><b>Handover Temperature (°C):</b></span>
+                      <input
+                        type="number"
+                        step="0.1"
+                        placeholder="e.g. 4.2"
+                        value={handoverTempInput}
+                        onChange={(e) => setHandoverTempInput(e.target.value)}
+                        style={{ padding: '8px 10px', borderRadius: 6, border: '1px solid #ccc' }}
+                      />
+                      <small style={{ color: '#777' }}>Record temperature reading from cold bag or pharmacy thermometer.</small>
+                    </label>
+                  )}
+
+                  <div style={{ display: 'flex', gap: 10, marginTop: 10 }}>
+                    <button className="delivery-primary" disabled={!handoverIntegrityChecked || busy} style={{ flex: 1 }}>
+                      {busy ? 'Verifying…' : 'Confirm handover & start delivery'}
+                    </button>
+                    <button type="button" className="delivery-secondary" onClick={() => setHandoverOrder(null)}>
+                      Cancel
+                    </button>
+                  </div>
+                </form>
+              </section>
+            </div>
+          )}
+
+          {/* Dispute Submission Modal */}
+          {disputeModalTarget && (
+            <div className="delivery-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setDisputeModalTarget(null); }}>
+              <section className="delivery-detail-modal">
+                <button className="delivery-close" onClick={() => setDisputeModalTarget(null)} aria-label="Close dispute">×</button>
+                <span className="delivery-eyebrow">EARNINGS DISPUTE</span>
+                <h2>Dispute: {disputeModalTarget.reference}</h2>
+                <p>Raise an inquiry with MediGo accounts operations regarding this payment record.</p>
+
+                <form onSubmit={(event) => void submitEarningsDispute(event)} style={{ display: 'grid', gap: 12 }}>
+                  <label style={{ display: 'grid', gap: 4, fontSize: 11 }}>
+                    <span>Dispute reason</span>
+                    <select value={disputeReason} onChange={(e) => setDisputeReason(e.target.value as any)}>
+                      <option value="INCORRECT_AMOUNT">Incorrect amount</option>
+                      <option value="MISSING_PAYOUT">Missing payout credit</option>
+                      <option value="DELAYED_SETTLEMENT">Delayed settlement</option>
+                      <option value="OTHER">Other inquiry</option>
+                    </select>
+                  </label>
+
+                  <label style={{ display: 'grid', gap: 4, fontSize: 11 }}>
+                    <span>Explanation & reference details</span>
+                    <textarea
+                      required
+                      minLength={5}
+                      maxLength={2000}
+                      rows={4}
+                      value={disputeDescription}
+                      onChange={(e) => setDisputeDescription(e.target.value)}
+                      placeholder="Explain the discrepancy and any supporting transaction details..."
+                      style={{ padding: '8px 10px', borderRadius: 6, border: '1px solid #ccc' }}
+                    />
+                  </label>
+
+                  <div style={{ display: 'flex', gap: 10, marginTop: 10 }}>
+                    <button className="delivery-primary" disabled={disputeDescription.trim().length < 5 || busy} style={{ flex: 1 }}>
+                      {busy ? 'Submitting…' : 'Submit dispute'}
+                    </button>
+                    <button type="button" className="delivery-secondary" onClick={() => setDisputeModalTarget(null)}>
+                      Cancel
+                    </button>
+                  </div>
+                </form>
+              </section>
+            </div>
+          )}
+        </div>
+        <nav className="delivery-bottom-nav">
+          {sidebarTabs.map((item) => (
+            <button key={item} className={tab === item ? 'active' : ''} onClick={() => navigateTo(item)}>
+              <span>{({ home: '⌂', deliveries: '▣', history: '◷', earnings: '₹', support: '?' })[item]}</span>
+              {({ home: 'Home', deliveries: 'Deliveries', history: 'History', earnings: 'Earn', support: 'Help' })[item]}
+            </button>
+          ))}
+        </nav>
+      </main>
+    </div>
+  );
 }
 
-function Empty({ title, copy, onRetry }: { title: string; copy: string; onRetry: () => void }) { return <div className="delivery-empty"><span>✓</span><b>{title}</b><p>{copy}</p><button className="delivery-secondary" onClick={onRetry}>Refresh</button></div>; }
+function Empty({ title, copy, onRetry }: { title: string; copy: string; onRetry: () => void }) {
+  return (
+    <div className="delivery-empty">
+      <span>✓</span>
+      <b>{title}</b>
+      <p>{copy}</p>
+      <button className="delivery-secondary" onClick={onRetry}>Refresh</button>
+    </div>
+  );
+}
 
 function OrderDetails({ order }: { order: Order }) {
   const pickup = order.pharmacyAssignments?.[0]?.pharmacy;
-  const pickupAddress = [pickup?.name, pickup?.area].filter(Boolean).join(', ');
+  const pickupAddress = [pickup?.name, pickup?.addressLine1, pickup?.area, pickup?.city, pickup?.state, pickup?.postalCode].filter(Boolean).join(', ');
   const dropoffAddress = [order.address?.line1, order.address?.area, order.address?.city].filter(Boolean).join(', ');
-  return <><div className="delivery-route-step"><span>1</span><div><small>PICKUP</small><b>{pickupAddress || 'Pickup details unavailable'}</b></div><a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(pickupAddress)}`} target="_blank" rel="noreferrer">Navigate ↗</a></div><div className="delivery-route-step"><span>2</span><div><small>DROP-OFF</small><b>{order.customer?.name || 'Customer'}</b><p>{dropoffAddress || 'Delivery address unavailable'}</p>{order.customer?.phone && <a href={`tel:${order.customer.phone}`}>Call customer</a>}</div><a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(dropoffAddress)}`} target="_blank" rel="noreferrer">Navigate ↗</a></div><p className="delivery-detail-foot">Order reference · {order.publicId}<br />Assigned {new Date(order.deliveryAssignments?.[0]?.assignedAt || order.createdAt).toLocaleString()}</p></>;
+
+  return (
+    <>
+      {order.requiresTemperatureControl && (
+        <div className="coldchain-badge">
+          ❄ Temperature-Controlled Delivery
+        </div>
+      )}
+      {order.handlingInstructions && (
+        <div className="handling-banner">
+          <strong>Handling Instructions:</strong> {order.handlingInstructions}
+        </div>
+      )}
+      {order.handoverTemperature !== null && order.handoverTemperature !== undefined && (
+        <div style={{ fontSize: 11, color: '#0277bd', margin: '4px 0' }}>
+          Handover recorded temp: <b>{order.handoverTemperature}°C</b>
+        </div>
+      )}
+
+      <div className="delivery-route-step">
+        <span>1</span>
+        <div>
+          <small>PICKUP</small>
+          <b>{pickupAddress || 'Pickup details unavailable'}</b>
+        </div>
+        <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(pickupAddress)}`} target="_blank" rel="noreferrer">
+          Navigate ↗
+        </a>
+      </div>
+      <div className="delivery-route-step">
+        <span>2</span>
+        <div>
+          <small>DROP-OFF</small>
+          <b>{order.customer?.name || 'Customer'}</b>
+          <p>{dropoffAddress || 'Delivery address unavailable'}</p>
+          {order.customer?.phone && <a href={`tel:${order.customer.phone}`}>Call customer</a>}
+        </div>
+        <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(dropoffAddress)}`} target="_blank" rel="noreferrer">
+          Navigate ↗
+        </a>
+      </div>
+      <p className="delivery-detail-foot">
+        Order reference · {order.publicId}<br />
+        Assigned {new Date(order.deliveryAssignments?.[0]?.assignedAt || order.createdAt).toLocaleString()}
+      </p>
+    </>
+  );
 }
 
-function OrderCard({ order, busy, tracking, onOpen, onStatus, onTrack, onDecision, history = false }: { order: Order; busy: boolean; tracking: boolean; onOpen: () => void; onStatus: (order: Order, status: 'IN_DELIVERY' | 'DELIVERED' | 'FAILED_DELIVERY') => void; onTrack: (order: Order) => void; onDecision: (order: Order, decision: 'accept' | 'reject') => void; history?: boolean }) {
+function OrderCard({
+  order,
+  busy,
+  tracking,
+  onOpen,
+  onStatus,
+  onTrack,
+  onDecision,
+  history = false,
+}: {
+  order: Order;
+  busy: boolean;
+  tracking: boolean;
+  onOpen: () => void;
+  onStatus: (order: Order, status: 'IN_DELIVERY' | 'DELIVERED' | 'FAILED_DELIVERY') => void;
+  onTrack: (order: Order) => void;
+  onDecision: (order: Order, decision: 'accept' | 'reject') => void;
+  history?: boolean;
+}) {
   const pickup = order.pharmacyAssignments?.[0]?.pharmacy;
-  const pickupAddress = [pickup?.name, pickup?.area].filter(Boolean).join(', ');
+  const pickupAddress = [pickup?.name, pickup?.addressLine1, pickup?.area, pickup?.city, pickup?.state, pickup?.postalCode].filter(Boolean).join(', ');
   const dropoffAddress = [order.address?.line1, order.address?.area, order.address?.city].filter(Boolean).join(', ');
   const assignmentStatus = order.deliveryAssignments?.[0]?.status || 'ASSIGNED';
-  return <article className="delivery-order-card"><div className="delivery-order-top"><div><span className="delivery-eyebrow">ORDER REFERENCE</span><h3>{order.publicId}</h3></div><span className={`delivery-status status-${order.status.toLowerCase()}`}>{statusLabel(order.status)}</span></div><p className="delivery-order-time">Assigned {new Date(order.deliveryAssignments?.[0]?.assignedAt || order.createdAt).toLocaleString()}</p><div className="delivery-route-summary"><div><span>PICKUP</span><b>{pickupAddress || 'Details unavailable'}</b></div><i>→</i><div><span>DROP-OFF</span><b>{dropoffAddress || 'Address unavailable'}</b></div></div><div className="delivery-card-actions"><button className="delivery-secondary" onClick={onOpen}>{history ? 'View summary' : 'View details'}</button>{!history && order.status === 'READY' && assignmentStatus === 'ASSIGNED' && <><button className="delivery-primary" disabled={busy} onClick={() => onDecision(order, 'accept')}>Accept delivery</button><button className="delivery-secondary" disabled={busy} onClick={() => onDecision(order, 'reject')}>Decline</button></>}{!history && order.status === 'READY' && assignmentStatus === 'ACCEPTED' && <button className="delivery-primary" disabled={busy} onClick={() => onStatus(order, 'IN_DELIVERY')}>Confirm pickup · Start delivery</button>}{!history && order.status === 'IN_DELIVERY' && <><button className="delivery-secondary" onClick={() => onTrack(order)}>{tracking ? 'Location sharing active' : 'Share location'}</button><button className="delivery-primary" disabled={busy} onClick={() => onStatus(order, 'DELIVERED')}>Confirm delivery</button></>}</div></article>;
+
+  return (
+    <article className="delivery-order-card">
+      <div className="delivery-order-top">
+        <div>
+          <span className="delivery-eyebrow">ORDER REFERENCE</span>
+          <h3>{order.publicId}</h3>
+        </div>
+        <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+          {order.requiresTemperatureControl && <span className="coldchain-badge">❄ Cold</span>}
+          <span className={`delivery-status status-${order.status.toLowerCase()}`}>{statusLabel(order.status)}</span>
+        </div>
+      </div>
+
+      {order.handlingInstructions && (
+        <div className="handling-banner" style={{ margin: '4px 0', padding: '6px 10px', fontSize: 10 }}>
+          <strong>Special Handling:</strong> {order.handlingInstructions}
+        </div>
+      )}
+
+      <p className="delivery-order-time">
+        Assigned {new Date(order.deliveryAssignments?.[0]?.assignedAt || order.createdAt).toLocaleString()}
+      </p>
+      <div className="delivery-route-summary">
+        <div>
+          <span>PICKUP</span>
+          <b>{pickupAddress || 'Details unavailable'}</b>
+        </div>
+        <i>→</i>
+        <div>
+          <span>DROP-OFF</span>
+          <b>{dropoffAddress || 'Address unavailable'}</b>
+        </div>
+      </div>
+      <div className="delivery-card-actions">
+        <button className="delivery-secondary" onClick={onOpen}>
+          {history ? 'View summary' : 'View details'}
+        </button>
+        {!history && order.status === 'READY' && assignmentStatus === 'ASSIGNED' && (
+          <>
+            <button className="delivery-primary" disabled={busy} onClick={() => onDecision(order, 'accept')}>
+              Accept delivery
+            </button>
+            <button className="delivery-secondary" disabled={busy} onClick={() => onDecision(order, 'reject')}>
+              Decline
+            </button>
+          </>
+        )}
+        {!history && order.status === 'READY' && ['ACCEPTED', 'ARRIVED_AT_PHARMACY'].includes(assignmentStatus) && (
+          <button className="delivery-primary" disabled={busy} onClick={() => onStatus(order, 'IN_DELIVERY')}>
+            {assignmentStatus === 'ACCEPTED' ? 'Confirm arrival at pharmacy' : 'Inspect & confirm handover'}
+          </button>
+        )}
+        {!history && order.status === 'IN_DELIVERY' && (
+          <>
+            <button className="delivery-secondary" onClick={() => onTrack(order)}>
+              {tracking ? 'Location sharing active' : 'Share location'}
+            </button>
+            <button className="delivery-primary" disabled={busy} onClick={() => onStatus(order, 'DELIVERED')}>
+              Confirm delivery
+            </button>
+          </>
+        )}
+      </div>
+    </article>
+  );
 }

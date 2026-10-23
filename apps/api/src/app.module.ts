@@ -10,6 +10,8 @@ import { JobsService } from './jobs.service';
 import { PrescriptionStorageService } from './prescription-storage.service';
 import { OnboardingDataService } from './onboarding-data.service';
 import { PartnerMessagingService } from './partner-messaging.service';
+import { OutboundOtpService } from './outbound-otp.service';
+import { PushNotificationService } from './push-notification.service';
 
 @Module({
   imports: [
@@ -72,6 +74,8 @@ import { PartnerMessagingService } from './partner-messaging.service';
     JobsService,
     PrescriptionStorageService,
     PartnerMessagingService,
+    OutboundOtpService,
+    PushNotificationService,
     {
       provide: OnboardingDataService,
       useFactory: (config: ConfigService) => new OnboardingDataService(config.getOrThrow('ONBOARDING_DATA_KEY')),

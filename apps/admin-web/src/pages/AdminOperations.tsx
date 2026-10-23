@@ -41,6 +41,7 @@ type Customer = {
   _count?: { orders: number };
 };
 type AuditEvent = { id: string; actorId: string | null; action: string; resourceType: string; resourceId: string | null; createdAt: string };
+type DeliverySupportTicket = { id: string; category: string; message: string; status: string; response?: string | null; createdAt: string; partner: { id: string; name: string; phone: string }; resourceId?: string | null };
 type Metrics = {
   total: number;
   awaiting: number;
@@ -71,7 +72,38 @@ export default function AdminOperations({
   if (page === 'Customers') return <CustomerDirectory request={request} openOrder={openOrder} />;
   if (page === 'Reports') return <Reports request={request} />;
   if (page === 'Audit log') return <AuditLog request={request} />;
+  if (page === 'Delivery support') return <DeliverySupport request={request} />;
   return null;
+}
+
+function DeliverySupport({ request }: { request: Request }) {
+  const [tickets, setTickets] = useState<DeliverySupportTicket[]>([]);
+  const [responses, setResponses] = useState<Record<string, string>>({});
+  const [error, setError] = useState('');
+  const [busyId, setBusyId] = useState('');
+  const load = async () => {
+    try { setTickets(await request<DeliverySupportTicket[]>('/admin/delivery-support')); setError(''); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not load support tickets'); }
+  };
+  useEffect(() => { void load(); }, []);
+  async function update(ticket: DeliverySupportTicket, status: 'IN_PROGRESS' | 'RESOLVED') {
+    setBusyId(ticket.id); setError('');
+    try {
+      const response = responses[ticket.id]?.trim();
+      await request(`/admin/delivery-support/${ticket.id}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ status, ...(response ? { response } : {}) }) });
+      await load();
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not update support ticket'); }
+    finally { setBusyId(''); }
+  }
+  return <section className="workspace">
+    <header className="workspace-heading"><div><span className="eyebrow">DELIVERY OPERATIONS</span><h1>Delivery support</h1><p>Review delivery partner issues and send persistent responses.</p></div><button type="button" onClick={() => void load()}>Refresh</button></header>
+    {error && <p className="error" role="alert">{error}</p>}
+    {tickets.length ? tickets.map((ticket) => <article className="panel" key={ticket.id}>
+      <div className="row-between"><div><h2>{ticket.category.replaceAll('_', ' ')}</h2><p>{ticket.partner.name} · {ticket.partner.phone} · {new Date(ticket.createdAt).toLocaleString()}</p></div><strong>{ticket.status.replaceAll('_', ' ')}</strong></div>
+      {ticket.resourceId && <p>Order reference: {ticket.resourceId}</p>}<p>{ticket.message}</p>{ticket.response && <p><strong>Previous response:</strong> {ticket.response}</p>}
+      {ticket.status !== 'RESOLVED' && <><label>Response<textarea value={responses[ticket.id] ?? ticket.response ?? ''} onChange={(event) => setResponses((current) => ({ ...current, [ticket.id]: event.target.value }))} maxLength={2000} /></label><div className="actions"><button disabled={busyId === ticket.id} onClick={() => void update(ticket, 'IN_PROGRESS')}>Save response</button><button className="primary" disabled={busyId === ticket.id} onClick={() => void update(ticket, 'RESOLVED')}>Resolve ticket</button></div></>}
+    </article>) : <div className="panel">No delivery support tickets.</div>}
+  </section>;
 }
 
 function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: string; isCreatePage: boolean; request: Request; navigate: (page: string) => void }) {

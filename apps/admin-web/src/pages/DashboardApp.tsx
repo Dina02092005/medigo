@@ -25,7 +25,7 @@ type AdminNotification = { id: string; type: string; title: string; message: str
 
 const apiUrl = import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 'http://localhost:3000/api' : '/api');
 const medigoLogo = new URL('../medigo-logo.png', import.meta.url).href;
-const adminPages = ['Dashboard', 'Orders', 'Pharmacies', 'Delivery partners', 'Medicines', 'Customers', 'Reports', 'Audit log'];
+const adminPages = ['Dashboard', 'Orders', 'Pharmacies', 'Delivery partners', 'Medicines', 'Customers', 'Delivery support', 'Reports', 'Audit log'];
 const adminInternalPages = ['Manage pharmacy access', 'Manage delivery access', 'Add pharmacy', 'Add delivery partner'];
 
 function pageSlug(page: string) {
