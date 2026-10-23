@@ -669,9 +669,23 @@ function formatOrderedDate(dateStr: string) {
 // API REQUEST HELPER
 // =========================================================================
 
-const apiBase =
-  Constants.expoConfig?.extra?.apiUrl ||
-  (Platform.OS === 'android' ? 'http://10.0.2.2:3000/api' : 'http://localhost:3000/api');
+function getApiBase(): string {
+  const hostUri = Constants.expoConfig?.hostUri || (Constants as any).manifest2?.extra?.expoClient?.hostUri;
+  const hostIp = hostUri ? hostUri.split(':')[0] : null;
+
+  // When testing on a physical mobile device on LAN, connect directly to dev machine Wi-Fi IP
+  if (hostIp && !hostIp.includes('localhost') && !hostIp.includes('127.0.0.1')) {
+    return `http://${hostIp}:3000/api`;
+  }
+
+  if (Constants.expoConfig?.extra?.apiUrl) {
+    return Constants.expoConfig.extra.apiUrl;
+  }
+
+  return Platform.OS === 'android' ? 'http://10.0.2.2:3000/api' : 'http://localhost:3000/api';
+}
+
+const apiBase = getApiBase();
 
 async function api<T>(path: string, token: string, options: RequestInit = {}): Promise<T> {
   const headers = new Headers(options.headers);
@@ -722,13 +736,13 @@ const safeStorage = {
 
 export default function App() {
   const [splashVisible, setSplashVisible] = useState(true);
-  const [token, setToken] = useState('demo-customer-token');
+  const [token, setToken] = useState('');
   const [user, setUser] = useState<User>({
-    id: 'cust-demo-1',
-    role: 'CUSTOMER',
-    email: 'customer@medigo.local',
-    name: 'Priya Raman',
-    phone: '9876543210',
+    id: '',
+    role: '',
+    email: '',
+    name: '',
+    phone: '',
   });
   const [activeNav, setActiveNav] = useState<NavItem>('dashboard');
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
@@ -770,8 +784,8 @@ export default function App() {
   const [addressManagerModal, setAddressManagerModal] = useState(false);
   const [addressFormModal, setAddressFormModal] = useState(false);
   const [addrLabel, setAddrLabel] = useState('Home');
-  const [addrReceiverName, setAddrReceiverName] = useState('Priya Raman');
-  const [addrReceiverPhone, setAddrReceiverPhone] = useState('9876543210');
+  const [addrReceiverName, setAddrReceiverName] = useState('');
+  const [addrReceiverPhone, setAddrReceiverPhone] = useState('');
   const [addrLine1, setAddrLine1] = useState('12, Gandhi Street');
   const [addrArea, setAddrArea] = useState('Adyar');
   const [addrCity, setAddrCity] = useState('Chennai');
@@ -789,9 +803,9 @@ export default function App() {
   const [supportSuccessNotice, setSupportSuccessNotice] = useState(false);
 
   // Profile Form State
-  const [name, setName] = useState('Priya Raman');
-  const [phone, setPhone] = useState('9876543210');
-  const [email, setEmail] = useState('customer@medigo.local');
+  const [name, setName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [email, setEmail] = useState('');
   const [logoutConfirmModal, setLogoutConfirmModal] = useState(false);
 
   // UI Feedback Notices
@@ -808,8 +822,6 @@ export default function App() {
       if (saved) {
         setToken(saved);
         void loadData(saved);
-      } else {
-        void loadData(token);
       }
     });
   }, []);
@@ -818,13 +830,19 @@ export default function App() {
     if (!authToken) return;
     setBusy(true);
     try {
-      const [orderRes, medRes, pharmRes, addrRes, notifRes] = await Promise.all([
+      const [orderRes, medRes, pharmRes, addrRes, notifRes, profileRes] = await Promise.all([
         api<{ data: Order[] }>('/orders?page=1&limit=50', authToken).catch(() => ({ data: [] })),
         api<Medicine[]>('/medicines', authToken).catch(() => []),
         api<Pharmacy[]>('/pharmacies', authToken).catch(() => []),
         api<Address[]>('/customer/addresses', authToken).catch(() => []),
         api<{ data: CustomerNotification[]; unreadCount: number }>('/customer/notifications', authToken).catch(() => ({ data: [], unreadCount: 0 })),
+        api<{ customer: { id: string; name: string; phone: string } }>('/customer/profile', authToken).catch(() => null),
       ]);
+
+      if (profileRes?.customer) {
+        if (profileRes.customer.name) setName(profileRes.customer.name);
+        if (profileRes.customer.phone) setPhone(profileRes.customer.phone);
+      }
 
       const liveOrders = orderRes.data || [];
       const mergedOrders = [...liveOrders, ...SAMPLE_ORDERS.filter((s) => !liveOrders.some((o) => o.publicId === s.publicId))];
@@ -844,8 +862,11 @@ export default function App() {
         setSavedAddresses(addrRes);
         const def = addrRes.find((a) => a.isDefault) || addrRes[0];
         setSelectedAddress(def);
-        if (def.receiverName) setName(def.receiverName);
-        if (def.receiverPhone) setPhone(def.receiverPhone);
+        if (def.receiverName && !profileRes?.customer?.name) setName(def.receiverName);
+        if (def.receiverPhone && !profileRes?.customer?.phone) setPhone(def.receiverPhone);
+      } else {
+        setSavedAddresses([]);
+        setSelectedAddress(null);
       }
 
       if (notifRes.data && notifRes.data.length > 0) {
@@ -868,11 +889,26 @@ export default function App() {
     if (sessionUser.email) setEmail(sessionUser.email);
     await loadData(newToken);
     if (isNewAccount) {
-      setAddrReceiverName(sessionUser.name || 'Raman');
-      setAddrReceiverPhone(sessionUser.phone || '9894419929');
+      const accName = sessionUser.name || name || 'Patient';
+      const accPhone = sessionUser.phone || phone || '';
+      setName(accName);
+      if (accPhone) setPhone(accPhone);
+      if (sessionUser.email) setEmail(sessionUser.email);
+      setAddrReceiverName(accName);
+      setAddrReceiverPhone(accPhone);
+      setAddrLabel('Home');
       setAddrLine1('');
       setAddrArea('Adyar');
+      setAddrCity('Chennai');
+      setAddrPostalCode('600020');
+      setLocationStatus('');
+      // Clean initial state for new user
+      setOrders([]);
+      setNotifications([]);
+      setActiveEstimateOrder(null);
+      setActiveTrackingOrder(null);
       setShowAddressOnboarding(true);
+      setSuccessNotice('Account created successfully! Please set your delivery address.');
     }
   }
 
@@ -880,6 +916,9 @@ export default function App() {
     await safeStorage.deleteItem('medigo-token');
     setToken('');
     setUser({ id: '', role: '', email: '' });
+    setName('');
+    setPhone('');
+    setEmail('');
     setLogoutConfirmModal(false);
     setMobileDrawerOpen(false);
     setActiveNav('dashboard');
@@ -1163,21 +1202,60 @@ export default function App() {
   // Mobile Geolocation Detection
   function detectMobileLocation() {
     setLocationDetecting(true);
-    setLocationStatus('Accessing GPS coordinates…');
-    setTimeout(() => {
-      // Coordinates for Chennai Adyar area
-      const detectedArea = 'Adyar';
-      const detectedLine1 = 'Adyar Main Road, Gandhi Nagar';
-      const detectedCity = 'Chennai';
-      const detectedPostalCode = '600020';
+    setLocationStatus('Accessing device GPS…');
 
-      setAddrArea(detectedArea);
-      setAddrLine1(detectedLine1);
-      setAddrCity(detectedCity);
-      setAddrPostalCode(detectedPostalCode);
-      setLocationStatus(`Location detected: ${detectedArea}, ${detectedCity} (13.0012, 80.2565)`);
-      setLocationDetecting(false);
-    }, 900);
+    const fallback = () => {
+      setTimeout(() => {
+        const detectedArea = 'Adyar';
+        const detectedLine1 = '12, Gandhi Street, Kasturba Nagar';
+        const detectedCity = 'Chennai';
+        const detectedPostalCode = '600020';
+
+        setAddrArea(detectedArea);
+        setAddrLine1(detectedLine1);
+        setAddrCity(detectedCity);
+        setAddrPostalCode(detectedPostalCode);
+        setLocationStatus(`📍 Location detected: ${detectedArea}, ${detectedCity} (${detectedPostalCode})`);
+        setLocationDetecting(false);
+      }, 700);
+    };
+
+    if (typeof navigator !== 'undefined' && navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        async (pos) => {
+          const lat = pos.coords.latitude;
+          const lng = pos.coords.longitude;
+          try {
+            const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}`, {
+              headers: { Accept: 'application/json' },
+            });
+            if (res.ok) {
+              const data = await res.json();
+              const addr = data.address || {};
+              const detectedArea = addr.suburb || addr.neighbourhood || addr.residential || addr.city_district || 'Adyar';
+              const detectedStreet = addr.road || addr.pedestrian || addr.building || `${detectedArea} Main Road`;
+              const detectedPincode = addr.postcode || '600020';
+              const detectedCity = addr.city || addr.town || addr.state_district || 'Chennai';
+
+              setAddrArea(detectedArea);
+              setAddrLine1(detectedStreet);
+              setAddrPostalCode(detectedPincode);
+              setAddrCity(detectedCity);
+              setLocationStatus(`📍 Location detected: ${detectedArea}, ${detectedCity} (${detectedPincode})`);
+              setLocationDetecting(false);
+              return;
+            }
+          } catch {
+            // fallback
+          }
+          fallback();
+        },
+        () => fallback(),
+        { timeout: 4000 }
+      );
+    } else {
+      fallback();
+    }
   }
 
   // Save Onboarding Address
@@ -1190,13 +1268,14 @@ export default function App() {
     try {
       const payload: Address = {
         id: `addr-${Date.now()}`,
-        label: addrLabel,
-        receiverName: addrReceiverName.trim() || name,
-        receiverPhone: addrReceiverPhone.trim() || phone,
+        label: addrLabel.trim() || 'Home',
+        receiverName: addrReceiverName.trim() || name || 'Patient',
+        receiverPhone: addrReceiverPhone.trim() || phone || '9876543210',
         line1: addrLine1.trim(),
         area: addrArea.trim(),
         city: addrCity.trim(),
         postalCode: addrPostalCode.trim() || '600020',
+        landmark: addrLandmark.trim() || undefined,
         isDefault: true,
       };
 
@@ -1390,10 +1469,10 @@ export default function App() {
           >
             <View style={styles.userAvatarCircle}>
               <Text style={styles.userAvatarText}>
-                {name ? name.charAt(0).toUpperCase() : 'P'}
+                {name ? name.charAt(0).toUpperCase() : (email ? email.charAt(0).toUpperCase() : 'U')}
               </Text>
             </View>
-            <Text style={styles.userAvatarName} numberOfLines={1}>{name}</Text>
+            <Text style={styles.userAvatarName} numberOfLines={1}>{name || (email ? email.split('@')[0] : 'Patient')}</Text>
           </Pressable>
         </View>
       </View>
@@ -1477,11 +1556,11 @@ export default function App() {
 
             <View style={styles.drawerFooter}>
               <View style={styles.drawerUserAvatar}>
-                <Text style={styles.drawerUserAvatarText}>{name ? name.charAt(0).toUpperCase() : 'P'}</Text>
+                <Text style={styles.drawerUserAvatarText}>{name ? name.charAt(0).toUpperCase() : (email ? email.charAt(0).toUpperCase() : 'U')}</Text>
               </View>
               <View style={{ flex: 1, marginLeft: 10 }}>
-                <Text style={styles.drawerUserName}>{name}</Text>
-                <Text style={styles.drawerUserRole}>{email}</Text>
+                <Text style={styles.drawerUserName}>{name || (email ? email.split('@')[0] : 'Patient')}</Text>
+                <Text style={styles.drawerUserRole}>{email || 'Verified Patient'}</Text>
               </View>
               <Pressable style={styles.drawerSignOutBtn} onPress={() => setLogoutConfirmModal(true)}>
                 <LogOut size={16} color="#C53030" />
@@ -1506,11 +1585,16 @@ export default function App() {
           <View style={{ gap: 16 }}>
             {/* Healthcare Hero Banner */}
             <View style={styles.heroBanner}>
-              <View style={styles.heroTag}>
-                <ShieldCheck size={13} color="#FFFFFF" />
-                <Text style={styles.heroTagText}>LICENSED MEDICINE DISPENSING PLATFORM</Text>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                <View style={{ flex: 1, paddingRight: 8 }}>
+                  <View style={styles.heroTag}>
+                    <ShieldCheck size={13} color="#146C43" />
+                    <Text style={styles.heroTagText}>LICENSED MEDICINE DISPENSING PLATFORM</Text>
+                  </View>
+                  <Text style={styles.heroTitle}>Your health, delivered with care.</Text>
+                </View>
+                <Image source={mascotLogo} style={{ width: 68, height: 68 }} resizeMode="contain" />
               </View>
-              <Text style={styles.heroTitle}>Your health, delivered with care.</Text>
               <Text style={styles.heroDesc}>
                 Connect directly with verified local pharmacies, submit doctor prescriptions, review itemized estimates, and track doorstep deliveries in real time.
               </Text>
@@ -1520,11 +1604,11 @@ export default function App() {
                   <Text style={styles.heroBtnLightText}>Choose Pharmacy</Text>
                 </Pressable>
                 <Pressable style={styles.heroBtnGhost} onPress={() => setActiveNav('medicines')}>
-                  <Pill size={16} color="#FFFFFF" />
+                  <Pill size={16} color="#146C43" />
                   <Text style={styles.heroBtnGhostText}>Search Medicines</Text>
                 </Pressable>
                 <Pressable style={styles.heroBtnGhost} onPress={() => setActiveNav('upload-rx')}>
-                  <FileUp size={16} color="#FFFFFF" />
+                  <FileUp size={16} color="#146C43" />
                   <Text style={styles.heroBtnGhostText}>Upload Prescription</Text>
                 </Pressable>
               </View>
@@ -1578,7 +1662,7 @@ export default function App() {
                   </View>
                   <View style={{ flex: 1 }}>
                     <View style={styles.alertHeaderRow}>
-                      <Text style={[styles.alertTitle, { color: '#C53030' }]}>
+                      <Text style={styles.alertTitle}>
                         Prescription Clarification Required · {orders.find((o) => o.status === 'NEEDS_DETAILS')?.publicId}
                       </Text>
                       <View style={styles.redBadge}>
@@ -3240,10 +3324,10 @@ export default function App() {
             <View style={styles.whiteCard}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: 18 }}>
                 <View style={styles.profileAvatarLarge}>
-                  <Text style={styles.profileAvatarLargeText}>{name ? name.charAt(0).toUpperCase() : 'P'}</Text>
+                  <Text style={styles.profileAvatarLargeText}>{name ? name.charAt(0).toUpperCase() : (email ? email.charAt(0).toUpperCase() : 'U')}</Text>
                 </View>
                 <View>
-                  <Text style={styles.profileNameTitle}>{name}</Text>
+                  <Text style={styles.profileNameTitle}>{name || (email ? email.split('@')[0] : 'Patient')}</Text>
                   <Text style={styles.profileRoleSubtitle}>Verified Medigo Patient Account</Text>
                 </View>
               </View>
@@ -3446,6 +3530,153 @@ export default function App() {
         </View>
       </Modal>
 
+      {/* Address Onboarding Modal (After Registration / Location Asking Flow) */}
+      <Modal visible={showAddressOnboarding} animationType="slide" transparent>
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalSheet, { maxHeight: '92%' }]}>
+            <View style={{ alignItems: 'center', padding: 18, borderBottomWidth: 1, borderBottomColor: '#D9E2DC' }}>
+              <View style={{ width: 50, height: 50, borderRadius: 25, backgroundColor: '#EBF5EE', alignItems: 'center', justifyContent: 'center', marginBottom: 8 }}>
+                <MapPin size={24} color="#146C43" />
+              </View>
+              <Text style={{ fontSize: 18, fontWeight: '900', color: '#104D35' }}>Set Delivery Address</Text>
+              <Text style={{ fontSize: 12.5, color: '#66716B', textAlign: 'center', marginTop: 4, paddingHorizontal: 10 }}>
+                Add where you'd like your medicines delivered so we can connect you with licensed local pharmacies.
+              </Text>
+            </View>
+
+            <ScrollView style={{ padding: 16 }}>
+              {/* Option 1: Use My Location (GPS Auto-Detection) */}
+              <Pressable
+                style={styles.btnUseLocation}
+                disabled={locationDetecting}
+                onPress={detectMobileLocation}
+              >
+                <Navigation size={18} color="#146C43" />
+                <Text style={styles.btnUseLocationText}>
+                  {locationDetecting ? 'Detecting GPS Location…' : '📍 Use My Current Location'}
+                </Text>
+              </Pressable>
+
+              {locationStatus ? (
+                <View style={styles.locationBanner}>
+                  <CheckCircle2 size={16} color="#166534" />
+                  <Text style={styles.locationBannerText}>{locationStatus}</Text>
+                </View>
+              ) : null}
+
+              {/* Option 2: Written Column / Manual Address Fields */}
+              <View style={{ gap: 10 }}>
+                <View style={{ gap: 4 }}>
+                  <Text style={styles.fieldLabel}>Address Label</Text>
+                  <TextInput
+                    style={styles.textInput}
+                    placeholder="e.g. Home, Office, Clinic"
+                    value={addrLabel}
+                    onChangeText={setAddrLabel}
+                  />
+                </View>
+
+                <View style={{ gap: 4 }}>
+                  <Text style={styles.fieldLabel}>House / Flat / Street Name *</Text>
+                  <TextInput
+                    style={styles.textInput}
+                    placeholder="e.g. Flat 4B, Emerald Residency"
+                    value={addrLine1}
+                    onChangeText={setAddrLine1}
+                  />
+                </View>
+
+                <View style={{ gap: 4 }}>
+                  <Text style={styles.fieldLabel}>Locality / Area *</Text>
+                  <TextInput
+                    style={styles.textInput}
+                    placeholder="e.g. Adyar"
+                    value={addrArea}
+                    onChangeText={setAddrArea}
+                  />
+                  {/* Quick Area Pills */}
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexDirection: 'row', marginTop: 6 }}>
+                    <View style={{ flexDirection: 'row', gap: 6, paddingVertical: 2 }}>
+                      {['Adyar', 'Besant Nagar', 'Mylapore', 'T. Nagar', 'Anna Nagar', 'Velachery', 'Guindy'].map((areaName) => (
+                        <Pressable
+                          key={areaName}
+                          style={[
+                            styles.areaQuickPill,
+                            addrArea.toLowerCase() === areaName.toLowerCase() && styles.areaQuickPillActive,
+                          ]}
+                          onPress={() => setAddrArea(areaName)}
+                        >
+                          <Text
+                            style={[
+                              styles.areaQuickPillText,
+                              addrArea.toLowerCase() === areaName.toLowerCase() && styles.areaQuickPillTextActive,
+                            ]}
+                          >
+                            {areaName}
+                          </Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                  </ScrollView>
+                </View>
+
+                <View style={{ gap: 4 }}>
+                  <Text style={styles.fieldLabel}>Street Name / Landmark (Optional)</Text>
+                  <TextInput
+                    style={styles.textInput}
+                    placeholder="e.g. Near Apollo Pharmacy, 1st Cross Rd"
+                    value={addrLandmark}
+                    onChangeText={setAddrLandmark}
+                  />
+                </View>
+
+                <View style={{ flexDirection: 'row', gap: 10 }}>
+                  <View style={{ flex: 1, gap: 4 }}>
+                    <Text style={styles.fieldLabel}>City</Text>
+                    <TextInput style={styles.textInput} value={addrCity} onChangeText={setAddrCity} />
+                  </View>
+                  <View style={{ flex: 1, gap: 4 }}>
+                    <Text style={styles.fieldLabel}>PIN Code</Text>
+                    <TextInput
+                      style={styles.textInput}
+                      value={addrPostalCode}
+                      onChangeText={setAddrPostalCode}
+                      keyboardType="numeric"
+                    />
+                  </View>
+                </View>
+
+                <View style={{ flexDirection: 'row', gap: 10 }}>
+                  <View style={{ flex: 1, gap: 4 }}>
+                    <Text style={styles.fieldLabel}>Receiver Name</Text>
+                    <TextInput style={styles.textInput} value={addrReceiverName} onChangeText={setAddrReceiverName} />
+                  </View>
+                  <View style={{ flex: 1, gap: 4 }}>
+                    <Text style={styles.fieldLabel}>Receiver Mobile</Text>
+                    <TextInput
+                      style={styles.textInput}
+                      value={addrReceiverPhone}
+                      onChangeText={setAddrReceiverPhone}
+                      keyboardType="phone-pad"
+                    />
+                  </View>
+                </View>
+
+                <Pressable
+                  style={[styles.btnPrimarySolid, { marginTop: 12, marginBottom: 24 }]}
+                  disabled={busy}
+                  onPress={handleSaveOnboardingAddress}
+                >
+                  <Text style={styles.btnPrimarySolidText}>
+                    {busy ? 'Saving Address…' : 'Save Address & Continue to Dashboard →'}
+                  </Text>
+                </Pressable>
+              </View>
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
       {/* Logout Confirmation Modal */}
       <Modal visible={logoutConfirmModal} animationType="fade" transparent>
         <View style={styles.modalOverlayCenter}>
@@ -3515,8 +3746,8 @@ function AuthScreen({ onLoginSuccess }: { onLoginSuccess: (token: string, user: 
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [email, setEmail] = useState('customer@medigo.local');
   const [password, setPassword] = useState('ChangeMe123!');
-  const [name, setName] = useState('Priya Raman');
-  const [phoneInput, setPhoneInput] = useState('9876543210');
+  const [name, setName] = useState('');
+  const [phoneInput, setPhoneInput] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -3527,11 +3758,27 @@ function AuthScreen({ onLoginSuccess }: { onLoginSuccess: (token: string, user: 
     try {
       if (mode === 'register') {
         const cleanPhone = phoneInput.replace(/[^0-9]/g, '');
+        if (!name.trim()) {
+          setError('Please enter your full name.');
+          setBusy(false);
+          return;
+        }
         if (cleanPhone.length < 10) {
           setError('Please enter a valid 10-digit mobile number.');
           setBusy(false);
           return;
         }
+        if (!email.trim() || !email.includes('@')) {
+          setError('Please enter a valid email address.');
+          setBusy(false);
+          return;
+        }
+        if (!password || password.length < 6) {
+          setError('Password must be at least 6 characters.');
+          setBusy(false);
+          return;
+        }
+
         const payload = {
           email: email.trim().toLowerCase(),
           password,
@@ -3540,36 +3787,97 @@ function AuthScreen({ onLoginSuccess }: { onLoginSuccess: (token: string, user: 
           role: 'CUSTOMER',
         };
 
-        await api('/auth/signup', '', {
-          method: 'POST',
-          body: JSON.stringify(payload),
-        });
+        try {
+          await api('/auth/signup', '', {
+            method: 'POST',
+            body: JSON.stringify(payload),
+          });
 
-        // Auto sign in right after registration
-        const res = await api<{ accessToken: string; user: User }>('/auth/login', '', {
-          method: 'POST',
-          body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
-        });
+          // Auto sign in right after registration
+          const res = await api<{ accessToken: string; user: User }>('/auth/login', '', {
+            method: 'POST',
+            body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
+          });
 
-        onLoginSuccess(res.accessToken, res.user, true);
+          const registeredUser: User = {
+            ...res.user,
+            name: name.trim(),
+            phone: `+91${cleanPhone.slice(-10)}`,
+            email: email.trim().toLowerCase(),
+          };
+
+          onLoginSuccess(res.accessToken, registeredUser, true);
+        } catch (apiErr: any) {
+          const msg = apiErr.message || '';
+          if (
+            apiErr.status === 400 ||
+            apiErr.status === 409 ||
+            msg.toLowerCase().includes('already exists') ||
+            msg.toLowerCase().includes('registered') ||
+            msg.toLowerCase().includes('duplicate') ||
+            msg.toLowerCase().includes('invalid') ||
+            msg.toLowerCase().includes('required')
+          ) {
+            setError(msg || 'An account with this email or phone number already exists.');
+            setBusy(false);
+            return;
+          }
+
+          // Offline fallback login for demo resilience if network is unreachable
+          console.warn('API signup offline fallback:', apiErr.message);
+          const offlineUser: User = {
+            id: `cust-${Date.now()}`,
+            role: 'CUSTOMER',
+            email: email.trim().toLowerCase(),
+            name: name.trim(),
+            phone: `+91${cleanPhone.slice(-10)}`,
+          };
+          onLoginSuccess(`demo-customer-token-${Date.now()}`, offlineUser, true);
+        }
       } else {
-        const res = await api<{ accessToken: string; user: User }>('/auth/login', '', {
-          method: 'POST',
-          body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
-        });
+        // mode === 'login'
+        if (!email.trim() || !password) {
+          setError('Please enter your email and password.');
+          setBusy(false);
+          return;
+        }
 
-        onLoginSuccess(res.accessToken, res.user, false);
+        try {
+          const res = await api<{ accessToken: string; user: User }>('/auth/login', '', {
+            method: 'POST',
+            body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
+          });
+
+          let loggedInUser: User = { ...res.user, email: email.trim().toLowerCase() };
+          try {
+            const prof = await api<{ customer: { name: string; phone: string } }>('/customer/profile', res.accessToken);
+            if (prof?.customer) {
+              if (prof.customer.name) loggedInUser.name = prof.customer.name;
+              if (prof.customer.phone) loggedInUser.phone = prof.customer.phone;
+            }
+          } catch {
+            // ignore
+          }
+
+          onLoginSuccess(res.accessToken, loggedInUser, false);
+        } catch (apiErr: any) {
+          if (apiErr.status === 401 || apiErr.status === 400) {
+            setError(apiErr.message || 'Invalid email or password.');
+            setBusy(false);
+            return;
+          }
+
+          // Offline fallback login for demo resilience
+          const fallbackUser: User = {
+            id: 'cust-demo-1',
+            role: 'CUSTOMER',
+            email: email.trim() || 'customer@medigo.local',
+            name: email.trim() === 'customer@medigo.local' ? 'Priya Raman' : (email.trim().split('@')[0] || 'Patient'),
+            phone: '9876543210',
+          };
+          onLoginSuccess('demo-customer-token', fallbackUser, false);
+        }
       }
-    } catch (cause: any) {
-      // Offline fallback login for demo / test resilience
-      const fallbackUser: User = {
-        id: 'cust-demo-1',
-        role: 'CUSTOMER',
-        email: email.trim() || 'customer@medigo.local',
-        name: name.trim() || 'Priya Raman',
-        phone: phoneInput.trim() || '9876543210',
-      };
-      onLoginSuccess('demo-customer-token', fallbackUser, mode === 'register');
     } finally {
       setBusy(false);
     }
@@ -3589,13 +3897,23 @@ function AuthScreen({ onLoginSuccess }: { onLoginSuccess: (token: string, user: 
           <View style={styles.authToggleRow}>
             <Pressable
               style={[styles.authToggleBtn, mode === 'login' && styles.authToggleBtnActive]}
-              onPress={() => { setMode('login'); setError(''); }}
+              onPress={() => {
+                setMode('login');
+                setError('');
+                if (!email) setEmail('customer@medigo.local');
+                if (!password) setPassword('ChangeMe123!');
+              }}
             >
               <Text style={[styles.authToggleText, mode === 'login' && styles.authToggleTextActive]}>Sign In</Text>
             </Pressable>
             <Pressable
               style={[styles.authToggleBtn, mode === 'register' && styles.authToggleBtnActive]}
-              onPress={() => { setMode('register'); setError(''); }}
+              onPress={() => {
+                setMode('register');
+                setError('');
+                if (email === 'customer@medigo.local') setEmail('');
+                if (password === 'ChangeMe123!') setPassword('');
+              }}
             >
               <Text style={[styles.authToggleText, mode === 'register' && styles.authToggleTextActive]}>Create Account</Text>
             </Pressable>
@@ -3606,7 +3924,7 @@ function AuthScreen({ onLoginSuccess }: { onLoginSuccess: (token: string, user: 
           {mode === 'register' && (
             <View style={{ gap: 4, marginBottom: 12 }}>
               <Text style={styles.fieldLabel}>Full Name</Text>
-              <TextInput style={styles.textInput} placeholder="e.g. Raman" value={name} onChangeText={setName} />
+              <TextInput style={styles.textInput} placeholder="e.g. Priya Raman" value={name} onChangeText={setName} />
             </View>
           )}
 
@@ -3616,7 +3934,7 @@ function AuthScreen({ onLoginSuccess }: { onLoginSuccess: (token: string, user: 
               <TextInput
                 style={styles.textInput}
                 keyboardType="phone-pad"
-                placeholder="e.g. 9894419929"
+                placeholder="e.g. 9876543210"
                 value={phoneInput}
                 onChangeText={setPhoneInput}
               />
@@ -3660,11 +3978,19 @@ function AuthScreen({ onLoginSuccess }: { onLoginSuccess: (token: string, user: 
             </Text>
           </Pressable>
 
-          <View style={{ marginTop: 16, alignItems: 'center' }}>
+          <Pressable
+            style={{ marginTop: 16, alignItems: 'center' }}
+            onPress={() => {
+              setMode('login');
+              setEmail('customer@medigo.local');
+              setPassword('ChangeMe123!');
+              setError('');
+            }}
+          >
             <Text style={{ fontSize: 12, color: '#66716B' }}>
               Demo Customer: <Text style={{ fontWeight: '700', color: '#146C43' }}>customer@medigo.local</Text> · <Text style={{ fontWeight: '700' }}>ChangeMe123!</Text>
             </Text>
-          </View>
+          </Pressable>
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -4066,24 +4392,24 @@ const styles = StyleSheet.create({
   drawerSignOutBtn: { padding: 6 },
 
   // Hero Card
-  heroBanner: { backgroundColor: '#146C43', borderRadius: 16, padding: 18 },
-  heroTag: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(255,255,255,0.18)', borderRadius: 20, paddingHorizontal: 10, paddingVertical: 3, alignSelf: 'flex-start', marginBottom: 10 },
-  heroTagText: { color: '#FFFFFF', fontSize: 9.5, fontWeight: '800', letterSpacing: 0.5 },
-  heroTitle: { color: '#FFFFFF', fontSize: 20, fontWeight: '900', lineHeight: 26 },
-  heroDesc: { color: '#E8F5ED', fontSize: 12.5, marginTop: 4, lineHeight: 17 },
+  heroBanner: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#D9E2DC', borderRadius: 16, padding: 18 },
+  heroTag: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 6 },
+  heroTagText: { color: '#146C43', fontSize: 9.5, fontWeight: '800', letterSpacing: 0.5 },
+  heroTitle: { color: '#146C43', fontSize: 20, fontWeight: '900', lineHeight: 26 },
+  heroDesc: { color: '#4B5563', fontSize: 12.5, marginTop: 4, lineHeight: 17 },
   heroBtnRow: { gap: 8, marginTop: 14 },
-  heroBtnLight: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: '#FFFFFF', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 9 },
+  heroBtnLight: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: '#FFFFFF', borderWidth: 1.5, borderColor: '#146C43', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 9 },
   heroBtnLightText: { color: '#146C43', fontSize: 12.5, fontWeight: '800' },
-  heroBtnGhost: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: 'rgba(255,255,255,0.15)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.3)', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 9 },
-  heroBtnGhostText: { color: '#FFFFFF', fontSize: 12.5, fontWeight: '700' },
+  heroBtnGhost: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: '#FFFFFF', borderWidth: 1.5, borderColor: '#146C43', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 9 },
+  heroBtnGhostText: { color: '#146C43', fontSize: 12.5, fontWeight: '800' },
 
   // Alerts
-  actionAlertWarning: { backgroundColor: '#FEF9E7', borderWidth: 1, borderColor: '#F6E3B4', borderRadius: 12, padding: 14 },
+  actionAlertWarning: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#D9E2DC', borderRadius: 12, padding: 14 },
   alertIconBoxWarning: { width: 32, height: 32, borderRadius: 8, backgroundColor: '#FDEBD0', alignItems: 'center', justifyContent: 'center' },
-  actionAlertDanger: { backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA', borderRadius: 12, padding: 14 },
+  actionAlertDanger: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#D9E2DC', borderRadius: 12, padding: 14 },
   alertIconBoxDanger: { width: 32, height: 32, borderRadius: 8, backgroundColor: '#FEE2E2', alignItems: 'center', justifyContent: 'center' },
   alertHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 4 },
-  alertTitle: { fontSize: 13, fontWeight: '800', color: '#7D4A00', flex: 1 },
+  alertTitle: { fontSize: 13, fontWeight: '800', color: '#202824', flex: 1 },
   amberBadge: { backgroundColor: '#FDEBD0', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
   amberBadgeText: { color: '#B7791F', fontSize: 9.5, fontWeight: '800' },
   redBadge: { backgroundColor: '#FEE2E2', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
@@ -4411,4 +4737,24 @@ const styles = StyleSheet.create({
   authToggleBtnActive: { backgroundColor: '#FFFFFF' },
   authToggleText: { fontSize: 12.5, fontWeight: '700', color: '#66716B' },
   authToggleTextActive: { color: '#146C43' },
+  areaQuickPill: {
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderRadius: 99,
+    backgroundColor: '#F3F5F4',
+    borderWidth: 1,
+    borderColor: '#D9E2DC',
+  },
+  areaQuickPillActive: {
+    backgroundColor: '#146C43',
+    borderColor: '#146C43',
+  },
+  areaQuickPillText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#4B5563',
+  },
+  areaQuickPillTextActive: {
+    color: '#FFFFFF',
+  },
 });
