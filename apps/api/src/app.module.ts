@@ -15,8 +15,15 @@ import { PartnerMessagingService } from './partner-messaging.service';
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
-      envFilePath: ['../../.env', '.env'],
-      validate: (env) => {
+      envFilePath: ['../../.env', '../.env', '.env', '.env.local'],
+      validate: (rawEnv) => {
+        const env = { ...rawEnv };
+        if (!env.ONBOARDING_DATA_KEY && env.NODE_ENV !== 'production') {
+          env.ONBOARDING_DATA_KEY = 'BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=';
+        }
+        if (!process.env.ONBOARDING_DATA_KEY && env.ONBOARDING_DATA_KEY) {
+          process.env.ONBOARDING_DATA_KEY = env.ONBOARDING_DATA_KEY;
+        }
         const onboardingKey = env.ONBOARDING_DATA_KEY;
         if (
           !onboardingKey ||
