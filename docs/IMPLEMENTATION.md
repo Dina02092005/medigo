@@ -11,6 +11,11 @@
 - The portal has a branded split-screen sign-in. Customers can self-register; administrators create pharmacy and delivery-partner records with business, license, contact, location, tax, and vehicle details. PAN, identity-document references, and driving-license references are encrypted with AES-256-GCM before database storage.
 - In-process mock webhook event handling. WhatsApp webhook verify-token handshake and HMAC SHA-256 request signature validation when live mode is selected.
 - Persisted per-admin notifications for customer orders, delivery dispatch/delivery exceptions, and explicit delivery-partner sign-out. The admin web polls for updates every 15 seconds; sign-out events require the partner to use the app's sign-out action.
+- Persistent delivery-partner notifications for dispatch and assignment changes, with partner-scoped read APIs and web/mobile polling.
+- Serialized delivery assignment and availability changes, separate accepted/arrived/picked-up states, persisted delivery attempts, and reason-coded failed deliveries.
+- Delivery completion requires a server-verified 6-digit customer code. The API stores a salted hash and encrypted code, expires it after ten minutes, and limits verification to five attempts. Authenticated customer apps can retrieve the code while the order is out for delivery; the API does not send delivery codes over SMS or WhatsApp.
+- Damaged or missing packages require a partner-recorded return and pharmacy disposition before the API permits redispatch. Delivery partners cannot clear returned packages for resale or dispatch.
+- Delivery partner support tickets and admin response/status APIs. A delivery earnings ledger creates one auditable, pending-manual-settlement credit for each completed delivery when `DELIVERY_EARNING_PER_COMPLETED_ORDER` is configured. It never marks a payout complete without a confirmed settlement record.
 - Local development requires PostgreSQL only; API and web app run directly with Node.js.
 
 ## Deliberate MVP limits
@@ -40,6 +45,8 @@ Set `WHATSAPP_ADAPTER=meta`, `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET`, `WH
 
 `apps/mobile/delivery` is an Expo SDK 58 / React Native 0.88 TypeScript application. It uses TanStack Query for API state, SecureStore for the bearer token, NetInfo for connection indication, and Expo Location/TaskManager for active-delivery GPS. The mobile and delivery web portals retain the existing API-backed assignment, status, maps, and tracking workflows. The delivery profile endpoint returns only the authenticated partner's ID, name, phone, email, and active state.
 
+Set `DELIVERY_EARNING_PER_COMPLETED_ORDER` on the API to a positive decimal amount to activate credits (for example, `45.00`). Each successful code-verified completion then creates one database ledger row in `PENDING_MANUAL_SETTLEMENT`; no payout provider is implied or simulated.
+
 Configuration: set `EXPO_PUBLIC_API_URL` in the root `.env` before starting Metro or building. Optional `EXPO_PUBLIC_LOCATION_INTERVAL_MS` (10,000–120,000; default 20,000) and `EXPO_PUBLIC_LOCATION_DISTANCE_METERS` (25–250; default 75) tune best-effort location update frequency. Android emulator default: `http://10.0.2.2:3000/api`; physical-device development requires a LAN-reachable API URL. Production must use an HTTPS API URL. The Android network-security config permits cleartext only to the configured HTTP API host and rejects other cleartext hosts. Never put API server credentials in the app configuration.
 
 The current pharmacy schema stores a pharmacy name and area, but no street address or coordinates. Pickup map handoff therefore opens the pharmacy area as a search and may require dispatch or pharmacy staff to provide the exact location.
@@ -48,7 +55,7 @@ Build/install a release variant with `npm run android:delivery` (Android Studio 
 
 The app queues at most 20 location points for up to one hour and retries them on later task runs. It first revalidates the order assignment; a 401/404 response stops the task and discards the queue. API location records do not currently support idempotency keys, so a timeout after server acceptance can lead to a duplicate when retrying. Updates are best-effort; force-stop, reboot, permission revocation, GPS loss, network loss, and battery restrictions may pause or stop them. Physical-device testing is still required for foreground, minimized, locked-screen, offline, denied-permission, disabled-GPS, battery-restricted, completion, and reassignment scenarios.
 
-The existing backend does not implement arrival actions, pickup handover codes/QR, delivery OTP, delivery instructions, distance/ETA, customer-unavailable workflow, notification registration or push delivery, or assignment-cancellation notifications. The clients do not fabricate those actions. Delivery completion is a manual handoff confirmation backed by the existing status endpoint. The web portal remains available and shares the supported workflow; browser location is foreground-only and requires HTTPS (or localhost).
+Delivery codes are shown inside the authenticated customer apps. WhatsApp-only customers cannot receive a code until an outbound WhatsApp or SMS provider is configured; delivery completion for those orders therefore remains unavailable through code verification. Push notification delivery is not configured, though notification records persist and clients refetch. Delivery instructions, distance/ETA, browser location beyond the active session, durable location-update idempotency, and physical-device delivery workflow testing remain outstanding. The web portal uses the shared API and browser location requires HTTPS (or localhost).
 
 ## Backups and production
 

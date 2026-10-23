@@ -1421,6 +1421,7 @@ export default function CustomerPortal() {
                 setActiveNav('payments');
               }}
               onReorder={handleReorder}
+              onRequestDeliveryCode={(orderId) => request<{ code: string; expiresAt: string }>(`/customer/orders/${orderId}/delivery-code`, token, { method: 'POST', body: '{}' })}
             />
           )}
 

@@ -17,6 +17,7 @@ export interface OrdersProps {
   onTrackOrder: (order: Order) => void;
   onViewReceipt: (order: Order) => void;
   onReorder: (order: Order) => void;
+  onRequestDeliveryCode: (orderId: string) => Promise<{ code: string; expiresAt: string }>;
 }
 
 export const Orders: React.FC<OrdersProps> = ({
@@ -27,8 +28,24 @@ export const Orders: React.FC<OrdersProps> = ({
   onTrackOrder,
   onViewReceipt,
   onReorder,
+  onRequestDeliveryCode,
 }) => {
   const [orderHistoryFilter, setOrderHistoryFilter] = useState<'ALL' | 'ACTIVE' | 'DELIVERED' | 'CANCELLED'>('ALL');
+  const [deliveryCode, setDeliveryCode] = useState('');
+  const [deliveryCodeExpiry, setDeliveryCodeExpiry] = useState('');
+  const [deliveryCodeError, setDeliveryCodeError] = useState('');
+
+  async function requestDeliveryCode() {
+    if (!activeTrackingOrder) return;
+    setDeliveryCodeError('');
+    try {
+      const result = await onRequestDeliveryCode(activeTrackingOrder.id);
+      setDeliveryCode(result.code);
+      setDeliveryCodeExpiry(result.expiresAt);
+    } catch (error) {
+      setDeliveryCodeError(error instanceof Error ? error.message : 'Could not load the delivery code.');
+    }
+  }
 
   const filteredOrders = useMemo(() => {
     return orders.filter((o) => {
@@ -135,6 +152,17 @@ export const Orders: React.FC<OrdersProps> = ({
             );
           })}
         </div>
+
+        {activeTrackingOrder.status === 'IN_DELIVERY' && (
+          <section style={{ background: '#fff', border: '1px solid var(--color-border)', borderRadius: 14, padding: 20, marginBottom: 20 }}>
+            <h3 style={{ marginTop: 0 }}>Delivery handoff code</h3>
+            <p>Show this code to your delivery partner when your order arrives. It expires after 10 minutes.</p>
+            {deliveryCode ? <strong style={{ display: 'block', fontSize: 30, letterSpacing: 8, color: 'var(--color-primary)' }}>{deliveryCode}</strong> : null}
+            {deliveryCodeExpiry ? <small>Expires {new Date(deliveryCodeExpiry).toLocaleTimeString()}</small> : null}
+            {deliveryCodeError ? <p role="alert" style={{ color: '#b42318' }}>{deliveryCodeError}</p> : null}
+            <button type="button" className="btn-primary" onClick={() => void requestDeliveryCode()}>{deliveryCode ? 'Show delivery code' : 'Get delivery code'}</button>
+          </section>
+        )}
 
         {/* Delivery Partner Details Card */}
         {activeTrackingOrder.deliveryAssignments?.[0] && (
