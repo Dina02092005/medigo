@@ -102,7 +102,7 @@ export const Requests: React.FC<RequestsProps> = ({
         {/* 1. Selected Pharmacy Card */}
         <div style={{ backgroundColor: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 14, padding: 18, marginBottom: 16 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-            <span style={{ fontSize: 11, fontWeight: 800, color: 'var(--color-primary)', letterSpacing: 0.5 }}>FULFILLING PHARMACY</span>
+            <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--color-primary)', letterSpacing: 0.5 }}>FULFILLING PHARMACY</span>
             <button
               type="button"
               style={{ background: 'none', border: 'none', color: 'var(--color-primary)', fontWeight: 700, fontSize: 12.5, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4 }}
@@ -126,7 +126,7 @@ export const Requests: React.FC<RequestsProps> = ({
         {/* 2. Delivery Address Card */}
         <div style={{ backgroundColor: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 14, padding: 18, marginBottom: 16 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-            <span style={{ fontSize: 11, fontWeight: 800, color: 'var(--color-primary)', letterSpacing: 0.5 }}>DELIVERY DESTINATION</span>
+            <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--color-primary)', letterSpacing: 0.5 }}>DELIVERY DESTINATION</span>
             <button
               type="button"
               style={{ background: 'none', border: 'none', color: 'var(--color-primary)', fontWeight: 700, fontSize: 12.5, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4 }}
@@ -153,7 +153,7 @@ export const Requests: React.FC<RequestsProps> = ({
         {/* 3. Requested Items Table */}
         <div style={{ backgroundColor: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 14, padding: 18, marginBottom: 16 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-            <h3 style={{ margin: 0, fontSize: 15, fontWeight: 800 }}>Requested Medications</h3>
+            <h3 style={{ margin: 0, fontSize: 15, fontWeight: 600 }}>Requested Medications</h3>
             <button
               type="button"
               style={{ background: 'none', border: 'none', color: 'var(--color-primary)', fontWeight: 700, fontSize: 12.5, cursor: 'pointer' }}
@@ -214,7 +214,7 @@ export const Requests: React.FC<RequestsProps> = ({
         {prescriptionFile && (
           <div style={{ backgroundColor: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 14, padding: 18, marginBottom: 16 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-              <span style={{ fontSize: 11, fontWeight: 800, color: 'var(--color-primary)', letterSpacing: 0.5 }}>ATTACHED PRESCRIPTION</span>
+              <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--color-primary)', letterSpacing: 0.5 }}>ATTACHED PRESCRIPTION</span>
               <button
                 type="button"
                 style={{ background: 'none', border: 'none', color: 'var(--color-primary)', fontWeight: 700, fontSize: 12.5, cursor: 'pointer' }}
@@ -313,7 +313,7 @@ export const Requests: React.FC<RequestsProps> = ({
 
         {/* Itemized Medicine Breakdown Table */}
         <div style={{ backgroundColor: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 14, padding: 20, marginBottom: 20 }}>
-          <h3 style={{ margin: '0 0 14px', fontSize: 16, fontWeight: 800 }}>Itemized Medicine Quotes & Alternatives</h3>
+          <h3 style={{ margin: '0 0 14px', fontSize: 16, fontWeight: 600 }}>Itemized Medicine Quotes & Alternatives</h3>
 
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
             <thead>
@@ -338,12 +338,12 @@ export const Requests: React.FC<RequestsProps> = ({
                       <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                         <strong>{item.description}</strong>
                         {isAlternative && (
-                          <span style={{ fontSize: 10, background: '#fef3c7', color: '#92400e', padding: '1px 6px', borderRadius: 4, fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                          <span style={{ fontSize: 10, background: '#fef3c7', color: '#92400e', padding: '1px 6px', borderRadius: 4, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 3 }}>
                             <RotateCcw size={10} /> Proposed Alternative
                           </span>
                         )}
                         {isUnavailable && (
-                          <span style={{ fontSize: 10, background: '#fee2e2', color: '#991b1b', padding: '1px 6px', borderRadius: 4, fontWeight: 800 }}>
+                          <span style={{ fontSize: 10, background: '#fee2e2', color: '#991b1b', padding: '1px 6px', borderRadius: 4, fontWeight: 600 }}>
                             Out of Stock
                           </span>
                         )}
@@ -359,7 +359,7 @@ export const Requests: React.FC<RequestsProps> = ({
                     </td>
                     <td style={{ padding: '12px', textAlign: 'center' }}>{item.quantity}</td>
                     <td style={{ padding: '12px', textAlign: 'right' }}>₹{item.unitPrice}</td>
-                    <td style={{ padding: '12px', textAlign: 'right', fontWeight: 800 }}>₹{item.lineTotal}</td>
+                    <td style={{ padding: '12px', textAlign: 'right', fontWeight: 600 }}>₹{item.lineTotal}</td>
                     <td style={{ padding: '12px', textAlign: 'center' }}>
                       {!isUnavailable ? (
                         <button
@@ -368,7 +368,7 @@ export const Requests: React.FC<RequestsProps> = ({
                             padding: '4px 10px',
                             borderRadius: 6,
                             fontSize: 11,
-                            fontWeight: 800,
+                            fontWeight: 600,
                             border: isApproved ? '1px solid #86efac' : '1px solid #fca5a5',
                             backgroundColor: isApproved ? '#f0fdf4' : '#fee2e2',
                             color: isApproved ? '#166534' : '#991b1b',
@@ -396,20 +396,20 @@ export const Requests: React.FC<RequestsProps> = ({
 
         {/* Final Price Breakdown Card */}
         <div style={{ backgroundColor: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 14, padding: 20, marginBottom: 24 }}>
-          <h3 style={{ margin: '0 0 12px', fontSize: 15, fontWeight: 800 }}>Payment & Estimate Summary</h3>
+          <h3 style={{ margin: '0 0 12px', fontSize: 15, fontWeight: 600 }}>Payment & Estimate Summary</h3>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13.5, marginBottom: 6 }}>
             <span>Medicines Subtotal:</span>
             <span>₹{activeEstimateOrder.estimates[0]?.total}</span>
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13.5, marginBottom: 6 }}>
             <span>Delivery Fee:</span>
-            <span style={{ color: 'var(--color-primary)', fontWeight: 800 }}>FREE (Express Delivery)</span>
+            <span style={{ color: 'var(--color-primary)', fontWeight: 600 }}>FREE (Express Delivery)</span>
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13.5, marginBottom: 10 }}>
             <span>Applicable GST & Temperature Packaging:</span>
             <span style={{ color: 'var(--color-text-muted)' }}>Included</span>
           </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 18, fontWeight: 900, borderTop: '2px solid var(--color-border)', paddingTop: 10 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 18, fontWeight: 600, borderTop: '2px solid var(--color-border)', paddingTop: 10 }}>
             <span>Final Estimated Amount:</span>
             <span style={{ color: 'var(--color-primary)' }}>₹{activeEstimateOrder.estimates[0]?.total}</span>
           </div>
@@ -430,7 +430,7 @@ export const Requests: React.FC<RequestsProps> = ({
           <div style={{ display: 'flex', gap: 12 }}>
             <button
               type="button"
-              style={{ padding: '10px 20px', borderRadius: 10, border: '1px solid var(--color-danger)', backgroundColor: '#fff', color: 'var(--color-danger)', fontWeight: 800, cursor: 'pointer' }}
+              style={{ padding: '10px 20px', borderRadius: 10, border: '1px solid var(--color-danger)', backgroundColor: '#fff', color: 'var(--color-danger)', fontWeight: 600, cursor: 'pointer' }}
               onClick={() => onDecideEstimate(activeEstimateOrder.id, activeEstimateOrder.estimates[0].id, 'CANCELLED')}
             >
               Reject Estimate
@@ -466,7 +466,7 @@ export const Requests: React.FC<RequestsProps> = ({
         <form onSubmit={onConfirmCheckout}>
           {/* Approved Items Summary */}
           <div style={{ backgroundColor: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 14, padding: 18, marginBottom: 18 }}>
-            <h3 style={{ margin: '0 0 12px', fontSize: 15, fontWeight: 800 }}>Approved Medicine Order Summary</h3>
+            <h3 style={{ margin: '0 0 12px', fontSize: 15, fontWeight: 600 }}>Approved Medicine Order Summary</h3>
             <div style={{ fontSize: 13, background: '#f9fbf9', padding: 12, borderRadius: 10 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0' }}>
                 <span>Approved Prescription & Pharmacy Items</span>
@@ -476,7 +476,7 @@ export const Requests: React.FC<RequestsProps> = ({
                 <span>Delivery Fee:</span>
                 <strong style={{ color: 'var(--color-primary)' }}>FREE</strong>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0', fontSize: 16, fontWeight: 900, color: 'var(--color-primary)' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0', fontSize: 16, fontWeight: 600, color: 'var(--color-primary)' }}>
                 <span>Total Payable:</span>
                 <span>{activeEstimateOrder ? `₹${activeEstimateOrder.estimates[0]?.total}` : '₹205.00'}</span>
               </div>
@@ -486,7 +486,7 @@ export const Requests: React.FC<RequestsProps> = ({
           {/* Delivery Address Review */}
           <div style={{ backgroundColor: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 14, padding: 18, marginBottom: 18 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-              <span style={{ fontSize: 11, fontWeight: 800, color: 'var(--color-primary)' }}>DELIVERY DESTINATION</span>
+              <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--color-primary)' }}>DELIVERY DESTINATION</span>
             </div>
             <strong style={{ fontSize: 14 }}>{selectedAddress?.label} · {selectedAddress?.receiverName}</strong>
             <div style={{ fontSize: 12.5, color: 'var(--color-text-secondary)', display: 'flex', alignItems: 'center', gap: 6, marginTop: 2 }}>
@@ -499,7 +499,7 @@ export const Requests: React.FC<RequestsProps> = ({
 
           {/* Payment Method Selection */}
           <div style={{ backgroundColor: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 14, padding: 18, marginBottom: 20 }}>
-            <h3 style={{ margin: '0 0 12px', fontSize: 15, fontWeight: 800 }}>Select Payment Method</h3>
+            <h3 style={{ margin: '0 0 12px', fontSize: 15, fontWeight: 600 }}>Select Payment Method</h3>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
               <div
                 className={`payment-card ${paymentMethod === 'COD' ? 'selected' : ''}`}
@@ -602,7 +602,7 @@ export const Requests: React.FC<RequestsProps> = ({
           <div style={{ width: 56, height: 56, borderRadius: '50%', background: '#EBF5EE', color: '#146C43', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}>
             <Clock size={28} />
           </div>
-          <h3 style={{ margin: '0 0 8px', fontSize: 18, fontWeight: 800, color: '#202824' }}>
+          <h3 style={{ margin: '0 0 8px', fontSize: 18, fontWeight: 600, color: '#202824' }}>
             {orders.length === 0 ? 'No Medicine Requests Yet' : 'No Requests in this Category'}
           </h3>
           <p style={{ margin: '0 auto 20px', maxWidth: 440, fontSize: 13.5, color: '#66716B', lineHeight: 1.5 }}>
@@ -654,7 +654,7 @@ export const Requests: React.FC<RequestsProps> = ({
                 {reqOrd.estimates?.[0] && (
                   <div style={{ textAlign: 'right' }}>
                     <span style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>Estimated Payable</span>
-                    <div style={{ fontSize: 20, fontWeight: 900, color: 'var(--color-primary)' }}>
+                    <div style={{ fontSize: 20, fontWeight: 600, color: 'var(--color-primary)' }}>
                       ₹{reqOrd.estimates[0].total}
                     </div>
                   </div>

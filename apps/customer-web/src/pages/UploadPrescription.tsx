@@ -85,7 +85,7 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
           onChange={onFileSelect}
         />
         <FileUp size={44} color="var(--color-primary)" style={{ display: 'block', margin: '0 auto 12px' }} />
-        <h3 style={{ margin: '0 0 6px', fontSize: 17, fontWeight: 800, color: 'var(--color-text-primary)' }}>
+        <h3 style={{ margin: '0 0 6px', fontSize: 17, fontWeight: 600, color: 'var(--color-text-primary)' }}>
           Click or drag doctor prescription here
         </h3>
         <p style={{ margin: '0 0 14px', fontSize: 13, color: 'var(--color-text-muted)' }}>

@@ -61,7 +61,7 @@ export const Orders: React.FC<OrdersProps> = ({
 
         {/* Vertical 7-Stage Milestone Timeline */}
         <div style={{ backgroundColor: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 16, padding: 24, marginBottom: 22 }}>
-          <h3 style={{ margin: '0 0 20px', fontSize: 16, fontWeight: 800 }}>Delivery Timeline Milestones</h3>
+          <h3 style={{ margin: '0 0 20px', fontSize: 16, fontWeight: 600 }}>Delivery Timeline Milestones</h3>
 
           {[
             { key: 'CONFIRMED', label: '1. Order Confirmed', desc: 'Customer estimate approved and payment recorded.' },
@@ -119,7 +119,7 @@ export const Orders: React.FC<OrdersProps> = ({
                     alignItems: 'center',
                     justifyContent: 'center',
                     fontSize: 12,
-                    fontWeight: 800,
+                    fontWeight: 600,
                     zIndex: 1,
                   }}
                 >
@@ -239,7 +239,7 @@ export const Orders: React.FC<OrdersProps> = ({
           <div style={{ width: 56, height: 56, borderRadius: '50%', background: '#EBF5EE', color: '#146C43', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}>
             <Package size={28} />
           </div>
-          <h3 style={{ margin: '0 0 8px', fontSize: 18, fontWeight: 800, color: '#202824' }}>
+          <h3 style={{ margin: '0 0 8px', fontSize: 18, fontWeight: 600, color: '#202824' }}>
             {orders.length === 0 ? 'No Orders Placed Yet' : 'No Orders in this Status'}
           </h3>
           <p style={{ margin: '0 auto 20px', maxWidth: 440, fontSize: 13.5, color: '#66716B', lineHeight: 1.5 }}>
@@ -284,7 +284,7 @@ export const Orders: React.FC<OrdersProps> = ({
                 {ord.estimates?.[0] && (
                   <div style={{ textAlign: 'right' }}>
                     <span style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>Final Amount</span>
-                    <div style={{ fontSize: 20, fontWeight: 900, color: 'var(--color-primary)' }}>
+                    <div style={{ fontSize: 20, fontWeight: 600, color: 'var(--color-primary)' }}>
                       ₹{ord.estimates[0].total}
                     </div>
                   </div>

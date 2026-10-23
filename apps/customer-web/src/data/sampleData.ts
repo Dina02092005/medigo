@@ -470,7 +470,7 @@ export const SAMPLE_ORDERS: Order[] = [
     createdAt: new Date(Date.now() - 86400000).toISOString(),
     isSample: true,
     clarificationRequired: true,
-    clarificationReason: 'Doctor signature or registration stamp missing on page 2. Please upload a clear photo of the full prescription slip with legible dosage instructions.',
+    clarificationReason: 'Doctor stamp missing or page blurry. Please re-upload a clear prescription slip.',
     pharmacyAssignments: [{ pharmacy: SAMPLE_PHARMACIES[1] }],
     items: [{ id: 'item-cl-1', description: 'Metformin 500 mg Extended Release', quantity: 2, availability: 'AVAILABLE' }],
     estimates: [],

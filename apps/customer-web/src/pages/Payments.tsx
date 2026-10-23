@@ -36,7 +36,7 @@ export const Payments: React.FC<PaymentsProps> = ({
           <div style={{ width: 56, height: 56, borderRadius: '50%', background: '#EBF5EE', color: '#146C43', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}>
             <Receipt size={28} />
           </div>
-          <h3 style={{ margin: '0 0 8px', fontSize: 18, fontWeight: 800, color: '#202824' }}>No Invoices or Receipts Yet</h3>
+          <h3 style={{ margin: '0 0 8px', fontSize: 18, fontWeight: 600, color: '#202824' }}>No Invoices or Receipts Yet</h3>
           <p style={{ margin: '0 auto 20px', maxWidth: 440, fontSize: 13.5, color: '#66716B', lineHeight: 1.5 }}>
             When you approve a pharmacy price estimate and confirm an order, your official tax invoices, payment receipts, and billing history will appear here.
           </p>
@@ -64,7 +64,7 @@ export const Payments: React.FC<PaymentsProps> = ({
 
                 <div style={{ textAlign: 'right' }}>
                   <span style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>Amount Paid</span>
-                  <div style={{ fontSize: 20, fontWeight: 900, color: 'var(--color-primary)' }}>
+                  <div style={{ fontSize: 20, fontWeight: 600, color: 'var(--color-primary)' }}>
                     ₹{paidOrd.estimates[0]?.total}
                   </div>
                 </div>
