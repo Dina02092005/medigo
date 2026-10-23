@@ -10,13 +10,22 @@ import { JobsService } from './jobs.service';
 import { PrescriptionStorageService } from './prescription-storage.service';
 import { OnboardingDataService } from './onboarding-data.service';
 import { PartnerMessagingService } from './partner-messaging.service';
+import { OutboundOtpService } from './outbound-otp.service';
+import { PushNotificationService } from './push-notification.service';
 
 @Module({
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
-      envFilePath: ['../../.env', '.env'],
-      validate: (env) => {
+      envFilePath: ['../../.env', '../.env', '.env', '.env.local'],
+      validate: (rawEnv) => {
+        const env = { ...rawEnv };
+        if (!env.ONBOARDING_DATA_KEY && env.NODE_ENV !== 'production') {
+          env.ONBOARDING_DATA_KEY = 'BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=';
+        }
+        if (!process.env.ONBOARDING_DATA_KEY && env.ONBOARDING_DATA_KEY) {
+          process.env.ONBOARDING_DATA_KEY = env.ONBOARDING_DATA_KEY;
+        }
         const onboardingKey = env.ONBOARDING_DATA_KEY;
         if (
           !onboardingKey ||
@@ -65,6 +74,8 @@ import { PartnerMessagingService } from './partner-messaging.service';
     JobsService,
     PrescriptionStorageService,
     PartnerMessagingService,
+    OutboundOtpService,
+    PushNotificationService,
     {
       provide: OnboardingDataService,
       useFactory: (config: ConfigService) => new OnboardingDataService(config.getOrThrow('ONBOARDING_DATA_KEY')),

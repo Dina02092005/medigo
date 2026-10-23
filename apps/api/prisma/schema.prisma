@@ -89,27 +89,37 @@ model EmailVerification {
 }
 
 model Customer {
-  id            String         @id @default(cuid())
-  phone         String         @unique
-  name          String?
-  addresses     Address[]
-  users         User[]
-  orders        Order[]
-  conversations Conversation[]
-  createdAt     DateTime       @default(now())
+  id              String                   @id @default(cuid())
+  phone           String                   @unique
+  name            String?
+  addresses       Address[]
+  users           User[]
+  orders          Order[]
+  conversations   Conversation[]
+  notifications   CustomerNotification[]
+  supportMessages CustomerSupportMessage[]
+  createdAt       DateTime                 @default(now())
 }
 
 model Address {
-  id         String   @id @default(cuid())
-  customerId String
-  label      String?
-  line1      String
-  area       String
-  city       String
-  postalCode String?
-  createdAt  DateTime @default(now())
-  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
-  orders     Order[]
+  id            String   @id @default(cuid())
+  customerId    String
+  label         String?
+  line1         String
+  street        String?
+  area          String
+  city          String
+  state         String?  @default("Tamil Nadu")
+  postalCode    String?
+  landmark      String?
+  receiverName  String?
+  receiverPhone String?
+  latitude      Decimal? @db.Decimal(9, 6)
+  longitude     Decimal? @db.Decimal(9, 6)
+  isDefault     Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  customer      Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  orders        Order[]
 
   @@index([customerId])
 }
@@ -142,21 +152,29 @@ model Pharmacy {
 }
 
 model Medicine {
-  id         String   @id @default(cuid())
-  name       String
-  strength   String
-  dosageForm String
-  active     Boolean  @default(true)
-  createdAt  DateTime @default(now())
+  id                         String   @id @default(cuid())
+  name                       String
+  strength                   String
+  dosageForm                 String
+  category                   String?  @default("Other Medicines")
+  genericName                String?
+  packSize                   String?  @default("10 Tablets")
+  requiresPrescription       Boolean  @default(false)
+  price                      Decimal? @db.Decimal(10, 2)
+  image                      String?
+  requiresTemperatureControl Boolean  @default(false)
+  active                     Boolean  @default(true)
+  createdAt                  DateTime @default(now())
 
   @@unique([name, strength, dosageForm])
   @@index([name, active])
+  @@index([category, active])
 }
 
 model DeliveryPartner {
-  id                           String               @id @default(cuid())
+  id                           String                         @id @default(cuid())
   name                         String
-  phone                        String               @unique
+  phone                        String                         @unique
   contactEmail                 String?
   addressLine1                 String?
   area                         String?
@@ -167,35 +185,84 @@ model DeliveryPartner {
   identityDocumentRefEncrypted String?
   panNumberEncrypted           String?
   drivingLicenseRefEncrypted   String?
-  ageConfirmed                 Boolean              @default(false)
+  ageConfirmed                 Boolean                        @default(false)
   vehicleType                  String?
-  active                       Boolean              @default(true)
-  available                    Boolean              @default(true)
+  active                       Boolean                        @default(true)
+  available                    Boolean                        @default(true)
   user                         User?
   assignments                  DeliveryAssignment[]
+  notifications                DeliveryPartnerNotification[]
+  supportTickets               DeliveryPartnerSupportTicket[]
+  earnings                     DeliveryEarning[]
+  payouts                      DeliveryPayout[]
+  earningsDisputes             DeliveryEarningsDispute[]
+}
+
+model DeliveryPartnerNotification {
+  id           String          @id @default(cuid())
+  partnerId    String
+  type         String
+  title        String
+  message      String
+  resourceType String?
+  resourceId   String?
+  readAt       DateTime?
+  createdAt    DateTime        @default(now())
+  partner      DeliveryPartner @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+
+  @@index([partnerId, readAt, createdAt])
+}
+
+model DeliveryPartnerSupportTicket {
+  id           String          @id @default(cuid())
+  partnerId    String
+  category     String
+  message      String
+  resourceType String?
+  resourceId   String?
+  status       String          @default("OPEN")
+  response     String?
+  respondedAt  DateTime?
+  resolvedAt   DateTime?
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+  partner      DeliveryPartner @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+
+  @@index([partnerId, status, createdAt])
 }
 
 model Order {
-  id                  String               @id @default(cuid())
-  publicId            String               @unique
-  customerId          String
-  addressId           String?
-  status              OrderStatus          @default(NEW)
-  source              String               @default("WHATSAPP")
-  currency            String               @default("INR")
-  idempotencyKey      String?              @unique
-  customer            Customer             @relation(fields: [customerId], references: [id])
-  address             Address?             @relation(fields: [addressId], references: [id])
-  items               OrderItem[]
-  files               PrescriptionFile[]
-  statusHistory       OrderStatusHistory[]
-  pharmacyAssignments PharmacyAssignment[]
-  estimates           Estimate[]
-  decisions           CustomerDecision[]
-  deliveryAssignments DeliveryAssignment[]
-  trackingToken       TrackingToken?
-  createdAt           DateTime             @default(now())
-  updatedAt           DateTime             @updatedAt
+  id                         String                @id @default(cuid())
+  publicId                   String                @unique
+  customerId                 String
+  addressId                  String?
+  status                     OrderStatus           @default(NEW)
+  source                     String                @default("WHATSAPP")
+  currency                   String                @default("INR")
+  idempotencyKey             String?               @unique
+  paymentMethod              String?
+  paymentStatus              String?               @default("PENDING")
+  paymentRef                 String?
+  customerNotes              String?
+  customer                   Customer              @relation(fields: [customerId], references: [id])
+  address                    Address?              @relation(fields: [addressId], references: [id])
+  items                      OrderItem[]
+  files                      PrescriptionFile[]
+  statusHistory              OrderStatusHistory[]
+  pharmacyAssignments        PharmacyAssignment[]
+  estimates                  Estimate[]
+  decisions                  CustomerDecision[]
+  deliveryAssignments        DeliveryAssignment[]
+  deliveryVerification       DeliveryVerification?
+  deliveryAttempts           DeliveryAttempt[]
+  deliveryEarning            DeliveryEarning?
+  trackingToken              TrackingToken?
+  requiresTemperatureControl Boolean               @default(false)
+  handlingInstructions       String?
+  packageIntegrityConfirmed  Boolean               @default(false)
+  handoverTemperature        Decimal?              @db.Decimal(5, 2)
+  createdAt                  DateTime              @default(now())
+  updatedAt                  DateTime              @updatedAt
 
   @@index([status, createdAt])
   @@index([customerId, createdAt])
@@ -292,17 +359,76 @@ model CustomerDecision {
 }
 
 model DeliveryAssignment {
-  id         String             @id @default(cuid())
-  orderId    String
-  partnerId  String
-  active     Boolean            @default(true)
-  status     String             @default("ASSIGNED")
-  assignedAt DateTime           @default(now())
-  order      Order              @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  partner    DeliveryPartner    @relation(fields: [partnerId], references: [id])
-  locations  DeliveryLocation[]
+  id                        String             @id @default(cuid())
+  orderId                   String
+  partnerId                 String
+  active                    Boolean            @default(true)
+  status                    String             @default("ASSIGNED")
+  packageIntegrityConfirmed Boolean            @default(false)
+  handoverTemperature       Decimal?           @db.Decimal(5, 2)
+  assignedAt                DateTime           @default(now())
+  order                     Order              @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  partner                   DeliveryPartner    @relation(fields: [partnerId], references: [id])
+  locations                 DeliveryLocation[]
+  attempts                  DeliveryAttempt[]
 
   @@index([partnerId, active])
+}
+
+model DeliveryVerification {
+  id            String    @id @default(cuid())
+  orderId       String    @unique
+  codeHash      String
+  salt          String
+  codeEncrypted String
+  expiresAt     DateTime
+  attempts      Int       @default(0)
+  sendCount     Int       @default(1)
+  lastSentAt    DateTime  @default(now())
+  verifiedAt    DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  order         Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt])
+}
+
+model DeliveryAttempt {
+  id            String             @id @default(cuid())
+  orderId       String
+  assignmentId  String
+  attemptNumber Int
+  actorId       String
+  outcome       String
+  reason        String?
+  notes         String?
+  createdAt     DateTime           @default(now())
+  order         Order              @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  assignment    DeliveryAssignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+
+  @@unique([orderId, attemptNumber])
+  @@index([assignmentId, createdAt])
+}
+
+model DeliveryEarning {
+  id        String                    @id @default(cuid())
+  partnerId String
+  orderId   String                    @unique
+  amount    Decimal                   @db.Decimal(12, 2)
+  currency  String                    @default("INR")
+  status    String                    @default("PENDING_MANUAL_SETTLEMENT")
+  note      String?
+  settledAt DateTime?
+  payoutId  String?
+  createdAt DateTime                  @default(now())
+  partner   DeliveryPartner           @relation(fields: [partnerId], references: [id], onDelete: Restrict)
+  order     Order                     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  payout    DeliveryPayout?           @relation(fields: [payoutId], references: [id], onDelete: SetNull)
+  disputes  DeliveryEarningsDispute[]
+
+  @@index([partnerId, createdAt])
+  @@index([partnerId, status])
+  @@index([payoutId])
 }
 
 model DeliveryLocation {
@@ -395,5 +521,94 @@ model AdminNotification {
   @@index([recipientId, readAt, createdAt])
 }
 
+model CustomerNotification {
+  id         String    @id @default(cuid())
+  customerId String
+  type       String
+  title      String
+  message    String
+  orderId    String?
+  readAt     DateTime?
+  createdAt  DateTime  @default(now())
+  customer   Customer  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId, readAt, createdAt])
+}
+
+model CustomerSupportMessage {
+  id         String   @id @default(cuid())
+  customerId String
+  orderId    String?
+  category   String
+  message    String
+  status     String   @default("OPEN")
+  createdAt  DateTime @default(now())
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId, createdAt])
+}
+
 // Add the inverse relation for conversations without exposing the relation in client APIs.
 // (Prisma schema relation is declared on Customer.)
+
+model DeliveryPayout {
+  id                  String                    @id @default(cuid())
+  payoutReference     String                    @unique
+  partnerId           String
+  amount              Decimal                   @db.Decimal(12, 2)
+  currency            String                    @default("INR")
+  status              String                    @default("PENDING")
+  settlementReference String?
+  periodStart         DateTime?
+  periodEnd           DateTime?
+  notes               String?
+  failureReason       String?
+  processedAt         DateTime?
+  paidAt              DateTime?
+  createdById         String?
+  createdAt           DateTime                  @default(now())
+  updatedAt           DateTime                  @updatedAt
+  partner             DeliveryPartner           @relation(fields: [partnerId], references: [id], onDelete: Restrict)
+  earnings            DeliveryEarning[]
+  disputes            DeliveryEarningsDispute[]
+
+  @@index([partnerId, createdAt])
+  @@index([partnerId, status])
+}
+
+model DeliveryEarningsDispute {
+  id              String           @id @default(cuid())
+  partnerId       String
+  earningId       String?
+  payoutId        String?
+  reason          String
+  description     String
+  status          String           @default("OPEN")
+  resolutionNotes String?
+  resolvedAt      DateTime?
+  resolvedById    String?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  partner         DeliveryPartner  @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+  earning         DeliveryEarning? @relation(fields: [earningId], references: [id], onDelete: SetNull)
+  payout          DeliveryPayout?  @relation(fields: [payoutId], references: [id], onDelete: SetNull)
+
+  @@index([partnerId, status, createdAt])
+  @@index([earningId])
+  @@index([payoutId])
+}
+
+model PushSubscription {
+  id         String   @id @default(cuid())
+  userId     String?
+  partnerId  String?
+  customerId String?
+  token      String   @unique
+  platform   String   @default("expo")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([partnerId])
+  @@index([customerId])
+  @@index([userId])
+}

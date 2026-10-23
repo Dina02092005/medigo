@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import AdminOperations from './AdminOperations';
+import AdminSignInPage from './AdminSignInPage';
 import { formatOrderStatus, orderStatuses } from '../services/order-statuses';
 import '../dashboard.css';
 
@@ -25,8 +26,9 @@ type AdminNotification = { id: string; type: string; title: string; message: str
 
 const apiUrl = import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 'http://localhost:3000/api' : '/api');
 const medigoLogo = new URL('../medigo-logo.png', import.meta.url).href;
+const healthcareVisual = new URL('../assets/healthcare-artwork-full.png', import.meta.url).href;
 const adminPages = ['Dashboard', 'Orders', 'Pharmacies', 'Delivery partners', 'Medicines', 'Customers', 'Reports', 'Audit log'];
-const adminInternalPages = ['Manage pharmacy access', 'Manage delivery access', 'Add pharmacy', 'Add delivery partner'];
+const adminInternalPages = ['Manage pharmacy access', 'Manage delivery access', 'Add pharmacy', 'Add delivery partner', 'Add medicine'];
 
 function pageSlug(page: string) {
   return page.toLowerCase().replace(/\s+/g, '-');
@@ -423,6 +425,7 @@ function DashboardApp({ application }: { application: Role }) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     setError('');
+    setBusy(true);
     try {
       const result = await request<Session>('/auth/login', { method: 'POST', body: JSON.stringify({ email: form.get('email'), password: form.get('password') }) });
       if (result.user.role !== application) throw new Error(`Sign in with a ${application.toLowerCase()} account`);
@@ -431,6 +434,8 @@ function DashboardApp({ application }: { application: Role }) {
       setSession(result);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Sign in failed');
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -482,10 +487,33 @@ function DashboardApp({ application }: { application: Role }) {
     URL.revokeObjectURL(url);
   }
 
-  if (!session) return <main className="login-wrap">{registrationOpen
-    ? <PartnerRegistrationForm onBack={() => setRegistrationOpen(false)} />
-    : <div className="login-card"><form className="partner-sign-in-form" onSubmit={login}><img className="brand-logo brand-logo-login" src={medigoLogo} alt="MediGo" /><p className="eyebrow">MEDIGO OPERATIONS</p><h1>{application === 'ADMIN' ? 'Admin sign in' : 'Pharmacy sign in'}</h1><label>Email<input name="email" type="email" autoComplete="username" required /></label><label>Password<input name="password" type="password" autoComplete="current-password" required /></label>{error && <p className="error">{error}</p>}<button className="primary">Sign in</button></form><button type="button" className="quiet partner-register-link" onClick={() => setRegistrationOpen(true)}>Register as a pharmacy or delivery partner</button></div>}
-  </main>;
+  if (!session) {
+    if (application === 'ADMIN') {
+      return (
+        <AdminSignInPage
+          logo={medigoLogo}
+          healthcareVisual={healthcareVisual}
+          onLogin={login}
+          busy={busy}
+          error={error}
+          onOpenRegistration={() => setRegistrationOpen(true)}
+          registrationNode={
+            registrationOpen ? (
+              <PartnerRegistrationForm onBack={() => setRegistrationOpen(false)} />
+            ) : undefined
+          }
+        />
+      );
+    }
+
+    return (
+      <main className="login-wrap">
+        {registrationOpen
+          ? <PartnerRegistrationForm onBack={() => setRegistrationOpen(false)} />
+          : <div className="login-card"><form className="partner-sign-in-form" onSubmit={login}><img className="brand-logo brand-logo-login" src={medigoLogo} alt="MediGo" /><p className="eyebrow">MEDIGO OPERATIONS</p><h1>Pharmacy sign in</h1><label>Email<input name="email" type="email" autoComplete="username" required /></label><label>Password<input name="password" type="password" autoComplete="current-password" required /></label>{error && <p className="error">{error}</p>}<button className="primary">Sign in</button></form><button type="button" className="quiet partner-register-link" onClick={() => setRegistrationOpen(true)}>Register as a pharmacy or delivery partner</button></div>}
+      </main>
+    );
+  };
   if (session.user.role !== application) return <main className="login-wrap"><p>This portal requires a {application.toLowerCase()} account.</p><button onClick={() => void signOut()}>Sign out</button></main>;
 
   const navigation = application === 'ADMIN'
@@ -521,7 +549,8 @@ function DashboardApp({ application }: { application: Role }) {
         {navigation.map((item) => <button className={page === item || (item === 'Orders' && ['Order List', 'Order Approval'].includes(page)) ? 'nav active' : 'nav'} key={item} aria-label={sidebarCollapsed ? item : undefined} data-tooltip={sidebarCollapsed ? item : undefined} onClick={() => navigateToPage(item)}><span className="pharmacy-nav-icon" aria-hidden="true">{pharmacyNavIcon(item)}</span><span className="pharmacy-nav-label">{item}</span></button>)}
       </> : navigation.map((item) => {
         if (application !== 'ADMIN' || !['Pharmacies', 'Delivery partners'].includes(item)) {
-          return <button className={page === item ? 'nav active' : 'nav'} key={item} onClick={() => navigateToPage(item)}>{item}</button>;
+          const active = page === item || (item === 'Medicines' && page === 'Add medicine');
+          return <button className={active ? 'nav active' : 'nav'} key={item} onClick={() => navigateToPage(item)}>{item}</button>;
         }
         const pharmacies = item === 'Pharmacies';
         const group = pharmacies ? 'pharmacies' : 'delivery';
@@ -555,6 +584,11 @@ function DashboardApp({ application }: { application: Role }) {
             <button className="breadcrumb-link" onClick={() => navigateToPage('Orders')}>Orders</button>
             <span className="breadcrumb-separator" aria-hidden="true">›</span>
             <span className="breadcrumb-current">{selected.publicId}</span>
+          </> : page === 'Add medicine' ? <>
+            <span className="breadcrumb-separator" aria-hidden="true">›</span>
+            <button className="breadcrumb-link" onClick={() => navigateToPage('Medicines')}>Medicines</button>
+            <span className="breadcrumb-separator" aria-hidden="true">›</span>
+            <span className="breadcrumb-current">Add Medicine</span>
           </> : page !== 'Dashboard' && <>
             <span className="breadcrumb-separator" aria-hidden="true">›</span>
             <span className="breadcrumb-current">{page}</span>
@@ -605,8 +639,8 @@ function DashboardApp({ application }: { application: Role }) {
             </> : <span className="breadcrumb-current" aria-current="page">{page}</span>}
           </>}
         </nav>}
-        <p className="eyebrow">{page.toUpperCase()}</p>
-        <h1>{selected ? 'Order ' + selected.publicId : page}</h1>
+        <p className="eyebrow">{page === 'Add medicine' ? 'MEDICINES' : page.toUpperCase()}</p>
+        <h1>{selected ? 'Order ' + selected.publicId : page === 'Add medicine' ? 'Add Medicine' : page}</h1>
         {!selected && application === 'ADMIN' && page === 'Dashboard' && <p className="page-subtitle">Order activity and operational priorities at a glance.</p>}
         {error && <p className="error">{error}</p>}
         {notice && <p className="success">{notice}</p>}
