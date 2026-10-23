@@ -67,7 +67,8 @@ export default function AdminOperations({
     const directoryPage = page === 'Add pharmacy' ? 'Pharmacies' : page === 'Add delivery partner' ? 'Delivery partners' : page;
     return <NetworkDirectory key={page} page={directoryPage} isCreatePage={page.startsWith('Add ')} request={request} navigate={navigate} />;
   }
-  if (page === 'Medicines') return <MedicineCatalog request={request} />;
+  if (page === 'Medicines') return <MedicineCatalog request={request} navigate={navigate} />;
+  if (page === 'Add medicine') return <AddMedicinePage request={request} navigate={navigate} />;
   if (page === 'Customers') return <CustomerDirectory request={request} openOrder={openOrder} />;
   if (page === 'Reports') return <Reports request={request} />;
   if (page === 'Audit log') return <AuditLog request={request} />;
@@ -491,10 +492,110 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
   );
 }
 
-function MedicineCatalog({ request }: { request: Request }) {
+function AddMedicinePage({
+  request,
+  navigate,
+}: {
+  request: Request;
+  navigate: (page: string) => void;
+}) {
+  const [name, setName] = useState('');
+  const [strength, setStrength] = useState('');
+  const [dosageForm, setDosageForm] = useState('');
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const trimmedName = name.trim();
+    const trimmedStrength = strength.trim();
+    const trimmedDosageForm = dosageForm.trim();
+
+    if (!trimmedName || !trimmedStrength || !trimmedDosageForm) {
+      setError('Please fill in all required fields.');
+      return;
+    }
+
+    setSaving(true);
+    setError('');
+    try {
+      await request('/admin/medicines', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: trimmedName,
+          strength: trimmedStrength,
+          dosageForm: trimmedDosageForm,
+        }),
+      });
+      navigate('Medicines');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not save medicine');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <section className="panel admin-panel">
+      {error && <p className="error">{error}</p>}
+      <form className="admin-editor" onSubmit={save} style={{ margin: 0 }}>
+        <h3>Add medicine</h3>
+        <label>
+          Medicine Name
+          <input
+            className={inputClass}
+            name="name"
+            required
+            minLength={2}
+            maxLength={160}
+            placeholder="e.g. Amoxicillin"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            autoFocus
+          />
+        </label>
+        <label>
+          Strength
+          <input
+            className={inputClass}
+            name="strength"
+            required
+            maxLength={60}
+            placeholder="e.g. 500 mg"
+            value={strength}
+            onChange={(e) => setStrength(e.target.value)}
+          />
+        </label>
+        <label>
+          Dosage Form
+          <input
+            className={inputClass}
+            name="dosageForm"
+            required
+            minLength={2}
+            maxLength={80}
+            placeholder="e.g. Capsule"
+            value={dosageForm}
+            onChange={(e) => setDosageForm(e.target.value)}
+          />
+        </label>
+        <div className="actions">
+          <button type="submit" className="primary" disabled={saving}>
+            {saving ? 'Saving…' : 'Save'}
+          </button>
+          <button type="button" onClick={() => navigate('Medicines')}>
+            Cancel
+          </button>
+        </div>
+      </form>
+    </section>
+  );
+}
+
+function MedicineCatalog({ request, navigate }: { request: Request; navigate: (page: string) => void }) {
   const [medicines, setMedicines] = useState<Medicine[]>([]);
   const [query, setQuery] = useState('');
-  const [editor, setEditor] = useState<Medicine | 'new' | null>(null);
+  const [editor, setEditor] = useState<Medicine | null>(null);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -515,6 +616,7 @@ function MedicineCatalog({ request }: { request: Request }) {
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!editor) return;
     const values = new FormData(event.currentTarget);
     const payload = {
       name: values.get('name'),
@@ -524,8 +626,7 @@ function MedicineCatalog({ request }: { request: Request }) {
     setSaving(true);
     setError('');
     try {
-      const id = typeof editor === 'object' && editor ? `/${editor.id}` : '';
-      await request(`/admin/medicines${id}`, { method: id ? 'PATCH' : 'POST', body: JSON.stringify(payload) });
+      await request(`/admin/medicines/${editor.id}`, { method: 'PATCH', body: JSON.stringify(payload) });
       setEditor(null);
       await load();
     } catch (cause) {
@@ -549,13 +650,13 @@ function MedicineCatalog({ request }: { request: Request }) {
   }
 
   return <section className="panel admin-panel">
-    <div className="admin-toolbar"><input className={inputClass} aria-label="Search medicines" placeholder="Search name, strength, or form" value={query} onChange={(event) => setQuery(event.target.value)} /><button className="primary" onClick={() => setEditor('new')}>Add medicine</button><button onClick={() => void load()}>Refresh</button></div>
+    <div className="admin-toolbar"><input className={inputClass} aria-label="Search medicines" placeholder="Search name, strength, or form" value={query} onChange={(event) => setQuery(event.target.value)} /><button className="primary" onClick={() => navigate('Add medicine')}>Add medicine</button><button onClick={() => void load()}>Refresh</button></div>
     {error && <p className="error">{error}</p>}
     {editor && <form className="admin-editor" onSubmit={save}>
-      <h3>{editor === 'new' ? 'Add medicine' : 'Edit medicine'}</h3>
-      <label>Name<input className={inputClass} name="name" required minLength={2} maxLength={160} defaultValue={typeof editor === 'object' ? editor.name : ''} /></label>
-      <label>Strength<input className={inputClass} name="strength" required maxLength={60} defaultValue={typeof editor === 'object' ? editor.strength : ''} /></label>
-      <label>Dosage form<input className={inputClass} name="dosageForm" required minLength={2} maxLength={80} defaultValue={typeof editor === 'object' ? editor.dosageForm : ''} /></label>
+      <h3>Edit medicine</h3>
+      <label>Medicine Name<input className={inputClass} name="name" required minLength={2} maxLength={160} defaultValue={editor.name} /></label>
+      <label>Strength<input className={inputClass} name="strength" required maxLength={60} defaultValue={editor.strength} /></label>
+      <label>Dosage form<input className={inputClass} name="dosageForm" required minLength={2} maxLength={80} defaultValue={editor.dosageForm} /></label>
       <div className="actions"><button className="primary" disabled={saving}>{saving ? 'Saving…' : 'Save'}</button><button type="button" onClick={() => setEditor(null)}>Cancel</button></div>
     </form>}
     <div className="table-wrap"><table><thead><tr><th>Medicine</th><th>Strength</th><th>Dosage form</th><th>Status</th><th>Actions</th></tr></thead><tbody>
