@@ -40,7 +40,7 @@ export const Profile: React.FC<ProfileProps> = ({
               backgroundColor: 'var(--color-primary)',
               color: '#fff',
               fontSize: 26,
-              fontWeight: 900,
+              fontWeight: 600,
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -49,7 +49,7 @@ export const Profile: React.FC<ProfileProps> = ({
             {name ? name.charAt(0).toUpperCase() : 'C'}
           </div>
           <div>
-            <h3 style={{ margin: 0, fontSize: 18, fontWeight: 800 }}>{name || 'Customer'}</h3>
+            <h3 style={{ margin: 0, fontSize: 18, fontWeight: 600 }}>{name || 'Customer'}</h3>
             <div style={{ fontSize: 13, color: 'var(--color-text-muted)' }}>Verified Medigo Patient Account</div>
           </div>
         </div>
@@ -93,7 +93,7 @@ export const Profile: React.FC<ProfileProps> = ({
             border: '1px solid var(--color-danger)',
             backgroundColor: 'var(--color-danger-light)',
             color: 'var(--color-danger)',
-            fontWeight: 800,
+            fontWeight: 600,
             cursor: 'pointer',
           }}
           onClick={onLogout}

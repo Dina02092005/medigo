@@ -88,11 +88,11 @@ export const Pharmacies: React.FC<PharmaciesProps> = ({
             <MapPin size={22} color="#166534" />
           </div>
           <div>
-            <strong style={{ fontSize: 13.5, color: '#166534' }}>
+            <span style={{ fontSize: 13.5, color: '#166534', fontWeight: 600 }}>
               Delivering to: {selectedAddress ? `${selectedAddress.label} · ${selectedAddress.line1}, ${selectedAddress.area}, ${selectedAddress.city}` : 'No Address Set'}
-            </strong>
+            </span>
             <p style={{ margin: '2px 0 0', fontSize: 12, color: '#15803d' }}>
-              Pharmacies located in <strong>{selectedAddress?.area || 'your area'}</strong> are eligible for Express 30-min Delivery. Other pharmacies provide Standard delivery.
+              Pharmacies located in <span style={{ fontWeight: 600 }}>{selectedAddress?.area || 'your area'}</span> are eligible for Express 30-min Delivery. Other pharmacies provide Standard delivery.
             </p>
           </div>
         </div>
@@ -147,7 +147,7 @@ export const Pharmacies: React.FC<PharmaciesProps> = ({
                     backgroundColor: 'var(--color-primary)',
                     color: '#fff',
                     fontSize: 10,
-                    fontWeight: 800,
+                    fontWeight: 600,
                     padding: '3px 10px',
                     borderRadius: 12,
                     letterSpacing: 0.5,
@@ -179,7 +179,7 @@ export const Pharmacies: React.FC<PharmaciesProps> = ({
                     <Building2 size={24} />
                   </div>
                   <div>
-                    <h3 style={{ margin: '0 0 4px', fontSize: 17, fontWeight: 800, color: 'var(--color-text-primary)' }}>
+                    <h3 style={{ margin: '0 0 4px', fontSize: 17, fontWeight: 600, color: 'var(--color-text-primary)' }}>
                       {pharm.name}
                     </h3>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
@@ -190,7 +190,7 @@ export const Pharmacies: React.FC<PharmaciesProps> = ({
                           color: '#047857',
                           padding: '1px 7px',
                           borderRadius: 4,
-                          fontWeight: 700,
+                          fontWeight: 600,
                           display: 'inline-flex',
                           alignItems: 'center',
                           gap: 4,
@@ -221,16 +221,16 @@ export const Pharmacies: React.FC<PharmaciesProps> = ({
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                     <MapPin size={13} color="var(--color-primary)" />
-                    <span><strong>Address:</strong> {pharm.area}, Chennai, Tamil Nadu</span>
+                    <span><span style={{ fontWeight: 600 }}>Address:</span> {pharm.area}, Chennai, Tamil Nadu</span>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                     <Clock size={13} color="var(--color-text-secondary)" />
-                    <span><strong>Hours:</strong> {pharm.operatingHours || '8:00 AM – 11:00 PM'}</span>
+                    <span><span style={{ fontWeight: 600 }}>Hours:</span> {pharm.operatingHours || '8:00 AM – 11:00 PM'}</span>
                   </div>
                   <div
                     style={{
                       color: isExpress ? '#15803d' : 'var(--color-text-secondary)',
-                      fontWeight: isExpress ? 700 : 500,
+                      fontWeight: isExpress ? 600 : 500,
                       display: 'flex',
                       alignItems: 'center',
                       gap: 6,

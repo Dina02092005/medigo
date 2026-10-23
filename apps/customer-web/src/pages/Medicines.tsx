@@ -124,13 +124,13 @@ export const Medicines: React.FC<MedicinesProps> = ({
                       {med.category || 'General Medicine'}
                     </span>
                     {med.requiresPrescription && (
-                      <span style={{ fontSize: 10, background: '#fee2e2', color: '#991b1b', padding: '2px 6px', borderRadius: 4, fontWeight: 800 }}>
+                      <span style={{ fontSize: 10, background: '#fee2e2', color: '#991b1b', padding: '2px 6px', borderRadius: 4, fontWeight: 600 }}>
                         Rx Required
                       </span>
                     )}
                   </div>
 
-                  <h3 style={{ margin: '0 0 2px', fontSize: 16, fontWeight: 800, color: 'var(--color-text-primary)' }}>
+                  <h3 style={{ margin: '0 0 2px', fontSize: 16, fontWeight: 600, color: 'var(--color-text-primary)' }}>
                     {med.name}
                   </h3>
                   <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginBottom: 4 }}>
@@ -141,7 +141,7 @@ export const Medicines: React.FC<MedicinesProps> = ({
                       Generic: {med.genericName}
                     </div>
                   )}
-                  <div style={{ fontSize: 16, fontWeight: 900, color: 'var(--color-primary)', margin: '8px 0 12px' }}>
+                  <div style={{ fontSize: 16, fontWeight: 600, color: 'var(--color-primary)', margin: '8px 0 12px' }}>
                     {displayPrice}{' '}
                     <span style={{ fontSize: 11, color: 'var(--color-text-muted)', fontWeight: 500 }}>
                       per {med.packSize || 'pack'}
@@ -183,7 +183,7 @@ export const Medicines: React.FC<MedicinesProps> = ({
           <div style={{ width: 48, height: 48, borderRadius: 12, background: '#EBF5EE', color: '#146C43', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 12px' }}>
             <Search size={24} />
           </div>
-          <h3 style={{ margin: '0 0 6px', fontSize: 16, fontWeight: 800, color: '#202824' }}>No Medicines Found</h3>
+          <h3 style={{ margin: '0 0 6px', fontSize: 16, fontWeight: 600, color: '#202824' }}>No Medicines Found</h3>
           <p style={{ margin: '0 0 16px', fontSize: 13, color: '#66716B' }}>
             {searchQuery ? `No medications match "${searchQuery}".` : `No items in "${selectedCategory}".`}
           </p>
@@ -235,7 +235,7 @@ export const Medicines: React.FC<MedicinesProps> = ({
               <ShoppingBag size={22} />
             </div>
             <div>
-              <div style={{ fontSize: 15, fontWeight: 800, color: 'var(--color-text-primary)' }}>
+              <div style={{ fontSize: 15, fontWeight: 600, color: 'var(--color-text-primary)' }}>
                 {cart.length} medicine{cart.length > 1 ? 's' : ''} in request draft
               </div>
               <div style={{ fontSize: 12.5, color: 'var(--color-text-secondary)' }}>

@@ -43,7 +43,7 @@ export const Notifications: React.FC<NotificationsProps> = ({
           <div style={{ width: 56, height: 56, borderRadius: '50%', background: '#EBF5EE', color: '#146C43', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}>
             <Bell size={28} />
           </div>
-          <h3 style={{ margin: '0 0 8px', fontSize: 18, fontWeight: 800, color: '#202824' }}>No Notifications Yet</h3>
+          <h3 style={{ margin: '0 0 8px', fontSize: 18, fontWeight: 600, color: '#202824' }}>No Notifications Yet</h3>
           <p style={{ margin: 0, fontSize: 13.5, color: '#66716B', lineHeight: 1.5 }}>
             You will receive instant alerts here as your fulfilling pharmacy reviews prescriptions, prepares price estimates, and assigns express delivery partners.
           </p>
