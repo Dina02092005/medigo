@@ -791,17 +791,23 @@ html, body, #root {
   color: var(--color-text-primary);
 }
 
-/* Vertically Scrollable Content Area */
+/* Vertically Scrollable Content Area with Generous Spacing */
 .medigo-content-body {
   flex: 1 1 0%;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 24px 28px 60px;
+  padding: 32px 48px 80px;
   width: 100%;
   max-width: 100%;
   margin: 0;
   box-sizing: border-box;
   -webkit-overflow-scrolling: touch;
+}
+
+@media (max-width: 900px) {
+  .medigo-content-body {
+    padding: 24px 20px 60px;
+  }
 }
 
 /* =========================================================================
@@ -1942,4 +1948,485 @@ strong, b {
   letter-spacing: -0.2px;
   margin: 0 0 4px;
 }
+
+/* =========================================================================
+   SWIGGY / BLINKIT STYLE LIVE ORDER TRACKING SYSTEM (EXPANDED TO FIT SCREEN)
+   ========================================================================= */
+.swiggy-tracking-wrap {
+  max-width: 1260px;
+  width: 100%;
+  margin: 0 auto 50px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.swiggy-hero-banner {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 20px;
+  padding: 32px 38px;
+  color: #0f172a;
+  position: relative;
+  overflow: hidden;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.05), 0 1px 3px rgba(0, 0, 0, 0.03);
+}
+
+.swiggy-hero-banner::after {
+  display: none;
+}
+
+.swiggy-live-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: #f8fafc;
+  padding: 6px 14px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  margin-bottom: 14px;
+  border: 1px solid #e2e8f0;
+  color: #0f172a;
+}
+
+.swiggy-radar-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: #16a34a;
+  position: relative;
+  display: inline-block;
+}
+
+.swiggy-radar-dot::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 2px solid #16a34a;
+  animation: swiggyPulse 1.6s ease-out infinite;
+}
+
+@keyframes swiggyPulse {
+  0% { transform: scale(0.8); opacity: 1; }
+  100% { transform: scale(2.2); opacity: 0; }
+}
+
+.swiggy-eta-heading {
+  font-size: 34px;
+  font-weight: 800 !important;
+  margin: 0 0 8px;
+  letter-spacing: -0.5px;
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  flex-wrap: wrap;
+  color: #0f172a;
+}
+
+.swiggy-eta-timer {
+  font-size: 19px;
+  font-weight: 700;
+  color: #0f172a;
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  padding: 4px 12px;
+  border-radius: 8px;
+}
+
+.swiggy-hero-sub {
+  font-size: 15px;
+  color: #475569;
+  margin: 0 0 28px;
+  max-width: 780px;
+  line-height: 1.6;
+}
+
+/* 4-Step Blinkit / Swiggy Phase Bar */
+.swiggy-phases-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: relative;
+  padding-top: 10px;
+}
+
+.swiggy-phases-line-bg {
+  position: absolute;
+  top: 22px;
+  left: 20px;
+  right: 20px;
+  height: 4px;
+  background: #e2e8f0;
+  border-radius: 4px;
+  z-index: 0;
+}
+
+.swiggy-phases-line-fill {
+  position: absolute;
+  top: 22px;
+  left: 20px;
+  height: 4px;
+  background: #146c43;
+  border-radius: 4px;
+  z-index: 1;
+  transition: width 0.4s ease;
+  box-shadow: 0 0 8px rgba(20, 108, 67, 0.4);
+}
+
+.swiggy-phase-node {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+}
+
+.swiggy-phase-circle {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #f8fafc;
+  border: 2px solid #cbd5e1;
+  color: #94a3b8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+  transition: all 0.3s ease;
+}
+
+.swiggy-phase-circle.active {
+  background: #ffffff;
+  border-color: #146c43;
+  color: #146c43;
+  transform: scale(1.15);
+  box-shadow: 0 0 0 4px rgba(20, 108, 67, 0.15);
+}
+
+.swiggy-phase-circle.done {
+  background: #146c43;
+  border-color: #146c43;
+  color: #ffffff;
+}
+
+.swiggy-phase-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #64748b;
+  white-space: nowrap;
+}
+
+.swiggy-phase-node.active .swiggy-phase-label {
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.swiggy-phase-node.done .swiggy-phase-label {
+  color: #0f172a;
+  font-weight: 600;
+}
+
+/* Map Card */
+.swiggy-map-card {
+  background: #ffffff;
+  border: 1px solid var(--color-border);
+  border-radius: 18px;
+  overflow: hidden;
+  position: relative;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.05);
+}
+
+.swiggy-map-hud-top {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  right: 14px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  z-index: 10;
+  pointer-events: none;
+}
+
+.swiggy-map-badge {
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(6px);
+  padding: 6px 14px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--color-primary);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  pointer-events: auto;
+}
+
+.swiggy-map-controls {
+  position: absolute;
+  bottom: 14px;
+  right: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  z-index: 10;
+}
+
+.swiggy-map-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 1px solid var(--color-border);
+  color: var(--color-text-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1);
+  transition: all 0.15s ease;
+}
+
+.swiggy-map-btn:hover {
+  background: var(--color-bg);
+  transform: translateY(-1px);
+}
+
+.swiggy-map-stats-strip {
+  padding: 12px 18px;
+  background: #fcfdfd;
+  border-top: 1px solid var(--color-border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--color-text-secondary);
+}
+
+/* Delivery Partner Card */
+.swiggy-partner-card {
+  background: #ffffff;
+  border: 1px solid var(--color-border);
+  border-radius: 18px;
+  padding: 28px 32px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
+}
+
+.swiggy-partner-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding-bottom: 22px;
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+
+.swiggy-rider-avatar {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: #e8f5e9;
+  border: 2px solid #146c43;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #146c43;
+  position: relative;
+  flex-shrink: 0;
+}
+
+.swiggy-rider-verified {
+  position: absolute;
+  bottom: -2px;
+  right: -2px;
+  background: #146c43;
+  color: #ffffff;
+  border-radius: 50%;
+  width: 18px;
+  height: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  border: 2px solid #ffffff;
+}
+
+.swiggy-call-btn {
+  background: #146c43;
+  color: #ffffff;
+  padding: 12px 22px;
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  transition: all 0.2s ease;
+  box-shadow: 0 4px 12px rgba(20, 108, 67, 0.2);
+}
+
+.swiggy-call-btn:hover {
+  background: #104d35;
+  transform: translateY(-1px);
+  color: #ffffff;
+}
+
+/* Quick Delivery Instructions */
+.swiggy-instructions-row {
+  margin-top: 22px;
+}
+
+.swiggy-instruction-chips {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+
+.swiggy-instruction-chip {
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  padding: 9px 16px;
+  border-radius: 20px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  transition: all 0.15s ease;
+}
+
+.swiggy-instruction-chip.active {
+  background: #e8f5e9;
+  border-color: #146c43;
+  color: #146c43;
+  box-shadow: 0 2px 6px rgba(20, 108, 67, 0.12);
+}
+
+/* Tip Section */
+.swiggy-tip-row {
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px dashed var(--color-border);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.swiggy-tip-chips {
+  display: flex;
+  gap: 10px;
+}
+
+.swiggy-tip-btn {
+  background: #ffffff;
+  border: 1px solid var(--color-border);
+  padding: 8px 16px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--color-text-primary);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.swiggy-tip-btn.active {
+  background: #146c43;
+  border-color: #146c43;
+  color: #ffffff;
+}
+
+/* OTP Security Card */
+.swiggy-otp-card {
+  background: #ffffff;
+  border: 1.5px solid #000000;
+  border-radius: 18px;
+  padding: 24px 30px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 20px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+}
+
+.swiggy-otp-boxes {
+  display: flex;
+  gap: 10px;
+}
+
+.swiggy-otp-digit {
+  width: 42px;
+  height: 48px;
+  border-radius: 10px;
+  background: #ffffff;
+  border: 1.5px solid #000000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  font-weight: 800;
+  color: #000000;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+}
+
+/* Detailed Timeline Card */
+.swiggy-timeline-card {
+  background: #ffffff;
+  border: 1px solid var(--color-border);
+  border-radius: 18px;
+  padding: 28px 32px;
+}
+
+.swiggy-timeline-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+  cursor: pointer;
+  user-select: none;
+}
+
+/* Map Animations */
+@keyframes dashMove {
+  to {
+    stroke-dashoffset: -32;
+  }
+}
+
+.swiggy-route-anim {
+  animation: dashMove 1.8s linear infinite;
+}
+
+@keyframes radarWave {
+  0% { r: 12; opacity: 0.8; stroke-width: 2; }
+  100% { r: 36; opacity: 0; stroke-width: 0.5; }
+}
+
+.swiggy-radar-ring-1 {
+  animation: radarWave 2s ease-out infinite;
+}
+
+.swiggy-radar-ring-2 {
+  animation: radarWave 2s ease-out 0.8s infinite;
+}
+
 
