@@ -52,7 +52,7 @@ export const Help: React.FC<HelpProps> = ({
         >
           <Phone size={24} color="var(--color-primary)" />
           <strong style={{ fontSize: 14, color: 'var(--color-text-primary)' }}>Toll-Free Helpline</strong>
-          <span style={{ fontSize: 14, color: 'var(--color-primary)', fontWeight: 800 }}>1800-MEDIGO</span>
+          <span style={{ fontSize: 14, color: 'var(--color-primary)', fontWeight: 600 }}>1800-MEDIGO</span>
           <span style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>Available 6:00 AM – 11:00 PM</span>
         </a>
 
@@ -73,14 +73,14 @@ export const Help: React.FC<HelpProps> = ({
         >
           <MessageCircle size={24} color="#166534" />
           <strong style={{ fontSize: 14, color: '#166534' }}>WhatsApp Care Chat</strong>
-          <span style={{ fontSize: 14, color: '#16a34a', fontWeight: 800 }}>+91 98765 43210</span>
+          <span style={{ fontSize: 14, color: '#16a34a', fontWeight: 600 }}>+91 98765 43210</span>
           <span style={{ fontSize: 12, color: '#4ade80' }}>Instant Pharmacist Response</span>
         </a>
       </div>
 
       {/* Inquiry Ticket Form */}
       <div style={{ backgroundColor: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 14, padding: 22, marginBottom: 24 }}>
-        <h3 style={{ margin: '0 0 14px', fontSize: 16, fontWeight: 800 }}>Submit Support Inquiry</h3>
+        <h3 style={{ margin: '0 0 14px', fontSize: 16, fontWeight: 600 }}>Submit Support Inquiry</h3>
 
         {supportSuccessNotice && (
           <div className="success-banner" style={{ marginBottom: 14, display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -121,7 +121,7 @@ export const Help: React.FC<HelpProps> = ({
 
       {/* FAQ Accordion */}
       <div style={{ backgroundColor: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 14, padding: 22 }}>
-        <h3 style={{ margin: '0 0 14px', fontSize: 16, fontWeight: 800 }}>Frequently Asked Questions</h3>
+        <h3 style={{ margin: '0 0 14px', fontSize: 16, fontWeight: 600 }}>Frequently Asked Questions</h3>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12, fontSize: 13.5 }}>
           <div>
             <strong>Why does my request show "Under Pharmacy Review"?</strong>

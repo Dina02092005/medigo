@@ -117,8 +117,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                     <span className="alert-badge amber">Awaiting Approval</span>
                   </div>
                   <p className="alert-desc">
-                    {pendingEstimate.pharmacyAssignments?.[0]?.pharmacy?.name || 'Apollo Pharmacy'} prepared an itemized estimate for{' '}
-                    <strong>₹{pendingEstimate.estimates?.[0]?.total || '205.00'}</strong>. 1 proposed alternative requires your decision.
+                    Estimate of ₹{pendingEstimate.estimates?.[0]?.total || '205.00'} ready from {pendingEstimate.pharmacyAssignments?.[0]?.pharmacy?.name || 'Apollo Pharmacy'}.
                   </p>
                 </div>
               </div>
@@ -148,8 +147,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                     <span className="alert-badge red">Clarification Required</span>
                   </div>
                   <p className="alert-desc">
-                    {pendingClarification.clarificationReason ||
-                      'Page 2 of prescription is blurry. Pharmacist cannot verify the dosage for Metformin.'}
+                    Doctor stamp missing or page blurry. Please re-upload a clear prescription slip.
                   </p>
                 </div>
               </div>
@@ -198,7 +196,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 <div className="live-rider-detail">
                   <Phone size={14} color="var(--color-primary)" />
                   <span>
-                    Rider: <strong>{inDeliveryOrder.deliveryAssignments?.[0]?.partner?.name || 'Sanjay Kumar'}</strong>{' '}
+                    Rider: {inDeliveryOrder.deliveryAssignments?.[0]?.partner?.name || 'Sanjay Kumar'}{' '}
                     ({inDeliveryOrder.deliveryAssignments?.[0]?.partner?.phone || '+91 98401 44320'}) ·{' '}
                     {inDeliveryOrder.deliveryAssignments?.[0]?.partner?.vehicle || 'Two-Wheeler (TN-07-CD-4921)'}
                   </span>
@@ -384,12 +382,12 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 <Phone size={18} />
               </div>
               <div>
-                <h4 style={{ margin: 0, fontSize: 13, fontWeight: 800, color: '#202824' }}>24/7 Patient Helpline</h4>
+                <h4 style={{ margin: 0, fontSize: 13, fontWeight: 600, color: '#202824' }}>24/7 Patient Helpline</h4>
                 <p style={{ margin: 0, fontSize: 11.5, color: '#66716B' }}>Questions regarding prescription or delivery?</p>
               </div>
             </div>
             <div style={{ marginTop: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <a href="tel:+914440008000" style={{ fontSize: 13, fontWeight: 800, color: '#146C43', textDecoration: 'none' }}>
+              <a href="tel:+914440008000" style={{ fontSize: 13, fontWeight: 600, color: '#146C43', textDecoration: 'none' }}>
                 +91 44 4000 8000
               </a>
               <button

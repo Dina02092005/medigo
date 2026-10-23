@@ -248,6 +248,21 @@ export default function CustomerPortal() {
     };
   }, [prescriptionPreviewUrl]);
 
+  // Clear notices on page navigation so notices never leak onto other pages
+  useEffect(() => {
+    setGlobalNotice('');
+    setGlobalError('');
+  }, [activeNav]);
+
+  // Auto-dismiss notices after 3.5 seconds
+  useEffect(() => {
+    if (!globalNotice) return;
+    const timer = setTimeout(() => {
+      setGlobalNotice('');
+    }, 3500);
+    return () => clearTimeout(timer);
+  }, [globalNotice]);
+
   async function loadData() {
     setBusy(true);
     setGlobalError('');
@@ -1178,23 +1193,33 @@ export default function CustomerPortal() {
             >
               <Menu size={20} />
             </button>
-            <h2 className="topbar-page-title">
-              {activeNav === 'dashboard' && 'Customer Dashboard'}
-              {activeNav === 'pharmacies' && 'Select Fulfillment Pharmacy'}
-              {activeNav === 'medicines' && 'Medicine Catalogue & Search'}
-              {activeNav === 'upload-rx' && 'Prescription Upload'}
-              {activeNav === 'requests' && 'Medicine Requests'}
-              {activeNav === 'estimate-review' && 'Pharmacy Estimate Review'}
-              {activeNav === 'request-review' && 'Review Medicine Request'}
-              {activeNav === 'checkout' && 'Checkout & Payment'}
-              {activeNav === 'orders' && 'Order History'}
-              {activeNav === 'order-tracking' && 'Live Delivery Tracking'}
-              {activeNav === 'addresses' && 'Delivery Addresses'}
-              {activeNav === 'payments' && 'Payments & Invoices'}
-              {activeNav === 'notifications' && 'Notifications'}
-              {activeNav === 'support' && 'Help & Patient Support'}
-              {activeNav === 'profile' && 'Profile & Settings'}
-            </h2>
+            <nav className="topbar-breadcrumbs" aria-label="Breadcrumb">
+              <span
+                className="breadcrumb-home-link"
+                onClick={() => setActiveNav('dashboard')}
+                title="Go to Home"
+              >
+                Home
+              </span>
+              <span className="breadcrumb-separator">›</span>
+              <span className="breadcrumb-current">
+                {activeNav === 'dashboard' && 'Dashboard'}
+                {activeNav === 'pharmacies' && 'Pharmacies'}
+                {activeNav === 'medicines' && 'Search Medicines'}
+                {activeNav === 'upload-rx' && 'Upload Prescription'}
+                {activeNav === 'requests' && 'My Requests'}
+                {activeNav === 'estimate-review' && 'Estimate Review'}
+                {activeNav === 'request-review' && 'Review Request'}
+                {activeNav === 'checkout' && 'Checkout'}
+                {activeNav === 'orders' && 'Orders'}
+                {activeNav === 'order-tracking' && 'Order Tracking'}
+                {activeNav === 'addresses' && 'Addresses'}
+                {activeNav === 'payments' && 'Payments & Receipts'}
+                {activeNav === 'notifications' && 'Notifications'}
+                {activeNav === 'support' && 'Help & Support'}
+                {activeNav === 'profile' && 'Profile & Settings'}
+              </span>
+            </nav>
           </div>
 
           <div className="topbar-right">
@@ -1234,28 +1259,37 @@ export default function CustomerPortal() {
           </div>
         </header>
 
-        {/* Global Alert Banners */}
-        {globalNotice && (
-          <div className="notice-banner-strip">
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <CheckCircle2 size={16} />
-              <span>{globalNotice}</span>
-            </div>
-            <button type="button" style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'inherit' }} onClick={() => setGlobalNotice('')}>
-              <X size={14} />
-            </button>
-          </div>
-        )}
-
-        {globalError && (
-          <div className="error-banner-strip">
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <X size={16} />
-              <span>{globalError}</span>
-            </div>
-            <button type="button" style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'inherit' }} onClick={() => setGlobalError('')}>
-              <X size={14} />
-            </button>
+        {/* Floating Toast Notifications (Never pushes or litters page headers) */}
+        {(globalNotice || globalError) && (
+          <div className="global-toast-container">
+            {globalNotice && (
+              <div className="notice-toast" role="alert">
+                <CheckCircle2 size={16} />
+                <span>{globalNotice}</span>
+                <button
+                  type="button"
+                  className="notice-toast-close"
+                  onClick={() => setGlobalNotice('')}
+                  aria-label="Close"
+                >
+                  <X size={14} />
+                </button>
+              </div>
+            )}
+            {globalError && (
+              <div className="error-toast" role="alert">
+                <X size={16} />
+                <span>{globalError}</span>
+                <button
+                  type="button"
+                  className="notice-toast-close"
+                  onClick={() => setGlobalError('')}
+                  aria-label="Close"
+                >
+                  <X size={14} />
+                </button>
+              </div>
+            )}
           </div>
         )}
 
@@ -1478,7 +1512,7 @@ export default function CustomerPortal() {
               <div style={{ width: 56, height: 56, borderRadius: '50%', backgroundColor: '#EBF5EE', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 12px', color: '#146C43' }}>
                 <MapPin size={28} color="#146C43" />
               </div>
-              <h2 style={{ fontSize: 20, fontWeight: 800, color: '#146C43', margin: '0 0 6px' }}>Set Delivery Address</h2>
+              <h2 style={{ fontSize: 20, fontWeight: 600, color: '#146C43', margin: '0 0 6px' }}>Set Delivery Address</h2>
               <p style={{ margin: 0, fontSize: 13, color: '#64748B' }}>
                 Add where you'd like your medicines delivered so we can connect you with licensed local pharmacies.
               </p>
@@ -1730,7 +1764,7 @@ export default function CustomerPortal() {
                           {addr.line1}, {addr.area}, {addr.city}
                         </p>
                       </div>
-                      {isCur && <span style={{ color: 'var(--color-primary)', fontWeight: 800, fontSize: 13 }}>✓ Selected</span>}
+                      {isCur && <span style={{ color: 'var(--color-primary)', fontWeight: 600, fontSize: 13 }}>✓ Selected</span>}
                     </div>
                   );
                 })}
@@ -1819,7 +1853,7 @@ export default function CustomerPortal() {
                 </button>
                 <button
                   type="button"
-                  style={{ padding: '8px 18px', borderRadius: 8, border: 'none', backgroundColor: 'var(--color-danger)', color: '#fff', fontWeight: 800, cursor: 'pointer' }}
+                  style={{ padding: '8px 18px', borderRadius: 8, border: 'none', backgroundColor: 'var(--color-danger)', color: '#fff', fontWeight: 600, cursor: 'pointer' }}
                   onClick={handleSignOut}
                 >
                   Yes, Sign Out
