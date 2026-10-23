@@ -1121,18 +1121,6 @@ export default function CustomerPortal() {
             <span className="sidebar-nav-label">Payments &amp; Receipts</span>
           </button>
 
-          <button
-            type="button"
-            className={`sidebar-nav-item ${activeNav === 'notifications' ? 'active' : ''}`}
-            onClick={() => { setActiveNav('notifications'); setMobileDrawerOpen(false); }}
-          >
-            <span className="sidebar-nav-icon"><Bell size={18} /></span>
-            <span className="sidebar-nav-label">Notifications</span>
-            {unreadNotificationsCount > 0 && (
-              <span className="sidebar-nav-badge">{unreadNotificationsCount}</span>
-            )}
-          </button>
-
           <div className="sidebar-nav-divider" />
 
           <button
@@ -1142,15 +1130,6 @@ export default function CustomerPortal() {
           >
             <span className="sidebar-nav-icon"><MessageCircle size={18} /></span>
             <span className="sidebar-nav-label">Help &amp; Support</span>
-          </button>
-
-          <button
-            type="button"
-            className={`sidebar-nav-item ${activeNav === 'profile' ? 'active' : ''}`}
-            onClick={() => { setActiveNav('profile'); setMobileDrawerOpen(false); }}
-          >
-            <span className="sidebar-nav-icon"><Settings size={18} /></span>
-            <span className="sidebar-nav-label">Profile &amp; Settings</span>
           </button>
         </nav>
 
@@ -1194,31 +1173,36 @@ export default function CustomerPortal() {
               <Menu size={20} />
             </button>
             <nav className="topbar-breadcrumbs" aria-label="Breadcrumb">
-              <span
-                className="breadcrumb-home-link"
-                onClick={() => setActiveNav('dashboard')}
-                title="Go to Home"
-              >
-                Home
-              </span>
-              <span className="breadcrumb-separator">›</span>
-              <span className="breadcrumb-current">
-                {activeNav === 'dashboard' && 'Dashboard'}
-                {activeNav === 'pharmacies' && 'Pharmacies'}
-                {activeNav === 'medicines' && 'Search Medicines'}
-                {activeNav === 'upload-rx' && 'Upload Prescription'}
-                {activeNav === 'requests' && 'My Requests'}
-                {activeNav === 'estimate-review' && 'Estimate Review'}
-                {activeNav === 'request-review' && 'Review Request'}
-                {activeNav === 'checkout' && 'Checkout'}
-                {activeNav === 'orders' && 'Orders'}
-                {activeNav === 'order-tracking' && 'Order Tracking'}
-                {activeNav === 'addresses' && 'Addresses'}
-                {activeNav === 'payments' && 'Payments & Receipts'}
-                {activeNav === 'notifications' && 'Notifications'}
-                {activeNav === 'support' && 'Help & Support'}
-                {activeNav === 'profile' && 'Profile & Settings'}
-              </span>
+              {activeNav === 'dashboard' ? (
+                <span className="breadcrumb-current">Home</span>
+              ) : (
+                <>
+                  <span
+                    className="breadcrumb-home-link"
+                    onClick={() => setActiveNav('dashboard')}
+                    title="Go to Home"
+                  >
+                    Home
+                  </span>
+                  <span className="breadcrumb-separator">›</span>
+                  <span className="breadcrumb-current">
+                    {activeNav === 'orders' && 'Orders'}
+                    {activeNav === 'order-tracking' && 'Tracking'}
+                    {activeNav === 'profile' && 'Profile'}
+                    {activeNav === 'pharmacies' && 'Pharmacies'}
+                    {activeNav === 'medicines' && 'Medicines'}
+                    {activeNav === 'upload-rx' && 'Prescription'}
+                    {activeNav === 'requests' && 'Requests'}
+                    {activeNav === 'estimate-review' && 'Estimate'}
+                    {activeNav === 'request-review' && 'Review'}
+                    {activeNav === 'checkout' && 'Checkout'}
+                    {activeNav === 'addresses' && 'Addresses'}
+                    {activeNav === 'payments' && 'Payments'}
+                    {activeNav === 'notifications' && 'Notifications'}
+                    {activeNav === 'support' && 'Support'}
+                  </span>
+                </>
+              )}
             </nav>
           </div>
 

@@ -843,6 +843,24 @@ export default function App() {
   const [checkoutNotes, setCheckoutNotes] = useState('');
   const [submittedOrderRef, setSubmittedOrderRef] = useState<Order | null>(null);
 
+  // Mobile Live Tracking Swiggy / Blinkit States
+  const [mobileTrackingTip, setMobileTrackingTip] = useState<number | null>(null);
+  const [mobileInstructions, setMobileInstructions] = useState<string[]>(['doorstep']);
+  const [mobileTimelineExpanded, setMobileTimelineExpanded] = useState(true);
+  const [mobileSimulatedProgress, setMobileSimulatedProgress] = useState(0.68);
+  const [mobileIsSimulating, setMobileIsSimulating] = useState(true);
+  const [mobileSecondsLeft, setMobileSecondsLeft] = useState(720); // 12 mins
+  const [mobileFeedbackNotice, setMobileFeedbackNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!mobileIsSimulating || !activeTrackingOrder || activeTrackingOrder.status === 'DELIVERED') return;
+    const timer = setInterval(() => {
+      setMobileSecondsLeft((prev) => (prev <= 120 ? 120 : prev - 1));
+      setMobileSimulatedProgress((prev) => (prev >= 0.92 ? 0.92 : +(prev + 0.002).toFixed(4)));
+    }, 2000);
+    return () => clearInterval(timer);
+  }, [mobileIsSimulating, activeTrackingOrder]);
+
   // Address Modals
   const [addressManagerModal, setAddressManagerModal] = useState(false);
   const [addressFormModal, setAddressFormModal] = useState(false);
@@ -1480,29 +1498,16 @@ export default function App() {
           >
             <Menu size={20} color="#1e293b" />
           </Pressable>
-          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-            <Pressable onPress={() => setActiveNav('dashboard')} hitSlop={6}>
-              <Text style={{ fontSize: 13.5, color: '#64748b', fontWeight: '500' }}>Home</Text>
-            </Pressable>
-            <Text style={{ fontSize: 13.5, color: '#94a3b8', marginHorizontal: 5 }}>&gt;</Text>
-            <Text style={{ fontSize: 13.5, color: '#0f172a', fontWeight: '700' }} numberOfLines={1}>
-              {activeNav === 'dashboard' && 'Dashboard'}
-              {activeNav === 'pharmacies' && 'Pharmacies'}
-              {activeNav === 'medicines' && 'Medicines'}
-              {activeNav === 'upload-rx' && 'Prescription'}
-              {activeNav === 'requests' && 'Requests'}
-              {activeNav === 'estimate-review' && 'Estimate'}
-              {activeNav === 'request-review' && 'Review'}
-              {activeNav === 'checkout' && 'Checkout'}
-              {activeNav === 'orders' && 'Orders'}
-              {activeNav === 'order-tracking' && 'Tracking'}
-              {activeNav === 'addresses' && 'Addresses'}
-              {activeNav === 'payments' && 'Payments'}
-              {activeNav === 'notifications' && 'Notifications'}
-              {activeNav === 'support' && 'Support'}
-              {activeNav === 'profile' && 'Profile'}
+          <Pressable
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}
+            onPress={() => setActiveNav('dashboard')}
+            accessibilityLabel="Medigo Home"
+          >
+            <Image source={mascotLogo} style={{ width: 28, height: 28 }} resizeMode="contain" />
+            <Text style={{ fontSize: 15, fontWeight: '800', color: '#146C43', letterSpacing: 0.5 }}>
+              MEDIGO
             </Text>
-          </View>
+          </Pressable>
         </View>
 
         <View style={styles.topBarRight}>
@@ -1591,9 +1596,7 @@ export default function App() {
                 { nav: 'orders' as NavItem, label: 'Order History', icon: <Package size={18} color={activeNav === 'orders' || activeNav === 'order-tracking' ? '#146C43' : '#66716B'} /> },
                 { nav: 'addresses' as NavItem, label: 'Delivery Addresses', icon: <MapPin size={18} color={activeNav === 'addresses' ? '#146C43' : '#66716B'} /> },
                 { nav: 'payments' as NavItem, label: 'Payments & Receipts', icon: <Receipt size={18} color={activeNav === 'payments' ? '#146C43' : '#66716B'} /> },
-                { nav: 'notifications' as NavItem, label: 'Notifications', icon: <Bell size={18} color={activeNav === 'notifications' ? '#146C43' : '#66716B'} />, badge: unreadNotifCount },
                 { nav: 'support' as NavItem, label: 'Help & Support', icon: <MessageCircle size={18} color={activeNav === 'support' ? '#146C43' : '#66716B'} /> },
-                { nav: 'profile' as NavItem, label: 'Profile & Settings', icon: <Settings size={18} color={activeNav === 'profile' ? '#146C43' : '#66716B'} /> },
               ].map((item) => {
                 const isItemActive = activeNav === item.nav || (item.nav === 'requests' && activeNav === 'estimate-review') || (item.nav === 'orders' && activeNav === 'order-tracking');
                 return (
@@ -2818,97 +2821,731 @@ export default function App() {
         {/* =========================================================================
             VIEW 9: LIVE DELIVERY TRACKING
             ========================================================================= */}
-        {activeNav === 'order-tracking' && activeTrackingOrder && (
-          <View style={{ gap: 14 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <Pressable onPress={() => setActiveNav('orders')}>
-                <Text style={{ fontSize: 13, color: '#146C43', fontWeight: '700' }}>My Orders</Text>
-              </Pressable>
-              <Text style={{ fontSize: 13, color: '#8F9A94' }}>/</Text>
-              <Text style={{ fontSize: 13, fontWeight: '800', color: '#202824' }}>{activeTrackingOrder.publicId}</Text>
-            </View>
+        {activeNav === 'order-tracking' && activeTrackingOrder && (() => {
+          const partner = activeTrackingOrder.deliveryAssignments?.[0]?.partner || {
+            name: 'Sanjay Kumar',
+            phone: '+919840144320',
+            vehicle: 'Two-Wheeler (TN-07-CD-4921)',
+          };
+          const pharmacyName = activeTrackingOrder.pharmacyAssignments?.[0]?.pharmacy?.name || 'Apollo Pharmacy (Adyar Express)';
+          const customerAddress = activeTrackingOrder.address
+            ? `${activeTrackingOrder.address.line1}, ${activeTrackingOrder.address.area}, ${activeTrackingOrder.address.city}`
+            : '12, Gandhi Street, Adyar, Chennai';
+          const customerName = activeTrackingOrder.address?.receiverName || 'Priya Raman';
 
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.pageHeading}>Live Order Tracking · {activeTrackingOrder.publicId}</Text>
-                <Text style={styles.pageSubheading}>Real-time fulfillment timeline and assigned delivery partner tracking.</Text>
+          const etaMinutes = Math.max(2, Math.floor(mobileSecondsLeft / 60));
+          const etaSecs = mobileSecondsLeft % 60;
+
+          const getPhaseWeights = (status: string) => {
+            if (status === 'DELIVERED') return 4;
+            if (['IN_DELIVERY', 'PICKED_UP'].includes(status)) return 3;
+            if (['PREPARING', 'READY', 'ASSIGNED'].includes(status)) return 2;
+            return 1;
+          };
+          const currentPhase = getPhaseWeights(activeTrackingOrder.status);
+
+          // OTP derivation
+          const digits = (activeTrackingOrder.publicId || '').replace(/\D/g, '');
+          const deliveryOtp = (digits + '4829').slice(-4);
+
+          // Rider simulated coordinates for mobile canvas (width ~320, height ~180)
+          const riderLeft = Math.round(50 + mobileSimulatedProgress * 180);
+          const riderTop = Math.round(35 + mobileSimulatedProgress * 75);
+
+          return (
+            <View style={{ gap: 18 }}>
+              {/* Breadcrumb Navigation */}
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 2 }}>
+                <Pressable
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}
+                  onPress={() => setActiveNav('orders')}
+                >
+                  <Text style={{ fontSize: 13.5, color: '#146C43', fontWeight: '700' }}>← My Orders</Text>
+                  <Text style={{ fontSize: 13.5, color: '#8F9A94' }}>/</Text>
+                  <Text style={{ fontSize: 13.5, fontWeight: '800', color: '#202824' }}>{activeTrackingOrder.publicId}</Text>
+                </Pressable>
+                <View style={styles.outForDeliveryBadge}>
+                  <Text style={styles.outForDeliveryBadgeText}>{activeTrackingOrder.status.replaceAll('_', ' ')}</Text>
+                </View>
               </View>
-              <View style={styles.outForDeliveryBadge}>
-                <Text style={styles.outForDeliveryBadgeText}>{activeTrackingOrder.status.replaceAll('_', ' ')}</Text>
+
+              {/* Mobile Toast Notice */}
+              {mobileFeedbackNotice && (
+                <View
+                  style={{
+                    backgroundColor: '#104D35',
+                    borderRadius: 12,
+                    paddingHorizontal: 16,
+                    paddingVertical: 12,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                  }}
+                >
+                  <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '700', flex: 1 }}>{mobileFeedbackNotice}</Text>
+                  <Pressable onPress={() => setMobileFeedbackNotice(null)} style={{ padding: 4 }}>
+                    <Text style={{ color: '#FFFFFF', fontSize: 14, fontWeight: '800' }}>✕</Text>
+                  </Pressable>
+                </View>
+              )}
+
+              {/* =========================================================================
+                  1. SWIGGY / BLINKIT HERO LIVE STATUS BANNER
+                  ========================================================================= */}
+              <View
+                style={{
+                  backgroundColor: '#FFFFFF',
+                  borderRadius: 20,
+                  padding: 22,
+                  gap: 16,
+                  borderWidth: 1,
+                  borderColor: '#E2E8F0',
+                  shadowColor: '#000000',
+                  shadowOffset: { width: 0, height: 4 },
+                  shadowOpacity: 0.06,
+                  shadowRadius: 10,
+                  elevation: 3,
+                }}
+              >
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <View
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 6,
+                      backgroundColor: '#F8FAFC',
+                      paddingHorizontal: 12,
+                      paddingVertical: 6,
+                      borderRadius: 14,
+                      borderWidth: 1,
+                      borderColor: '#E2E8F0',
+                    }}
+                  >
+                    <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: '#16A34A' }} />
+                    <Text style={{ fontSize: 11.5, fontWeight: '800', color: '#0F172A', letterSpacing: 0.5 }}>
+                      LIVE GPS · 15-MIN EXPRESS ⚡
+                    </Text>
+                  </View>
+                  <View
+                    style={{
+                      backgroundColor: '#F8FAFC',
+                      paddingHorizontal: 12,
+                      paddingVertical: 6,
+                      borderRadius: 10,
+                      borderWidth: 1,
+                      borderColor: '#E2E8F0',
+                    }}
+                  >
+                    <Text style={{ fontSize: 12, color: '#0F172A', fontWeight: '700' }}>
+                      #{activeTrackingOrder.publicId}
+                    </Text>
+                  </View>
+                </View>
+
+                <View>
+                  <Text style={{ fontSize: 28, fontWeight: '900', color: '#0F172A', letterSpacing: -0.4 }}>
+                    {activeTrackingOrder.status === 'DELIVERED'
+                      ? 'Delivered 🎉'
+                      : `Arriving in ${etaMinutes} mins`}
+                  </Text>
+                  <Text style={{ fontSize: 13.5, color: '#475569', marginTop: 6, lineHeight: 20 }}>
+                    {activeTrackingOrder.status === 'DELIVERED'
+                      ? 'Your medicine package was safely delivered to your doorstep.'
+                      : `${partner.name} is on the way to ${activeTrackingOrder.address?.area || 'your delivery address'} with your insulated medicine package.`}
+                  </Text>
+                </View>
+
+                {/* 4-Step Blinkit / Swiggy Phase Line */}
+                <View style={{ marginTop: 10 }}>
+                  <View style={{ height: 4, backgroundColor: '#E2E8F0', borderRadius: 2, position: 'relative' }}>
+                    <View
+                      style={{
+                        position: 'absolute',
+                        left: 0,
+                        top: 0,
+                        bottom: 0,
+                        width:
+                          currentPhase === 4
+                            ? '100%'
+                            : currentPhase === 3
+                            ? `${Math.round(mobileSimulatedProgress * 65 + 25)}%`
+                            : currentPhase === 2
+                            ? '35%'
+                            : '10%',
+                        backgroundColor: '#146C43',
+                        borderRadius: 2,
+                      }}
+                    />
+                  </View>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 10 }}>
+                    {[
+                      { num: 1, label: 'Placed', done: currentPhase >= 1, active: currentPhase === 1 },
+                      { num: 2, label: 'Packed', done: currentPhase >= 2, active: currentPhase === 2 },
+                      { num: 3, label: 'On Way', done: currentPhase >= 3, active: currentPhase === 3 },
+                      { num: 4, label: 'Delivered', done: currentPhase >= 4, active: currentPhase === 4 },
+                    ].map((st) => (
+                      <View key={st.num} style={{ alignItems: 'center', gap: 4 }}>
+                        <View
+                          style={{
+                            width: 22,
+                            height: 22,
+                            borderRadius: 11,
+                            backgroundColor: st.done ? '#146C43' : st.active ? '#FFFFFF' : '#F8FAFC',
+                            borderWidth: st.active ? 2 : st.done ? 0 : 1.5,
+                            borderColor: st.active ? '#146C43' : '#CBD5E1',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                          }}
+                        >
+                          {st.done ? (
+                            <Check size={12} color="#FFFFFF" />
+                          ) : (
+                            <Text
+                              style={{
+                                fontSize: 10,
+                                color: st.active ? '#146C43' : '#94A3B8',
+                                fontWeight: '700',
+                              }}
+                            >
+                              {st.num}
+                            </Text>
+                          )}
+                        </View>
+                        <Text
+                          style={{
+                            fontSize: 11,
+                            fontWeight: st.active ? '800' : '600',
+                            color: st.active ? '#0F172A' : '#64748B',
+                          }}
+                        >
+                          {st.label}
+                        </Text>
+                      </View>
+                    ))}
+                  </View>
+                </View>
               </View>
-            </View>
 
-            {/* 7-Stage Milestone Vertical Timeline */}
-            <View style={styles.whiteCard}>
-              <Text style={{ fontSize: 15, fontWeight: '800', color: '#202824', marginBottom: 16 }}>Delivery Timeline Milestones</Text>
-              {[
-                { key: 'CONFIRMED', label: '1. Order Confirmed', desc: 'Customer estimate approved and payment recorded.' },
-                { key: 'PREPARING', label: '2. Pharmacy Preparing Order', desc: 'Licensed pharmacist inspecting, packing & sealing package.' },
-                { key: 'READY', label: '3. Ready for Pickup', desc: 'Package sealed with safety lock, awaiting delivery partner.' },
-                { key: 'ASSIGNED', label: '4. Delivery Partner Assigned', desc: 'Partner Sanjay Kumar dispatched to pharmacy.' },
-                { key: 'PICKED_UP', label: '5. Package Picked Up', desc: 'Delivery partner has collected sealed medicines package.' },
-                { key: 'IN_DELIVERY', label: '6. Out for Delivery', desc: 'Partner is currently en route to your delivery address.' },
-                { key: 'DELIVERED', label: '7. Delivered', desc: 'Delivered safely to destination.' },
-              ].map((step, idx) => {
-                const stepWeights: Record<string, number> = { CONFIRMED: 1, PREPARING: 2, READY: 3, ASSIGNED: 4, PICKED_UP: 5, IN_DELIVERY: 6, DELIVERED: 7 };
-                const currentWeight = activeTrackingOrder.status === 'DELIVERED' ? 7 : activeTrackingOrder.status === 'IN_DELIVERY' ? 6 : activeTrackingOrder.status === 'PREPARING' ? 2 : 4;
-                const thisWeight = stepWeights[step.key] || 1;
-                const isDone = currentWeight >= thisWeight;
-                const isCurrent = currentWeight === thisWeight;
-
-                return (
-                  <View key={step.key} style={{ flexDirection: 'row', gap: 14, position: 'relative', paddingBottom: idx < 6 ? 20 : 0 }}>
-                    {idx < 6 && (
-                      <View style={{ position: 'absolute', left: 13, top: 26, bottom: 0, width: 2, backgroundColor: isDone && currentWeight > thisWeight ? '#146C43' : '#D9E2DC' }} />
-                    )}
-                    <View style={[styles.stepCircle, isDone && styles.stepCircleDone]}>
-                      {isDone ? <Check size={12} color="#FFFFFF" /> : <Text style={styles.stepNum}>{idx + 1}</Text>}
+              {/* =========================================================================
+                  2. MOBILE LIVE VECTOR MAP CANVAS (SWIGGY / BLINKIT STYLE)
+                  ========================================================================= */}
+              <View style={styles.whiteCard}>
+                <View
+                  style={{
+                    height: 240,
+                    backgroundColor: '#F2F6F4',
+                    borderRadius: 14,
+                    overflow: 'hidden',
+                    position: 'relative',
+                    borderWidth: 1,
+                    borderColor: '#D9E2DC',
+                  }}
+                >
+                  {/* Floating Map HUD Top */}
+                  <View
+                    style={{
+                      position: 'absolute',
+                      top: 10,
+                      left: 10,
+                      right: 10,
+                      flexDirection: 'row',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      zIndex: 10,
+                    }}
+                  >
+                    <View
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 6,
+                        backgroundColor: 'rgba(255,255,255,0.92)',
+                        paddingHorizontal: 10,
+                        paddingVertical: 5,
+                        borderRadius: 14,
+                        shadowColor: '#000',
+                        shadowOffset: { width: 0, height: 1 },
+                        shadowOpacity: 0.1,
+                        shadowRadius: 3,
+                        elevation: 2,
+                      }}
+                    >
+                      <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: '#146C43' }} />
+                      <Text style={{ fontSize: 10.5, fontWeight: '800', color: '#146C43' }}>LIVE GPS · SATELLITE</Text>
                     </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={[styles.stepLabel, isCurrent && { color: '#146C43', fontWeight: '800' }, isDone && { color: '#202824', fontWeight: '700' }]}>
-                        {step.label}
-                      </Text>
-                      <Text style={{ fontSize: 11.5, color: '#66716B', marginTop: 2 }}>{step.desc}</Text>
+                    <View
+                      style={{
+                        backgroundColor: 'rgba(255,255,255,0.92)',
+                        paddingHorizontal: 10,
+                        paddingVertical: 5,
+                        borderRadius: 14,
+                        shadowColor: '#000',
+                        shadowOffset: { width: 0, height: 1 },
+                        shadowOpacity: 0.1,
+                        shadowRadius: 3,
+                        elevation: 2,
+                      }}
+                    >
+                      <Text style={{ fontSize: 10.5, fontWeight: '800', color: '#202824' }}>1.2 km away · 26 km/h</Text>
                     </View>
                   </View>
-                );
-              })}
-            </View>
 
-            {/* Delivery Partner Details Card */}
-            {activeTrackingOrder.deliveryAssignments?.[0] && (
+                  {/* Road Grid Lines */}
+                  {/* Horizontal Roads */}
+                  <View style={{ position: 'absolute', top: 50, left: 0, right: 0, height: 18, backgroundColor: '#FFFFFF', borderTopWidth: 1, borderBottomWidth: 1, borderColor: '#E2EBE5' }} />
+                  <View style={{ position: 'absolute', top: 130, left: 0, right: 0, height: 18, backgroundColor: '#FFFFFF', borderTopWidth: 1, borderBottomWidth: 1, borderColor: '#E2EBE5' }} />
+                  {/* Vertical Roads */}
+                  <View style={{ position: 'absolute', left: 70, top: 0, bottom: 0, width: 18, backgroundColor: '#FFFFFF', borderLeftWidth: 1, borderRightWidth: 1, borderColor: '#E2EBE5' }} />
+                  <View style={{ position: 'absolute', left: 190, top: 0, bottom: 0, width: 18, backgroundColor: '#FFFFFF', borderLeftWidth: 1, borderRightWidth: 1, borderColor: '#E2EBE5' }} />
+
+                  {/* Park Block (Adyar Eco Park) */}
+                  <View style={{ position: 'absolute', left: 10, top: 75, width: 50, height: 48, backgroundColor: '#E8F5EC', borderRadius: 8, padding: 4 }}>
+                    <Text style={{ fontSize: 8.5, color: '#4A7C59', fontWeight: '700' }}>Park 🌿</Text>
+                  </View>
+
+                  {/* Waterway (Adyar River) */}
+                  <View style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: 32, backgroundColor: '#E0F2FE', opacity: 0.9, justifyContent: 'center', paddingLeft: 14 }}>
+                    <Text style={{ fontSize: 9, color: '#0284C7', fontWeight: '700' }}>Adyar River 〰️</Text>
+                  </View>
+
+                  {/* Street Labels */}
+                  <Text style={{ position: 'absolute', top: 53, left: 95, fontSize: 8.5, color: '#8F9A94', fontWeight: '700', letterSpacing: 0.3 }}>
+                    SARDAR PATEL RD
+                  </Text>
+                  <Text style={{ position: 'absolute', top: 133, left: 85, fontSize: 8.5, color: '#8F9A94', fontWeight: '700', letterSpacing: 0.3 }}>
+                    GANDHI NAGAR 3RD MAIN
+                  </Text>
+
+                  {/* Start Node: Pharmacy */}
+                  <View style={{ position: 'absolute', top: 40, left: 24, alignItems: 'center' }}>
+                    <View style={{ backgroundColor: '#FFFFFF', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, borderWidth: 1, borderColor: '#146C43', marginBottom: 2 }}>
+                      <Text style={{ fontSize: 8.5, fontWeight: '800', color: '#146C43' }}>🏥 Apollo</Text>
+                    </View>
+                    <View style={{ width: 20, height: 20, borderRadius: 10, backgroundColor: '#146C43', alignItems: 'center', justifyContent: 'center' }}>
+                      <Text style={{ color: '#fff', fontSize: 10, fontWeight: '900' }}>+</Text>
+                    </View>
+                  </View>
+
+                  {/* Destination Node: Customer Home */}
+                  <View style={{ position: 'absolute', top: 110, right: 26, alignItems: 'center' }}>
+                    <View style={{ backgroundColor: '#FFFFFF', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, borderWidth: 1, borderColor: '#DC2626', marginBottom: 2 }}>
+                      <Text style={{ fontSize: 8.5, fontWeight: '800', color: '#DC2626' }}>📍 Home</Text>
+                    </View>
+                    <View style={{ width: 20, height: 20, borderRadius: 10, backgroundColor: '#DC2626', alignItems: 'center', justifyContent: 'center' }}>
+                      <House size={10} color="#FFFFFF" />
+                    </View>
+                  </View>
+
+                  {/* Moving Rider Marker & Tooltip */}
+                  <View style={{ position: 'absolute', top: riderTop, left: riderLeft, alignItems: 'center' }}>
+                    {/* Tooltip speech bubble */}
+                    <View
+                      style={{
+                        backgroundColor: '#FFFFFF',
+                        borderWidth: 1.5,
+                        borderColor: '#146C43',
+                        borderRadius: 10,
+                        paddingHorizontal: 8,
+                        paddingVertical: 3,
+                        marginBottom: 4,
+                        shadowColor: '#000',
+                        shadowOffset: { width: 0, height: 2 },
+                        shadowOpacity: 0.15,
+                        shadowRadius: 3,
+                        elevation: 3,
+                      }}
+                    >
+                      <Text style={{ fontSize: 9.5, fontWeight: '800', color: '#146C43' }}>
+                        🛵 {partner.name} · {etaMinutes}m
+                      </Text>
+                    </View>
+
+                    {/* Concentric Radar Rings & Rider Avatar */}
+                    <View
+                      style={{
+                        width: 32,
+                        height: 32,
+                        borderRadius: 16,
+                        backgroundColor: 'rgba(32, 201, 151, 0.25)',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      <View
+                        style={{
+                          width: 24,
+                          height: 24,
+                          borderRadius: 12,
+                          backgroundColor: '#146C43',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          borderWidth: 2,
+                          borderColor: '#FFFFFF',
+                        }}
+                      >
+                        <Truck size={12} color="#FFFFFF" />
+                      </View>
+                    </View>
+                  </View>
+
+                  {/* Map Bottom HUD Controls */}
+                  <View style={{ position: 'absolute', bottom: 36, right: 10, flexDirection: 'row', gap: 6 }}>
+                    <Pressable
+                      style={{
+                        backgroundColor: '#FFFFFF',
+                        borderRadius: 14,
+                        paddingHorizontal: 8,
+                        paddingVertical: 4,
+                        borderWidth: 1,
+                        borderColor: '#D9E2DC',
+                      }}
+                      onPress={() => {
+                        setMobileIsSimulating(!mobileIsSimulating);
+                        setMobileFeedbackNotice(mobileIsSimulating ? 'Simulation paused.' : 'Live GPS tracking resumed.');
+                      }}
+                    >
+                      <Text style={{ fontSize: 10, fontWeight: '700', color: '#146C43' }}>
+                        {mobileIsSimulating ? '⏸ Pause' : '▶ Play'}
+                      </Text>
+                    </Pressable>
+                  </View>
+                </View>
+
+                {/* Map Bottom Stats Bar */}
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderColor: '#E7EEEA' }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <ShieldCheck size={14} color="#146C43" />
+                    <Text style={{ fontSize: 11.5, color: '#66716B' }}>
+                      <Text style={{ fontWeight: '700', color: '#202824' }}>Box Temp: 22°C</Text> · Sealed
+                    </Text>
+                  </View>
+                  <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#146C43' }}>Medigo Express Handoff</Text>
+                </View>
+              </View>
+
+              {/* =========================================================================
+                  3. DELIVERY PARTNER PROFILE & ACTIONS (SWIGGY / BLINKIT STYLE)
+                  ========================================================================= */}
               <View style={styles.whiteCard}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingBottom: 14, borderBottomWidth: 1, borderColor: '#E7EEEA' }}>
                   <View style={styles.riderAvatar}>
                     <Truck size={22} color="#146C43" />
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.riderNameTitle}>{activeTrackingOrder.deliveryAssignments[0].partner.name}</Text>
-                    <Text style={styles.metaLineText}>Vehicle: {activeTrackingOrder.deliveryAssignments[0].partner.vehicle || 'Two-Wheeler'} · Verified Partner</Text>
-                    <Text style={[styles.metaLineText, { color: '#146C43', fontWeight: '700' }]}>Status: En route to destination · 12 mins ETA</Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <Text style={styles.riderNameTitle}>{partner.name}</Text>
+                      <View style={{ backgroundColor: '#E8F5EC', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8 }}>
+                        <Text style={{ fontSize: 10.5, fontWeight: '800', color: '#146C43' }}>★ 4.9 (1.4k+)</Text>
+                      </View>
+                    </View>
+                    <Text style={styles.metaLineText}>Vehicle: {partner.vehicle || 'Two-Wheeler'} · Verified Partner</Text>
+                    <Text style={[styles.metaLineText, { color: '#146C43', fontWeight: '700', marginTop: 2 }]}>
+                      Status: En route to destination · ~{etaMinutes} mins ETA
+                    </Text>
                   </View>
-                  <Pressable
-                    style={styles.btnCallRider}
-                    onPress={() => Linking.openURL(`tel:${activeTrackingOrder.deliveryAssignments?.[0]?.partner?.phone}`)}
-                  >
-                    <Phone size={14} color="#FFFFFF" />
-                    <Text style={styles.btnCallRiderText}>Call</Text>
-                  </Pressable>
+                </View>
+
+                {/* Call Rider Button (Preserving link) */}
+                <Pressable
+                  style={{
+                    backgroundColor: '#146C43',
+                    borderRadius: 12,
+                    paddingVertical: 11,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 8,
+                    marginTop: 12,
+                  }}
+                  onPress={() => Linking.openURL(`tel:${partner.phone}`)}
+                >
+                  <Phone size={14} color="#FFFFFF" />
+                  <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '800' }}>
+                    Call Rider ({partner.phone})
+                  </Text>
+                </Pressable>
+
+                {/* Quick Delivery Instructions (Iconic Blinkit/Swiggy Feature) */}
+                <View style={{ marginTop: 14 }}>
+                  <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#202824', marginBottom: 8 }}>
+                    Quick Instructions for {partner.name}:
+                  </Text>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+                    {[
+                      { id: 'doorstep', label: '🚪 Leave at doorstep' },
+                      { id: 'no-bell', label: '🔕 Do not ring bell' },
+                      { id: 'guard', label: '👮 Leave with guard' },
+                      { id: 'call-gate', label: '📞 Call at gate' },
+                      { id: 'pet', label: '🐕 Pet at home' },
+                    ].map((item) => {
+                      const isSelected = mobileInstructions.includes(item.id);
+                      return (
+                        <Pressable
+                          key={item.id}
+                          style={{
+                            backgroundColor: isSelected ? '#E8F5EC' : '#F5F7F6',
+                            borderWidth: 1,
+                            borderColor: isSelected ? '#146C43' : '#D9E2DC',
+                            paddingHorizontal: 12,
+                            paddingVertical: 7,
+                            borderRadius: 16,
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            gap: 4,
+                          }}
+                          onPress={() => {
+                            if (isSelected) {
+                              setMobileInstructions(mobileInstructions.filter((id) => id !== item.id));
+                              setMobileFeedbackNotice(`Removed: "${item.label}".`);
+                            } else {
+                              setMobileInstructions([...mobileInstructions, item.id]);
+                              setMobileFeedbackNotice(`"${item.label}" instruction delivered to ${partner.name}!`);
+                            }
+                          }}
+                        >
+                          <Text style={{ fontSize: 11.5, fontWeight: '700', color: isSelected ? '#146C43' : '#66716B' }}>
+                            {item.label}
+                          </Text>
+                          {isSelected && <Check size={11} color="#146C43" />}
+                        </Pressable>
+                      );
+                    })}
+                  </ScrollView>
+                </View>
+
+                {/* Tip Delivery Partner */}
+                <View style={{ marginTop: 14, paddingTop: 12, borderTopWidth: 1, borderColor: '#E7EEEA', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <View>
+                    <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#202824' }}>Tip your rider</Text>
+                    <Text style={{ fontSize: 11, color: '#8F9A94' }}>100% goes to {partner.name}</Text>
+                  </View>
+                  <View style={{ flexDirection: 'row', gap: 6 }}>
+                    {[20, 30, 50, 100].map((amt) => {
+                      const isSelected = mobileTrackingTip === amt;
+                      return (
+                        <Pressable
+                          key={amt}
+                          style={{
+                            backgroundColor: isSelected ? '#146C43' : '#FFFFFF',
+                            borderWidth: 1,
+                            borderColor: isSelected ? '#146C43' : '#D9E2DC',
+                            paddingHorizontal: 10,
+                            paddingVertical: 6,
+                            borderRadius: 8,
+                          }}
+                          onPress={() => {
+                            if (isSelected) {
+                              setMobileTrackingTip(null);
+                              setMobileFeedbackNotice('Tip removed.');
+                            } else {
+                              setMobileTrackingTip(amt);
+                              setMobileFeedbackNotice(`₹${amt} tip added for ${partner.name}!`);
+                            }
+                          }}
+                        >
+                          <Text style={{ fontSize: 11.5, fontWeight: '800', color: isSelected ? '#FFFFFF' : '#202824' }}>
+                            ₹{amt}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
                 </View>
               </View>
-            )}
 
-            <View style={{ flexDirection: 'row', gap: 10 }}>
-              <Pressable style={[styles.btnSecondary, { flex: 1 }]} onPress={() => setActiveNav('orders')}>
-                <Text style={styles.btnSecondaryText}>Back to Orders</Text>
-              </Pressable>
-              <Pressable style={[styles.btnPrimarySolid, { flex: 1 }]} onPress={() => handleReorder(activeTrackingOrder)}>
-                <RotateCcw size={14} color="#FFFFFF" />
-                <Text style={styles.btnPrimarySolidText}>Reorder</Text>
-              </Pressable>
+              {/* =========================================================================
+                  4. DELIVERY HANDOFF SECURITY & OTP CARD
+                  ========================================================================= */}
+              <View
+                style={{
+                  backgroundColor: '#FFFFFF',
+                  borderWidth: 1.5,
+                  borderColor: '#000000',
+                  borderRadius: 16,
+                  padding: 16,
+                  gap: 10,
+                }}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <ShieldCheck size={16} color="#8C6000" />
+                  <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#000000' }}>
+                    DELIVERY HANDOFF VERIFICATION OTP
+                  </Text>
+                </View>
+                <Text style={{ fontSize: 12, color: '#000000', lineHeight: 17 }}>
+                  Share this 4-digit OTP with {partner.name} only after verifying that the package seal is intact.
+                </Text>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 2 }}>
+                  <View style={{ flexDirection: 'row', gap: 8 }}>
+                    {deliveryOtp.split('').map((dig, idx) => (
+                      <View
+                        key={idx}
+                        style={{
+                          width: 36,
+                          height: 42,
+                          backgroundColor: '#FFFFFF',
+                          borderRadius: 8,
+                          borderWidth: 1.5,
+                          borderColor: '#000000',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        <Text style={{ fontSize: 19, fontWeight: '900', color: '#000000' }}>{dig}</Text>
+                      </View>
+                    ))}
+                  </View>
+                  <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#000000', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 }}>
+                    <Text style={{ fontSize: 10.5, fontWeight: '800', color: '#000000' }}>🔒 Tamper Seal #MD-9982</Text>
+                  </View>
+                </View>
+              </View>
+
+              {/* =========================================================================
+                  5. DETAILED 7-MILESTONE TIMELINE (PRESERVING ALL 7 MILESTONES)
+                  ========================================================================= */}
+              <View style={styles.whiteCard}>
+                <Pressable
+                  style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}
+                  onPress={() => setMobileTimelineExpanded(!mobileTimelineExpanded)}
+                >
+                  <View>
+                    <Text style={{ fontSize: 15, fontWeight: '800', color: '#202824' }}>
+                      Delivery Timeline Milestones (7/7)
+                    </Text>
+                    <Text style={{ fontSize: 11.5, color: '#66716B', marginTop: 2 }}>
+                      Multi-point verified fulfillment audit trail
+                    </Text>
+                  </View>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                    <Text style={{ fontSize: 12, color: '#146C43', fontWeight: '700' }}>
+                      {mobileTimelineExpanded ? 'Hide' : 'Show'}
+                    </Text>
+                    <ChevronDown size={14} color="#146C43" />
+                  </View>
+                </Pressable>
+
+                {mobileTimelineExpanded && (
+                  <View style={{ marginTop: 16 }}>
+                    {[
+                      { key: 'CONFIRMED', label: '1. Order Confirmed', desc: 'Customer estimate approved and payment recorded.' },
+                      { key: 'PREPARING', label: '2. Pharmacy Preparing Order', desc: 'Licensed pharmacist inspecting, packing & sealing package.' },
+                      { key: 'READY', label: '3. Ready for Pickup', desc: 'Package sealed with safety lock, awaiting delivery partner.' },
+                      { key: 'ASSIGNED', label: '4. Delivery Partner Assigned', desc: 'Partner Sanjay Kumar dispatched to pharmacy.' },
+                      { key: 'PICKED_UP', label: '5. Package Picked Up', desc: 'Delivery partner has collected sealed medicines package.' },
+                      { key: 'IN_DELIVERY', label: '6. Out for Delivery', desc: 'Partner is currently en route to your delivery address.' },
+                      { key: 'DELIVERED', label: '7. Delivered', desc: 'Delivered safely to destination.' },
+                    ].map((step, idx) => {
+                      const stepWeights: Record<string, number> = {
+                        CONFIRMED: 1,
+                        PREPARING: 2,
+                        READY: 3,
+                        ASSIGNED: 4,
+                        PICKED_UP: 5,
+                        IN_DELIVERY: 6,
+                        DELIVERED: 7,
+                      };
+                      const currentWeight =
+                        activeTrackingOrder.status === 'DELIVERED'
+                          ? 7
+                          : activeTrackingOrder.status === 'IN_DELIVERY'
+                          ? 6
+                          : activeTrackingOrder.status === 'PREPARING'
+                          ? 2
+                          : 4;
+                      const thisWeight = stepWeights[step.key] || 1;
+                      const isDone = currentWeight >= thisWeight;
+                      const isCurrent = currentWeight === thisWeight;
+
+                      return (
+                        <View key={step.key} style={{ flexDirection: 'row', gap: 14, position: 'relative', paddingBottom: idx < 6 ? 20 : 0 }}>
+                          {idx < 6 && (
+                            <View
+                              style={{
+                                position: 'absolute',
+                                left: 13,
+                                top: 26,
+                                bottom: 0,
+                                width: 2,
+                                backgroundColor: isDone && currentWeight > thisWeight ? '#146C43' : '#D9E2DC',
+                              }}
+                            />
+                          )}
+                          <View style={[styles.stepCircle, isDone && styles.stepCircleDone]}>
+                            {isDone ? <Check size={12} color="#FFFFFF" /> : <Text style={styles.stepNum}>{idx + 1}</Text>}
+                          </View>
+                          <View style={{ flex: 1 }}>
+                            <Text
+                              style={[
+                                styles.stepLabel,
+                                isCurrent && { color: '#146C43', fontWeight: '800' },
+                                isDone && { color: '#202824', fontWeight: '700' },
+                              ]}
+                            >
+                              {step.label}
+                            </Text>
+                            <Text style={{ fontSize: 11.5, color: '#66716B', marginTop: 2 }}>{step.desc}</Text>
+                          </View>
+                        </View>
+                      );
+                    })}
+                  </View>
+                )}
+              </View>
+
+              {/* =========================================================================
+                  6. ORDER PACKAGE DETAILS & DELIVERY DESTINATION
+                  ========================================================================= */}
+              <View style={styles.whiteCard}>
+                <View style={{ gap: 10 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <House size={16} color="#146C43" />
+                    <Text style={{ fontSize: 13, fontWeight: '800', color: '#202824' }}>Delivering To:</Text>
+                  </View>
+                  <Text style={{ fontSize: 13.5, fontWeight: '700', color: '#202824' }}>{customerName}</Text>
+                  <Text style={{ fontSize: 12, color: '#66716B', lineHeight: 16 }}>{customerAddress}</Text>
+
+                  <View style={{ height: 1, backgroundColor: '#E7EEEA', marginVertical: 4 }} />
+
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <Building2 size={16} color="#146C43" />
+                      <Text style={{ fontSize: 12.5, color: '#66716B' }}>
+                        Pharmacy: <Text style={{ fontWeight: '700', color: '#202824' }}>{pharmacyName}</Text>
+                      </Text>
+                    </View>
+                    <Text style={{ fontSize: 12, fontWeight: '800', color: '#146C43' }}>
+                      Paid ₹{activeTrackingOrder.estimates?.[0]?.total || '131.00'}
+                    </Text>
+                  </View>
+                </View>
+              </View>
+
+              {/* =========================================================================
+                  7. ACTION BUTTONS (PRESERVING ALL FEATURES EXACTLY)
+                  ========================================================================= */}
+              <View style={{ flexDirection: 'row', gap: 10 }}>
+                <Pressable style={[styles.btnSecondary, { flex: 1 }]} onPress={() => setActiveNav('orders')}>
+                  <Text style={styles.btnSecondaryText}>Back to Orders</Text>
+                </Pressable>
+                <Pressable
+                  style={[styles.btnSecondary, { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }]}
+                  onPress={() => setActiveReceiptOrder(activeTrackingOrder)}
+                >
+                  <Receipt size={14} color="#202824" />
+                  <Text style={styles.btnSecondaryText}>Receipt</Text>
+                </Pressable>
+                <Pressable
+                  style={[styles.btnPrimarySolid, { flex: 1.2, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }]}
+                  onPress={() => handleReorder(activeTrackingOrder)}
+                >
+                  <RotateCcw size={14} color="#FFFFFF" />
+                  <Text style={styles.btnPrimarySolidText}>Reorder</Text>
+                </Pressable>
+              </View>
             </View>
-          </View>
-        )}
+          );
+        })()}
 
         {/* =========================================================================
             VIEW 10: ORDER HISTORY (EXACT MATCH TO IMAGE 3 REFERENCE)
@@ -3980,7 +4617,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#F5F7F6',
     paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 28) : 0,
   },
-  contentBody: { padding: 14, paddingBottom: 85 },
+  contentBody: { paddingHorizontal: 18, paddingTop: 18, paddingBottom: 95 },
 
   // Page Header
   pageHeading: { fontSize: 22, fontWeight: '900', color: '#202824', letterSpacing: -0.3, marginBottom: 4 },
@@ -4405,7 +5042,7 @@ const styles = StyleSheet.create({
   btnViewTrackingText: { color: '#146C43', fontSize: 11, fontWeight: '800' },
 
   // White Card
-  whiteCard: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#D9E2DC', borderRadius: 12, padding: 14 },
+  whiteCard: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#D9E2DC', borderRadius: 16, padding: 18 },
   cardHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
   cardHeaderTitle: { fontSize: 14, fontWeight: '800', color: '#202824' },
   linkText: { fontSize: 12, fontWeight: '700', color: '#146C43' },
