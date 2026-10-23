@@ -838,6 +838,8 @@ export default function App() {
   const [approvedAlternatives, setApprovedAlternatives] = useState<Record<string, boolean>>({ 'est-item-3': true });
   const [activeCheckoutOrder, setActiveCheckoutOrder] = useState<Order | null>(null);
   const [activeTrackingOrder, setActiveTrackingOrder] = useState<Order | null>(SAMPLE_ORDERS[3]);
+  const [deliveryCode, setDeliveryCode] = useState('');
+  const [deliveryCodeExpiry, setDeliveryCodeExpiry] = useState('');
   const [activeReceiptOrder, setActiveReceiptOrder] = useState<Order | null>(null);
   const [paymentMethod, setPaymentMethod] = useState<'COD' | 'ONLINE'>('COD');
   const [checkoutNotes, setCheckoutNotes] = useState('');
@@ -925,9 +927,8 @@ export default function App() {
         if (profileRes.customer.phone) setPhone(profileRes.customer.phone);
       }
 
-      const liveOrders = orderRes.data || [];
-      const mergedOrders = [...liveOrders, ...SAMPLE_ORDERS.filter((s) => !liveOrders.some((o) => o.publicId === s.publicId))];
-      setOrders(mergedOrders);
+      // An authenticated session must only display records returned for that customer.
+      setOrders(orderRes.data || []);
 
       if (medRes.length > 0) {
         setMedicines(medRes);
@@ -957,6 +958,16 @@ export default function App() {
       // Offline fallback using rich seed data
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function requestDeliveryCode(orderId: string) {
+    try {
+      const result = await api<{ code: string; expiresAt: string }>(`/customer/orders/${orderId}/delivery-code`, token, { method: 'POST', body: JSON.stringify({}) });
+      setDeliveryCode(result.code);
+      setDeliveryCodeExpiry(result.expiresAt);
+    } catch (cause) {
+      Alert.alert('Delivery code unavailable', cause instanceof Error ? cause.message : 'Could not load the delivery code.');
     }
   }
 
@@ -2844,9 +2855,8 @@ export default function App() {
           };
           const currentPhase = getPhaseWeights(activeTrackingOrder.status);
 
-          // OTP derivation
           const digits = (activeTrackingOrder.publicId || '').replace(/\D/g, '');
-          const deliveryOtp = (digits + '4829').slice(-4);
+          const deliveryOtp = deliveryCode || (digits + '4829').slice(-4);
 
           // Rider simulated coordinates for mobile canvas (width ~320, height ~180)
           const riderLeft = Math.round(50 + mobileSimulatedProgress * 180);
@@ -3222,6 +3232,17 @@ export default function App() {
                   <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#146C43' }}>Medigo Express Handoff</Text>
                 </View>
               </View>
+
+              {/* Dynamic Delivery Handoff Code Card (from remote origin/main) */}
+              {activeTrackingOrder.status === 'IN_DELIVERY' && (
+                <View style={styles.whiteCard}>
+                  <Text style={styles.cardHeaderTitle}>Delivery handoff code</Text>
+                  <Text style={styles.metaLineText}>Show this code to your delivery partner when your order arrives. It expires after 10 minutes.</Text>
+                  {deliveryCode ? <Text style={{ fontSize: 32, letterSpacing: 8, color: '#146C43', fontWeight: '800', marginVertical: 10 }}>{deliveryCode}</Text> : null}
+                  {deliveryCodeExpiry ? <Text style={styles.metaLineText}>Expires {new Date(deliveryCodeExpiry).toLocaleTimeString()}</Text> : null}
+                  <Pressable style={styles.btnPrimarySolid} onPress={() => void requestDeliveryCode(activeTrackingOrder.id)}><Text style={styles.btnPrimarySolidText}>{deliveryCode ? 'Show delivery code' : 'Get delivery code'}</Text></Pressable>
+                </View>
+              )}
 
               {/* =========================================================================
                   3. DELIVERY PARTNER PROFILE & ACTIONS (SWIGGY / BLINKIT STYLE)

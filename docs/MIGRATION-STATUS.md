@@ -8,7 +8,7 @@
 | Orders and status history | NestJS controller, Prisma transactions | NestJS orders module | Existing workflows retained; controller modularization remains |
 | Pharmacy assignment and estimates | NestJS controller, pharmacy-scoped checks | NestJS pharmacy module and pharmacy-web | API and dedicated React workflows exist; controller modularization remains |
 | Customer order entry and tracking | NestJS endpoints and customer portal | customer-web and mobile/customer | Web and Expo apps support medicine/pharmacy selection, prescription upload, order history, tracking, and estimate decisions |
-| Delivery assignment and GPS | NestJS endpoints and delivery portal | delivery-web and mobile/delivery | Web and Expo apps retain assignment, status, map, profile, and filtered dashboard workflows; Android adds SecureStore, offline indication, and active-order background GPS. OTP, notifications, arrival, and pickup verification remain unsupported by the API. |
+| Delivery assignment, pickup, verification, GPS, support, and earnings | NestJS endpoints and delivery portals | delivery-web and mobile/delivery | Shared assignment actions, separate pharmacy arrival and package pickup, failure attempts/reasons, package return and pharmacy disposition, server-verified customer OTP, persisted notifications, support tickets, profile availability, and optional auditable earnings credits are implemented. Android retains SecureStore, offline indication, and active-order background GPS. Push delivery, an SMS/WhatsApp OTP provider, and payout-provider settlement are not configured. |
 | Prescription access | PostgreSQL blobs and authorization endpoint | private storage service and authorized API endpoint | New uploads use private filesystem; legacy blobs remain readable |
 | WhatsApp webhook | NestJS verification/signature checks and event record | webhook module and background worker | Event acceptance exists; parsing, media, order creation, and outbound messaging remain |
 | Background jobs | In-process logger | local memory adapter / production BullMQ worker | Adapter selection and retry configuration implemented; handlers remain placeholders |
@@ -29,10 +29,10 @@ New prescription uploads are written with restrictive filesystem permissions und
 - Add admin-web integration and end-to-end tests for order operations, directory/catalog management, customer lookup, and reporting.
 - Add report exports and fulfillment-time/performance analytics if required by operations.
 - Verify customer and delivery Expo flows end to end with seeded accounts; test background location, offline recovery, permissions, and battery impact on real devices.
-- Add delivery handoff verification such as a backend-validated one-time code; the current app only records a manual confirmation.
+- Integrate an outbound SMS/WhatsApp provider for customer delivery codes and push delivery for notifications if those channels are required.
 - Split the current broad API controller into feature modules without changing route contracts or weakening access checks.
 - Implement durable webhook processing, provider message/media handling, outbound notifications, and idempotent customer-order creation.
 - Add the missing permission, order, webhook, retry, delivery, and storage integration tests before connecting production messaging.
 - Adopt production browser sessions with CSRF protection, administrator MFA, private object-storage/key-management review, retention controls, and tested off-host restore procedures.
 
-No database schema was changed for this migration slice, so no Prisma migration was required. Future schema changes must include a reviewed migration under `apps/api/prisma/migrations/`.
+Delivery workflow changes use reviewed Prisma migrations under `apps/api/prisma/migrations/`, including verification, attempts, notifications, support tickets, and earnings ledger records. Future schema changes must include a reviewed migration in the same location.

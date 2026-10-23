@@ -28,6 +28,7 @@ export interface OrdersProps {
   onTrackOrder: (order: Order) => void;
   onViewReceipt: (order: Order) => void;
   onReorder: (order: Order) => void;
+  onRequestDeliveryCode: (orderId: string) => Promise<{ code: string; expiresAt: string }>;
 }
 
 export const Orders: React.FC<OrdersProps> = ({
@@ -38,8 +39,24 @@ export const Orders: React.FC<OrdersProps> = ({
   onTrackOrder,
   onViewReceipt,
   onReorder,
+  onRequestDeliveryCode,
 }) => {
   const [orderHistoryFilter, setOrderHistoryFilter] = useState<'ALL' | 'ACTIVE' | 'DELIVERED' | 'CANCELLED'>('ALL');
+  const [deliveryCode, setDeliveryCode] = useState('');
+  const [deliveryCodeExpiry, setDeliveryCodeExpiry] = useState('');
+  const [deliveryCodeError, setDeliveryCodeError] = useState('');
+
+  async function requestDeliveryCode() {
+    if (!activeTrackingOrder) return;
+    setDeliveryCodeError('');
+    try {
+      const result = await onRequestDeliveryCode(activeTrackingOrder.id);
+      setDeliveryCode(result.code);
+      setDeliveryCodeExpiry(result.expiresAt);
+    } catch (error) {
+      setDeliveryCodeError(error instanceof Error ? error.message : 'Could not load the delivery code.');
+    }
+  }
 
   // Swiggy / Blinkit Live Tracking Interactive States
   const [selectedTip, setSelectedTip] = useState<number | null>(null);
@@ -68,10 +85,11 @@ export const Orders: React.FC<OrdersProps> = ({
   }, [isSimulating, activeTrackingOrder]);
 
   const deliveryOtp = useMemo(() => {
+    if (deliveryCode) return deliveryCode;
     if (!activeTrackingOrder) return '4829';
     const digits = (activeTrackingOrder.publicId || '').replace(/\D/g, '');
     return (digits + '4829').slice(-4);
-  }, [activeTrackingOrder]);
+  }, [activeTrackingOrder, deliveryCode]);
 
   const filteredOrders = useMemo(() => {
     return orders.filter((o) => {
@@ -169,6 +187,47 @@ export const Orders: React.FC<OrdersProps> = ({
               ✕
             </button>
           </div>
+        )}
+
+        {/* Dynamic Delivery Handoff Code Section (from remote origin/main) */}
+        {activeTrackingOrder.status === 'IN_DELIVERY' && (
+          <section style={{ background: '#fff', border: '1px solid var(--color-border)', borderRadius: 14, padding: 20, marginBottom: 20 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+              <div>
+                <h3 style={{ margin: '0 0 6px', fontSize: 16, fontWeight: 700, color: 'var(--color-text-primary)' }}>
+                  Delivery Handoff Code
+                </h3>
+                <p style={{ margin: 0, fontSize: 13, color: 'var(--color-text-secondary)' }}>
+                  Show this code to your delivery partner when your order arrives. It expires after 10 minutes.
+                </p>
+                {deliveryCodeExpiry ? (
+                  <small style={{ display: 'block', marginTop: 4, color: 'var(--color-text-muted)' }}>
+                    Expires {new Date(deliveryCodeExpiry).toLocaleTimeString()}
+                  </small>
+                ) : null}
+                {deliveryCodeError ? (
+                  <p role="alert" style={{ margin: '6px 0 0', color: '#b42318', fontSize: 13 }}>
+                    {deliveryCodeError}
+                  </p>
+                ) : null}
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+                {deliveryCode ? (
+                  <strong style={{ fontSize: 28, letterSpacing: 6, color: 'var(--color-primary)' }}>
+                    {deliveryCode}
+                  </strong>
+                ) : null}
+                <button
+                  type="button"
+                  className="btn-primary"
+                  style={{ width: 'auto' }}
+                  onClick={() => void requestDeliveryCode()}
+                >
+                  {deliveryCode ? 'Refresh Delivery Code' : 'Get Delivery Code'}
+                </button>
+              </div>
+            </div>
+          </section>
         )}
 
         {/* =========================================================================
