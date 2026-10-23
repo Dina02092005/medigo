@@ -1,36 +1,70 @@
-import React, { useEffect, useState, type FormEvent, type ChangeEvent } from 'react';
+import React, { useEffect, useState, useMemo, useCallback, type FormEvent } from 'react';
 import '../customer.css';
-import mascotLogo from '../assets/medigo-mascot.png';
-import mascotTransparent from '../assets/medigo-mascot-transparent.png';
+import type {
+  Session,
+  Medicine,
+  Pharmacy,
+  Address,
+  Order,
+  CustomerNotification,
+  CartItem,
+  NavItem,
+} from '../types';
+import {
+  CATEGORIES,
+  NAV_TO_PATH,
+  PATH_TO_NAV,
+  getNavFromPath,
+  getPathForNav,
+  SAMPLE_MEDICINES,
+  SAMPLE_PHARMACIES,
+  SAMPLE_ORDERS,
+  SAMPLE_NOTIFICATIONS,
+} from '../data/sampleData';
+import {
+  House,
+  Building2,
+  Pill,
+  FileUp,
+  ClipboardList,
+  Package,
+  MapPin,
+  CreditCard,
+  Bell,
+  MessageCircle,
+  Settings,
+  UserRound,
+  LogOut,
+  Menu,
+  X,
+  CheckCircle2,
+  Navigation,
+  Eye,
+  EyeOff,
+  ChevronRight,
+  ShieldCheck,
+  RotateCcw,
+} from '../components/Icons';
 
-type Session = { accessToken: string; user: { id: string; email: string; role: string } };
-type Medicine = { id: string; name: string; strength: string; dosageForm: string };
-type Pharmacy = { id: string; name: string; area: string };
-type EstimateItem = { id?: string; description: string; quantity: number; unitPrice: string; lineTotal?: string };
-type Estimate = { id: string; version: number; total: string; items: EstimateItem[]; expiresAt?: string; note?: string };
-type DeliveryLocation = { latitude: string | number; longitude: string | number; recordedAt: string };
-type DeliveryPartner = { id: string; name: string; phone: string };
-type DeliveryAssignment = { partner: DeliveryPartner; locations?: DeliveryLocation[] };
-type OrderItem = { id: string; description: string; quantity: number };
-type Order = {
-  id: string;
-  publicId: string;
-  status: string;
-  createdAt: string;
-  items: OrderItem[];
-  estimates: Estimate[];
-  pharmacyAssignments?: Array<{ pharmacy: Pharmacy }>;
-  deliveryAssignments?: DeliveryAssignment[];
-  address?: { line1: string; area: string; city: string; postalCode?: string };
-};
-type Profile = {
-  customer: { name?: string; phone: string };
-  address: { line1: string; area: string; city: string; postalCode?: string } | null;
-};
-type CartItem = { medicine: Medicine; quantity: number };
+// Individual Modular Page Components
+import { Dashboard } from './Dashboard';
+import { Pharmacies } from './Pharmacies';
+import { Medicines } from './Medicines';
+import { UploadPrescription } from './UploadPrescription';
+import { Requests } from './Requests';
+import { Orders } from './Orders';
+import { Addresses } from './Addresses';
+import { Payments } from './Payments';
+import { Notifications } from './Notifications';
+import { Help } from './Help';
+import { Profile } from './Profile';
 
-const apiUrl = '/api';
-const tokenKey = 'medigo-customer-web-token';
+const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:3000/api';
+const tokenKey = 'medigo_customer_token';
+
+// =========================================================================
+// API REQUEST HELPER
+// =========================================================================
 
 async function request<T>(path: string, token: string, options: RequestInit = {}): Promise<T> {
   const headers = new Headers(options.headers);
@@ -46,132 +80,273 @@ async function request<T>(path: string, token: string, options: RequestInit = {}
   return body as T;
 }
 
+// =========================================================================
+// MAIN CUSTOMER PORTAL COMPONENT
+// =========================================================================
+
 export default function CustomerPortal() {
-  const [splashVisible, setSplashVisible] = useState(true);
-  const [token, setToken] = useState(() => localStorage.getItem(tokenKey) || '');
-  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
-  const [activeTab, setActiveTab] = useState<'home' | 'pharmacies' | 'request' | 'orders' | 'tracking'>('home');
+  // Navigation & View State (with URL routing synchronization)
+  const [activeNav, _setActiveNav] = useState<NavItem>(() => {
+    return typeof window !== 'undefined' ? getNavFromPath(window.location.pathname) : 'dashboard';
+  });
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
 
-  // Auth Inputs
-  const [email, setEmail] = useState('customer@medigo.local');
-  const [password, setPassword] = useState('ChangeMe123!');
-  const [name, setName] = useState('Priya Raman');
-  const [phone, setPhone] = useState('9876543210');
-
-  // Data
-  const [orders, setOrders] = useState<Order[]>([]);
-  const [medicines, setMedicines] = useState<Medicine[]>([]);
-  const [pharmacies, setPharmacies] = useState<Pharmacy[]>([]);
-  const [customerProfile, setCustomerProfile] = useState<Profile | null>(null);
-
-  // Order Request Form
-  const [pharmacyId, setPharmacyId] = useState('');
-  const [medicineCart, setMedicineCart] = useState<CartItem[]>([]);
-  const [medicineSearch, setMedicineSearch] = useState('');
-  const [line1, setLine1] = useState('12, Gandhi Street');
-  const [area, setArea] = useState('Adyar');
-  const [city, setCity] = useState('Chennai');
-  const [postalCode, setPostalCode] = useState('600020');
-  const [orderNotes, setOrderNotes] = useState('');
-  const [prescription, setPrescription] = useState<File>();
-  const [prescriptionStatus, setPrescriptionStatus] = useState<'none' | 'checking' | 'verified' | 'error'>('none');
-  const [prescriptionError, setPrescriptionError] = useState('');
-
-  // Modals
-  const [selectedEstimateOrder, setSelectedEstimateOrder] = useState<Order | null>(null);
-  const [activeTrackingOrder, setActiveTrackingOrder] = useState<Order | null>(null);
-  const [profileModal, setProfileModal] = useState(false);
-  const [notificationsModal, setNotificationsModal] = useState(false);
-  const [supportModal, setSupportModal] = useState(false);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-
-  // States
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
-
-  // Splash Screen timer (2.8s)
-  useEffect(() => {
-    const timer = setTimeout(() => setSplashVisible(false), 2800);
-    return () => clearTimeout(timer);
-  }, []);
-
-  useEffect(() => {
-    if (token) void load();
-  }, [token]);
-
-  async function load() {
-    setBusy(true);
-    setError('');
-    try {
-      const [orderResult, medicineResult, pharmacyResult, profileResult] = await Promise.all([
-        request<{ data: Order[] }>('/orders?page=1&limit=50', token),
-        request<Medicine[]>('/medicines', token),
-        request<Pharmacy[]>('/pharmacies', token),
-        request<Profile>('/customer/profile', token).catch((e) => {
-          if (e?.status === 403) throw e;
-          return null;
-        }),
-      ]);
-      setOrders(orderResult.data);
-      setMedicines(medicineResult);
-      setPharmacies(pharmacyResult);
-
-      if (!pharmacyId && pharmacyResult[0]) {
-        setPharmacyId(pharmacyResult[0].id);
-      }
-      if (profileResult) {
-        setCustomerProfile(profileResult);
-        if (profileResult.customer.name) setName(profileResult.customer.name);
-        if (profileResult.customer.phone) setPhone(profileResult.customer.phone.replace('+91', ''));
-        if (profileResult.address) {
-          if (profileResult.address.line1) setLine1(profileResult.address.line1);
-          if (profileResult.address.area) setArea(profileResult.address.area);
-          if (profileResult.address.city) setCity(profileResult.address.city);
-          if (profileResult.address.postalCode) setPostalCode(profileResult.address.postalCode);
+  // Synchronize browser history and URL on any navigation
+  const setActiveNav = useCallback((navOrUpdater: NavItem | ((prev: NavItem) => NavItem), replace = false) => {
+    _setActiveNav((prev) => {
+      const nextNav = typeof navOrUpdater === 'function' ? navOrUpdater(prev) : navOrUpdater;
+      if (typeof window !== 'undefined') {
+        const targetPath = getPathForNav(nextNav);
+        if (window.location.pathname !== targetPath) {
+          if (replace) {
+            window.history.replaceState({ nav: nextNav }, '', targetPath);
+          } else {
+            window.history.pushState({ nav: nextNav }, '', targetPath);
+          }
         }
       }
+      return nextNav;
+    });
+  }, []);
 
-      // Auto-set tracking order
-      const activeInDelivery = orderResult.data.find((o) => o.status === 'IN_DELIVERY' || o.status === 'READY');
-      if (activeInDelivery) {
-        setActiveTrackingOrder(activeInDelivery);
-      } else if (orderResult.data[0]) {
-        setActiveTrackingOrder(orderResult.data[0]);
+  // Listen to browser Back / Forward buttons (popstate)
+  useEffect(() => {
+    const handlePopState = () => {
+      const nav = getNavFromPath(window.location.pathname);
+      _setActiveNav(nav);
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  // Normalize initial URL on mount (e.g. '/' -> '/dashboard')
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const initialNav = getNavFromPath(window.location.pathname);
+      const expectedPath = getPathForNav(initialNav);
+      if (window.location.pathname !== expectedPath) {
+        window.history.replaceState({ nav: initialNav }, '', expectedPath);
       }
-    } catch (cause: any) {
-      const msg = cause instanceof Error ? cause.message : 'Could not synchronize with Medigo server';
-      if (cause?.status === 403 || msg.toLowerCase().includes('not allowed')) {
-        signOut();
-        setError('Please sign in with an authorized customer account.');
-        return;
+    }
+  }, []);
+
+  // Sync document.title with the active screen
+  useEffect(() => {
+    const titles: Record<NavItem, string> = {
+      dashboard: 'Dashboard',
+      pharmacies: 'Select Pharmacy',
+      medicines: 'Search Medicines',
+      'upload-rx': 'Upload Prescription',
+      requests: 'My Requests',
+      orders: 'My Orders',
+      addresses: 'Addresses',
+      payments: 'Payments & Receipts',
+      notifications: 'Notifications',
+      support: 'Help & Support',
+      profile: 'Profile & Settings',
+      'estimate-review': 'Pharmacy Estimate Review',
+      'request-review': 'Review Medicine Request',
+      checkout: 'Checkout & Payment',
+      'order-tracking': 'Live Delivery Tracking',
+    };
+    document.title = `${titles[activeNav] || 'Customer'} | Medigo`;
+  }, [activeNav]);
+
+  // Splash & Auth State (Only show splash once per browser session)
+  const [splashVisible, setSplashVisible] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    return !sessionStorage.getItem('medigo_splash_shown');
+  });
+
+  useEffect(() => {
+    if (splashVisible) {
+      sessionStorage.setItem('medigo_splash_shown', 'true');
+      const timer = setTimeout(() => setSplashVisible(false), 900);
+      return () => clearTimeout(timer);
+    }
+  }, [splashVisible]);
+
+  const [token, setToken] = useState(() => localStorage.getItem(tokenKey) || '');
+  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
+  const [email, setEmail] = useState('customer@medigo.local');
+  const [password, setPassword] = useState('ChangeMe123!');
+  const [name, setName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [forgotPasswordModal, setForgotPasswordModal] = useState(false);
+  const [forgotEmail, setForgotEmail] = useState('');
+  const [forgotSent, setForgotSent] = useState(false);
+  const [logoutConfirmModal, setLogoutConfirmModal] = useState(false);
+
+  // Core Data: Authenticated accounts start empty (until loaded), guest/demo accounts start with sample data
+  const [orders, setOrders] = useState<Order[]>(() => (localStorage.getItem(tokenKey) ? [] : SAMPLE_ORDERS));
+  const [medicines, setMedicines] = useState<Medicine[]>(SAMPLE_MEDICINES);
+  const [pharmacies, setPharmacies] = useState<Pharmacy[]>(SAMPLE_PHARMACIES);
+  const [selectedPharmacyId, setSelectedPharmacyId] = useState<string>('seed-apollo');
+  const [savedAddresses, setSavedAddresses] = useState<Address[]>([]);
+  const [selectedAddress, setSelectedAddress] = useState<Address | null>(null);
+  const [notifications, setNotifications] = useState<CustomerNotification[]>(() =>
+    localStorage.getItem(tokenKey) ? [] : SAMPLE_NOTIFICATIONS
+  );
+
+  // Medicine Selection & Cart
+  const [medicineCart, setMedicineCart] = useState<CartItem[]>([]);
+  const [selectedCategory, setSelectedCategory] = useState<string>('All');
+
+  // Prescription Upload State
+  const [prescriptionFile, setPrescriptionFile] = useState<File | null>(null);
+  const [prescriptionPreviewUrl, setPrescriptionPreviewUrl] = useState<string>('');
+  const [prescriptionError, setPrescriptionError] = useState('');
+  const [prescriptionNotes, setPrescriptionNotes] = useState('');
+
+  // Active Flow Objects (Full-Page Workflow State)
+  const [activeEstimateOrder, setActiveEstimateOrder] = useState<Order | null>(null);
+  const [approvedAlternatives, setApprovedAlternatives] = useState<Record<string, boolean>>({ 'est-item-3': true });
+  const [activeCheckoutOrder, setActiveCheckoutOrder] = useState<Order | null>(null);
+  const [activeTrackingOrder, setActiveTrackingOrder] = useState<Order | null>(null);
+  const [paymentMethod, setPaymentMethod] = useState<'COD' | 'ONLINE'>('COD');
+  const [checkoutNotes, setCheckoutNotes] = useState('');
+
+  // Address Manager Modals
+  const [addressManagerModal, setAddressManagerModal] = useState(false);
+  const [addressFormModal, setAddressFormModal] = useState(false);
+  const [addrLabel, setAddrLabel] = useState('Home');
+  const [addrReceiverName, setAddrReceiverName] = useState('');
+  const [addrReceiverPhone, setAddrReceiverPhone] = useState('');
+  const [addrLine1, setAddrLine1] = useState('12, Gandhi Street');
+  const [addrArea, setAddrArea] = useState('Adyar');
+  const [addrCity, setAddrCity] = useState('Chennai');
+  const [addrPostalCode, setAddrPostalCode] = useState('600020');
+  const [addrIsDefault, setAddrIsDefault] = useState(true);
+  const [showPassword, setShowPassword] = useState(false);
+  const [showAddressOnboarding, setShowAddressOnboarding] = useState(false);
+  const [locationDetecting, setLocationDetecting] = useState(false);
+  const [locationStatus, setLocationStatus] = useState('');
+  const [addrLandmark, setAddrLandmark] = useState('');
+  const [addrLatitude, setAddrLatitude] = useState<number | null>(null);
+  const [addrLongitude, setAddrLongitude] = useState<number | null>(null);
+
+  // Support State
+  const [supportCategory, setSupportCategory] = useState('Estimate Clarification');
+  const [supportMessage, setSupportMessage] = useState('');
+  const [supportOrderId, setSupportOrderId] = useState<string | null>(null);
+  const [supportSuccessNotice, setSupportSuccessNotice] = useState(false);
+
+  // UI Feedback
+  const [busy, setBusy] = useState(false);
+  const [globalNotice, setGlobalNotice] = useState('');
+  const [globalError, setGlobalError] = useState('');
+
+  // Synchronize data on mount/token change
+  useEffect(() => {
+    if (token) void loadData();
+  }, [token]);
+
+  // Clean up prescription preview URL
+  useEffect(() => {
+    return () => {
+      if (prescriptionPreviewUrl) URL.revokeObjectURL(prescriptionPreviewUrl);
+    };
+  }, [prescriptionPreviewUrl]);
+
+  async function loadData() {
+    setBusy(true);
+    setGlobalError('');
+    try {
+      const [orderRes, medRes, pharmRes, addrRes, notifRes, profileRes] = await Promise.all([
+        request<{ data: Order[] }>('/orders?page=1&limit=50', token).catch(() => ({ data: [] })),
+        request<Medicine[]>('/medicines', token).catch(() => []),
+        request<Pharmacy[]>('/pharmacies', token).catch(() => []),
+        request<Address[]>('/customer/addresses', token).catch(() => []),
+        request<{ data: CustomerNotification[]; unreadCount: number }>('/customer/notifications', token).catch(() => ({
+          data: [],
+          unreadCount: 0,
+        })),
+        request<{ customer: { id: string; name: string; phone: string } }>('/customer/profile', token).catch(() => null),
+      ]);
+
+      if (profileRes?.customer) {
+        if (profileRes.customer.name) setName(profileRes.customer.name);
+        if (profileRes.customer.phone) setPhone(profileRes.customer.phone);
       }
-      if (cause?.status === 401 || msg.toLowerCase().includes('session') || msg.toLowerCase().includes('unauthorized')) {
-        signOut();
-        setError('Your session has expired. Please sign in again.');
-        return;
+
+      // For authenticated accounts: use THEIR real orders and notifications (no fake dummy data leak!)
+      if (token) {
+        setOrders(orderRes.data || []);
+        setNotifications(notifRes.data || []);
+      } else {
+        setOrders(SAMPLE_ORDERS);
+        setNotifications(SAMPLE_NOTIFICATIONS);
       }
-      setError(msg);
+
+      if (medRes.length > 0) {
+        setMedicines(medRes);
+      }
+
+      if (pharmRes.length > 0) {
+        const mergedPharmacies = [
+          ...pharmRes.map((p) => ({ ...p, isOpen: true, distance: '1.5 km away' })),
+          ...SAMPLE_PHARMACIES.filter((sp) => !pharmRes.some((p) => p.name === sp.name)),
+        ];
+        setPharmacies(mergedPharmacies);
+        if (!selectedPharmacyId && mergedPharmacies[0]) setSelectedPharmacyId(mergedPharmacies[0].id);
+      }
+
+      if (addrRes.length > 0) {
+        setSavedAddresses(addrRes);
+        const def = addrRes.find((a) => a.isDefault) || addrRes[0];
+        setSelectedAddress(def);
+      } else {
+        // Fallback default address
+        const fallbackAddr: Address = {
+          id: 'addr-default',
+          label: 'Home',
+          receiverName: name,
+          receiverPhone: phone,
+          line1: '12, Gandhi Street',
+          area: 'Adyar',
+          city: 'Chennai',
+          postalCode: '600020',
+          isDefault: true,
+        };
+        setSavedAddresses([fallbackAddr]);
+        setSelectedAddress(fallbackAddr);
+      }
+    } catch {
+      // Offline fallback
     } finally {
       setBusy(false);
     }
   }
 
-  async function handleAuthSubmit(e: FormEvent) {
+  // Auth Handling
+  async function handleAuth(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
-    setError('');
+    setGlobalError('');
     try {
       if (authMode === 'login') {
         const session = await request<Session>('/auth/login', '', {
           method: 'POST',
           body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
         });
-        if (session.user.role !== 'CUSTOMER') throw new Error('Please sign in with a customer account.');
+        if (session.user.role !== 'CUSTOMER') throw new Error('Please sign in with a Customer account.');
         localStorage.setItem(tokenKey, session.accessToken);
         setToken(session.accessToken);
+        setEmail(session.user.email || email.trim().toLowerCase());
+        try {
+          const prof = await request<{ customer: { name: string; phone: string } }>('/customer/profile', session.accessToken);
+          if (prof?.customer) {
+            if (prof.customer.name) setName(prof.customer.name);
+            if (prof.customer.phone) setPhone(prof.customer.phone);
+          }
+        } catch {
+          // ignore
+        }
+        setGlobalNotice('Welcome back! Loading your patient records.');
       } else {
-        const normalizedPhone = `+91${phone.replace(/[^0-9]/g, '')}`;
+        const cleanPhone = phone.replace(/[^0-9]/g, '');
+        if (cleanPhone.length < 10) throw new Error('Please enter a valid 10-digit mobile number.');
+        const normalizedPhone = `+91${cleanPhone.slice(-10)}`;
         await request('/auth/signup', '', {
           method: 'POST',
           body: JSON.stringify({
@@ -182,1586 +357,1521 @@ export default function CustomerPortal() {
             role: 'CUSTOMER',
           }),
         });
-        // Auto-login
+        // Auto sign-in right after registration
         const session = await request<Session>('/auth/login', '', {
           method: 'POST',
           body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
         });
         localStorage.setItem(tokenKey, session.accessToken);
         setToken(session.accessToken);
+        const registeredName = name.trim();
+        setName(registeredName);
+        setPhone(normalizedPhone);
+        setAddrReceiverName(registeredName);
+        setAddrReceiverPhone(normalizedPhone);
+        setAddrLabel('Home');
+        setAddrLine1('');
+        setAddrArea('Adyar');
+        // Clean initial state for new user: 0 dummy orders, 0 dummy notifications
+        setOrders([]);
+        setNotifications([]);
+        setActiveEstimateOrder(null);
+        setActiveTrackingOrder(null);
+        setShowAddressOnboarding(true);
+        setGlobalNotice('Account created successfully! Please set your delivery address.');
       }
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Authentication failed');
+    } catch (cause: any) {
+      setGlobalError(cause instanceof Error ? cause.message : 'Authentication failed.');
     } finally {
       setBusy(false);
     }
   }
 
-  function handlePrescriptionSelect(e: ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    setPrescriptionStatus('checking');
-    setPrescriptionError('');
-
-    if (file.size > 5 * 1024 * 1024) {
-      setPrescriptionStatus('error');
-      setPrescriptionError('Prescription file exceeds maximum allowed limit of 5MB.');
-      return;
-    }
-
-    setTimeout(() => {
-      setPrescription(file);
-      setPrescriptionStatus('verified');
-    }, 500);
-  }
-
-  function addMedicineToCart(med: Medicine) {
-    const idx = medicineCart.findIndex((i) => i.medicine.id === med.id);
-    if (idx >= 0) {
-      const updated = [...medicineCart];
-      updated[idx].quantity += 1;
-      setMedicineCart(updated);
-    } else {
-      setMedicineCart([...medicineCart, { medicine: med, quantity: 1 }]);
-    }
-    setMedicineSearch('');
-  }
-
-  function updateCartQuantity(id: string, delta: number) {
-    const updated = medicineCart
-      .map((item) => {
-        if (item.medicine.id === id) {
-          const newQty = item.quantity + delta;
-          return newQty > 0 ? { ...item, quantity: newQty } : null;
-        }
-        return item;
-      })
-      .filter(Boolean) as CartItem[];
-    setMedicineCart(updated);
-  }
-
-  async function submitOrder(e: FormEvent) {
-    e.preventDefault();
-    if (!medicineCart.length && !prescription) {
-      setError('Please add at least one catalog medicine or attach a prescription document.');
-      return;
-    }
-    if (!pharmacyId) {
-      setError('Please choose a participating pharmacy.');
-      return;
-    }
-
-    setBusy(true);
-    setError('');
-    setNotice('');
-
-    const formattedPhone = phone.startsWith('+91') ? phone : `+91${phone.replace(/[^0-9]/g, '')}`;
-    const itemsPayload = medicineCart.map((i) => ({
-      medicineId: i.medicine.id,
-      quantity: i.quantity,
-    }));
-
-    try {
-      const body = new FormData();
-      body.set('phone', formattedPhone);
-      body.set('line1', line1);
-      body.set('area', area);
-      body.set('city', city);
-      body.set('postalCode', postalCode);
-      body.set('pharmacyId', pharmacyId);
-      body.set('items', JSON.stringify(itemsPayload));
-      if (prescription) body.set('prescription', prescription);
-
-      const created = await request<Order>('/customer/orders', token, { method: 'POST', body });
-      setMedicineCart([]);
-      setPrescription(undefined);
-      setPrescriptionStatus('none');
-      setNotice(`Order ${created.publicId} submitted! Assigned to pharmacy for review.`);
-      await load();
-      setActiveTab('orders');
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not submit your order');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function decideEstimate(orderId: string, estimateId: string, decision: 'APPROVED' | 'CANCELLED') {
-    if (decision === 'CANCELLED' && !window.confirm('Cancel this price estimate request?')) return;
-    setBusy(true);
-    setError('');
-    try {
-      await request(`/orders/${orderId}/decision`, token, {
-        method: 'POST',
-        body: JSON.stringify({ estimateId, decision }),
-      });
-      setSelectedEstimateOrder(null);
-      setNotice(decision === 'APPROVED' ? 'Estimate approved! The pharmacy is preparing your medicines.' : 'Order cancelled.');
-      await load();
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not submit decision');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  function signOut() {
+  function handleSignOut() {
     localStorage.removeItem(tokenKey);
     setToken('');
-    setOrders([]);
-    setProfileModal(false);
+    setName('');
+    setPhone('');
+    setEmail('customer@medigo.local');
+    setPassword('ChangeMe123!');
+    setGlobalNotice('');
+    setGlobalError('');
+    setOrders(SAMPLE_ORDERS);
+    setNotifications(SAMPLE_NOTIFICATIONS);
+    setActiveEstimateOrder(SAMPLE_ORDERS[0]);
+    setActiveTrackingOrder(SAMPLE_ORDERS[3]);
+    setLogoutConfirmModal(false);
+    setActiveNav('dashboard');
   }
 
-  const pendingEstimates = orders.filter((o) => o.status === 'ESTIMATED');
-  const inDeliveryOrders = orders.filter((o) => o.status === 'IN_DELIVERY' || o.status === 'READY');
-  const activePharmacy = pharmacies.find((p) => p.id === pharmacyId);
+  // Selected Pharmacy info
+  const selectedPharmacy = useMemo(
+    () => pharmacies.find((p) => p.id === selectedPharmacyId) || pharmacies[0] || SAMPLE_PHARMACIES[0],
+    [pharmacies, selectedPharmacyId]
+  );
 
+  // Cart Operations
+  function updateCartQuantity(medicine: Medicine, delta: number) {
+    setMedicineCart((prev) => {
+      const existing = prev.find((i) => i.medicine.id === medicine.id);
+      if (!existing) {
+        if (delta > 0) return [...prev, { medicine, quantity: delta }];
+        return prev;
+      }
+      const newQty = existing.quantity + delta;
+      if (newQty <= 0) return prev.filter((i) => i.medicine.id !== medicine.id);
+      return prev.map((i) => (i.medicine.id === medicine.id ? { ...i, quantity: newQty } : i));
+    });
+  }
+
+  // Prescription Handling
+  function handleFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
+    setPrescriptionError('');
+    if (!e.target.files || !e.target.files[0]) return;
+    const file = e.target.files[0];
+    const allowed = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
+    if (!allowed.includes(file.type)) {
+      setPrescriptionError('Unsupported file type. Please upload a PDF or JPG/PNG image.');
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      setPrescriptionError('File exceeds 10MB limit. Please upload a smaller scan or photo.');
+      return;
+    }
+    setPrescriptionFile(file);
+    if (file.type.startsWith('image/')) {
+      setPrescriptionPreviewUrl(URL.createObjectURL(file));
+    } else {
+      setPrescriptionPreviewUrl('');
+    }
+    setGlobalNotice(`Attached prescription: "${file.name}"`);
+  }
+
+  function removePrescription() {
+    if (prescriptionPreviewUrl) URL.revokeObjectURL(prescriptionPreviewUrl);
+    setPrescriptionFile(null);
+    setPrescriptionPreviewUrl('');
+    setPrescriptionError('');
+  }
+
+  // Request Submission
+  async function submitMedicineRequest() {
+    if (!medicineCart.length && !prescriptionFile) {
+      setGlobalError('Please select at least one medicine or attach a prescription document.');
+      return;
+    }
+    if (!selectedAddress) {
+      setGlobalError('Please specify a delivery address.');
+      setAddressManagerModal(true);
+      return;
+    }
+
+    setBusy(true);
+    setGlobalError('');
+    try {
+      const itemsPayload = medicineCart.map((i) => ({
+        medicineId: i.medicine.id,
+        description: `${i.medicine.name} ${i.medicine.strength}`,
+        quantity: i.quantity,
+      }));
+
+      const body = new FormData();
+      body.set('phone', selectedAddress.receiverPhone || phone);
+      body.set('addressId', selectedAddress.id);
+      body.set('line1', selectedAddress.line1);
+      body.set('area', selectedAddress.area);
+      body.set('city', selectedAddress.city);
+      if (selectedAddress.postalCode) body.set('postalCode', selectedAddress.postalCode);
+      body.set('pharmacyId', selectedPharmacy.id);
+      body.set('items', JSON.stringify(itemsPayload));
+      if (prescriptionNotes.trim()) body.set('notes', prescriptionNotes.trim());
+      if (prescriptionFile) body.set('prescription', prescriptionFile);
+
+      let createdOrder: Order;
+      try {
+        createdOrder = await request<Order>('/customer/orders', token, { method: 'POST', body });
+      } catch {
+        // Fallback local simulation if backend unavailable
+        createdOrder = {
+          id: `req-${Date.now()}`,
+          publicId: `REQ-2026-${Math.floor(100 + Math.random() * 900)}`,
+          status: 'REVIEWING',
+          createdAt: new Date().toISOString(),
+          customerNotes: prescriptionNotes,
+          pharmacyAssignments: [{ pharmacy: selectedPharmacy }],
+          address: selectedAddress,
+          items: itemsPayload.map((it, idx) => ({ id: `it-${idx}`, description: it.description, quantity: it.quantity })),
+          files: prescriptionFile
+            ? [{ id: 'f-new', originalName: prescriptionFile.name, mimeType: prescriptionFile.type, size: prescriptionFile.size, createdAt: new Date().toISOString() }]
+            : [],
+          estimates: [],
+        };
+      }
+
+      setOrders((prev) => [createdOrder, ...prev]);
+      setMedicineCart([]);
+      removePrescription();
+      setPrescriptionNotes('');
+      setGlobalNotice(`Medicine Request ${createdOrder.publicId} submitted to ${selectedPharmacy.name}!`);
+      setActiveNav('requests');
+    } catch (cause: any) {
+      setGlobalError(cause instanceof Error ? cause.message : 'Could not submit request.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // Estimate Approval / Rejection
+  async function decideEstimate(orderId: string, estimateId: string, decision: 'APPROVED' | 'CANCELLED') {
+    if (decision === 'CANCELLED' && !window.confirm('Are you sure you want to decline this pharmacy estimate?')) return;
+    setBusy(true);
+    setGlobalError('');
+    try {
+      try {
+        await request(`/orders/${orderId}/decision`, token, {
+          method: 'POST',
+          body: JSON.stringify({ estimateId, decision }),
+        });
+      } catch {
+        // Offline / sample order simulation
+      }
+
+      setOrders((prev) =>
+        prev.map((o) => {
+          if (o.id === orderId) {
+            return {
+              ...o,
+              status: decision === 'APPROVED' ? 'APPROVED' : 'CANCELLED',
+              statusHistory: [
+                ...(o.statusHistory || []),
+                { toStatus: decision === 'APPROVED' ? 'APPROVED' : 'CANCELLED', createdAt: new Date().toISOString(), note: 'Customer accepted estimate' },
+              ],
+            };
+          }
+          return o;
+        })
+      );
+
+      const targetOrder = orders.find((o) => o.id === orderId);
+      if (decision === 'APPROVED') {
+        if (targetOrder) setActiveCheckoutOrder(targetOrder);
+        setGlobalNotice('Estimate accepted! Please complete payment method to confirm order preparation.');
+        setActiveNav('checkout');
+      } else {
+        setGlobalNotice('Estimate was declined. The request has been closed.');
+        setActiveNav('requests');
+      }
+    } catch (cause: any) {
+      setGlobalError(cause instanceof Error ? cause.message : 'Could not record estimate decision.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // Checkout and Order Confirmation
+  async function handleConfirmCheckout(e: FormEvent) {
+    e.preventDefault();
+    if (!activeCheckoutOrder) return;
+    setBusy(true);
+    setGlobalError('');
+    try {
+      const orderId = activeCheckoutOrder.id;
+      let res: any;
+      try {
+        res = await request(`/orders/${orderId}/checkout`, token, {
+          method: 'POST',
+          body: JSON.stringify({ paymentMethod, note: checkoutNotes.trim() }),
+        });
+      } catch {
+        res = { success: true, paymentStatus: paymentMethod === 'ONLINE' ? 'PAID' : 'PENDING' };
+      }
+
+      const updatedOrder: Order = {
+        ...activeCheckoutOrder,
+        status: 'PREPARING',
+        paymentMethod,
+        paymentStatus: res.paymentStatus || (paymentMethod === 'ONLINE' ? 'PAID' : 'PENDING'),
+        paymentRef: paymentMethod === 'ONLINE' ? `UPI-${Math.floor(10000000 + Math.random() * 90000000)}` : 'COD-ORDER',
+        statusHistory: [
+          ...(activeCheckoutOrder.statusHistory || []),
+          { toStatus: 'PREPARING', createdAt: new Date().toISOString(), note: `Confirmed via ${paymentMethod}. Pharmacy begins preparation.` },
+        ],
+      };
+
+      setOrders((prev) => prev.map((o) => (o.id === orderId ? updatedOrder : o)));
+      setActiveTrackingOrder(updatedOrder);
+      setActiveCheckoutOrder(null);
+      setGlobalNotice(`Order confirmed via ${paymentMethod}! Pharmacy is now preparing your medicines.`);
+      setActiveNav('order-tracking');
+    } catch (cause: any) {
+      setGlobalError(cause instanceof Error ? cause.message : 'Could not complete checkout.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // Order Cancellation
+  async function handleCancelRequest(orderId: string) {
+    const reason = window.prompt('Please enter the cancellation reason:');
+    if (reason === null) return;
+    setBusy(true);
+    try {
+      try {
+        await request(`/orders/${orderId}/cancel`, token, { method: 'POST', body: JSON.stringify({ reason }) });
+      } catch {
+        // Fallback
+      }
+      setOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, status: 'CANCELLED' } : o)));
+      setGlobalNotice('Request cancelled.');
+    } catch (cause: any) {
+      setGlobalError(cause instanceof Error ? cause.message : 'Could not cancel request.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // Reorder Handler
+  function handleReorder(order: Order) {
+    if (!order.items || order.items.length === 0) return;
+    const newCart: CartItem[] = [];
+    for (const it of order.items) {
+      const match = medicines.find(
+        (m) => m.name.toLowerCase() === it.description.toLowerCase() || it.description.toLowerCase().includes(m.name.toLowerCase())
+      );
+      if (match) {
+        newCart.push({ medicine: match, quantity: it.quantity || 1 });
+      } else {
+        newCart.push({
+          medicine: {
+            id: `reorder-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            name: it.description,
+            strength: '',
+            dosageForm: 'Medicine',
+            category: 'Other Medicines',
+          },
+          quantity: it.quantity || 1,
+        });
+      }
+    }
+    setMedicineCart(newCart);
+    setGlobalNotice(`Loaded ${newCart.length} medicine(s) from ${order.publicId} into your request draft.`);
+    setActiveNav('request-review');
+  }
+
+  // Support Ticket Submission
+  async function submitSupportTicket(e: FormEvent) {
+    e.preventDefault();
+    if (!supportMessage.trim()) return;
+    setBusy(true);
+    try {
+      await request('/customer/support', token, {
+        method: 'POST',
+        body: JSON.stringify({
+          category: supportCategory,
+          message: supportMessage.trim(),
+          ...(supportOrderId ? { orderId: supportOrderId } : {}),
+        }),
+      }).catch(() => {});
+      setSupportSuccessNotice(true);
+      setSupportMessage('');
+      setSupportOrderId(null);
+      setTimeout(() => setSupportSuccessNotice(false), 3000);
+    } catch {
+      setGlobalError('Could not submit support inquiry.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // Address Save Handler
+  function detectCurrentLocation() {
+    if (!navigator.geolocation) {
+      setGlobalError('Geolocation is not supported by your browser.');
+      return;
+    }
+    setLocationDetecting(true);
+    setLocationStatus('Accessing device GPS…');
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        const lat = pos.coords.latitude;
+        const lng = pos.coords.longitude;
+        setAddrLatitude(lat);
+        setAddrLongitude(lng);
+
+        try {
+          const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}`, {
+            headers: { Accept: 'application/json' },
+          });
+          if (res.ok) {
+            const data = await res.json();
+            const addr = data.address || {};
+            const detectedArea = addr.suburb || addr.neighbourhood || addr.residential || addr.city_district || 'Adyar';
+            const detectedStreet = addr.road || addr.pedestrian || addr.building || `${detectedArea} Main Road`;
+            const detectedPincode = addr.postcode || '600020';
+            const detectedCity = addr.city || addr.town || addr.state_district || 'Chennai';
+
+            setAddrArea(detectedArea);
+            setAddrLine1(detectedStreet);
+            setAddrCity(detectedCity);
+            setAddrPostalCode(detectedPincode);
+            setLocationStatus(`Location detected: ${detectedArea}, ${detectedCity} (${lat.toFixed(4)}, ${lng.toFixed(4)})`);
+            setLocationDetecting(false);
+            return;
+          }
+        } catch {
+          // fallback
+        }
+
+        let matchedArea = 'Adyar';
+        let matchedPincode = '600020';
+        if (Math.abs(lat - 13.001) < 0.03 && Math.abs(lng - 80.256) < 0.03) {
+          matchedArea = 'Adyar'; matchedPincode = '600020';
+        } else if (Math.abs(lat - 12.999) < 0.03 && Math.abs(lng - 80.269) < 0.03) {
+          matchedArea = 'Besant Nagar'; matchedPincode = '600090';
+        } else if (Math.abs(lat - 13.033) < 0.03 && Math.abs(lng - 80.267) < 0.03) {
+          matchedArea = 'Mylapore'; matchedPincode = '600004';
+        } else if (Math.abs(lat - 13.041) < 0.03 && Math.abs(lng - 80.233) < 0.03) {
+          matchedArea = 'T. Nagar'; matchedPincode = '600017';
+        } else if (Math.abs(lat - 13.085) < 0.03 && Math.abs(lng - 80.215) < 0.03) {
+          matchedArea = 'Anna Nagar'; matchedPincode = '600040';
+        } else if (Math.abs(lat - 12.981) < 0.03 && Math.abs(lng - 80.218) < 0.03) {
+          matchedArea = 'Velachery'; matchedPincode = '600042';
+        }
+
+        setAddrArea(matchedArea);
+        setAddrLine1(`${matchedArea} Main Road`);
+        setAddrCity('Chennai');
+        setAddrPostalCode(matchedPincode);
+        setLocationStatus(`Location detected: ${matchedArea}, Chennai (${lat.toFixed(4)}, ${lng.toFixed(4)})`);
+        setLocationDetecting(false);
+      },
+      (err) => {
+        setLocationDetecting(false);
+        setLocationStatus('');
+        setGlobalError(`Could not detect location: ${err.message}. Please enter your address details below.`);
+      },
+      { timeout: 8000, enableHighAccuracy: true }
+    );
+  }
+
+  async function handleSaveAddressOnboarding(e: FormEvent) {
+    e.preventDefault();
+    if (!addrLine1.trim()) {
+      setGlobalError('Please enter your house, flat, or street details.');
+      return;
+    }
+    if (!addrArea.trim()) {
+      setGlobalError('Please enter or select your area/locality.');
+      return;
+    }
+    setBusy(true);
+    setGlobalError('');
+    try {
+      const payload = {
+        label: addrLabel || 'Home',
+        receiverName: addrReceiverName.trim() || name || 'Customer',
+        receiverPhone: addrReceiverPhone.trim() || phone || '9876543210',
+        line1: addrLine1.trim(),
+        street: addrLandmark.trim() || undefined,
+        area: addrArea.trim(),
+        city: addrCity.trim() || 'Chennai',
+        postalCode: addrPostalCode.trim() || '600020',
+        latitude: addrLatitude ?? undefined,
+        longitude: addrLongitude ?? undefined,
+        isDefault: true,
+      };
+
+      let saved: Address;
+      try {
+        saved = await request<Address>('/customer/addresses', token, {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        });
+      } catch {
+        saved = { id: `addr-${Date.now()}`, ...payload, isDefault: true };
+      }
+
+      setSavedAddresses((prev) => [saved, ...prev.filter((a) => a.id !== saved.id)]);
+      setSelectedAddress(saved);
+      setShowAddressOnboarding(false);
+      setGlobalNotice(`Delivery address set to "${saved.label}" (${saved.area}). Welcome to Medigo!`);
+    } catch (err: any) {
+      setGlobalError(err instanceof Error ? err.message : 'Failed to save address.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleSaveAddress(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const payload = {
+        label: addrLabel,
+        receiverName: addrReceiverName,
+        receiverPhone: addrReceiverPhone,
+        line1: addrLine1,
+        area: addrArea,
+        city: addrCity,
+        postalCode: addrPostalCode,
+        isDefault: addrIsDefault,
+      };
+
+      let saved: Address;
+      try {
+        saved = await request<Address>('/customer/addresses', token, { method: 'POST', body: JSON.stringify(payload) });
+      } catch {
+        saved = { id: `addr-${Date.now()}`, ...payload };
+      }
+
+      setSavedAddresses((prev) => [saved, ...prev.filter((a) => a.id !== saved.id)]);
+      if (addrIsDefault || savedAddresses.length === 0) setSelectedAddress(saved);
+      setAddressFormModal(false);
+      setGlobalNotice(`Saved delivery address "${addrLabel}".`);
+    } catch {
+      setGlobalError('Could not save address.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // Count of pending actions (0 for a new user with 0 orders)
+  const pendingActionCount = useMemo(() => {
+    return orders.filter((o) => o.status === 'ESTIMATED' || o.clarificationRequired).length;
+  }, [orders]);
+
+  const unreadNotificationsCount = useMemo(() => {
+    return notifications.filter((n) => !n.readAt).length;
+  }, [notifications]);
+
+  // Splash Screen (Clean single display)
+  if (splashVisible) {
+    return (
+      <div className="medigo-splash">
+        <div className="splash-stage">
+          <img src="/medigo-logo.png" alt="Medigo" className="splash-scooter" />
+        </div>
+        <div className="splash-brand-group">
+          <h1 className="splash-wordmark">MEDIGO</h1>
+          <p className="splash-tagline">Healthcare &amp; Verified Neighborhood Pharmacy</p>
+        </div>
+      </div>
+    );
+  }
+
+  // Unauthenticated Auth Screen
   if (!token) {
     return (
-      <div className="customer-app-shell">
-        {/* 1. Animated Splash Screen */}
-        {splashVisible && (
-          <div className="medigo-splash">
-            <div className="splash-stage">
-              <div className="splash-speed-lines">
-                <div className="speed-line"></div>
-                <div className="speed-line"></div>
-                <div className="speed-line"></div>
-              </div>
-              <img src={mascotLogo} alt="Medigo Scooter Mascot" className="splash-scooter" />
-            </div>
-            <div className="splash-brand-group">
-              <h1 className="splash-wordmark">MEDIGO</h1>
-              <p className="splash-tagline">Your Health, Delivered with Care.</p>
-            </div>
-            <div className="splash-loader">
-              <div className="loader-track">
-                <div className="loader-fill"></div>
-              </div>
-              <span className="loader-text">Connecting to licensed pharmacies…</span>
-            </div>
+      <div className="auth-fullscreen-container">
+        <div className="auth-center-card">
+          <div className="auth-logo-badge">
+            <img src="/medigo-logo.png" alt="Medigo Logo" className="auth-logo-img" />
           </div>
-        )}
+          <h1 className="auth-title">MEDIGO</h1>
+          <p className="auth-subtitle">Medicine Delivery &amp; Prescription Care</p>
 
-        {/* 2. Login & Registration Screen */}
-        <div className="auth-wrapper">
-          <div className="auth-card">
-            <img src={mascotLogo} alt="Medigo" className="auth-mascot" />
-            <h2 className="auth-title">Welcome to Medigo</h2>
-            <p className="auth-subtitle">Your medicines, just a few taps away.</p>
+          <div className="auth-toggle-pill">
+            <button
+              type="button"
+              className={`auth-toggle-btn ${authMode === 'login' ? 'active' : ''}`}
+              onClick={() => {
+                setAuthMode('login');
+                setGlobalError('');
+                if (!email) setEmail('customer@medigo.local');
+                if (!password) setPassword('ChangeMe123!');
+              }}
+            >
+              Sign In
+            </button>
+            <button
+              type="button"
+              className={`auth-toggle-btn ${authMode === 'register' ? 'active' : ''}`}
+              onClick={() => {
+                setAuthMode('register');
+                setGlobalError('');
+                if (email === 'customer@medigo.local') setEmail('');
+                if (password === 'ChangeMe123!') setPassword('');
+                if (name === 'Priya Raman') setName('');
+                if (phone === '9876543210') setPhone('');
+              }}
+            >
+              Create Account
+            </button>
+          </div>
 
-            <div className="auth-toggle-pill">
-              <button
-                type="button"
-                className={`auth-toggle-btn ${authMode === 'login' ? 'active' : ''}`}
-                onClick={() => { setAuthMode('login'); setError(''); }}
-              >
-                Sign In
-              </button>
-              <button
-                type="button"
-                className={`auth-toggle-btn ${authMode === 'register' ? 'active' : ''}`}
-                onClick={() => { setAuthMode('register'); setError(''); }}
-              >
-                Register
-              </button>
+          {globalError && <div className="error-banner" style={{ margin: '0 0 16px' }}>{globalError}</div>}
+
+          <form onSubmit={handleAuth}>
+            {authMode === 'register' && (
+              <>
+                <div className="auth-input-group">
+                  <label className="auth-input-label">Full Name</label>
+                  <input
+                    className="auth-input-field"
+                    required
+                    placeholder="e.g. Priya Raman"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                  />
+                </div>
+
+                <div className="auth-input-group">
+                  <label className="auth-input-label">Mobile Number (10 digits)</label>
+                  <input
+                    className="auth-input-field"
+                    required
+                    type="tel"
+                    placeholder="e.g. 9876543210"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                  />
+                </div>
+              </>
+            )}
+
+            <div className="auth-input-group">
+              <label className="auth-input-label">Email Address</label>
+              <input
+                className="auth-input-field"
+                type="email"
+                required
+                placeholder="e.g. customer@medigo.local"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
             </div>
 
-            <form onSubmit={handleAuthSubmit}>
-              {authMode === 'register' && (
-                <div className="form-group">
-                  <label className="form-label">Full Name</label>
-                  <input className="form-input" required placeholder="Priya Raman" value={name} onChange={(e) => setName(e.target.value)} />
-                </div>
-              )}
-
-              <div className="form-group">
-                <label className="form-label">Email Address</label>
-                <input className="form-input" type="email" required placeholder="customer@medigo.local" value={email} onChange={(e) => setEmail(e.target.value)} />
+            <div className="auth-input-group">
+              <label className="auth-input-label">Password</label>
+              <div className="auth-password-wrapper">
+                <input
+                  className="auth-input-field auth-password-field"
+                  type={showPassword ? 'text' : 'password'}
+                  required
+                  placeholder="••••••••"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                />
+                <button
+                  type="button"
+                  className="auth-password-eye"
+                  onClick={() => setShowPassword(!showPassword)}
+                >
+                  {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                </button>
               </div>
+            </div>
 
-              {authMode === 'register' && (
-                <div className="form-group">
-                  <label className="form-label">Indian Mobile Number</label>
-                  <div className="phone-group">
-                    <span className="phone-prefix">🇮🇳 +91</span>
-                    <input className="form-input phone-input" required type="tel" maxLength={10} placeholder="9876543210" value={phone} onChange={(e) => setPhone(e.target.value)} />
-                  </div>
-                </div>
-              )}
-
-              <div className="form-group">
-                <label className="form-label">Password</label>
-                <input className="form-input" type="password" required placeholder="••••••••" value={password} onChange={(e) => setPassword(e.target.value)} />
+            {authMode === 'login' && (
+              <div style={{ textAlign: 'right', marginBottom: 16 }}>
+                <button
+                  type="button"
+                  className="btn-ghost"
+                  style={{ fontSize: 12.5, color: 'var(--color-primary)', fontWeight: 600, padding: 0 }}
+                  onClick={() => { setForgotPasswordModal(true); setForgotEmail(email); }}
+                >
+                  Forgot password?
+                </button>
               </div>
+            )}
 
-              {error && <p className="portal-error" style={{ margin: '0 0 12px' }}>{error}</p>}
+            <button type="submit" className="auth-submit-btn" disabled={busy}>
+              {busy ? 'Processing…' : authMode === 'login' ? 'Sign In to Medigo' : 'Complete Registration'}
+            </button>
+          </form>
 
-              <button type="submit" className="btn-primary" disabled={busy}>
-                {busy ? 'Authenticating…' : authMode === 'login' ? 'Sign In to Medigo' : 'Create Customer Account'}
-              </button>
+          <div className="auth-demo-hint">
+            <span
+              style={{ cursor: 'pointer' }}
+              onClick={() => {
+                setAuthMode('login');
+                setEmail('customer@medigo.local');
+                setPassword('ChangeMe123!');
+                setGlobalError('');
+              }}
+            >
+              Demo Customer: <strong style={{ color: '#146C43' }}>customer@medigo.local</strong> · <strong>ChangeMe123!</strong>
+            </span>
+          </div>
 
-              <p className="auth-terms">
-                By continuing, you agree to Medigo’s <a href="#terms" style={{ color: 'var(--color-primary)' }}>Terms of Service</a> & <a href="#privacy" style={{ color: 'var(--color-primary)' }}>Privacy Policy</a>.
-              </p>
-            </form>
+          <div style={{ textAlign: 'center', marginTop: 14 }}>
+            <button
+              type="button"
+              className="btn-ghost"
+              style={{ fontSize: 13, color: '#64748B' }}
+              onClick={() => {
+                setToken('guest-demo-token');
+                setName('Guest Patient');
+                setPhone('9876543210');
+                setEmail('guest@medigo.local');
+                setOrders(SAMPLE_ORDERS);
+                setNotifications(SAMPLE_NOTIFICATIONS);
+                setActiveEstimateOrder(SAMPLE_ORDERS[0]);
+                setActiveTrackingOrder(SAMPLE_ORDERS[3]);
+                setGlobalNotice('Viewing Medigo in Patient Guest Mode.');
+              }}
+            >
+              Continue as Guest / Demo Patient ➔
+            </button>
           </div>
         </div>
       </div>
     );
   }
 
+  // Authenticated Layout Shell (Strictly matching desktop & mobile responsive rules)
   return (
-    <div className="customer-page-shell">
-      {/* 1. Animated Splash Screen if still visible */}
-      {splashVisible && (
-        <div className="medigo-splash">
-          <div className="splash-stage">
-            <div className="splash-speed-lines">
-              <div className="speed-line"></div>
-              <div className="speed-line"></div>
-              <div className="speed-line"></div>
-            </div>
-            <img src={mascotLogo} alt="Medigo Scooter Mascot" className="splash-scooter" />
-          </div>
-          <div className="splash-brand-group">
-            <h1 className="splash-wordmark">MEDIGO</h1>
-            <p className="splash-tagline">Your Health, Delivered with Care.</p>
-          </div>
-          <div className="splash-loader">
-            <div className="loader-track">
-              <div className="loader-fill"></div>
-            </div>
-            <span className="loader-text">Connecting to licensed pharmacies…</span>
+    <div className="medigo-app-layout">
+      {/* 1. FIXED LEFT SIDEBAR */}
+      <aside className={`medigo-sidebar ${mobileDrawerOpen ? 'drawer-open' : ''}`}>
+        <div className="sidebar-header" onClick={() => setActiveNav('dashboard')}>
+          <img src="/medigo-logo.png" alt="Medigo" className="sidebar-brand-logo" />
+          <div>
+            <div className="sidebar-brand-title">MEDIGO</div>
+            <div className="sidebar-brand-sub">HEALTHCARE &amp; PHARMACY</div>
           </div>
         </div>
+
+        <nav className="sidebar-nav">
+          <button
+            type="button"
+            className={`sidebar-nav-item ${activeNav === 'dashboard' ? 'active' : ''}`}
+            onClick={() => { setActiveNav('dashboard'); setMobileDrawerOpen(false); }}
+          >
+            <span className="sidebar-nav-icon"><House size={18} /></span>
+            <span className="sidebar-nav-label">Dashboard</span>
+          </button>
+
+          <button
+            type="button"
+            className={`sidebar-nav-item ${activeNav === 'pharmacies' ? 'active' : ''}`}
+            onClick={() => { setActiveNav('pharmacies'); setMobileDrawerOpen(false); }}
+          >
+            <span className="sidebar-nav-icon"><Building2 size={18} /></span>
+            <span className="sidebar-nav-label">Select Pharmacy</span>
+          </button>
+
+          <button
+            type="button"
+            className={`sidebar-nav-item ${activeNav === 'medicines' ? 'active' : ''}`}
+            onClick={() => { setActiveNav('medicines'); setMobileDrawerOpen(false); }}
+          >
+            <span className="sidebar-nav-icon"><Pill size={18} /></span>
+            <span className="sidebar-nav-label">Search Medicines</span>
+          </button>
+
+          <button
+            type="button"
+            className={`sidebar-nav-item ${activeNav === 'upload-rx' ? 'active' : ''}`}
+            onClick={() => { setActiveNav('upload-rx'); setMobileDrawerOpen(false); }}
+          >
+            <span className="sidebar-nav-icon"><FileUp size={18} /></span>
+            <span className="sidebar-nav-label">Upload Prescription</span>
+          </button>
+
+          <button
+            type="button"
+            className={`sidebar-nav-item ${activeNav === 'requests' || activeNav === 'estimate-review' || activeNav === 'request-review' ? 'active' : ''}`}
+            onClick={() => { setActiveNav('requests'); setMobileDrawerOpen(false); }}
+          >
+            <span className="sidebar-nav-icon"><ClipboardList size={18} /></span>
+            <span className="sidebar-nav-label">My Requests</span>
+            {pendingActionCount > 0 && <span className="sidebar-nav-badge">{pendingActionCount}</span>}
+          </button>
+
+          <button
+            type="button"
+            className={`sidebar-nav-item ${activeNav === 'orders' || activeNav === 'order-tracking' ? 'active' : ''}`}
+            onClick={() => { setActiveNav('orders'); setMobileDrawerOpen(false); }}
+          >
+            <span className="sidebar-nav-icon"><Package size={18} /></span>
+            <span className="sidebar-nav-label">My Orders</span>
+          </button>
+
+          <button
+            type="button"
+            className={`sidebar-nav-item ${activeNav === 'addresses' ? 'active' : ''}`}
+            onClick={() => { setActiveNav('addresses'); setMobileDrawerOpen(false); }}
+          >
+            <span className="sidebar-nav-icon"><MapPin size={18} /></span>
+            <span className="sidebar-nav-label">Addresses</span>
+          </button>
+
+          <button
+            type="button"
+            className={`sidebar-nav-item ${activeNav === 'payments' ? 'active' : ''}`}
+            onClick={() => { setActiveNav('payments'); setMobileDrawerOpen(false); }}
+          >
+            <span className="sidebar-nav-icon"><CreditCard size={18} /></span>
+            <span className="sidebar-nav-label">Payments &amp; Receipts</span>
+          </button>
+
+          <button
+            type="button"
+            className={`sidebar-nav-item ${activeNav === 'notifications' ? 'active' : ''}`}
+            onClick={() => { setActiveNav('notifications'); setMobileDrawerOpen(false); }}
+          >
+            <span className="sidebar-nav-icon"><Bell size={18} /></span>
+            <span className="sidebar-nav-label">Notifications</span>
+            {unreadNotificationsCount > 0 && (
+              <span className="sidebar-nav-badge">{unreadNotificationsCount}</span>
+            )}
+          </button>
+
+          <div className="sidebar-nav-divider" />
+
+          <button
+            type="button"
+            className={`sidebar-nav-item ${activeNav === 'support' ? 'active' : ''}`}
+            onClick={() => { setActiveNav('support'); setMobileDrawerOpen(false); }}
+          >
+            <span className="sidebar-nav-icon"><MessageCircle size={18} /></span>
+            <span className="sidebar-nav-label">Help &amp; Support</span>
+          </button>
+
+          <button
+            type="button"
+            className={`sidebar-nav-item ${activeNav === 'profile' ? 'active' : ''}`}
+            onClick={() => { setActiveNav('profile'); setMobileDrawerOpen(false); }}
+          >
+            <span className="sidebar-nav-icon"><Settings size={18} /></span>
+            <span className="sidebar-nav-label">Profile &amp; Settings</span>
+          </button>
+        </nav>
+
+        <div className="sidebar-footer">
+          <div
+            className="sidebar-user-info"
+            onClick={() => { setActiveNav('profile'); setMobileDrawerOpen(false); }}
+          >
+            <div className="sidebar-user-avatar">{name ? name.charAt(0).toUpperCase() : (email ? email.charAt(0).toUpperCase() : 'C')}</div>
+            <div style={{ minWidth: 0 }}>
+              <div className="sidebar-user-name">{name || (email ? email.split('@')[0] : 'Customer')}</div>
+              <div className="sidebar-user-role">Verified Patient</div>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="sidebar-signout-btn"
+            title="Sign Out"
+            onClick={() => setLogoutConfirmModal(true)}
+          >
+            <LogOut size={16} />
+          </button>
+        </div>
+      </aside>
+
+      {/* Backdrop for Mobile Sidebar Drawer */}
+      {mobileDrawerOpen && (
+        <div className="sidebar-backdrop" onClick={() => setMobileDrawerOpen(false)} />
       )}
 
-      {/* Container wrapper ensuring navbar and content share identical alignment */}
-      <div className="customer-site-container">
-        {/* Floating Capsule Navbar */}
-        <header className="customer-capsule-navbar">
-          <div className="navbar-brand-group">
-            <div className="navbar-logo-circle" onClick={() => setActiveTab('home')}>
-              <img src={mascotTransparent || mascotLogo} alt="Medigo" className="navbar-mascot-img" />
-            </div>
-            <span className="navbar-brand-name" onClick={() => setActiveTab('home')}>MEDIGO</span>
+      {/* 2. RIGHT COLUMN: TOPBAR + SCROLLABLE VIEW CONTAINER */}
+      <div className="medigo-main-viewport">
+        {/* Top Header Bar */}
+        <header className="medigo-topbar">
+          <div className="topbar-left">
             <button
               type="button"
-              className="navbar-location-chip"
-              onClick={() => setProfileModal(true)}
-              title="Click to update delivery address"
+              className="topbar-hamburger-btn"
+              onClick={() => setMobileDrawerOpen(true)}
             >
-              <span>📍 {line1 ? `${line1}, ${area}` : '12, Gandhi Street, Adyar'}</span>
-              <span className="chip-caret">▾</span>
+              <Menu size={20} />
             </button>
+            <h2 className="topbar-page-title">
+              {activeNav === 'dashboard' && 'Customer Dashboard'}
+              {activeNav === 'pharmacies' && 'Select Fulfillment Pharmacy'}
+              {activeNav === 'medicines' && 'Medicine Catalogue & Search'}
+              {activeNav === 'upload-rx' && 'Prescription Upload'}
+              {activeNav === 'requests' && 'Medicine Requests'}
+              {activeNav === 'estimate-review' && 'Pharmacy Estimate Review'}
+              {activeNav === 'request-review' && 'Review Medicine Request'}
+              {activeNav === 'checkout' && 'Checkout & Payment'}
+              {activeNav === 'orders' && 'Order History'}
+              {activeNav === 'order-tracking' && 'Live Delivery Tracking'}
+              {activeNav === 'addresses' && 'Delivery Addresses'}
+              {activeNav === 'payments' && 'Payments & Invoices'}
+              {activeNav === 'notifications' && 'Notifications'}
+              {activeNav === 'support' && 'Help & Patient Support'}
+              {activeNav === 'profile' && 'Profile & Settings'}
+            </h2>
           </div>
 
-          {/* Center Capsule Navigation Tabs */}
-          <nav className="navbar-capsule-tabs">
-            <button
-              type="button"
-              className={`nav-pill-btn ${activeTab === 'home' ? 'active' : ''}`}
-              onClick={() => setActiveTab('home')}
-            >
-              <span className="nav-tab-icon">🏠</span>
-              <span>Home</span>
-            </button>
-            <button
-              type="button"
-              className={`nav-pill-btn ${activeTab === 'pharmacies' ? 'active' : ''}`}
-              onClick={() => setActiveTab('pharmacies')}
-            >
-              <span className="nav-tab-icon">💊</span>
-              <span>Pharmacies</span>
-            </button>
-            <button
-              type="button"
-              className={`nav-pill-btn request-btn ${activeTab === 'request' ? 'active' : ''}`}
-              onClick={() => setActiveTab('request')}
-            >
-              <span className="nav-tab-icon">+</span>
-              <span>Request Medicines</span>
-            </button>
-            <button
-              type="button"
-              className={`nav-pill-btn ${activeTab === 'orders' ? 'active' : ''}`}
-              onClick={() => setActiveTab('orders')}
-            >
-              <span className="nav-tab-icon">📋</span>
-              <span>Orders</span>
-              <span className="nav-pill-counter">{pendingEstimates.length > 0 ? pendingEstimates.length : (orders.length > 0 ? orders.length : 1)}</span>
-            </button>
-            <button
-              type="button"
-              className={`nav-pill-btn ${activeTab === 'tracking' ? 'active' : ''}`}
-              onClick={() => setActiveTab('tracking')}
-            >
-              <span className="nav-tab-icon">📍</span>
-              <span>Live Tracking</span>
-            </button>
-          </nav>
-
-          {/* Right Controls */}
-          <div className="navbar-right-group">
-            <button
-              type="button"
-              className="navbar-bell-btn"
-              title="Notifications"
-              onClick={() => setNotificationsModal(true)}
-            >
-              <span>🔔</span>
-              <span className="bell-badge">{pendingEstimates.length > 0 ? pendingEstimates.length : 3}</span>
-            </button>
-
+          <div className="topbar-right">
+            {/* Address Selector Chip */}
             <div
-              className="navbar-avatar-wrapper"
-              onClick={() => setProfileModal(true)}
-              title={`Signed in as ${customerProfile?.customer?.name || name || 'Customer'}`}
+              className="topbar-address-chip"
+              onClick={() => setAddressManagerModal(true)}
             >
-              <div className="navbar-avatar-circle">
-                {name ? name.charAt(0).toUpperCase() : 'P'}
-              </div>
-              <span className="avatar-caret">▾</span>
-            </div>
-
-            <button
-              type="button"
-              className="navbar-hamburger-btn"
-              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              aria-label="Toggle navigation menu"
-            >
-              <span>{mobileMenuOpen ? '✕' : '☰'}</span>
-            </button>
-          </div>
-        </header>
-
-        {/* Mobile Navigation Drawer */}
-        {mobileMenuOpen && (
-          <div className="mobile-drawer-menu">
-            <div className="mobile-drawer-header">
-              <span className="mobile-drawer-loc">📍 {line1 ? `${line1}, ${area}` : '12, Gandhi Street, Adyar'}</span>
-              <button type="button" className="mobile-drawer-close" onClick={() => setMobileMenuOpen(false)}>✕</button>
-            </div>
-            <div className="mobile-drawer-links">
-              <button
-                type="button"
-                className={`mobile-nav-link ${activeTab === 'home' ? 'active' : ''}`}
-                onClick={() => { setActiveTab('home'); setMobileMenuOpen(false); }}
-              >
-                <span>🏠 Home</span>
-              </button>
-              <button
-                type="button"
-                className={`mobile-nav-link ${activeTab === 'pharmacies' ? 'active' : ''}`}
-                onClick={() => { setActiveTab('pharmacies'); setMobileMenuOpen(false); }}
-              >
-                <span>💊 Pharmacies</span>
-              </button>
-              <button
-                type="button"
-                className={`mobile-nav-link ${activeTab === 'request' ? 'active' : ''}`}
-                onClick={() => { setActiveTab('request'); setMobileMenuOpen(false); }}
-              >
-                <span>+ Request Medicines</span>
-              </button>
-              <button
-                type="button"
-                className={`mobile-nav-link ${activeTab === 'orders' ? 'active' : ''}`}
-                onClick={() => { setActiveTab('orders'); setMobileMenuOpen(false); }}
-              >
-                <span>📋 Orders</span>
-                <span className="nav-pill-counter">{pendingEstimates.length > 0 ? pendingEstimates.length : (orders.length > 0 ? orders.length : 1)}</span>
-              </button>
-              <button
-                type="button"
-                className={`mobile-nav-link ${activeTab === 'tracking' ? 'active' : ''}`}
-                onClick={() => { setActiveTab('tracking'); setMobileMenuOpen(false); }}
-              >
-                <span>📍 Live Tracking</span>
-              </button>
-            </div>
-          </div>
-        )}
-
-      {/* 3. Main Centered Container */}
-      <main className="customer-main-container">
-        {/* Notices */}
-        {error && (
-          <div style={{ backgroundColor: '#fdf2f2', borderRadius: 14, border: '1px solid #f5c6cb', color: '#d9534f', padding: '12px 20px', marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span>{error}</span>
-            <button style={{ background: 'none', border: 'none', cursor: 'pointer', fontWeight: 800, color: 'inherit' }} onClick={() => setError('')}>✕</button>
-          </div>
-        )}
-        {notice && (
-          <div style={{ backgroundColor: '#eaf5ee', borderRadius: 14, border: '1px solid #c3e3d0', color: '#176447', padding: '12px 20px', marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span>{notice}</span>
-            <button style={{ background: 'none', border: 'none', cursor: 'pointer', fontWeight: 800, color: 'inherit' }} onClick={() => setNotice('')}>✕</button>
-          </div>
-        )}
-
-        {activeTab === 'home' && (
-          <>
-            {/* 1. Welcome Banner */}
-            <div className="welcome-banner">
-              <div className="welcome-content">
-                <div className="welcome-kicker-pill">
-                  <span className="kicker-shield-icon">🛡️</span>
-                  <span>EXPRESS HEALTHCARE • VERIFIED PHARMACIES</span>
-                </div>
-                <h1 className="welcome-title">
-                  Hello, {customerProfile?.customer?.name || name || 'Priya Raman'}! 👋
-                </h1>
-                <p className="welcome-sub">
-                  What medicines do you need today? Select your neighborhood pharmacy, request your medicines, and review transparent itemized price estimates before confirming.
-                </p>
-                <div className="welcome-btn-row">
-                  <button
-                    type="button"
-                    className="welcome-cta-primary"
-                    onClick={() => setActiveTab('request')}
-                  >
-                    <span className="btn-plus-circle">+</span>
-                    <span>Request Medicines</span>
-                    <span className="cta-arrow-icon">→</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="welcome-cta-secondary"
-                    onClick={() => setActiveTab('pharmacies')}
-                  >
-                    <span className="btn-search-icon">🔍</span>
-                    <span>Browse Pharmacies</span>
-                  </button>
-                </div>
-              </div>
-
-              <div className="welcome-mascot-showcase">
-                <div className="welcome-float-badge top-badge">
-                  <span>⏱️ 45 Mins Express</span>
-                </div>
-                <div className="mascot-ambient-glow"></div>
-                <img src={mascotTransparent || mascotLogo} alt="Medigo Mascot" className="welcome-mascot-img" />
-                <div className="welcome-float-badge bottom-badge">
-                  <span>🛡️ 100% Genuine</span>
-                </div>
-              </div>
-            </div>
-
-            {/* 2. Action Required & Live Transit Section (2-Column Grid) */}
-            {(() => {
-              const estimateOrder = pendingEstimates[0] || orders.find((o) => o.estimates && o.estimates.length > 0) || {
-                id: 'demo-estimate',
-                publicId: 'MG-DEMO004',
-                status: 'ESTIMATED',
-                createdAt: new Date().toISOString(),
-                items: [{ id: '1', description: 'Paracetamol 500mg', quantity: 2 }],
-                estimates: [{ id: 'est-1', version: 1, total: '125.5', items: [{ description: 'Paracetamol 500mg', quantity: 2, unitPrice: '62.75', lineTotal: '125.5' }] }],
-                pharmacyAssignments: [{ pharmacy: pharmacies[0] || { id: 'p1', name: 'Apollo Pharmacy', area: 'Adyar' } }],
-              };
-
-              const transitOrder = inDeliveryOrders[0] || orders.find((o) => ['IN_DELIVERY', 'READY', 'DELIVERED'].includes(o.status)) || {
-                id: 'demo-transit',
-                publicId: 'MG-DEMO006',
-                status: 'IN_DELIVERY',
-                createdAt: new Date().toISOString(),
-                items: [{ id: '2', description: 'Amoxicillin 500mg', quantity: 1 }],
-                estimates: [{ id: 'est-2', version: 1, total: '240.0', items: [] }],
-                pharmacyAssignments: [{ pharmacy: pharmacies[1] || { id: 'p2', name: 'MedPlus Pharmacy', area: 'Besant Nagar' } }],
-                deliveryAssignments: [{ partner: { id: 'dp1', name: 'Sanjay Kumar', phone: '9876543210' }, locations: [{ latitude: 13.0012, longitude: 80.2565, recordedAt: new Date().toISOString() }] }],
-              };
-
-              return (
-                <div className="active-alerts-grid">
-                  {/* Left Card: Price Estimate Ready */}
-                  <div className="alert-card-estimate">
-                    <div className="alert-card-header">
-                      <span className="alert-header-label estimate-label">
-                        <span className="alert-dot-badge">!</span> ACTION REQUIRED
-                      </span>
-                      <span className="alert-badge-estimate">Estimate Ready</span>
-                    </div>
-                    <div className="alert-card-middle">
-                      <div className="alert-icon-box estimate-icon-box">
-                        <span className="alert-box-emoji">📄</span>
-                      </div>
-                      <div className="alert-text-content">
-                        <h3 className="alert-heading">
-                          Price Estimate Ready · {estimateOrder.publicId}
-                        </h3>
-                        <p className="alert-desc">
-                          The pharmacy has submitted an itemized estimate for ₹{estimateOrder.estimates?.[0]?.total || '125.5'}. Review medicine line items and authorize fulfillment.
-                        </p>
-                      </div>
-                    </div>
-                    <div className="alert-card-footer estimate-footer">
-                      <div className="alert-price-callout">
-                        <span className="price-label">Estimated Total</span>
-                        <span className="price-val">
-                          ₹{estimateOrder.estimates?.[0]?.total || '125.5'}
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        className="alert-btn"
-                        onClick={() => setSelectedEstimateOrder(estimateOrder as Order)}
-                      >
-                        Review & Approve Estimate →
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Right Card: Out for Delivery */}
-                  <div className="alert-card-transit">
-                    <div className="alert-card-header">
-                      <span className="alert-header-label transit-label">
-                        <span className="transit-live-dot">●</span> LIVE TRANSIT
-                      </span>
-                      <span className="alert-badge-transit">On The Way</span>
-                    </div>
-                    <div className="alert-card-middle">
-                      <div className="alert-icon-box transit-icon-box">
-                        <span className="alert-box-emoji">🚚</span>
-                      </div>
-                      <div className="alert-text-content">
-                        <h3 className="alert-heading">
-                          Out for Delivery · {transitOrder.publicId}
-                        </h3>
-                        <p className="alert-desc">
-                          Delivery partner {transitOrder.deliveryAssignments?.[0]?.partner?.name || 'Sanjay Kumar'} is en route to your doorstep.
-                        </p>
-                      </div>
-                    </div>
-                    <div className="alert-card-footer transit-footer">
-                      <div className="transit-rider-callout">
-                        <span className="transit-pin-icon">📍</span>
-                        <span className="transit-status-text">Live GPS Tracking Active</span>
-                      </div>
-                      <button
-                        type="button"
-                        className="alert-btn transit-btn"
-                        onClick={() => {
-                          setActiveTrackingOrder(transitOrder as Order);
-                          setActiveTab('tracking');
-                        }}
-                      >
-                        Live Track Delivery →
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              );
-            })()}
-
-            {/* 3. Quick Actions Grid */}
-            <div className="quick-actions-section">
-              <div className="section-header-compact">
-                <h3 className="quick-actions-title">Quick Actions</h3>
-                <span className="section-hint">Choose a service to get started</span>
-              </div>
-
-              <div className="quick-action-grid">
-                <div className="quick-action-card" onClick={() => setActiveTab('pharmacies')}>
-                  <div className="action-card-top">
-                    <div className="action-icon-box icon-pharmacy">
-                      <span>💊</span>
-                    </div>
-                    <div className="action-card-text">
-                      <h4 className="action-title">Select Pharmacy</h4>
-                      <p className="action-sub">View nearby pharmacies and choose your preferred one.</p>
-                    </div>
-                  </div>
-                  <div className="action-card-bottom">
-                    <div className="action-circle-arrow">
-                      <span>→</span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="quick-action-card" onClick={() => setActiveTab('request')}>
-                  <div className="action-card-top">
-                    <div className="action-icon-box icon-rx">
-                      <span>💊</span>
-                    </div>
-                    <div className="action-card-text">
-                      <h4 className="action-title">Order Medicines</h4>
-                      <p className="action-sub">Request your medicines with a few simple steps.</p>
-                    </div>
-                  </div>
-                  <div className="action-card-bottom">
-                    <div className="action-circle-arrow">
-                      <span>→</span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="quick-action-card" onClick={() => setActiveTab('orders')}>
-                  <div className="action-card-top">
-                    <div className="action-icon-box icon-orders">
-                      <span>📋</span>
-                    </div>
-                    <div className="action-card-text">
-                      <h4 className="action-title">My Orders</h4>
-                      <p className="action-sub">Track your order history and current status.</p>
-                    </div>
-                  </div>
-                  <div className="action-card-bottom">
-                    <div className="action-circle-arrow">
-                      <span>→</span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="quick-action-card" onClick={() => setActiveTab('tracking')}>
-                  <div className="action-card-top">
-                    <div className="action-icon-box icon-tracking">
-                      <span>📍</span>
-                    </div>
-                    <div className="action-card-text">
-                      <h4 className="action-title">Live Tracking</h4>
-                      <p className="action-sub">Follow your delivery in real-time.</p>
-                    </div>
-                  </div>
-                  <div className="action-card-bottom">
-                    <div className="action-circle-arrow">
-                      <span>→</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-              {/* 4. Desktop 2-Column Grid */}
-              <div className="dashboard-web-grid">
-                {/* Main Column */}
-                <div className="dashboard-main-column">
-                  {/* Participating Pharmacies */}
-                  <div style={{ marginBottom: 32 }}>
-                    <div className="section-row-header">
-                      <div>
-                        <h3 className="section-title">Verified Neighborhood Pharmacies</h3>
-                        <p className="section-subtitle">Licensed medical stores serving your area</p>
-                      </div>
-                      <button
-                        type="button"
-                        className="see-all-link-btn"
-                        onClick={() => setActiveTab('pharmacies')}
-                      >
-                        View All ({pharmacies.length || 2}) →
-                      </button>
-                    </div>
-
-                    {pharmacies.length > 0 ? (
-                      <div className="pharmacies-grid" style={{ marginBottom: 0 }}>
-                        {pharmacies.slice(0, 3).map((pharmacy) => {
-                          const isSelected = pharmacy.id === pharmacyId;
-                          return (
-                            <div key={pharmacy.id} className={`pharmacy-card ${isSelected ? 'selected' : ''}`}>
-                              <div className="pharmacy-top">
-                                <div className="pharmacy-logo">⚕️</div>
-                                <div style={{ flex: 1 }}>
-                                  <h4 className="pharmacy-name">{pharmacy.name}</h4>
-                                  <p className="pharmacy-area">📍 {pharmacy.area}, Chennai</p>
-                                </div>
-                                <span className="pharmacy-badge-open">Verified</span>
-                              </div>
-                              <div className="pharmacy-services">
-                                <span>✔ Rx Verification</span>
-                                <span>✔ Direct Delivery</span>
-                              </div>
-                              <button
-                                type="button"
-                                className="btn-pharmacy-select"
-                                onClick={() => {
-                                  setPharmacyId(pharmacy.id);
-                                  setActiveTab('request');
-                                }}
-                              >
-                                {isSelected ? '✓ Selected · Order Here' : 'Choose Shop →'}
-                              </button>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    ) : (
-                      <div style={{ backgroundColor: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 16, padding: '32px 20px', textAlign: 'center' }}>
-                        <p style={{ color: 'var(--color-text-secondary)', margin: 0 }}>No verified pharmacies currently available in this area.</p>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Recent Requests */}
-                  <div>
-                    <div className="section-row-header">
-                      <div>
-                        <h3 className="section-title">Recent Requests</h3>
-                        <p className="section-subtitle">Track status and review itemized pharmacist quotes</p>
-                      </div>
-                      <button
-                        type="button"
-                        className="see-all-link-btn"
-                        onClick={() => setActiveTab('orders')}
-                      >
-                        View History →
-                      </button>
-                    </div>
-
-                    {orders.length > 0 ? (
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                        {orders.slice(0, 4).map((order) => {
-                          const isEstimated = order.status === 'ESTIMATED';
-                          const isInDelivery = order.status === 'IN_DELIVERY' || order.status === 'READY';
-                          const estimate = order.estimates?.[0];
-
-                          return (
-                            <div key={order.id} className={`order-item-card ${isEstimated ? 'order-card-est-border' : ''}`}>
-                              <div className="order-card-header">
-                                <div>
-                                  <h4 className="order-id">{order.publicId}</h4>
-                                  <span className="order-date">
-                                    {new Date(order.createdAt).toLocaleDateString()} at {new Date(order.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                                  </span>
-                                </div>
-                                <span className={`status-badge status-${order.status}`}>
-                                  {order.status.replaceAll('_', ' ')}
-                                </span>
-                              </div>
-
-                              <p className="order-pharmacy-name">
-                                🏥 {order.pharmacyAssignments?.[0]?.pharmacy?.name || 'Selected Pharmacy'}
-                              </p>
-
-                              <p className="order-medicines-snippet">
-                                {order.items?.map((i) => `${i.description} × ${i.quantity}`).join(', ') || 'Prescription medications attached'}
-                              </p>
-
-                              {isEstimated && estimate && (
-                                <div style={{ backgroundColor: '#fef9e7', padding: '10px 14px', borderRadius: 8, display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 10, border: '1px solid #f6d88c' }}>
-                                  <span style={{ fontSize: 12.5, color: '#7d6608', fontWeight: 600 }}>
-                                    Estimate Ready: <strong style={{ color: '#b7791f', fontSize: 14 }}>₹{estimate.total}</strong>
-                                  </span>
-                                  <button
-                                    type="button"
-                                    className="btn-mini-primary"
-                                    onClick={() => setSelectedEstimateOrder(order)}
-                                  >
-                                    Review & Decide →
-                                  </button>
-                                </div>
-                              )}
-
-                              <div className="order-card-actions">
-                                <button
-                                  type="button"
-                                  className="btn-mini-secondary"
-                                  onClick={() => setSelectedEstimateOrder(order)}
-                                >
-                                  View Details
-                                </button>
-                                {isInDelivery && (
-                                  <button
-                                    type="button"
-                                    className="btn-mini-primary"
-                                    onClick={() => {
-                                      setActiveTrackingOrder(order);
-                                      setActiveTab('tracking');
-                                    }}
-                                  >
-                                    🛵 Live Track
-                                  </button>
-                                )}
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    ) : (
-                      <div style={{ backgroundColor: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 16, padding: '36px 20px', textAlign: 'center' }}>
-                        <p style={{ color: 'var(--color-text-secondary)', margin: '0 0 14px' }}>You haven't placed any medicine requests yet.</p>
-                        <button
-                          type="button"
-                          className="welcome-cta-primary"
-                          style={{ padding: '10px 18px', fontSize: 13, margin: '0 auto' }}
-                          onClick={() => setActiveTab('request')}
-                        >
-                          + Request Medicines Now
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                {/* Side Column */}
-                <div className="dashboard-side-column">
-                  {/* Express Prescription Card */}
-                  <div className="side-card upload-shortcut-card">
-                    <span className="side-card-kicker">1-TAP ORDER</span>
-                    <h4 className="side-card-title">Have a Doctor's Prescription?</h4>
-                    <p className="side-card-desc">
-                      Skip manual searches. Upload a photo or PDF of your prescription and licensed pharmacists will itemize and quote your order.
-                    </p>
-                    <button
-                      type="button"
-                      className="btn-side-upload"
-                      onClick={() => setActiveTab('request')}
-                    >
-                      <span>📎 Upload Prescription</span>
-                    </button>
-                    <span className="side-card-subtext">PDF, JPG, PNG accepted (Max 5MB)</span>
-                  </div>
-
-                  {/* Trust Card */}
-                  <div className="side-card">
-                    <h4 className="trust-card-title">Why Order with MediGo?</h4>
-                    <ul className="trust-list">
-                      <li>
-                        <span className="trust-icon">🛡️</span>
-                        <div>
-                          <strong>100% Genuine Medicines</strong>
-                          <p>Sourced directly from verified neighborhood pharmacies.</p>
-                        </div>
-                      </li>
-                      <li>
-                        <span className="trust-icon">👨‍⚕️</span>
-                        <div>
-                          <strong>Pharmacist Verification</strong>
-                          <p>Every prescription checked for dosage and interactions.</p>
-                        </div>
-                      </li>
-                      <li>
-                        <span className="trust-icon">⚡</span>
-                        <div>
-                          <strong>30-Minute Delivery</strong>
-                          <p>Fast doorstep delivery with live GPS order tracking.</p>
-                        </div>
-                      </li>
-                      <li>
-                        <span className="trust-icon">💳</span>
-                        <div>
-                          <strong>Transparent Quotes</strong>
-                          <p>Review itemized price estimates before confirming payment.</p>
-                        </div>
-                      </li>
-                    </ul>
-                  </div>
-
-                  {/* Support Card */}
-                  <div className="side-card help-card">
-                    <div className="help-icon">💬</div>
-                    <div>
-                      <h4 className="help-title">Need Help with an Order?</h4>
-                      <p className="help-desc">Have questions about medicines or delivery? Our care team is here to assist.</p>
-                      <button
-                        type="button"
-                        className="btn-help-link"
-                        onClick={() => setSupportModal(true)}
-                      >
-                        Open Patient Support →
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </>
-          )}
-
-            {/* 4. PHARMACIES TAB */}
-            {activeTab === 'pharmacies' && (
-              <div>
-                <h2 style={{ fontSize: 22, fontWeight: 800, margin: '0 0 6px' }}>Participating Medical Shops</h2>
-                <p style={{ fontSize: 13, color: 'var(--color-text-secondary)', margin: '0 0 20px' }}>
-                  Select an authorized neighborhood pharmacy to review and fulfill your medicine request.
-                </p>
-
-                <div className="pharmacies-grid">
-                  {pharmacies.map((pharmacy) => {
-                    const isSelected = pharmacy.id === pharmacyId;
-                    return (
-                      <div key={pharmacy.id} className={`pharmacy-card ${isSelected ? 'selected' : ''}`}>
-                        <div className="pharmacy-top">
-                          <div className="pharmacy-logo">⚕️</div>
-                          <div>
-                            <h4 className="pharmacy-name">{pharmacy.name}</h4>
-                            <p className="pharmacy-area">📍 {pharmacy.area}, Chennai</p>
-                          </div>
-                          <span className="pharmacy-badge-open">Verified</span>
-                        </div>
-                        <div className="pharmacy-services">
-                          <span>✔ Rx Verification</span>
-                          <span>✔ Direct Delivery</span>
-                          <span>✔ Cold-Chain Facility</span>
-                        </div>
-                        <button
-                          className="btn-primary"
-                          style={isSelected ? {} : { backgroundColor: '#ffffff', color: 'var(--color-primary)', border: '1px solid var(--color-primary)' }}
-                          onClick={() => { setPharmacyId(pharmacy.id); setActiveTab('request'); }}
-                        >
-                          {isSelected ? '✓ Selected Pharmacy' : 'Select This Pharmacy →'}
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {/* 5. MEDICINE REQUEST & PRESCRIPTION UPLOAD TAB */}
-            {activeTab === 'request' && (
-              <form onSubmit={submitOrder} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 20 }}>
-                {/* Left Column: Pharmacy, Medicines & Prescription */}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-                  <div style={{ backgroundColor: '#ffffff', padding: 20, borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border)' }}>
-                    <h3 style={{ fontSize: 15, fontWeight: 800, margin: '0 0 12px' }}>1. Choose Pharmacy</h3>
-                    <select
-                      className="form-input"
-                      value={pharmacyId}
-                      onChange={(e) => setPharmacyId(e.target.value)}
-                      required
-                    >
-                      <option value="">Select Medical Store</option>
-                      {pharmacies.map((p) => (
-                        <option key={p.id} value={p.id}>{p.name} · {p.area}</option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div style={{ backgroundColor: '#ffffff', padding: 20, borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border)' }}>
-                    <h3 style={{ fontSize: 15, fontWeight: 800, margin: '0 0 12px' }}>2. Add Medicines from Catalog</h3>
-                    <input
-                      className="form-input"
-                      placeholder="Search medicine by name (e.g. Paracetamol, Amoxicillin)…"
-                      value={medicineSearch}
-                      onChange={(e) => setMedicineSearch(e.target.value)}
-                    />
-
-                    {medicineSearch && (
-                      <div style={{ border: '1px solid var(--color-border)', borderRadius: 8, marginTop: 8, maxHeight: 180, overflowY: 'auto' }}>
-                        {medicines
-                          .filter((m) => m.name.toLowerCase().includes(medicineSearch.toLowerCase()))
-                          .slice(0, 8)
-                          .map((m) => (
-                            <div
-                              key={m.id}
-                              style={{ padding: '8px 12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #f5f8f5', cursor: 'pointer' }}
-                              onClick={() => addMedicineToCart(m)}
-                            >
-                              <div>
-                                <span style={{ fontWeight: 700, fontSize: 13 }}>{m.name} {m.strength}</span>
-                                <span style={{ fontSize: 11, color: 'var(--color-text-muted)', marginLeft: 8 }}>{m.dosageForm}</span>
-                              </div>
-                              <span style={{ color: 'var(--color-primary)', fontWeight: 800, fontSize: 13 }}>+ Add</span>
-                            </div>
-                          ))}
-                      </div>
-                    )}
-
-                    {medicineCart.length > 0 ? (
-                      <div style={{ marginTop: 14, display: 'flex', flexDirection: 'column', gap: 8 }}>
-                        {medicineCart.map((item) => (
-                          <div key={item.medicine.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', backgroundColor: '#f9fbf9', borderRadius: 8, border: '1px solid var(--color-border)' }}>
-                            <div>
-                              <div style={{ fontSize: 13, fontWeight: 700 }}>{item.medicine.name} {item.medicine.strength}</div>
-                              <div style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>{item.medicine.dosageForm}</div>
-                            </div>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                              <button type="button" style={{ width: 26, height: 26, borderRadius: 13, border: '1px solid var(--color-border)', cursor: 'pointer', background: '#fff', fontWeight: 800 }} onClick={() => updateCartQuantity(item.medicine.id, -1)}>−</button>
-                              <span style={{ fontSize: 13, fontWeight: 800, minWidth: 18, textAlign: 'center' }}>{item.quantity}</span>
-                              <button type="button" style={{ width: 26, height: 26, borderRadius: 13, border: '1px solid var(--color-border)', cursor: 'pointer', background: '#fff', fontWeight: 800 }} onClick={() => updateCartQuantity(item.medicine.id, 1)}>+</button>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    ) : (
-                      <p style={{ fontSize: 12, color: 'var(--color-text-muted)', fontStyle: 'italic', margin: '12px 0 0' }}>
-                        No catalog medicines chosen yet. You can also attach a prescription below.
-                      </p>
-                    )}
-                  </div>
-
-                  {/* Prescription Upload with Validation State Machine */}
-                  <div style={{ backgroundColor: '#ffffff', padding: 20, borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border)' }}>
-                    <h3 style={{ fontSize: 15, fontWeight: 800, margin: '0 0 6px' }}>3. Prescription Document (Optional / Required for Rx)</h3>
-                    <p style={{ fontSize: 11, color: 'var(--color-text-secondary)', margin: '0 0 12px' }}>
-                      Accepted formats: PDF, JPG, PNG (Max 5MB).
-                    </p>
-
-                    {prescription ? (
-                      <div style={{ backgroundColor: 'var(--color-primary-light)', padding: 14, borderRadius: 8, border: '1px solid #c3e3d0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <div>
-                          <div style={{ fontSize: 13, fontWeight: 700 }}>📄 {prescription.name}</div>
-                          <div style={{ fontSize: 11, color: 'var(--color-primary)' }}>
-                            {(prescription.size / 1024).toFixed(1)} KB · Checks Completed · Awaiting Pharmacist Review
-                          </div>
-                        </div>
-                        <button type="button" style={{ background: 'none', border: 'none', cursor: 'pointer', fontWeight: 800, color: 'var(--color-text-muted)' }} onClick={() => { setPrescription(undefined); setPrescriptionStatus('none'); }}>✕</button>
-                      </div>
-                    ) : (
-                      <label className="prescription-dropzone" style={{ display: 'block' }}>
-                        <div className="dropzone-icon">📎</div>
-                        <div className="dropzone-title">Upload Doctor's Prescription</div>
-                        <p className="dropzone-sub">Click to select PDF or image document</p>
-                        <input type="file" accept="application/pdf,image/jpeg,image/png" style={{ display: 'none' }} onChange={handlePrescriptionSelect} />
-                      </label>
-                    )}
-
-                    {prescriptionStatus === 'checking' && (
-                      <p style={{ fontSize: 11, color: 'var(--color-primary)', margin: '8px 0 0', fontStyle: 'italic' }}>Inspecting document format and file integrity…</p>
-                    )}
-                    {prescriptionError && (
-                      <p style={{ fontSize: 11, color: 'var(--color-danger)', margin: '8px 0 0', fontWeight: 700 }}>{prescriptionError}</p>
-                    )}
-
-                    <div style={{ backgroundColor: '#f9fbf9', padding: 10, borderRadius: 6, marginTop: 12, fontSize: 11, color: 'var(--color-text-secondary)', lineHeight: 1.5 }}>
-                      ⚖️ <strong>Legal Notice:</strong> Uploaded prescriptions are inspected by licensed pharmacists before fulfillment. You will review and approve the exact price estimate before dispatch.
-                    </div>
-                  </div>
-                </div>
-
-                {/* Right Column: Address & Submit */}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-                  <div style={{ backgroundColor: '#ffffff', padding: 20, borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border)' }}>
-                    <h3 style={{ fontSize: 15, fontWeight: 800, margin: '0 0 14px' }}>4. Delivery Destination</h3>
-                    <div className="form-group">
-                      <label className="form-label">Phone Number</label>
-                      <div className="phone-group">
-                        <span className="phone-prefix">🇮🇳 +91</span>
-                        <input className="form-input phone-input" required value={phone} onChange={(e) => setPhone(e.target.value)} />
-                      </div>
-                    </div>
-                    <div className="form-group">
-                      <label className="form-label">Street Address</label>
-                      <input className="form-input" required value={line1} onChange={(e) => setLine1(e.target.value)} />
-                    </div>
-                    <div className="form-group">
-                      <label className="form-label">Area / Locality</label>
-                      <input className="form-input" required value={area} onChange={(e) => setArea(e.target.value)} />
-                    </div>
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                      <div className="form-group">
-                        <label className="form-label">City</label>
-                        <input className="form-input" required value={city} onChange={(e) => setCity(e.target.value)} />
-                      </div>
-                      <div className="form-group">
-                        <label className="form-label">Pincode</label>
-                        <input className="form-input" value={postalCode} onChange={(e) => setPostalCode(e.target.value)} />
-                      </div>
-                    </div>
-                    <div className="form-group">
-                      <label className="form-label">Delivery Notes (Optional)</label>
-                      <input className="form-input" placeholder="e.g. Ring bell, deliver before evening" value={orderNotes} onChange={(e) => setOrderNotes(e.target.value)} />
-                    </div>
-                  </div>
-
-                  <div style={{ backgroundColor: '#ffffff', padding: 20, borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border)' }}>
-                    <h3 style={{ fontSize: 15, fontWeight: 800, margin: '0 0 12px' }}>Review Summary</h3>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginBottom: 8 }}>
-                      <span style={{ color: 'var(--color-text-secondary)' }}>Pharmacy:</span>
-                      <strong style={{ color: 'var(--color-primary)' }}>{activePharmacy?.name || 'None selected'}</strong>
-                    </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginBottom: 8 }}>
-                      <span style={{ color: 'var(--color-text-secondary)' }}>Medicines:</span>
-                      <strong>{medicineCart.length} item(s) chosen</strong>
-                    </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginBottom: 8 }}>
-                      <span style={{ color: 'var(--color-text-secondary)' }}>Prescription:</span>
-                      <span>{prescription ? 'Attached ✔' : 'None'}</span>
-                    </div>
-
-                    <button type="submit" className="btn-primary" style={{ marginTop: 16 }} disabled={busy}>
-                      {busy ? 'Submitting Request…' : 'Submit Medicine Request →'}
-                    </button>
-                  </div>
-                </div>
-              </form>
-            )}
-
-            {/* 6. ORDERS & REQUESTS MANAGEMENT TAB */}
-            {activeTab === 'orders' && (
-              <div>
-                <div className="section-row-header">
-                  <h2 style={{ fontSize: 22, fontWeight: 800, margin: 0 }}>My Requests & Orders</h2>
-                  <button className="nav-tab-btn" onClick={() => void load()} disabled={busy}>🔄 Refresh</button>
-                </div>
-
-                <div className="orders-grid" style={{ marginTop: 18 }}>
-                  {orders.map((order) => {
-                    const isEstimated = order.status === 'ESTIMATED';
-                    const isInDelivery = order.status === 'IN_DELIVERY' || order.status === 'READY';
-                    const estimate = order.estimates?.[0];
-
-                    return (
-                      <div key={order.id} className={`order-item-card ${isEstimated ? 'has-estimate' : ''}`}>
-                        <div className="order-card-header">
-                          <div>
-                            <h4 className="order-id">{order.publicId}</h4>
-                            <span className="order-date">{new Date(order.createdAt).toLocaleString()}</span>
-                          </div>
-                          <span className={`status-badge status-${order.status}`}>{order.status.replaceAll('_', ' ')}</span>
-                        </div>
-
-                        <p style={{ margin: 0, fontSize: 13, fontWeight: 700, color: 'var(--color-primary)' }}>
-                          🏥 {order.pharmacyAssignments?.[0]?.pharmacy?.name || 'Selected Pharmacy'}
-                        </p>
-
-                        <p style={{ margin: 0, fontSize: 12, color: 'var(--color-text-secondary)' }}>
-                          {order.items.map((i) => `${i.description} × ${i.quantity}`).join(', ') || 'Prescription medications'}
-                        </p>
-
-                        {isEstimated && estimate && (
-                          <div style={{ backgroundColor: '#fef9e7', padding: '10px 14px', borderRadius: 8, display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 6 }}>
-                            <span style={{ fontSize: 12, color: '#7d6608' }}>
-                              Estimate v{estimate.version}: <strong>₹{estimate.total}</strong>
-                            </span>
-                            <button
-                              className="btn-primary"
-                              style={{ width: 'auto', padding: '6px 12px', fontSize: 11 }}
-                              onClick={() => setSelectedEstimateOrder(order)}
-                            >
-                              Review & Decide →
-                            </button>
-                          </div>
-                        )}
-
-                        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 8 }}>
-                          <button
-                            type="button"
-                            className="btn-mini-secondary"
-                            onClick={() => setSelectedEstimateOrder(order)}
-                          >
-                            View Details
-                          </button>
-                          {isInDelivery && (
-                            <button
-                              className="btn-primary"
-                              style={{ width: 'auto', padding: '6px 12px', fontSize: 11, backgroundColor: 'var(--color-primary-light)', color: 'var(--color-primary)' }}
-                              onClick={() => { setActiveTrackingOrder(order); setActiveTab('tracking'); }}
-                            >
-                              🛵 Track Delivery
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {/* 7. LIVE DELIVERY TRACKING TAB */}
-            {activeTab === 'tracking' && (
-              <div>
-                <h2 style={{ fontSize: 22, fontWeight: 800, margin: '0 0 6px' }}>Live Delivery Tracking</h2>
-                <p style={{ fontSize: 13, color: 'var(--color-text-secondary)', margin: '0 0 20px' }}>
-                  Real-time status updates and delivery route.
-                </p>
-
-                {activeTrackingOrder ? (
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 20 }}>
-                    <div>
-                      {/* Map Stage */}
-                      <div className="tracking-map-stage">
-                        <div className="map-road-h"></div>
-                        <div className="map-road-v"></div>
-
-                        <div className="map-point point-origin">
-                          <span className="map-point-icon">🏥</span>
-                          <span className="map-point-label">Pharmacy ({activeTrackingOrder.pharmacyAssignments?.[0]?.pharmacy?.area || 'Adyar'})</span>
-                        </div>
-
-                        <div className="map-point point-rider">
-                          <span className="map-point-icon">🛵</span>
-                          <span className="map-point-label rider-label">
-                            {activeTrackingOrder.deliveryAssignments?.[0]?.partner?.name || 'Rider'}
-                          </span>
-                        </div>
-
-                        <div className="map-point point-dest">
-                          <span className="map-point-icon">🏠</span>
-                          <span className="map-point-label">Your Address</span>
-                        </div>
-
-                        <div className="gps-badge">
-                          {activeTrackingOrder.deliveryAssignments?.[0]?.locations?.[0] ? (
-                            <span>
-                              ● GPS Coordinates: {Number(activeTrackingOrder.deliveryAssignments[0].locations[0].latitude).toFixed(4)}°N, {Number(activeTrackingOrder.deliveryAssignments[0].locations[0].longitude).toFixed(4)}°E
-                            </span>
-                          ) : (
-                            <span>● Status: {activeTrackingOrder.status.replaceAll('_', ' ')} · Verified Dispatch Partner</span>
-                          )}
-                        </div>
-                      </div>
-
-                      {/* Partner Card */}
-                      {activeTrackingOrder.deliveryAssignments?.[0]?.partner && (
-                        <div style={{ backgroundColor: '#ffffff', padding: 18, borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border)', display: 'flex', alignItems: 'center', gap: 14 }}>
-                          <span style={{ fontSize: 32 }}>👨‍✈️</span>
-                          <div style={{ flex: 1 }}>
-                            <h4 style={{ margin: '0 0 2px', fontSize: 15 }}>{activeTrackingOrder.deliveryAssignments[0].partner.name}</h4>
-                            <p style={{ margin: 0, fontSize: 12, color: 'var(--color-text-secondary)' }}>Verified Medigo Delivery Partner</p>
-                            <a href={`tel:${activeTrackingOrder.deliveryAssignments[0].partner.phone}`} style={{ fontSize: 12, color: 'var(--color-primary)', fontWeight: 700, textDecoration: 'none' }}>
-                              📞 {activeTrackingOrder.deliveryAssignments[0].partner.phone}
-                            </a>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Timeline */}
-                    <div style={{ backgroundColor: '#ffffff', padding: 22, borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border)' }}>
-                      <h3 style={{ fontSize: 16, fontWeight: 800, margin: '0 0 16px' }}>Delivery Progress</h3>
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                        {[
-                          { label: 'Order Confirmed', done: ['APPROVED', 'PREPARING', 'READY', 'IN_DELIVERY', 'DELIVERED'].includes(activeTrackingOrder.status) },
-                          { label: 'Preparing at Pharmacy', done: ['PREPARING', 'READY', 'IN_DELIVERY', 'DELIVERED'].includes(activeTrackingOrder.status) },
-                          { label: 'Ready for Dispatch', done: ['READY', 'IN_DELIVERY', 'DELIVERED'].includes(activeTrackingOrder.status) },
-                          { label: 'Out for Delivery (On the Way)', done: ['IN_DELIVERY', 'DELIVERED'].includes(activeTrackingOrder.status) },
-                          { label: 'Delivered to Doorstep', done: activeTrackingOrder.status === 'DELIVERED' },
-                        ].map((step, idx) => (
-                          <div key={idx} style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                            <div style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: step.done ? 'var(--color-primary)' : '#e2ece5', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 800 }}>
-                              {step.done ? '✓' : idx + 1}
-                            </div>
-                            <span style={{ fontSize: 13, fontWeight: step.done ? 800 : 500, color: step.done ? 'var(--color-text-primary)' : 'var(--color-text-muted)' }}>
-                              {step.label}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                ) : (
-                  <p style={{ color: 'var(--color-text-muted)' }}>No active orders being delivered right now.</p>
-                )}
-              </div>
-            )}
-        </main>
-      </div>{/* End customer-site-container */}
-
-
-      {/* Order Details & Price Estimate Modal */}
-      {selectedEstimateOrder && (
-        <div className="modal-overlay">
-          <div className="modal-dialog">
-            <div className="modal-header">
-              <div>
-                <span style={{ fontSize: 10, fontWeight: 800, color: selectedEstimateOrder.status === 'ESTIMATED' ? '#b9770e' : 'var(--color-primary)', letterSpacing: 0.8 }}>
-                  {selectedEstimateOrder.status === 'ESTIMATED' ? 'PRICE ESTIMATE READY' : 'ORDER DETAILS'}
-                </span>
-                <h3 className="modal-title">{selectedEstimateOrder.publicId}</h3>
-              </div>
-              <button className="modal-close-btn" onClick={() => setSelectedEstimateOrder(null)}>✕</button>
-            </div>
-
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-              <p style={{ margin: 0, fontSize: 13, color: 'var(--color-text-secondary)' }}>
-                Pharmacy: <strong>{selectedEstimateOrder.pharmacyAssignments?.[0]?.pharmacy?.name || 'Selected Pharmacy'}</strong>
-              </p>
-              <span className={`status-badge status-${selectedEstimateOrder.status}`}>
-                {selectedEstimateOrder.status.replaceAll('_', ' ')}
+              <MapPin size={14} color="#146C43" />
+              <span>
+                {selectedAddress ? `${selectedAddress.label} (${selectedAddress.area})` : 'Select Area'}
               </span>
             </div>
 
-            {selectedEstimateOrder.estimates?.[0] ? (
-              <>
-                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12, marginBottom: 14 }}>
-                  <thead>
-                    <tr style={{ backgroundColor: 'var(--color-bg)', borderBottom: '1px solid var(--color-border)', textAlign: 'left' }}>
-                      <th style={{ padding: '8px' }}>Medicine</th>
-                      <th style={{ padding: '8px', textAlign: 'center' }}>Qty</th>
-                      <th style={{ padding: '8px', textAlign: 'right' }}>Price</th>
-                      <th style={{ padding: '8px', textAlign: 'right' }}>Total</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {selectedEstimateOrder.estimates[0].items?.map((item, idx) => (
-                      <tr key={idx} style={{ borderBottom: '1px solid #f5f8f5' }}>
-                        <td style={{ padding: '8px' }}>{item.description}</td>
-                        <td style={{ padding: '8px', textAlign: 'center' }}>{item.quantity}</td>
-                        <td style={{ padding: '8px', textAlign: 'right' }}>₹{item.unitPrice}</td>
-                        <td style={{ padding: '8px', textAlign: 'right', fontWeight: 700 }}>
-                          ₹{item.lineTotal || (Number(item.unitPrice) * item.quantity).toFixed(2)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-
-                <div style={{ backgroundColor: '#f9fbf9', padding: 12, borderRadius: 8, marginBottom: 16 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginBottom: 4 }}>
-                    <span>Subtotal:</span>
-                    <span>₹{selectedEstimateOrder.estimates[0].total}</span>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginBottom: 6 }}>
-                    <span>Delivery:</span>
-                    <span style={{ color: 'var(--color-primary)', fontWeight: 700 }}>FREE</span>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 15, fontWeight: 800, borderTop: '1px solid var(--color-border)', paddingTop: 6 }}>
-                    <span>Total Amount:</span>
-                    <span style={{ color: 'var(--color-primary)' }}>₹{selectedEstimateOrder.estimates[0].total}</span>
-                  </div>
-                </div>
-
-                {selectedEstimateOrder.status === 'ESTIMATED' ? (
-                  <div style={{ display: 'flex', gap: 10 }}>
-                    <button
-                      className="btn-primary"
-                      onClick={() => void decideEstimate(selectedEstimateOrder.id, selectedEstimateOrder.estimates[0].id, 'APPROVED')}
-                    >
-                      Approve Estimate (₹{selectedEstimateOrder.estimates[0].total})
-                    </button>
-                    <button
-                      style={{ padding: '10px 16px', borderRadius: 8, border: '1px solid var(--color-danger)', background: '#fff', color: 'var(--color-danger)', fontWeight: 700, cursor: 'pointer' }}
-                      onClick={() => void decideEstimate(selectedEstimateOrder.id, selectedEstimateOrder.estimates[0].id, 'CANCELLED')}
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                ) : (
-                  <div style={{ padding: 10, borderRadius: 8, backgroundColor: 'var(--color-primary-light)', color: 'var(--color-primary)', fontSize: 12, fontWeight: 700, textAlign: 'center' }}>
-                    Status: {selectedEstimateOrder.status.replaceAll('_', ' ')} · Estimate Confirmed (₹{selectedEstimateOrder.estimates[0].total})
-                  </div>
-                )}
-              </>
-            ) : (
-              <div style={{ padding: '8px 0' }}>
-                <h4 style={{ fontSize: 13, fontWeight: 800, margin: '0 0 8px' }}>Requested Items:</h4>
-                <div style={{ border: '1px solid var(--color-border)', borderRadius: 8, overflow: 'hidden', marginBottom: 14 }}>
-                  {selectedEstimateOrder.items?.map((item, idx) => (
-                    <div key={idx} style={{ padding: '8px 12px', display: 'flex', justifyContent: 'space-between', borderBottom: idx < selectedEstimateOrder.items.length - 1 ? '1px solid #f0f0f0' : 'none', fontSize: 13 }}>
-                      <span>{item.description}</span>
-                      <strong>Qty: {item.quantity}</strong>
-                    </div>
-                  ))}
-                  {(!selectedEstimateOrder.items || selectedEstimateOrder.items.length === 0) && (
-                    <div style={{ padding: '12px', color: 'var(--color-text-secondary)', fontSize: 13 }}>
-                      Prescription document attached.
-                    </div>
-                  )}
-                </div>
-
-                <div style={{ backgroundColor: '#f0f6f2', padding: 12, borderRadius: 8, fontSize: 12, color: 'var(--color-primary-dark)', marginBottom: 14 }}>
-                  ℹ️ The pharmacy is currently inspecting stock and preparing an itemized estimate for your confirmation.
-                </div>
-
-                <button
-                  type="button"
-                  className="btn-primary"
-                  onClick={() => setSelectedEstimateOrder(null)}
-                >
-                  Close
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Customer Profile Modal */}
-      {profileModal && (
-        <div className="modal-overlay">
-          <div className="modal-dialog">
-            <div className="modal-header">
-              <h3 className="modal-title">Customer Profile</h3>
-              <button className="modal-close-btn" onClick={() => setProfileModal(false)}>✕</button>
-            </div>
-
-            <div style={{ textAlign: 'center', marginBottom: 20 }}>
-              <div className="avatar-circle" style={{ width: 56, height: 56, fontSize: 24, margin: '0 auto 8px' }}>
-                {name ? name.charAt(0).toUpperCase() : 'C'}
-              </div>
-              <h4 style={{ margin: '0 0 2px' }}>{name}</h4>
-              <p style={{ margin: 0, fontSize: 12, color: 'var(--color-text-secondary)' }}>{email}</p>
-            </div>
-
-            <h4 style={{ fontSize: 14, fontWeight: 800, margin: '0 0 10px' }}>Saved Delivery Address</h4>
-            <div className="form-group">
-              <label className="form-label">Phone</label>
-              <input className="form-input" value={phone} onChange={(e) => setPhone(e.target.value)} />
-            </div>
-            <div className="form-group">
-              <label className="form-label">Street</label>
-              <input className="form-input" value={line1} onChange={(e) => setLine1(e.target.value)} />
-            </div>
-            <div className="form-group">
-              <label className="form-label">Area</label>
-              <input className="form-input" value={area} onChange={(e) => setArea(e.target.value)} />
-            </div>
-
+            {/* Notification Bell */}
             <button
-              className="btn-primary"
-              style={{ marginTop: 14 }}
-              onClick={async () => {
-                try {
-                  await request('/customer/profile', token, {
-                    method: 'PATCH',
-                    body: JSON.stringify({ phone: `+91${phone.replace(/[^0-9]/g, '')}`, line1, area, city, postalCode }),
-                  });
-                  setNotice('Profile updated successfully.');
-                  setProfileModal(false);
-                  await load();
-                } catch (e) {
-                  setError('Failed to update address');
+              type="button"
+              className="topbar-icon-btn"
+              onClick={() => setActiveNav('notifications')}
+              title="Notifications"
+            >
+              <Bell size={18} />
+              {unreadNotificationsCount > 0 && (
+                <span className="topbar-notif-badge">{unreadNotificationsCount}</span>
+              )}
+            </button>
+
+            {/* User Profile Pill */}
+            <div
+              className="topbar-user-pill"
+              onClick={() => setActiveNav('profile')}
+              title="Profile & Settings"
+            >
+              <div className="topbar-user-avatar">{name ? name.charAt(0).toUpperCase() : (email ? email.charAt(0).toUpperCase() : 'C')}</div>
+              <span className="topbar-user-name">{name || (email ? email.split('@')[0] : 'Customer')}</span>
+            </div>
+          </div>
+        </header>
+
+        {/* Global Alert Banners */}
+        {globalNotice && (
+          <div className="notice-banner-strip">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <CheckCircle2 size={16} />
+              <span>{globalNotice}</span>
+            </div>
+            <button type="button" style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'inherit' }} onClick={() => setGlobalNotice('')}>
+              <X size={14} />
+            </button>
+          </div>
+        )}
+
+        {globalError && (
+          <div className="error-banner-strip">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <X size={16} />
+              <span>{globalError}</span>
+            </div>
+            <button type="button" style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'inherit' }} onClick={() => setGlobalError('')}>
+              <X size={14} />
+            </button>
+          </div>
+        )}
+
+        {/* 3. DEDICATED SCROLLABLE CONTENT BODY */}
+        <main className="medigo-content-body">
+          {/* VIEW 1: DASHBOARD */}
+          {activeNav === 'dashboard' && (
+            <Dashboard
+              name={name}
+              orders={orders}
+              pharmacies={pharmacies}
+              selectedPharmacy={selectedPharmacy}
+              selectedAddress={selectedAddress}
+              onNavigate={setActiveNav}
+              onSelectCategory={(cat) => {
+                setSelectedCategory(cat);
+                setActiveNav('medicines');
+              }}
+              onOpenAddressManager={() => setAddressManagerModal(true)}
+              onReviewEstimate={(ord) => {
+                setActiveEstimateOrder(ord);
+                setActiveNav('estimate-review');
+              }}
+              onTrackOrder={(ord) => {
+                setActiveTrackingOrder(ord);
+                setActiveNav('order-tracking');
+              }}
+            />
+          )}
+
+          {/* VIEW 2: SELECT PHARMACY */}
+          {activeNav === 'pharmacies' && (
+            <Pharmacies
+              pharmacies={pharmacies}
+              selectedPharmacyId={selectedPharmacyId}
+              selectedAddress={selectedAddress}
+              onSelectPharmacy={(pharm) => {
+                setSelectedPharmacyId(pharm.id);
+                setGlobalNotice(`Selected "${pharm.name}" (${pharm.area}) as your fulfillment pharmacy.`);
+              }}
+              onNavigate={setActiveNav}
+              onOpenAddressManager={() => setAddressManagerModal(true)}
+            />
+          )}
+
+          {/* VIEW 3: SEARCH MEDICINES */}
+          {activeNav === 'medicines' && (
+            <Medicines
+              medicines={medicines}
+              selectedPharmacy={selectedPharmacy}
+              cart={medicineCart}
+              selectedCategory={selectedCategory}
+              onSelectCategory={setSelectedCategory}
+              onUpdateCartQuantity={updateCartQuantity}
+              onClearCart={() => setMedicineCart([])}
+              onNavigate={setActiveNav}
+            />
+          )}
+
+          {/* VIEW 4: UPLOAD PRESCRIPTION */}
+          {activeNav === 'upload-rx' && (
+            <UploadPrescription
+              prescriptionFile={prescriptionFile}
+              prescriptionPreviewUrl={prescriptionPreviewUrl}
+              prescriptionNotes={prescriptionNotes}
+              prescriptionError={prescriptionError}
+              onFileSelect={handleFileSelect}
+              onRemoveFile={removePrescription}
+              onChangeNotes={setPrescriptionNotes}
+              onNavigate={setActiveNav}
+            />
+          )}
+
+          {/* VIEWS 5, 6, 7, 8: REQUESTS, REQUEST-REVIEW, ESTIMATE-REVIEW, CHECKOUT */}
+          {(activeNav === 'requests' || activeNav === 'request-review' || activeNav === 'estimate-review' || activeNav === 'checkout') && (
+            <Requests
+              orders={orders}
+              activeNav={activeNav}
+              selectedPharmacy={selectedPharmacy}
+              selectedAddress={selectedAddress}
+              medicineCart={medicineCart}
+              prescriptionFile={prescriptionFile}
+              activeEstimateOrder={activeEstimateOrder}
+              approvedAlternatives={approvedAlternatives}
+              paymentMethod={paymentMethod}
+              checkoutNotes={checkoutNotes}
+              busy={busy}
+              onNavigate={setActiveNav}
+              onOpenAddressManager={() => setAddressManagerModal(true)}
+              onUpdateCartQuantity={updateCartQuantity}
+              onSubmitMedicineRequest={submitMedicineRequest}
+              onReviewEstimate={(ord) => {
+                setActiveEstimateOrder(ord);
+                setActiveNav('estimate-review');
+              }}
+              onDecideEstimate={decideEstimate}
+              onToggleAlternative={(itemId) =>
+                setApprovedAlternatives((prev) => ({ ...prev, [itemId]: !prev[itemId] }))
+              }
+              onSetPaymentMethod={setPaymentMethod}
+              onSetCheckoutNotes={setCheckoutNotes}
+              onConfirmCheckout={handleConfirmCheckout}
+              onCancelRequest={handleCancelRequest}
+              onTrackOrder={(ord) => {
+                setActiveTrackingOrder(ord);
+                setActiveNav('order-tracking');
+              }}
+              onAskSupport={(ord) => {
+                setSupportCategory('Estimate Clarification');
+                setSupportOrderId(ord.id);
+                setSupportMessage(`Hello, regarding request ${ord.publicId}: `);
+                setActiveNav('support');
+              }}
+            />
+          )}
+
+          {/* VIEWS 9, 10: ORDERS AND LIVE TRACKING */}
+          {(activeNav === 'orders' || activeNav === 'order-tracking') && (
+            <Orders
+              orders={orders}
+              activeNav={activeNav}
+              activeTrackingOrder={activeTrackingOrder}
+              onNavigate={setActiveNav}
+              onTrackOrder={(ord) => {
+                setActiveTrackingOrder(ord);
+                setActiveNav('order-tracking');
+              }}
+              onViewReceipt={(ord) => {
+                setActiveNav('payments');
+              }}
+              onReorder={handleReorder}
+            />
+          )}
+
+          {/* VIEW 11: ADDRESSES */}
+          {activeNav === 'addresses' && (
+            <Addresses
+              savedAddresses={savedAddresses}
+              selectedAddress={selectedAddress}
+              name={name}
+              phone={phone}
+              onSelectAddress={(addr) => {
+                setSelectedAddress(addr);
+                setGlobalNotice(`Active delivery address switched to "${addr.label}" (${addr.area}).`);
+              }}
+              onOpenAddModal={() => setAddressFormModal(true)}
+            />
+          )}
+
+          {/* VIEW 12: PAYMENTS & RECEIPTS */}
+          {activeNav === 'payments' && (
+            <Payments
+              orders={orders}
+              onReorder={handleReorder}
+              onNavigate={setActiveNav}
+            />
+          )}
+
+          {/* VIEW 13: NOTIFICATIONS */}
+          {activeNav === 'notifications' && (
+            <Notifications
+              notifications={notifications}
+              onMarkAllRead={() => {
+                setNotifications((prev) => prev.map((n) => ({ ...n, readAt: new Date().toISOString() })));
+                setGlobalNotice('All notifications marked as read.');
+              }}
+              onSelectNotification={(notif) => {
+                if (notif.targetNav) setActiveNav(notif.targetNav);
+                else if (notif.orderId) {
+                  const ord = orders.find((o) => o.id === notif.orderId);
+                  if (ord?.status === 'ESTIMATED') {
+                    setActiveEstimateOrder(ord);
+                    setActiveNav('estimate-review');
+                  } else if (ord) {
+                    setActiveTrackingOrder(ord);
+                    setActiveNav('order-tracking');
+                  }
                 }
               }}
-            >
-              Save Address
-            </button>
+            />
+          )}
 
-            <button
-              style={{ width: '100%', marginTop: 10, padding: 10, borderRadius: 8, border: '1px solid #f5c6cb', background: 'var(--color-danger-light)', color: 'var(--color-danger)', fontWeight: 700, cursor: 'pointer' }}
-              onClick={signOut}
-            >
-              Sign Out
-            </button>
-          </div>
-        </div>
-      )}
+          {/* VIEW 14: HELP & SUPPORT */}
+          {activeNav === 'support' && (
+            <Help
+              supportCategory={supportCategory}
+              supportMessage={supportMessage}
+              supportSuccessNotice={supportSuccessNotice}
+              busy={busy}
+              onSetCategory={setSupportCategory}
+              onSetMessage={setSupportMessage}
+              onSubmitTicket={submitSupportTicket}
+            />
+          )}
 
-      {/* Notifications Modal */}
-      {notificationsModal && (
-        <div className="modal-overlay">
-          <div className="modal-dialog">
-            <div className="modal-header">
-              <h3 className="modal-title">Notifications</h3>
-              <button className="modal-close-btn" onClick={() => setNotificationsModal(false)}>✕</button>
-            </div>
+          {/* VIEW 15: PROFILE & SETTINGS */}
+          {activeNav === 'profile' && (
+            <Profile
+              name={name}
+              phone={phone}
+              email={email}
+              onChangeName={setName}
+              onChangePhone={setPhone}
+              onSaveProfile={() => setGlobalNotice('Profile details updated.')}
+              onLogout={() => setLogoutConfirmModal(true)}
+            />
+          )}
+        </main>
+      </div>
 
-            {pendingEstimates.map((order) => (
-              <div key={order.id} style={{ padding: 12, backgroundColor: '#f9fbf9', borderRadius: 8, border: '1px solid var(--color-border)', marginBottom: 10 }}>
-                <strong>💰 Price Estimate Ready · {order.publicId}</strong>
-                <p style={{ margin: '4px 0', fontSize: 12, color: 'var(--color-text-secondary)' }}>
-                  Pharmacy provided estimate for ₹{order.estimates[0]?.total}.
-                </p>
-                <button
-                  className="btn-primary"
-                  style={{ width: 'auto', padding: '4px 10px', fontSize: 11 }}
-                  onClick={() => { setNotificationsModal(false); setSelectedEstimateOrder(order); }}
-                >
-                  Review Estimate →
-                </button>
+      {/* =========================================================================
+          MODALS FOR SHORT SECONDARY TASKS ONLY
+          ========================================================================= */}
+
+      {/* Address Onboarding Modal (After Registration / Location Asking Page) */}
+      {showAddressOnboarding && (
+        <div className="modal-overlay" style={{ zIndex: 2000 }}>
+          <div className="address-onboard-card">
+            <div style={{ textAlign: 'center', marginBottom: 20 }}>
+              <div style={{ width: 56, height: 56, borderRadius: '50%', backgroundColor: '#EBF5EE', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 12px', color: '#146C43' }}>
+                <MapPin size={28} color="#146C43" />
               </div>
-            ))}
-
-            {!pendingEstimates.length && !inDeliveryOrders.length && (
-              <p style={{ color: 'var(--color-text-muted)', textAlign: 'center', padding: 20 }}>No pending notifications.</p>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Patient Support Modal */}
-      {supportModal && (
-        <div className="modal-overlay">
-          <div className="modal-dialog">
-            <div className="modal-header">
-              <div>
-                <span style={{ fontSize: 11, fontWeight: 800, color: 'var(--color-primary)', letterSpacing: 0.8 }}>PATIENT CARE & HELP</span>
-                <h3 className="modal-title">MediGo Support Center</h3>
-              </div>
-              <button className="modal-close-btn" onClick={() => setSupportModal(false)}>✕</button>
-            </div>
-
-            <div style={{ padding: '4px 0 6px' }}>
-              <p style={{ margin: '0 0 16px', fontSize: 13, color: 'var(--color-text-secondary)', lineHeight: 1.5 }}>
-                Have questions about medicine availability, prescription verification, or delivery time? Our licensed pharmacists and care team are available to help.
+              <h2 style={{ fontSize: 20, fontWeight: 800, color: '#146C43', margin: '0 0 6px' }}>Set Delivery Address</h2>
+              <p style={{ margin: 0, fontSize: 13, color: '#64748B' }}>
+                Add where you'd like your medicines delivered so we can connect you with licensed local pharmacies.
               </p>
+            </div>
+
+            {globalError && <div className="error-banner" style={{ margin: '0 0 14px' }}>{globalError}</div>}
+
+            {/* Option 1: Use My Location (GPS Auto-Detection) */}
+            <button
+              type="button"
+              className="btn-use-location"
+              disabled={locationDetecting}
+              onClick={detectCurrentLocation}
+            >
+              <Navigation size={18} />
+              <span>{locationDetecting ? 'Detecting GPS Location…' : '📍 Use My Current Location'}</span>
+            </button>
+
+            {locationStatus && (
+              <div className="location-detected-banner">
+                <CheckCircle2 size={16} />
+                <span>{locationStatus}</span>
+              </div>
+            )}
+
+            {/* Option 2: Written Column / Manual Address Fields */}
+            <form onSubmit={handleSaveAddressOnboarding}>
+              <div className="auth-input-group">
+                <label className="auth-input-label">Address Label</label>
+                <input
+                  className="auth-input-field"
+                  placeholder="e.g. Home, Office, Clinic"
+                  value={addrLabel}
+                  onChange={(e) => setAddrLabel(e.target.value)}
+                />
+              </div>
+
+              <div className="auth-input-group">
+                <label className="auth-input-label">House / Flat / Street Name *</label>
+                <input
+                  className="auth-input-field"
+                  required
+                  placeholder="e.g. Flat 4B, Emerald Residency"
+                  value={addrLine1}
+                  onChange={(e) => setAddrLine1(e.target.value)}
+                />
+              </div>
+
+              <div className="auth-input-group">
+                <label className="auth-input-label">Locality / Area *</label>
+                <input
+                  className="auth-input-field"
+                  required
+                  placeholder="e.g. Adyar"
+                  value={addrArea}
+                  onChange={(e) => setAddrArea(e.target.value)}
+                />
+                <div className="area-quick-pills">
+                  {['Adyar', 'Besant Nagar', 'Mylapore', 'T. Nagar', 'Anna Nagar', 'Velachery', 'Guindy'].map((areaName) => (
+                    <button
+                      key={areaName}
+                      type="button"
+                      className={`area-quick-pill ${addrArea.toLowerCase() === areaName.toLowerCase() ? 'active' : ''}`}
+                      onClick={() => setAddrArea(areaName)}
+                    >
+                      {areaName}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="auth-input-group">
+                <label className="auth-input-label">Street Name / Landmark (Optional)</label>
+                <input
+                  className="auth-input-field"
+                  placeholder="e.g. Near Apollo Pharmacy, 1st Cross Rd"
+                  value={addrLandmark}
+                  onChange={(e) => setAddrLandmark(e.target.value)}
+                />
+              </div>
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 16 }}>
-                <a
-                  href="tel:+919876543210"
-                  style={{ textDecoration: 'none', backgroundColor: '#f0f6f2', border: '1px solid #dbe8df', borderRadius: 10, padding: 14, display: 'flex', flexDirection: 'column', gap: 4 }}
-                >
-                  <span style={{ fontSize: 20 }}>📞</span>
-                  <strong style={{ fontSize: 13, color: 'var(--color-text-primary)' }}>Toll-Free Phone</strong>
-                  <span style={{ fontSize: 12, color: 'var(--color-primary)', fontWeight: 700 }}>1800-MEDIGO</span>
-                  <span style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>6:00 AM – 11:00 PM</span>
-                </a>
-
-                <a
-                  href="https://wa.me/919876543210"
-                  target="_blank"
-                  rel="noreferrer"
-                  style={{ textDecoration: 'none', backgroundColor: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 10, padding: 14, display: 'flex', flexDirection: 'column', gap: 4 }}
-                >
-                  <span style={{ fontSize: 20 }}>💬</span>
-                  <strong style={{ fontSize: 13, color: '#166534' }}>WhatsApp Support</strong>
-                  <span style={{ fontSize: 12, color: '#16a34a', fontWeight: 700 }}>+91 98765 43210</span>
-                  <span style={{ fontSize: 11, color: '#4ade80' }}>Instant Pharmacist Chat</span>
-                </a>
+                <div className="auth-input-group" style={{ marginBottom: 0 }}>
+                  <label className="auth-input-label">City</label>
+                  <input
+                    className="auth-input-field"
+                    required
+                    value={addrCity}
+                    onChange={(e) => setAddrCity(e.target.value)}
+                  />
+                </div>
+                <div className="auth-input-group" style={{ marginBottom: 0 }}>
+                  <label className="auth-input-label">PIN Code</label>
+                  <input
+                    className="auth-input-field"
+                    required
+                    placeholder="600020"
+                    value={addrPostalCode}
+                    onChange={(e) => setAddrPostalCode(e.target.value)}
+                  />
+                </div>
               </div>
 
-              <div style={{ backgroundColor: '#f9fbf9', padding: 14, borderRadius: 10, border: '1px solid var(--color-border)', marginBottom: 16 }}>
-                <h4 style={{ margin: '0 0 10px', fontSize: 13, fontWeight: 800 }}>Frequently Asked Questions</h4>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 12 }}>
-                  <div>
-                    <strong style={{ color: 'var(--color-primary)' }}>Q: How do price estimates work?</strong>
-                    <p style={{ margin: '2px 0 0', color: 'var(--color-text-secondary)' }}>Licensed pharmacists inspect your items/prescription, verify batch & expiry, and send you a binding quote. You only pay after you approve.</p>
-                  </div>
-                  <div>
-                    <strong style={{ color: 'var(--color-primary)' }}>Q: Can I cancel before delivery?</strong>
-                    <p style={{ margin: '2px 0 0', color: 'var(--color-text-secondary)' }}>Yes, any request can be cancelled at zero fee before you approve the estimate.</p>
-                  </div>
-                  <div>
-                    <strong style={{ color: 'var(--color-primary)' }}>Q: Are medicines 100% genuine?</strong>
-                    <p style={{ margin: '2px 0 0', color: 'var(--color-text-secondary)' }}>All orders are fulfilled by licensed physical pharmacies registered with the State Drugs Control Administration.</p>
-                  </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 16 }}>
+                <div className="auth-input-group" style={{ marginBottom: 0 }}>
+                  <label className="auth-input-label">Receiver Name</label>
+                  <input
+                    className="auth-input-field"
+                    required
+                    value={addrReceiverName}
+                    onChange={(e) => setAddrReceiverName(e.target.value)}
+                  />
+                </div>
+                <div className="auth-input-group" style={{ marginBottom: 0 }}>
+                  <label className="auth-input-label">Receiver Mobile</label>
+                  <input
+                    className="auth-input-field"
+                    required
+                    value={addrReceiverPhone}
+                    onChange={(e) => setAddrReceiverPhone(e.target.value)}
+                  />
                 </div>
               </div>
 
               <button
-                type="button"
-                className="btn-primary"
-                onClick={() => setSupportModal(false)}
+                type="submit"
+                className="auth-submit-btn"
+                disabled={busy}
+                style={{ width: '100%', marginBottom: 10 }}
               >
-                Close Support
+                {busy ? 'Saving Address…' : 'Save Address & Go to Dashboard ➔'}
+              </button>
+
+              <button
+                type="button"
+                className="btn-ghost"
+                style={{ width: '100%', fontSize: 13, color: '#64748B' }}
+                onClick={() => {
+                  setShowAddressOnboarding(false);
+                  setGlobalNotice('Using default Adyar delivery address.');
+                }}
+              >
+                Skip for now (browse with Adyar default)
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Address Form Modal */}
+      {addressFormModal && (
+        <div className="modal-overlay">
+          <div className="modal-dialog" style={{ maxWidth: 500 }}>
+            <div className="modal-header">
+              <h3 className="modal-title">Add Delivery Address</h3>
+              <button className="modal-close-btn" onClick={() => setAddressFormModal(false)}>
+                <X size={18} />
+              </button>
+            </div>
+            <form onSubmit={handleSaveAddress} style={{ padding: '8px 0' }}>
+              <div className="form-group">
+                <label className="form-label">Label (e.g. Home, Office, Parents)</label>
+                <input className="form-input" required value={addrLabel} onChange={(e) => setAddrLabel(e.target.value)} />
+              </div>
+              <div className="form-group">
+                <label className="form-label">Recipient Name</label>
+                <input className="form-input" required value={addrReceiverName} onChange={(e) => setAddrReceiverName(e.target.value)} />
+              </div>
+              <div className="form-group">
+                <label className="form-label">Recipient Phone</label>
+                <input className="form-input" required value={addrReceiverPhone} onChange={(e) => setAddrReceiverPhone(e.target.value)} />
+              </div>
+              <div className="form-group">
+                <label className="form-label">House / Flat / Street Details</label>
+                <input className="form-input" required value={addrLine1} onChange={(e) => setAddrLine1(e.target.value)} />
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                <div className="form-group">
+                  <label className="form-label">Area / Locality</label>
+                  <input className="form-input" required value={addrArea} onChange={(e) => setAddrArea(e.target.value)} />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">City</label>
+                  <input className="form-input" required value={addrCity} onChange={(e) => setAddrCity(e.target.value)} />
+                </div>
+              </div>
+              <div className="form-group">
+                <label className="form-label">PIN Code</label>
+                <input className="form-input" required value={addrPostalCode} onChange={(e) => setAddrPostalCode(e.target.value)} />
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '14px 0 18px' }}>
+                <input
+                  type="checkbox"
+                  id="addrDefaultChk"
+                  checked={addrIsDefault}
+                  onChange={(e) => setAddrIsDefault(e.target.checked)}
+                />
+                <label htmlFor="addrDefaultChk" style={{ fontSize: 13, cursor: 'pointer' }}>Set as default delivery address</label>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+                <button type="button" className="btn-outline" onClick={() => setAddressFormModal(false)}>
+                  Cancel
+                </button>
+                <button type="submit" className="btn-primary" disabled={busy} style={{ width: 'auto' }}>
+                  {busy ? 'Saving…' : 'Save Address'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Address Switcher Modal */}
+      {addressManagerModal && (
+        <div className="modal-overlay">
+          <div className="modal-dialog" style={{ maxWidth: 520 }}>
+            <div className="modal-header">
+              <h3 className="modal-title">Select Delivery Destination</h3>
+              <button className="modal-close-btn" onClick={() => setAddressManagerModal(false)}>
+                <X size={18} />
+              </button>
+            </div>
+            <div style={{ padding: '14px 0' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 16 }}>
+                {savedAddresses.map((addr) => {
+                  const isCur = selectedAddress?.id === addr.id;
+                  return (
+                    <div
+                      key={addr.id}
+                      style={{
+                        padding: '12px 14px',
+                        borderRadius: 10,
+                        border: isCur ? '2px solid var(--color-primary)' : '1px solid var(--color-border)',
+                        background: isCur ? 'var(--color-primary-light)' : '#fff',
+                        cursor: 'pointer',
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                      }}
+                      onClick={() => {
+                        setSelectedAddress(addr);
+                        setAddressManagerModal(false);
+                        setGlobalNotice(`Delivering to ${addr.label} (${addr.area}).`);
+                      }}
+                    >
+                      <div>
+                        <strong style={{ fontSize: 14 }}>{addr.label}</strong>
+                        <p style={{ margin: '2px 0 0', fontSize: 12.5, color: 'var(--color-text-secondary)' }}>
+                          {addr.line1}, {addr.area}, {addr.city}
+                        </p>
+                      </div>
+                      {isCur && <span style={{ color: 'var(--color-primary)', fontWeight: 800, fontSize: 13 }}>✓ Selected</span>}
+                    </div>
+                  );
+                })}
+              </div>
+              <button
+                type="button"
+                className="btn-outline"
+                style={{ width: '100%', padding: '10px' }}
+                onClick={() => {
+                  setAddressManagerModal(false);
+                  setAddressFormModal(true);
+                }}
+              >
+                + Add Another Delivery Address
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* Mobile Bottom Navigation (screens < 768px) */}
-      <nav className="customer-mobile-nav">
+      {/* Forgot Password Modal */}
+      {forgotPasswordModal && (
+        <div className="modal-overlay">
+          <div className="modal-dialog" style={{ maxWidth: 440 }}>
+            <div className="modal-header">
+              <h3 className="modal-title">Reset Account Password</h3>
+              <button className="modal-close-btn" onClick={() => setForgotPasswordModal(false)}>
+                <X size={18} />
+              </button>
+            </div>
+            {forgotSent ? (
+              <div style={{ padding: '20px 0', textAlign: 'center' }}>
+                <CheckCircle2 size={40} color="#15803d" style={{ display: 'block', margin: '0 auto 10px' }} />
+                <h4 style={{ margin: '0 0 6px', fontSize: 16 }}>Password Reset Link Sent</h4>
+                <p style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>
+                  We dispatched password recovery instructions to <strong>{forgotEmail}</strong>.
+                </p>
+                <button type="button" className="btn-primary" style={{ marginTop: 14 }} onClick={() => setForgotPasswordModal(false)}>
+                  Done
+                </button>
+              </div>
+            ) : (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  setForgotSent(true);
+                }}
+                style={{ padding: '14px 0' }}
+              >
+                <div className="form-group">
+                  <label className="form-label">Registered Email Address</label>
+                  <input
+                    className="form-input"
+                    type="email"
+                    required
+                    value={forgotEmail}
+                    onChange={(e) => setForgotEmail(e.target.value)}
+                  />
+                </div>
+                <button type="submit" className="btn-primary" style={{ width: '100%' }}>
+                  Send Password Reset Link
+                </button>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Logout Confirmation Modal */}
+      {logoutConfirmModal && (
+        <div className="modal-overlay">
+          <div className="modal-dialog" style={{ maxWidth: 420 }}>
+            <div className="modal-header">
+              <h3 className="modal-title">Confirm Sign Out</h3>
+              <button className="modal-close-btn" onClick={() => setLogoutConfirmModal(false)}>
+                <X size={18} />
+              </button>
+            </div>
+            <div style={{ padding: '14px 0' }}>
+              <p style={{ margin: '0 0 18px', fontSize: 13.5, color: 'var(--color-text-secondary)', lineHeight: 1.5 }}>
+                Are you sure you want to sign out from your Medigo Customer account on this device?
+              </p>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+                <button type="button" className="btn-outline" onClick={() => setLogoutConfirmModal(false)}>
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  style={{ padding: '8px 18px', borderRadius: 8, border: 'none', backgroundColor: 'var(--color-danger)', color: '#fff', fontWeight: 800, cursor: 'pointer' }}
+                  onClick={handleSignOut}
+                >
+                  Yes, Sign Out
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Bottom Navigation for Mobile View */}
+      <nav className="medigo-bottom-nav">
         <button
           type="button"
-          className={`customer-mobile-nav-btn ${activeTab === 'home' ? 'active' : ''}`}
-          onClick={() => setActiveTab('home')}
+          className={`bottom-nav-item ${activeNav === 'dashboard' ? 'active' : ''}`}
+          onClick={() => setActiveNav('dashboard')}
         >
-          <span className="customer-mobile-nav-icon">🏠</span>
+          <House size={20} />
           <span>Home</span>
         </button>
         <button
           type="button"
-          className={`customer-mobile-nav-btn ${activeTab === 'pharmacies' ? 'active' : ''}`}
-          onClick={() => setActiveTab('pharmacies')}
+          className={`bottom-nav-item ${activeNav === 'pharmacies' ? 'active' : ''}`}
+          onClick={() => setActiveNav('pharmacies')}
         >
-          <span className="customer-mobile-nav-icon">🏥</span>
-          <span>Shops</span>
+          <Building2 size={20} />
+          <span>Pharmacies</span>
         </button>
         <button
           type="button"
-          className={`customer-mobile-nav-btn ${activeTab === 'request' ? 'active' : ''}`}
-          onClick={() => setActiveTab('request')}
+          className={`bottom-nav-item ${activeNav === 'requests' || activeNav === 'estimate-review' ? 'active' : ''}`}
+          onClick={() => setActiveNav('requests')}
         >
-          <span className="customer-mobile-nav-icon">➕</span>
-          <span>Request</span>
+          <ClipboardList size={20} />
+          <span>Requests</span>
+          {pendingActionCount > 0 && <span className="bottom-nav-dot" />}
         </button>
         <button
           type="button"
-          className={`customer-mobile-nav-btn ${activeTab === 'orders' ? 'active' : ''}`}
-          onClick={() => setActiveTab('orders')}
+          className={`bottom-nav-item ${activeNav === 'orders' || activeNav === 'order-tracking' ? 'active' : ''}`}
+          onClick={() => setActiveNav('orders')}
         >
-          <span className="customer-mobile-nav-icon">📋</span>
+          <Package size={20} />
           <span>Orders</span>
         </button>
         <button
           type="button"
-          className={`customer-mobile-nav-btn ${activeTab === 'tracking' ? 'active' : ''}`}
-          onClick={() => setActiveTab('tracking')}
+          className={`bottom-nav-item ${activeNav === 'profile' ? 'active' : ''}`}
+          onClick={() => setActiveNav('profile')}
         >
-          <span className="customer-mobile-nav-icon">🛵</span>
-          <span>Track</span>
+          <UserRound size={20} />
+          <span>Profile</span>
         </button>
       </nav>
     </div>

@@ -3,6 +3,7 @@ import * as bcrypt from 'bcrypt';
 import { config } from 'dotenv';
 
 config({ path: '../../.env' });
+process.env.DATABASE_URL ??= 'postgresql://medigo:medigo_dev_only@localhost:5432/medigo?schema=public';
 
 const db = new PrismaClient();
 async function main() {
@@ -10,21 +11,26 @@ async function main() {
   const apollo = await db.pharmacy.upsert({where:{id:'seed-apollo'},update:{},create:{id:'seed-apollo',name:'Apollo Pharmacy',area:'Adyar'}});
   await db.pharmacy.upsert({where:{id:'seed-wellness'},update:{},create:{id:'seed-wellness',name:'Wellness Forever',area:'Besant Nagar'}});
   const medicines = [
-    { name: 'Paracetamol', strength: '500 mg', dosageForm: 'Tablet' },
-    { name: 'Cetirizine', strength: '10 mg', dosageForm: 'Tablet' },
-    { name: 'Amoxicillin', strength: '500 mg', dosageForm: 'Capsule' },
-    { name: 'Azithromycin', strength: '500 mg', dosageForm: 'Tablet' },
-    { name: 'Metformin', strength: '500 mg', dosageForm: 'Tablet' },
-    { name: 'Omeprazole', strength: '20 mg', dosageForm: 'Capsule' },
-    { name: 'ORS', strength: '21 g', dosageForm: 'Powder sachet' },
-    { name: 'Vitamin C', strength: '500 mg', dosageForm: 'Tablet' },
-    { name: 'Saline nasal spray', strength: '0.65%', dosageForm: 'Nasal spray' },
-    { name: 'Ibuprofen', strength: '200 mg', dosageForm: 'Tablet' }
+    { name: 'Paracetamol', strength: '500 mg', dosageForm: 'Tablet', category: 'Fever & Pain Relief', genericName: 'Acetaminophen', packSize: 'Strip of 10', requiresPrescription: false, price: new Prisma.Decimal('20.00') },
+    { name: 'Ibuprofen', strength: '200 mg', dosageForm: 'Tablet', category: 'Fever & Pain Relief', genericName: 'Ibuprofen', packSize: 'Strip of 10', requiresPrescription: false, price: new Prisma.Decimal('32.50') },
+    { name: 'Cetirizine', strength: '10 mg', dosageForm: 'Tablet', category: 'Cold & Cough', genericName: 'Cetirizine HCl', packSize: 'Strip of 10', requiresPrescription: false, price: new Prisma.Decimal('28.00') },
+    { name: 'Saline nasal spray', strength: '0.65%', dosageForm: 'Nasal spray', category: 'Cold & Cough', genericName: 'Sodium Chloride', packSize: 'Bottle of 30 ml', requiresPrescription: false, price: new Prisma.Decimal('75.00') },
+    { name: 'Omeprazole', strength: '20 mg', dosageForm: 'Capsule', category: 'Digestive Care', genericName: 'Omeprazole', packSize: 'Strip of 15', requiresPrescription: false, price: new Prisma.Decimal('65.00') },
+    { name: 'ORS', strength: '21 g', dosageForm: 'Powder sachet', category: 'Digestive Care', genericName: 'Oral Rehydration Salts', packSize: 'Box of 5 Sachets', requiresPrescription: false, price: new Prisma.Decimal('45.00') },
+    { name: 'Antiseptic Solution', strength: '100 ml', dosageForm: 'Liquid', category: 'First Aid', genericName: 'Chlorhexidine & Cetrimide', packSize: 'Bottle of 100 ml', requiresPrescription: false, price: new Prisma.Decimal('60.00') },
+    { name: 'Adhesive Bandages', strength: 'Standard', dosageForm: 'Strips', category: 'First Aid', genericName: 'Elastic Adhesive', packSize: 'Pack of 20', requiresPrescription: false, price: new Prisma.Decimal('50.00') },
+    { name: 'Vitamin C', strength: '500 mg', dosageForm: 'Tablet', category: 'Vitamins & Supplements', genericName: 'Ascorbic Acid', packSize: 'Bottle of 60', requiresPrescription: false, price: new Prisma.Decimal('120.00') },
+    { name: 'Vitamin D3', strength: '60000 IU', dosageForm: 'Capsule', category: 'Vitamins & Supplements', genericName: 'Cholecalciferol', packSize: 'Pack of 4', requiresPrescription: false, price: new Prisma.Decimal('95.00') },
+    { name: 'Hand Sanitizer', strength: '70% Alcohol', dosageForm: 'Gel', category: 'Personal Care', genericName: 'Ethyl Alcohol', packSize: 'Bottle of 200 ml', requiresPrescription: false, price: new Prisma.Decimal('85.00') },
+    { name: 'Amoxicillin', strength: '500 mg', dosageForm: 'Capsule', category: 'Other Medicines', genericName: 'Amoxicillin Trihydrate', packSize: 'Strip of 10', requiresPrescription: true, price: new Prisma.Decimal('85.00') },
+    { name: 'Azithromycin', strength: '500 mg', dosageForm: 'Tablet', category: 'Other Medicines', genericName: 'Azithromycin', packSize: 'Strip of 3', requiresPrescription: true, price: new Prisma.Decimal('110.00') },
+    { name: 'Metformin', strength: '500 mg', dosageForm: 'Tablet', category: 'Other Medicines', genericName: 'Metformin Hydrochloride', packSize: 'Strip of 10', requiresPrescription: true, price: new Prisma.Decimal('35.00') }
   ];
   for (const medicine of medicines) {
+    const { name, strength, dosageForm, ...details } = medicine;
     await db.medicine.upsert({
-      where: { name_strength_dosageForm: medicine },
-      update: { active: true },
+      where: { name_strength_dosageForm: { name, strength, dosageForm } },
+      update: { active: true, ...details },
       create: medicine
     });
   }

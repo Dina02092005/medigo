@@ -76,40 +76,50 @@ model RegistrationApplication {
   @@index([status, createdAt])
 }
 
-model PhoneVerification {
+model EmailVerification {
   id        String    @id
-  phone     String
+  email     String
   purpose   String
   tokenHash String    @unique
   expiresAt DateTime
   usedAt    DateTime?
   createdAt DateTime  @default(now())
 
-  @@index([phone, purpose, expiresAt])
+  @@index([email, purpose, expiresAt])
 }
 
 model Customer {
-  id            String         @id @default(cuid())
-  phone         String         @unique
-  name          String?
-  addresses     Address[]
-  users         User[]
-  orders        Order[]
-  conversations Conversation[]
-  createdAt     DateTime       @default(now())
+  id              String                   @id @default(cuid())
+  phone           String                   @unique
+  name            String?
+  addresses       Address[]
+  users           User[]
+  orders          Order[]
+  conversations   Conversation[]
+  notifications   CustomerNotification[]
+  supportMessages CustomerSupportMessage[]
+  createdAt       DateTime                 @default(now())
 }
 
 model Address {
-  id         String   @id @default(cuid())
-  customerId String
-  label      String?
-  line1      String
-  area       String
-  city       String
-  postalCode String?
-  createdAt  DateTime @default(now())
-  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
-  orders     Order[]
+  id            String   @id @default(cuid())
+  customerId    String
+  label         String?
+  line1         String
+  street        String?
+  area          String
+  city          String
+  state         String?  @default("Tamil Nadu")
+  postalCode    String?
+  landmark      String?
+  receiverName  String?
+  receiverPhone String?
+  latitude      Decimal? @db.Decimal(9, 6)
+  longitude     Decimal? @db.Decimal(9, 6)
+  isDefault     Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  customer      Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  orders        Order[]
 
   @@index([customerId])
 }
@@ -142,15 +152,22 @@ model Pharmacy {
 }
 
 model Medicine {
-  id         String   @id @default(cuid())
-  name       String
-  strength   String
-  dosageForm String
-  active     Boolean  @default(true)
-  createdAt  DateTime @default(now())
+  id                   String   @id @default(cuid())
+  name                 String
+  strength             String
+  dosageForm           String
+  category             String?  @default("Other Medicines")
+  genericName          String?
+  packSize             String?  @default("10 Tablets")
+  requiresPrescription Boolean  @default(false)
+  price                Decimal? @db.Decimal(10, 2)
+  image                String?
+  active               Boolean  @default(true)
+  createdAt            DateTime @default(now())
 
   @@unique([name, strength, dosageForm])
   @@index([name, active])
+  @@index([category, active])
 }
 
 model DeliveryPartner {
@@ -184,6 +201,10 @@ model Order {
   source              String               @default("WHATSAPP")
   currency            String               @default("INR")
   idempotencyKey      String?              @unique
+  paymentMethod       String?
+  paymentStatus       String?              @default("PENDING")
+  paymentRef          String?
+  customerNotes       String?
   customer            Customer             @relation(fields: [customerId], references: [id])
   address             Address?             @relation(fields: [addressId], references: [id])
   items               OrderItem[]
@@ -393,6 +414,33 @@ model AdminNotification {
   recipient    User      @relation(fields: [recipientId], references: [id], onDelete: Cascade)
 
   @@index([recipientId, readAt, createdAt])
+}
+
+model CustomerNotification {
+  id         String    @id @default(cuid())
+  customerId String
+  type       String
+  title      String
+  message    String
+  orderId    String?
+  readAt     DateTime?
+  createdAt  DateTime  @default(now())
+  customer   Customer  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId, readAt, createdAt])
+}
+
+model CustomerSupportMessage {
+  id         String   @id @default(cuid())
+  customerId String
+  orderId    String?
+  category   String
+  message    String
+  status     String   @default("OPEN")
+  createdAt  DateTime @default(now())
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId, createdAt])
 }
 
 // Add the inverse relation for conversations without exposing the relation in client APIs.
