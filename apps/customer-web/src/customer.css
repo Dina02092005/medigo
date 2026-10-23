@@ -413,7 +413,12 @@ html, body, #root {
    4. DESKTOP VIEWPORT LOCK & LAYOUT STRUCTURE (IMAGE 2)
    ========================================================================= */
 
-.medigo-app-layout {
+.medigo-app-layout, .medigo-customer-portal {
+  display: flex !important;
+  flex-direction: row !important;
+  height: 100vh !important;
+  max-height: 100vh !important;
+  width: 100vw !important;
   display: flex;
   height: 100vh;
   max-height: 100vh;
@@ -493,6 +498,8 @@ html, body, #root {
 
 .sidebar-nav-item {
   display: flex;
+  text-decoration: none;
+  box-sizing: border-box;
   align-items: center;
   gap: 12px;
   padding: 9px 12px;
@@ -625,7 +632,12 @@ html, body, #root {
 }
 
 /* Main Viewport & Fixed Topbar */
-.medigo-main-viewport {
+.medigo-main-viewport, .medigo-main-column {
+  flex: 1 1 0% !important;
+  display: flex !important;
+  flex-direction: column !important;
+  height: 100vh !important;
+  max-height: 100vh !important;
   flex: 1 1 0%;
   display: flex;
   flex-direction: column;
@@ -793,40 +805,63 @@ html, body, #root {
 }
 
 /* =========================================================================
-   5. DASHBOARD HERO BANNER (REFINED HEALTHCARE STYLE)
+   5. DASHBOARD HERO BANNER (MATCHING REFERENCE IMAGE)
    ========================================================================= */
 .dashboard-hero-card {
-  background: linear-gradient(135deg, #146C43 0%, #0F5132 100%);
+  background: #FFFFFF;
+  border: 1px solid #D9E2DC;
   border-radius: 16px;
-  padding: 22px 26px;
-  color: #FFFFFF;
+  padding: 24px 28px;
   margin-bottom: 22px;
-  box-shadow: 0 4px 16px rgba(20, 108, 67, 0.15);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.03);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  overflow: hidden;
+}
+
+.dashboard-hero-content {
+  flex: 1;
+  max-width: 680px;
+}
+
+.dashboard-hero-mascot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  padding-right: 12px;
+}
+
+.hero-mascot-img {
+  width: 145px;
+  height: 110px;
+  object-fit: contain;
 }
 
 .dashboard-hero-tag {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  background: rgba(255, 255, 255, 0.16);
-  padding: 4px 10px;
-  border-radius: 99px;
+  color: #146C43;
   font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.5px;
-  margin-bottom: 10px;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  margin-bottom: 8px;
 }
 
 .dashboard-hero-title {
   font-size: 24px;
   font-weight: 900;
-  color: #FFFFFF;
+  color: #146C43;
   margin: 0 0 6px;
 }
 
 .dashboard-hero-desc {
   font-size: 13.5px;
-  color: rgba(255, 255, 255, 0.9);
+  color: #475569;
   margin: 0 0 16px;
   max-width: 650px;
   line-height: 1.5;
@@ -838,7 +873,8 @@ html, body, #root {
   flex-wrap: wrap;
 }
 
-.hero-btn-light {
+.hero-btn-light,
+.hero-btn-ghost {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -846,37 +882,20 @@ html, body, #root {
   color: #146C43;
   font-weight: 700;
   font-size: 13px;
-  padding: 9px 16px;
-  border-radius: 9px;
-  border: none;
+  padding: 8px 16px;
+  border-radius: 8px;
+  border: 1.5px solid #146C43;
   cursor: pointer;
   transition: all 0.15s ease;
   font-family: inherit;
 }
 
-.hero-btn-light:hover {
-  background: #F0FDF4;
-  transform: translateY(-1px);
-}
-
-.hero-btn-ghost {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  background: rgba(255, 255, 255, 0.15);
-  color: #FFFFFF;
-  font-weight: 600;
-  font-size: 13px;
-  padding: 9px 16px;
-  border-radius: 9px;
-  border: 1px solid rgba(255, 255, 255, 0.3);
-  cursor: pointer;
-  transition: all 0.15s ease;
-  font-family: inherit;
-}
-
+.hero-btn-light:hover,
 .hero-btn-ghost:hover {
-  background: rgba(255, 255, 255, 0.25);
+  background: #F0FDF4;
+  border-color: #0F5132;
+  color: #0F5132;
+  transform: translateY(-1px);
 }
 
 /* =========================================================================
@@ -915,13 +934,13 @@ html, body, #root {
 }
 
 .action-alert-warning {
-  background-color: #FEF9E7;
-  border: 1.5px solid #F6E3B4;
+  background-color: #FFFFFF;
+  border: 1px solid #D9E2DC;
 }
 
 .action-alert-danger {
-  background-color: #FDE8E8;
-  border: 1.5px solid #F8B4B4;
+  background-color: #FFFFFF;
+  border: 1px solid #D9E2DC;
 }
 
 .alert-card-left {
@@ -1591,7 +1610,12 @@ html, body, #root {
     height: 32px;
     object-fit: contain;
   }
-  .medigo-main-viewport {
+  .medigo-main-viewport, .medigo-main-column {
+  flex: 1 1 0% !important;
+  display: flex !important;
+  flex-direction: column !important;
+  height: 100vh !important;
+  max-height: 100vh !important;
     width: 100% !important;
   }
   .medigo-topbar {
@@ -1735,4 +1759,60 @@ html, body, #root {
   font-size: 13px;
   font-weight: 700;
   color: #202824;
+}
+
+/* Auth Screen Aliases (for backward compatibility and resilience) */
+.auth-shell {
+  height: 100vh;
+  max-height: 100vh;
+  width: 100vw;
+  background-color: #EEF4F1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+  box-sizing: border-box;
+  overflow-y: auto;
+}
+
+.auth-card {
+  width: 100%;
+  max-width: 440px;
+  background-color: #FFFFFF;
+  border-radius: 24px;
+  border: 1px solid #E2EBE6;
+  box-shadow: 0 12px 32px -4px rgba(20, 108, 67, 0.08), 0 4px 12px -2px rgba(0, 0, 0, 0.04);
+  padding: 36px 32px;
+  box-sizing: border-box;
+}
+
+.auth-tab-row {
+  background-color: #E2ECE5;
+  border-radius: 9999px;
+  padding: 4px;
+  display: flex;
+  margin-bottom: 22px;
+  gap: 4px;
+}
+
+.auth-tab-btn {
+  flex: 1;
+  padding: 8px 16px;
+  border-radius: 9999px;
+  border: none;
+  font-size: 13.5px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  font-family: inherit;
+  font-weight: 600;
+  color: #4B6357;
+  background: transparent;
+  text-align: center;
+}
+
+.auth-tab-btn.active {
+  background-color: #FFFFFF;
+  color: #146C43;
+  font-weight: 700;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
 }
