@@ -3,14 +3,18 @@
     "version": "0.1.0",
     "private": true,
     "scripts": {
+        "predev": "node ../../scripts/ensure-db.mjs",
         "dev": "nest start --watch",
         "build": "nest build",
         "start": "node dist/src/main.js",
         "start:worker": "node dist/src/worker.js",
         "test": "jest --runInBand",
         "prisma:generate": "prisma generate",
+        "preprisma:migrate": "node ../../scripts/ensure-db.mjs",
         "prisma:migrate": "prisma migrate dev",
+        "preprisma:migrate:deploy": "node ../../scripts/ensure-db.mjs",
         "prisma:migrate:deploy": "prisma migrate deploy",
+        "preprisma:seed": "node ../../scripts/ensure-db.mjs",
         "prisma:seed": "ts-node prisma/seed.ts"
     },
     "dependencies": {

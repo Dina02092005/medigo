@@ -38,7 +38,6 @@ function pharmacyNavIcon(page: string) {
   const icons: Record<string, string> = {
     Dashboard: '▦',
     Orders: '▤',
-    'Medicine Inventory': '◈',
     'Reports & Analytics': '▥',
     'Settings & User Roles': '⚙',
   };
@@ -62,7 +61,7 @@ function getPharmacyReadNotificationIds(email: string) {
 function pageFromLocation(application: Role) {
   const pages = application === 'ADMIN'
     ? [...adminPages, ...adminInternalPages]
-    : ['Dashboard', 'Orders', 'Order List', 'Order Approval', 'Medicine Inventory', 'Reports & Analytics', 'Settings & User Roles'];
+    : ['Dashboard', 'Orders', 'Order List', 'Order Approval', 'Reports & Analytics', 'Settings & User Roles'];
   const slug = window.location.hash.slice(1).split('?')[0];
   if (application === 'ADMIN' && slug === 'overview') return 'Dashboard';
   if (application === 'PHARMACY' && slug === 'assigned-orders') return 'Order List';
@@ -569,7 +568,7 @@ function DashboardApp({ application }: { application: Role }) {
 
   const navigation = application === 'ADMIN'
     ? adminPages
-    : ['Dashboard', 'Orders', 'Medicine Inventory', 'Reports & Analytics', 'Settings & User Roles'];
+    : ['Dashboard', 'Orders', 'Reports & Analytics', 'Settings & User Roles'];
 
   function markPharmacyNotificationRead(notificationId: string) {
     const email = session?.user.email || '';
@@ -1071,20 +1070,13 @@ function PharmacyDashboard({ orders, total, openOrder, onViewAll }: { orders: Or
   </div>;
 }
 
-function PharmacyWorkspacePage({ page, orders, accountEmail, openOrder, onViewOrders }: {
+function PharmacyWorkspacePage({ page, orders, accountEmail, openOrder }: {
   page: string;
   orders: Order[];
   accountEmail: string;
   openOrder: (id: string) => void;
-  onViewOrders: () => void;
+  onViewOrders?: () => void;
 }) {
-  const requestedMedicines = new Map<string, number>();
-  for (const order of orders) {
-    for (const item of order.items || []) {
-      requestedMedicines.set(item.description, (requestedMedicines.get(item.description) || 0) + item.quantity);
-    }
-  }
-
   const notifications = orders
     .flatMap((order) => (order.statusHistory || []).map((entry) => ({ ...entry, order })))
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
@@ -1097,16 +1089,6 @@ function PharmacyWorkspacePage({ page, orders, accountEmail, openOrder, onViewOr
   const deliveredRate = orders.length ? Math.round((delivered / orders.length) * 100) : 0;
 
   return <div className="pharmacy-workspace-page">
-    {page === 'Medicine Inventory' && <>
-      <section className="pharmacy-panel workspace-info">
-        <header><div><h2>Medicine inventory</h2><p>Medicine requests appearing in your assigned orders</p></div></header>
-        <p className="workspace-note">Stock levels and inventory adjustments are not managed in this portal yet. These quantities summarize requests from the latest loaded orders; they are not on-hand stock.</p>
-        {requestedMedicines.size ? <div className="table-wrap"><table><thead><tr><th>Requested medicine</th><th>Quantity requested</th></tr></thead><tbody>
-          {[...requestedMedicines].sort(([a], [b]) => a.localeCompare(b)).map(([name, quantity]) => <tr key={name}><td>{name}</td><td>{quantity}</td></tr>)}
-        </tbody></table></div> : <p className="pharmacy-empty">No medicine requests in the loaded orders.</p>}
-        <button className="workspace-action" onClick={onViewOrders}>Review assigned orders</button>
-      </section>
-    </>}
     {page === 'Reports & Analytics' && <>
       <section className="pharmacy-workspace-metrics">
         <article className="pharmacy-metric"><div><span>Loaded orders</span></div><strong>{orders.length}</strong><small>Latest assigned orders</small></article>
