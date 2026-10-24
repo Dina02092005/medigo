@@ -78,7 +78,7 @@ tbody tr:hover { background: #f8fafc; }
 /* Modern Split-Screen Auth (matches MediGo Portal design) */
 .medigo-auth-page {
   display: grid;
-  grid-template-columns: 55% 45%;
+  grid-template-columns: 63% 37%;
   width: 100%;
   min-height: 100vh;
   margin: 0;
