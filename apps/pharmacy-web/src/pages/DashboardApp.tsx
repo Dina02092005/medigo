@@ -39,9 +39,6 @@ function pharmacyNavIcon(page: string) {
   if (page === 'Orders') {
     return <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" width="18" height="18" aria-hidden="true"><path d="M5 3.5a1.5 1.5 0 0 1 1.5-1.5h5L16 6.5V16.5a1.5 1.5 0 0 1-1.5 1.5h-8A1.5 1.5 0 0 1 5 16.5V3.5z"/><path d="M11 2v5h5"/><path d="M8 10.5h4"/><path d="M8 13.5h4"/></svg>;
   }
-  if (page === 'Medicine Inventory') {
-    return <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" width="18" height="18" aria-hidden="true"><path d="M10 2.5 16.5 6.2v7.6L10 17.5 3.5 13.8V6.2L10 2.5z"/><path d="m3.8 6.5 6.2 3.5 6.2-3.5"/><path d="M10 10v7.5"/></svg>;
-  }
   if (page === 'Reports & Analytics') {
     return <svg viewBox="0 0 20 20" fill="currentColor" width="18" height="18" aria-hidden="true"><rect x="3" y="11" width="3" height="6" rx="1"/><rect x="8.5" y="7" width="3" height="10" rx="1"/><rect x="14" y="3.5" width="3" height="13.5" rx="1"/></svg>;
   }
@@ -68,10 +65,10 @@ function getPharmacyReadNotificationIds(email: string) {
 function pageFromLocation(application: Role) {
   const pages = application === 'ADMIN'
     ? adminPages
-    : ['Dashboard', 'Orders', 'Order List', 'Order Approval', 'Medicine Inventory', 'Reports & Analytics', 'Settings & User Roles'];
+    : ['Dashboard', 'Orders', 'Order List', 'Order Approval', 'Reports & Analytics', 'Settings & User Roles'];
   const slug = window.location.hash.slice(1);
   if (application === 'ADMIN' && slug === 'overview') return 'Dashboard';
-  if (application === 'PHARMACY' && slug === 'assigned-orders') return 'Order List';
+  if (application === 'PHARMACY' && (slug === 'orders' || slug === 'assigned-orders')) return 'Order List';
   return pages.find((page) => pageSlug(page) === slug) || pages[0];
 }
 
@@ -98,6 +95,7 @@ function DashboardApp({ application }: { application: Role }) {
     return accessToken && user ? { accessToken, user: JSON.parse(user) } : null;
   });
   const [page, setPage] = useState(() => pageFromLocation(application));
+  const [ordersDropdownOpen, setOrdersDropdownOpen] = useState(() => ['Orders', 'Order List', 'Order Approval'].includes(pageFromLocation(application)));
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [pharmacyDarkMode, setPharmacyDarkMode] = useState(() => localStorage.getItem('medigo-pharmacy-theme') === 'dark');
@@ -141,9 +139,20 @@ function DashboardApp({ application }: { application: Role }) {
   ], []);
   const activePharmacyNotifications = pharmacyNotifications.length ? pharmacyNotifications : fallbackPharmacyNotifications;
   const activePharmacyUnreadCount = activePharmacyNotifications.filter((notification) => !readPharmacyNotificationIds.has(notification.id)).length;
+  const pharmacyApprovalCount = useMemo(
+    () => orders.filter((order) => ['ASSIGNED', 'REVIEWING'].includes(order.status)).length,
+    [orders]
+  );
   const updateOrderFilters = useCallback((filters: Partial<OrderFilters>) => {
     setOrderFilters((current) => ({ ...current, ...filters }));
   }, []);
+
+  useEffect(() => {
+    if (['Orders', 'Order List', 'Order Approval'].includes(page)) {
+      setOrdersDropdownOpen(true);
+    }
+  }, [page]);
+
   function navigateToPage(nextPage: string) {
     setPage(nextPage);
     setSelected(null);
@@ -361,7 +370,7 @@ function DashboardApp({ application }: { application: Role }) {
 
   const navigation = application === 'ADMIN'
     ? adminPages
-    : ['Dashboard', 'Orders', 'Medicine Inventory', 'Reports & Analytics', 'Settings & User Roles'];
+    : ['Dashboard', 'Orders', 'Reports & Analytics', 'Settings & User Roles'];
 
   function markPharmacyNotificationRead(notificationId: string) {
     const email = session?.user.email || '';
@@ -381,24 +390,143 @@ function DashboardApp({ application }: { application: Role }) {
   return <div className={'dashboard-shell ' + (application === 'PHARMACY' ? `pharmacy-shell${sidebarOpen ? '' : ' pharmacy-sidebar-closed'}${sidebarCollapsed ? ' pharmacy-sidebar-collapsed' : ''}${pharmacyDarkMode ? ' pharmacy-dark' : ''}` : '')}>
     <aside className="sidebar">
       <div className="pharmacy-brand-row">
-        <a className="brand"><img className="brand-logo" src={medigoLogo} alt="" /><span>MediGo<small>OPERATIONS</small></span></a>
+        <a className="brand"><img className="brand-logo" src={medigoLogo} alt="" /><span>MediGo<small>PHARMACY</small></span></a>
         {application === 'PHARMACY' && <button className="pharmacy-sidebar-mode-toggle" aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} onClick={() => setSidebarCollapsed((collapsed) => !collapsed)}>
           <span aria-hidden="true">{sidebarCollapsed ? '→' : '←'}</span>
         </button>}
       </div>
       <p className="eyebrow">WORKSPACE</p>
-      {application === 'PHARMACY' ? <>
-        {navigation.map((item) => <button className={page === item || (item === 'Orders' && ['Order List', 'Order Approval'].includes(page)) ? 'nav active' : 'nav'} key={item} aria-label={item} data-tooltip={sidebarCollapsed ? item : undefined} data-pop={item} onClick={() => navigateToPage(item)}><span className="pharmacy-nav-icon" aria-hidden="true">{pharmacyNavIcon(item)}</span><span className="pharmacy-nav-label">{item}</span></button>)}
-      </> : navigation.map((item) => <button className={page === item ? 'nav active' : 'nav'} key={item} onClick={() => navigateToPage(item)}>{item}</button>)}
+      {application === 'PHARMACY' ? (
+        <div className="pharmacy-nav-list">
+          <button
+            type="button"
+            className={page === 'Dashboard' ? 'nav active' : 'nav'}
+            aria-label="Dashboard"
+            data-tooltip={sidebarCollapsed ? 'Dashboard' : undefined}
+            onClick={() => navigateToPage('Dashboard')}
+          >
+            <span className="pharmacy-nav-icon" aria-hidden="true">{pharmacyNavIcon('Dashboard')}</span>
+            <span className="pharmacy-nav-label">Dashboard</span>
+          </button>
+
+          <div className="pharmacy-nav-group">
+            <button
+              type="button"
+              className={`nav pharmacy-nav-parent ${['Orders', 'Order List', 'Order Approval'].includes(page) ? 'active-parent' : ''}`}
+              aria-expanded={ordersDropdownOpen}
+              aria-label="Orders dropdown"
+              data-tooltip={sidebarCollapsed ? 'Orders' : undefined}
+              onClick={() => {
+                if (!ordersDropdownOpen) {
+                  setOrdersDropdownOpen(true);
+                  if (page !== 'Order List' && page !== 'Order Approval') {
+                    navigateToPage('Order List');
+                  }
+                } else if (['Order List', 'Order Approval', 'Orders'].includes(page)) {
+                  setOrdersDropdownOpen(false);
+                } else {
+                  navigateToPage('Order List');
+                }
+              }}
+            >
+              <span className="pharmacy-nav-icon" aria-hidden="true">{pharmacyNavIcon('Orders')}</span>
+              <span className="pharmacy-nav-label">Orders</span>
+              {pharmacyApprovalCount > 0 && !sidebarCollapsed && (
+                <span className="pharmacy-nav-pill amber" title={`${pharmacyApprovalCount} to review`}>
+                  {pharmacyApprovalCount}
+                </span>
+              )}
+              {!sidebarCollapsed && (
+                <span
+                  className={`pharmacy-nav-chevron ${ordersDropdownOpen ? 'open' : ''}`}
+                  aria-hidden="true"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setOrdersDropdownOpen((prev) => !prev);
+                  }}
+                >
+                  <svg viewBox="0 0 20 20" fill="currentColor" width="14" height="14">
+                    <path fillRule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clipRule="evenodd" />
+                  </svg>
+                </span>
+              )}
+            </button>
+
+            {ordersDropdownOpen && !sidebarCollapsed && (
+              <div className="pharmacy-nav-subitems" role="menu" aria-label="Orders submenu">
+                <button
+                  type="button"
+                  className={`pharmacy-subnav-item ${(page === 'Order List' || page === 'Orders') ? 'active' : ''}`}
+                  onClick={() => navigateToPage('Order List')}
+                >
+                  <span className="pharmacy-subnav-indicator" aria-hidden="true" />
+                  <span className="pharmacy-subnav-label">Order List</span>
+                  <span className="pharmacy-subnav-badge">{orderFilters.total || orders.length}</span>
+                </button>
+                <button
+                  type="button"
+                  className={`pharmacy-subnav-item ${page === 'Order Approval' ? 'active' : ''}`}
+                  onClick={() => navigateToPage('Order Approval')}
+                >
+                  <span className="pharmacy-subnav-indicator" aria-hidden="true" />
+                  <span className="pharmacy-subnav-label">Order Approval</span>
+                  <span className={`pharmacy-subnav-badge ${pharmacyApprovalCount > 0 ? 'amber' : ''}`}>
+                    {pharmacyApprovalCount}
+                  </span>
+                </button>
+              </div>
+            )}
+
+            {sidebarCollapsed && (
+              <div className="pharmacy-collapsed-flyout">
+                <div className="pharmacy-flyout-title">Orders</div>
+                <button
+                  type="button"
+                  className={`pharmacy-flyout-item ${(page === 'Order List' || page === 'Orders') ? 'active' : ''}`}
+                  onClick={() => navigateToPage('Order List')}
+                >
+                  <span>Order List</span>
+                  <span className="pharmacy-subnav-badge">{orderFilters.total || orders.length}</span>
+                </button>
+                <button
+                  type="button"
+                  className={`pharmacy-flyout-item ${page === 'Order Approval' ? 'active' : ''}`}
+                  onClick={() => navigateToPage('Order Approval')}
+                >
+                  <span>Order Approval</span>
+                  <span className={`pharmacy-subnav-badge ${pharmacyApprovalCount > 0 ? 'amber' : ''}`}>
+                    {pharmacyApprovalCount}
+                  </span>
+                </button>
+              </div>
+            )}
+          </div>
+
+          {['Reports & Analytics', 'Settings & User Roles'].map((item) => (
+            <button
+              type="button"
+              className={page === item ? 'nav active' : 'nav'}
+              key={item}
+              aria-label={item}
+              data-tooltip={sidebarCollapsed ? item : undefined}
+              onClick={() => navigateToPage(item)}
+            >
+              <span className="pharmacy-nav-icon" aria-hidden="true">{pharmacyNavIcon(item)}</span>
+              <span className="pharmacy-nav-label">{item}</span>
+            </button>
+          ))}
+        </div>
+      ) : (
+        navigation.map((item) => <button className={page === item ? 'nav active' : 'nav'} key={item} onClick={() => navigateToPage(item)}>{item}</button>)
+      )}
       <div className="user-bottom">
         <div className="pharmacy-user-profile" title={session.user.email}>
           <div className="pharmacy-user-avatar" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="currentColor" width="15" height="15"><path d="M12 12c2.4 0 4.4-2 4.4-4.4S14.4 3.2 12 3.2 7.6 5.2 7.6 7.6 9.6 12 12 12zm0 2.4c-2.9 0-8.8 1.5-8.8 4.4v2h17.6v-2c0-2.9-5.9-4.4-8.8-4.4z"/></svg>
+            <span>{session.user.email.slice(0, 2).toUpperCase()}</span>
           </div>
           <span className="pharmacy-user-email">{session.user.email}</span>
-          <span className="pharmacy-user-chevron" aria-hidden="true">⌄</span>
         </div>
-        <button className="nav pharmacy-sign-out" aria-label={application === 'PHARMACY' && sidebarCollapsed ? 'Sign out' : undefined} data-tooltip={application === 'PHARMACY' && sidebarCollapsed ? 'Sign out' : undefined} data-pop="Sign out" onClick={() => void signOut()}>
+        <button className="nav pharmacy-sign-out" aria-label={application === 'PHARMACY' && sidebarCollapsed ? 'Sign out' : undefined} data-tooltip={application === 'PHARMACY' && sidebarCollapsed ? 'Sign out' : undefined} onClick={() => void signOut()}>
           {application === 'PHARMACY' ? <span className="pharmacy-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="16" height="16"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg></span> : null}
           <span className="pharmacy-nav-label">Sign out</span>
         </button>
@@ -406,9 +534,8 @@ function DashboardApp({ application }: { application: Role }) {
     </aside>
     <main className="main">
       <header className="topbar">
-        <div className="pharmacy-topbar-waves" aria-hidden="true" />
         {application === 'PHARMACY' && <button type="button" className="pharmacy-sidebar-menu-toggle" aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} onClick={() => { if (!sidebarOpen) setSidebarOpen(true); else setSidebarCollapsed((c) => !c); }}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" width="18" height="18" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="18" height="18" aria-hidden="true">
             <line x1="3.5" y1="6" x2="20.5" y2="6" />
             <line x1="3.5" y1="12" x2="20.5" y2="12" />
             <line x1="3.5" y1="18" x2="20.5" y2="18" />
@@ -425,13 +552,16 @@ function DashboardApp({ application }: { application: Role }) {
             <span className="breadcrumb-separator" aria-hidden="true">›</span>
             <span className="breadcrumb-current">{page}</span>
           </>}
-        </nav> : <span className="pharmacy-topbar-title">Pharmacy workspace</span>}
+        </nav> : <div className="pharmacy-topbar-title-wrap">
+          <span className="pharmacy-topbar-title">Pharmacy Workspace</span>
+          <span className="pharmacy-topbar-badge"><span className="pharmacy-pulse-dot" /> Live Operations</span>
+        </div>}
         <div className="topbar-actions">
           {application === 'PHARMACY' && <button type="button" className="pharmacy-theme-toggle" aria-label={pharmacyDarkMode ? 'Switch to light mode' : 'Switch to dark mode'} title={pharmacyDarkMode ? 'Switch to light mode' : 'Switch to dark mode'} onClick={togglePharmacyTheme}>
             {pharmacyDarkMode ? (
-              <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="5" fill="#facc15"/><g stroke="#facc15" strokeWidth="2" strokeLinecap="round"><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></g></svg>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="17" height="17" aria-hidden="true"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
             ) : (
-              <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="17" height="17" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
             )}
           </button>}
           {application === 'PHARMACY' && <div className="notification-menu" ref={pharmacyNotificationMenuRef}>
@@ -477,15 +607,23 @@ function DashboardApp({ application }: { application: Role }) {
           <button className={page === 'Dashboard' && !selected ? 'breadcrumb-current' : 'breadcrumb-link'} onClick={() => navigateToPage('Dashboard')}>Home</button>
           {(page !== 'Dashboard' || selected) && <>
             <span className="breadcrumb-separator" aria-hidden="true">›</span>
-            {selected ? <>
-              <button className="breadcrumb-link" onClick={() => { setSelected(null); navigateToPage(page === 'Order Approval' ? 'Order Approval' : 'Order List'); }}>{page === 'Order Approval' ? 'Order Approval' : 'Order List'}</button>
+            {['Order List', 'Order Approval', 'Orders'].includes(page) ? <>
+              <button className="breadcrumb-link" onClick={() => navigateToPage('Order List')}>Orders</button>
+              <span className="breadcrumb-separator" aria-hidden="true">›</span>
+              {selected ? <>
+                <button className="breadcrumb-link" onClick={() => { setSelected(null); navigateToPage(page === 'Order Approval' ? 'Order Approval' : 'Order List'); }}>{page === 'Order Approval' ? 'Order Approval' : 'Order List'}</button>
+                <span className="breadcrumb-separator" aria-hidden="true">›</span>
+                <span className="breadcrumb-current" aria-current="page">Order {selected.publicId}</span>
+              </> : <span className="breadcrumb-current" aria-current="page">{page === 'Orders' ? 'Order List' : page}</span>}
+            </> : selected ? <>
+              <button className="breadcrumb-link" onClick={() => { setSelected(null); navigateToPage(page); }}>{page}</button>
               <span className="breadcrumb-separator" aria-hidden="true">›</span>
               <span className="breadcrumb-current" aria-current="page">Order {selected.publicId}</span>
             </> : <span className="breadcrumb-current" aria-current="page">{page}</span>}
           </>}
         </nav>}
-        {page !== 'Dashboard' && <p className="eyebrow">{page.toUpperCase()}</p>}
-        {page !== 'Dashboard' && <h1>{selected ? 'Order ' + selected.publicId : page}</h1>}
+        {page !== 'Dashboard' && <p className="eyebrow">{['Order List', 'Order Approval', 'Orders'].includes(page) ? 'ORDERS' : page.toUpperCase()}</p>}
+        {page !== 'Dashboard' && <h1>{selected ? 'Order ' + selected.publicId : (page === 'Orders' ? 'Order List' : page)}</h1>}
         {!selected && application === 'ADMIN' && page === 'Dashboard' && <p className="page-subtitle">Order activity and operational priorities at a glance.</p>}
         {error && <p className="error">{error}</p>}
         {notice && <p className="success">{notice}</p>}
@@ -495,9 +633,8 @@ function DashboardApp({ application }: { application: Role }) {
           : application === 'ADMIN' && page === 'Dashboard' ? <><AdminOverview metrics={metrics} pendingApplications={registrations.length} pharmacies={pharmacies.length} deliveryPartners={partners.length} navigate={navigateToPage} /><OrdersPanel orders={orders} openOrder={openOrder} total={orderFilters.total} page={orderFilters.page} filters={orderFilters} onFiltersChange={updateOrderFilters} /><button className="quiet" onClick={() => navigateToPage('Reports')}>View reports</button></>
           : application === 'ADMIN' && page === 'Orders' ? <OrdersPanel orders={orders} openOrder={openOrder} total={orderFilters.total} page={orderFilters.page} filters={orderFilters} onFiltersChange={updateOrderFilters} />
           : application === 'ADMIN' ? <AdminOperations page={page} request={request} openOrder={openOrder} />
-          : page === 'Dashboard' ? <PharmacyDashboard orders={orders} total={orderFilters.total} openOrder={openOrder} onViewAll={() => navigateToPage('Order List')} />
-          : page === 'Orders' ? <PharmacyOrdersHome orders={orders} total={orderFilters.total} onOpenList={() => navigateToPage('Order List')} onOpenApproval={() => navigateToPage('Order Approval')} />
-          : page === 'Order List' ? <PharmacyOrdersPage orders={orders} total={orderFilters.total} openOrder={openOrder} />
+          : page === 'Dashboard' ? <PharmacyDashboard orders={orders} total={orderFilters.total} openOrder={openOrder} onViewAll={() => navigateToPage('Order List')} onNavigate={navigateToPage} />
+          : (page === 'Orders' || page === 'Order List') ? <PharmacyOrdersPage orders={orders} total={orderFilters.total} openOrder={openOrder} />
           : page === 'Order Approval' ? <PharmacyOrdersPage orders={orders} total={orderFilters.total} openOrder={openOrder} approvalOnly />
           : <PharmacyWorkspacePage page={page} orders={orders} accountEmail={session.user.email} openOrder={openOrder} onViewOrders={() => navigateToPage('Order List')} />}
       </section>
@@ -599,70 +736,223 @@ function PharmacyOrdersHome({ orders, total, onOpenList, onOpenApproval }: {
   </section>;
 }
 
+type StatusFilterCategory = 'ALL' | 'NEEDS_REVIEW' | 'ESTIMATED' | 'PREPARING' | 'READY' | 'IN_DELIVERY' | 'COMPLETED';
+
+interface StatusCardConfig {
+  id: StatusFilterCategory;
+  label: string;
+  color: string;
+  icon: string;
+}
+
 function PharmacyOrdersPage({ orders, total, openOrder, approvalOnly = false }: { orders: Order[]; total: number; openOrder: (id: string) => void; approvalOnly?: boolean }) {
-  const [statusFilter, setStatusFilter] = useState('ALL');
+  const [activeCategory, setActiveCategory] = useState<StatusFilterCategory>(() => approvalOnly ? 'NEEDS_REVIEW' : 'ALL');
+  const [searchQuery, setSearchQuery] = useState('');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const rangeError = dateFrom && dateTo && dateFrom > dateTo ? 'The start date must be on or before the end date.' : '';
   const approvalStatuses = ['ASSIGNED', 'REVIEWING'];
-  const availableStatuses = approvalOnly ? approvalStatuses : ['NEW', 'NEEDS_DETAILS', 'ASSIGNED', 'REVIEWING', 'ESTIMATED', 'APPROVED', 'PREPARING', 'READY', 'IN_DELIVERY', 'DELIVERED', 'FAILED_DELIVERY', 'UNAVAILABLE', 'CANCELLED'];
-  const visibleOrders = useMemo(() => orders.filter((order) => {
-    if (approvalOnly && !approvalStatuses.includes(order.status)) return false;
-    if (statusFilter !== 'ALL' && order.status !== statusFilter) return false;
-    const created = pharmacyDateValue(new Date(order.createdAt));
-    return (!dateFrom || created >= dateFrom) && (!dateTo || created <= dateTo);
-  }), [approvalOnly, dateFrom, dateTo, orders, statusFilter]);
-  const statuses = [
-    { label: 'Total orders', color: 'blue' },
-    { label: 'Needs review', color: 'amber' },
-    { label: 'Estimated', color: 'purple' },
-    { label: 'Preparing', color: 'cyan' },
-    { label: 'Ready', color: 'green' },
-    { label: 'In delivery', color: 'teal' },
-    { label: 'Completed', color: 'slate' },
+
+  const statusCards: StatusCardConfig[] = [
+    { id: 'ALL', label: 'Total orders', color: 'blue', icon: '▦' },
+    { id: 'NEEDS_REVIEW', label: 'Needs review', color: 'amber', icon: '◷' },
+    { id: 'ESTIMATED', label: 'Estimated', color: 'purple', icon: '₹' },
+    { id: 'PREPARING', label: 'Preparing', color: 'cyan', icon: '＋' },
+    { id: 'READY', label: 'Ready', color: 'green', icon: '✓' },
+    { id: 'IN_DELIVERY', label: 'In delivery', color: 'teal', icon: '↗' },
+    { id: 'COMPLETED', label: 'Completed', color: 'slate', icon: '▣' },
   ];
-  const counts: Record<string, number> = {
-    'Total orders': total,
-    'Needs review': orders.filter((order) => ['NEW', 'NEEDS_DETAILS', 'ASSIGNED', 'REVIEWING'].includes(order.status)).length,
-    Estimated: orders.filter((order) => order.status === 'ESTIMATED').length,
-    Preparing: orders.filter((order) => ['APPROVED', 'PREPARING'].includes(order.status)).length,
-    Ready: orders.filter((order) => order.status === 'READY').length,
-    'In delivery': orders.filter((order) => order.status === 'IN_DELIVERY').length,
-    Completed: orders.filter((order) => order.status === 'DELIVERED').length,
+
+  const counts: Record<StatusFilterCategory, number> = {
+    ALL: approvalOnly ? orders.filter((o) => approvalStatuses.includes(o.status)).length : (total || orders.length),
+    NEEDS_REVIEW: approvalOnly ? orders.filter((o) => o.status === 'ASSIGNED').length : orders.filter((o) => ['NEW', 'NEEDS_DETAILS', 'ASSIGNED', 'REVIEWING'].includes(o.status)).length,
+    ESTIMATED: orders.filter((o) => o.status === 'ESTIMATED').length,
+    PREPARING: orders.filter((o) => ['APPROVED', 'PREPARING'].includes(o.status)).length,
+    READY: orders.filter((o) => o.status === 'READY').length,
+    IN_DELIVERY: orders.filter((o) => o.status === 'IN_DELIVERY').length,
+    COMPLETED: orders.filter((o) => o.status === 'DELIVERED').length,
   };
 
-  return <>
-    <section className="pharmacy-order-status-cards" aria-label="Order status summary">
-      {(approvalOnly ? statuses.filter((status) => ['Total orders', 'Needs review'].includes(status.label)) : statuses).map((status) => <article className={`pharmacy-order-status-card ${status.color}`} key={status.label}>
-        <div><span>{status.label}</span><i aria-hidden="true">{status.label === 'Total orders' ? '▦' : status.label === 'Needs review' ? '◷' : status.label === 'Estimated' ? '₹' : status.label === 'Preparing' ? '＋' : status.label === 'Ready' ? '✓' : status.label === 'In delivery' ? '↗' : '▣'}</i></div>
-        <strong>{approvalOnly && status.label === 'Total orders' ? orders.filter((order) => approvalStatuses.includes(order.status)).length : approvalOnly && status.label === 'Needs review' ? orders.filter((order) => order.status === 'ASSIGNED').length : counts[status.label]}</strong>
-      </article>)}
-    </section>
-    <div className="pharmacy-order-filters" aria-label="Filter orders">
-      <label>Status<select aria-label="Filter orders by status" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
-        <option value="ALL">All statuses</option>
-        {availableStatuses.map((status) => <option key={status} value={status}>{formatOrderStatus(status)}</option>)}
-      </select></label>
-      <label>From<input aria-label="Orders from date" type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} /></label>
-      <label>To<input aria-label="Orders to date" type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} /></label>
-      <span className="pharmacy-order-filter-count">Showing {rangeError ? 0 : visibleOrders.length} of {approvalOnly ? orders.filter((order) => approvalStatuses.includes(order.status)).length : total} orders</span>
-    </div>
-    {rangeError && <p className="error">{rangeError}</p>}
-    <OrdersPanel orders={rangeError ? [] : visibleOrders} openOrder={openOrder} total={rangeError ? 0 : visibleOrders.length} page={1} showFilters={false} showCustomerDetails={false} />
-  </>;
+  const visibleOrders = useMemo(() => {
+    return orders.filter((order) => {
+      if (approvalOnly && !approvalStatuses.includes(order.status)) return false;
+
+      // Filter by active category card
+      if (activeCategory === 'NEEDS_REVIEW') {
+        if (!['NEW', 'NEEDS_DETAILS', 'ASSIGNED', 'REVIEWING'].includes(order.status)) return false;
+      } else if (activeCategory === 'ESTIMATED') {
+        if (order.status !== 'ESTIMATED') return false;
+      } else if (activeCategory === 'PREPARING') {
+        if (!['APPROVED', 'PREPARING'].includes(order.status)) return false;
+      } else if (activeCategory === 'READY') {
+        if (order.status !== 'READY') return false;
+      } else if (activeCategory === 'IN_DELIVERY') {
+        if (order.status !== 'IN_DELIVERY') return false;
+      } else if (activeCategory === 'COMPLETED') {
+        if (order.status !== 'DELIVERED') return false;
+      }
+
+      // Filter by search query
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase().trim();
+        const matchesPublicId = order.publicId?.toLowerCase().includes(q);
+        const matchesCustomer = order.customer?.name?.toLowerCase().includes(q) || order.customer?.phone?.includes(q);
+        const matchesItem = order.items?.some((i) => i.description.toLowerCase().includes(q));
+        if (!matchesPublicId && !matchesCustomer && !matchesItem) return false;
+      }
+
+      // Filter by date range
+      const created = pharmacyDateValue(new Date(order.createdAt));
+      return (!dateFrom || created >= dateFrom) && (!dateTo || created <= dateTo);
+    });
+  }, [approvalOnly, activeCategory, searchQuery, dateFrom, dateTo, orders]);
+
+  function handleCardClick(categoryId: StatusFilterCategory) {
+    if (activeCategory === categoryId && categoryId !== 'ALL') {
+      setActiveCategory('ALL');
+    } else {
+      setActiveCategory(categoryId);
+    }
+  }
+
+  const activeCardInfo = statusCards.find((c) => c.id === activeCategory);
+
+  return (
+    <>
+      <section className="pharmacy-order-status-cards" aria-label="Filter orders by status card">
+        {(approvalOnly ? statusCards.filter((card) => ['ALL', 'NEEDS_REVIEW'].includes(card.id)) : statusCards).map((card) => {
+          const isSelected = activeCategory === card.id;
+          return (
+            <button
+              key={card.id}
+              type="button"
+              className={`pharmacy-order-status-card ${card.color} ${isSelected ? 'active' : ''}`}
+              onClick={() => handleCardClick(card.id)}
+              aria-pressed={isSelected}
+              title={`Click to filter table by ${card.label}`}
+            >
+              <div>
+                <span>{card.label}</span>
+                <i aria-hidden="true">{card.icon}</i>
+              </div>
+              <strong>{counts[card.id]}</strong>
+            </button>
+          );
+        })}
+      </section>
+
+      <div className="pharmacy-order-filters" aria-label="Filter orders">
+        <label>
+          Search
+          <input
+            aria-label="Search orders"
+            type="search"
+            placeholder="Search order ID or medicine"
+            value={searchQuery}
+            onChange={(event) => setSearchQuery(event.target.value)}
+          />
+        </label>
+        <label>
+          From
+          <input
+            aria-label="Orders from date"
+            type="date"
+            value={dateFrom}
+            onChange={(event) => setDateFrom(event.target.value)}
+          />
+        </label>
+        <label>
+          To
+          <input
+            aria-label="Orders to date"
+            type="date"
+            value={dateTo}
+            onChange={(event) => setDateTo(event.target.value)}
+          />
+        </label>
+
+        {activeCategory !== 'ALL' && (
+          <button
+            type="button"
+            className="pharmacy-filter-reset-btn"
+            onClick={() => setActiveCategory('ALL')}
+            title="Reset filter to show all orders"
+          >
+            ✕ Filter: {activeCardInfo?.label}
+          </button>
+        )}
+
+        <span className="pharmacy-order-filter-count">
+          Showing <strong>{rangeError ? 0 : visibleOrders.length}</strong> of{' '}
+          {approvalOnly ? orders.filter((order) => approvalStatuses.includes(order.status)).length : total} orders
+        </span>
+      </div>
+
+      {rangeError && <p className="error">{rangeError}</p>}
+
+      <OrdersPanel
+        orders={rangeError ? [] : visibleOrders}
+        openOrder={openOrder}
+        total={rangeError ? 0 : visibleOrders.length}
+        page={1}
+        showFilters={false}
+        showCustomerDetails={false}
+      />
+    </>
+  );
 }
 
-function PharmacyDashboard({ orders, total, openOrder, onViewAll }: { orders: Order[]; total: number; openOrder: (id: string) => void; onViewAll: () => void }) {
+function generateSmoothPath(points: Array<{ x: number; y: number }>) {
+  if (!points.length) return '';
+  if (points.length === 1) return `M ${points[0].x.toFixed(1)},${points[0].y.toFixed(1)}`;
+  let d = `M ${points[0].x.toFixed(1)},${points[0].y.toFixed(1)}`;
+  for (let i = 0; i < points.length - 1; i++) {
+    const curr = points[i];
+    const next = points[i + 1];
+    const cpX = ((curr.x + next.x) / 2).toFixed(1);
+    d += ` C ${cpX},${curr.y.toFixed(1)} ${cpX},${next.y.toFixed(1)} ${next.x.toFixed(1)},${next.y.toFixed(1)}`;
+  }
+  return d;
+}
+
+function PharmacyDashboard({ orders, total, openOrder, onViewAll, onNavigate }: {
+  orders: Order[];
+  total: number;
+  openOrder: (id: string) => void;
+  onViewAll: () => void;
+  onNavigate?: (page: string) => void;
+}) {
+  const [activePreset, setActivePreset] = useState('Last 30 Days');
   const [dateFrom, setDateFrom] = useState(() => {
     const date = new Date();
     date.setDate(date.getDate() - 29);
     return pharmacyDateValue(date);
   });
   const [dateTo, setDateTo] = useState(() => pharmacyDateValue(new Date()));
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'PENDING' | 'COMPLETED'>('ALL');
+  const [statusView, setStatusView] = useState<'list' | 'bars'>('list');
+  const [hoveredPoint, setHoveredPoint] = useState<{ day: string; label: string; count: number; x: number; y: number } | null>(null);
+
+  function setPreset(name: string) {
+    setActivePreset(name);
+    const today = new Date();
+    const from = new Date(today);
+    if (name === 'Today') {
+      // today only
+    } else if (name === 'Last 7 Days') {
+      from.setDate(today.getDate() - 6);
+    } else if (name === 'Last 30 Days') {
+      from.setDate(today.getDate() - 29);
+    } else if (name === 'This Month') {
+      from.setDate(1);
+    }
+    setDateFrom(pharmacyDateValue(from));
+    setDateTo(pharmacyDateValue(today));
+  }
+
   const rangeError = dateFrom && dateTo && dateFrom > dateTo
     ? 'The start date must be on or before the end date.'
     : '';
-  const ranges = ['Today', 'Last 7 Days', 'Last 30 Days', 'This Month', 'Last Month', 'This FY'];
 
   const filteredOrders = useMemo(() => {
     if (dateFrom && dateTo && dateFrom > dateTo) return [];
@@ -681,103 +971,27 @@ function PharmacyDashboard({ orders, total, openOrder, onViewAll }: { orders: Or
   const delivered = filteredOrders.filter((order) => order.status === 'DELIVERED').length;
   const estimateSent = filteredOrders.filter((order) => order.status === 'ESTIMATED').length;
   const otherStatuses = filteredOrders.length - awaiting - preparing - ready - inDelivery - delivered - estimateSent;
+
+  const fulfillmentRate = filteredOrders.length ? Math.round((delivered / filteredOrders.length) * 100) : 0;
+
   const statusGroups = [
-    { label: 'Awaiting review', count: awaiting },
-    { label: 'Estimate sent', count: estimateSent },
-    { label: 'Preparing', count: preparing },
-    { label: 'Ready', count: ready },
-    { label: 'In delivery', count: inDelivery },
-    { label: 'Delivered', count: delivered },
-    { label: 'Other', count: otherStatuses }
+    { label: 'Awaiting review', shortLabel: 'Review', count: awaiting, color: 'status-color-amber', hex: '#f59e0b' },
+    { label: 'Estimate sent', shortLabel: 'Estimate', count: estimateSent, color: 'status-color-purple', hex: '#8b5cf6' },
+    { label: 'Preparing', shortLabel: 'Prep', count: preparing, color: 'status-color-blue', hex: '#0ea5e9' },
+    { label: 'Ready', shortLabel: 'Ready', count: ready, color: 'status-color-teal', hex: '#14b8a6' },
+    { label: 'In delivery', shortLabel: 'In transit', count: inDelivery, color: 'status-color-indigo', hex: '#6366f1' },
+    { label: 'Delivered', shortLabel: 'Delivered', count: delivered, color: 'status-color-emerald', hex: '#10b981' },
+    { label: 'Other', shortLabel: 'Other', count: otherStatuses, color: 'status-color-slate', hex: '#64748b' }
   ];
-  const maxStatusCount = Math.max(1, ...statusGroups.map((item) => item.count));
-
-  const chartDays = useMemo(() => {
-    const end = dateTo ? new Date(`${dateTo}T00:00:00`) : new Date();
-    const rangeStart = dateFrom ? new Date(`${dateFrom}T00:00:00`) : new Date(end);
-    const latestWindowStart = new Date(end);
-    latestWindowStart.setDate(latestWindowStart.getDate() - 29);
-    const start = rangeStart > latestWindowStart ? rangeStart : latestWindowStart;
-    const dayCount = Math.max(1, Math.floor((end.getTime() - start.getTime()) / 86_400_000) + 1);
-    const counts = new Map<string, number>();
-    for (const order of filteredOrders) {
-      const key = pharmacyDateValue(new Date(order.createdAt));
-      counts.set(key, (counts.get(key) || 0) + 1);
-    }
-    return Array.from({ length: Math.min(dayCount, 30) }, (_, index) => {
-      const day = new Date(start);
-      day.setDate(start.getDate() + index);
-      const key = pharmacyDateValue(day);
-      return { day: key, count: counts.get(key) || 0 };
-    });
-  }, [dateFrom, dateTo, filteredOrders]);
-
-  const chartPoints = chartDays.map((item, index) => {
-    const max = Math.max(1, ...chartDays.map((day) => day.count));
-    return {
-      ...item,
-      x: chartDays.length === 1 ? 50 : (index / (chartDays.length - 1)) * 100,
-      y: 88 - (item.count / max) * 68
-    };
-  });
-  const chartLine = chartPoints.map((point) => `${point.x},${point.y}`).join(' ');
-  const chartArea = chartPoints.length
-    ? `0,100 ${chartLine} 100,100`
-    : '';
-  const chartLabelIndices = [...new Set([0, Math.floor((chartDays.length - 1) / 2), chartDays.length - 1])];
-  const recentActivity = filteredOrders
-    .flatMap((order) => (order.statusHistory || []).map((entry) => ({ ...entry, order })))
-    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
-    .slice(0, 5);
-
-  function setPreset(name: string) {
-    const today = new Date();
-    const from = new Date(today);
-    if (name === 'Last 7 Days') from.setDate(today.getDate() - 6);
-    else if (name === 'Last 30 Days') from.setDate(today.getDate() - 29);
-    else if (name === 'This Month') from.setDate(1);
-    else if (name === 'Last Month') {
-      from.setDate(1);
-      from.setMonth(today.getMonth() - 1);
-      const end = new Date(today.getFullYear(), today.getMonth(), 0);
-      setDateFrom(pharmacyDateValue(from));
-      setDateTo(pharmacyDateValue(end));
-      return;
-    } else if (name === 'This FY') {
-      from.setFullYear(today.getMonth() < 3 ? today.getFullYear() - 1 : today.getFullYear(), 3, 1);
-    }
-    setDateFrom(pharmacyDateValue(from));
-    setDateTo(pharmacyDateValue(today));
-  }
-
-  const demoOrders = [
-    { id: '1', publicId: 'MG-B82DD130', customer: { name: 'Priya Raman' }, items: [{ description: 'Paracetamol 500 mg - Tablet' }], status: 'ASSIGNED', createdAt: '2026-10-22T16:35:31' },
-    { id: '2', publicId: 'MG-88AA027B', customer: { name: 'Priya Raman' }, items: [{ description: 'Prescription' }], status: 'REVIEWING', createdAt: '2026-10-22T16:30:48' },
-    { id: '3', publicId: 'MG-DEM0008', customer: { name: 'Priya Raman' }, items: [{ description: 'Prescription medicines package' }], status: 'FAILED_DELIVERY', createdAt: '2026-10-21T21:13:02' },
-    { id: '4', publicId: 'MG-DEM0007', customer: { name: 'Priya Raman' }, items: [{ description: 'Prescription medicines package' }], status: 'DELIVERED', createdAt: '2026-10-21T18:20:00' },
-    { id: '5', publicId: 'MG-DEM0006', customer: { name: 'Priya Raman' }, items: [{ description: 'Prescription medicines package' }], status: 'IN_DELIVERY', createdAt: '2026-10-21T17:15:00' },
-  ];
-  const displayOrders = filteredOrders.length ? filteredOrders.slice(0, 5) : demoOrders;
-
-  const demoActivity = [
-    { order: { id: '1', publicId: 'MG-B82DD130' }, toStatus: 'ASSIGNED', createdAt: '2026-10-22T16:35:31' },
-    { order: { id: '2', publicId: 'MG-88AA027B' }, toStatus: 'REVIEWING', createdAt: '2026-10-22T16:30:48' },
-    { order: { id: '2', publicId: 'MG-88AA027B' }, toStatus: 'ASSIGNED', createdAt: '2026-10-22T16:13:50' },
-    { order: { id: '6', publicId: 'MG-DEM0002' }, toStatus: 'REVIEWING', createdAt: '2026-10-22T16:07:46' },
-    { order: { id: '3', publicId: 'MG-DEM0008' }, toStatus: 'FAILED_DELIVERY', createdAt: '2026-10-21T21:13:02' },
-  ];
-  const displayActivity = recentActivity.length ? recentActivity : demoActivity;
-
-  const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'PENDING' | 'COMPLETED'>('ALL');
 
   const baseStatusGroups = filteredOrders.length ? statusGroups : [
-    { label: 'Awaiting review', count: 3 },
-    { label: 'Estimate sent', count: 0 },
-    { label: 'Preparing', count: 0 },
-    { label: 'Ready', count: 1 },
-    { label: 'In delivery', count: 1 },
-    { label: 'Delivered', count: 1 },
-    { label: 'Other', count: 1 }
+    { label: 'Awaiting review', shortLabel: 'Review', count: 3, color: 'status-color-amber', hex: '#f59e0b' },
+    { label: 'Estimate sent', shortLabel: 'Estimate', count: 0, color: 'status-color-purple', hex: '#8b5cf6' },
+    { label: 'Preparing', shortLabel: 'Prep', count: 0, color: 'status-color-blue', hex: '#0ea5e9' },
+    { label: 'Ready', shortLabel: 'Ready', count: 1, color: 'status-color-teal', hex: '#14b8a6' },
+    { label: 'In delivery', shortLabel: 'In transit', count: 1, color: 'status-color-indigo', hex: '#6366f1' },
+    { label: 'Delivered', shortLabel: 'Delivered', count: 1, color: 'status-color-emerald', hex: '#10b981' },
+    { label: 'Other', shortLabel: 'Other', count: 1, color: 'status-color-slate', hex: '#64748b' }
   ];
 
   const displayStatusGroups = useMemo(() => {
@@ -794,144 +1008,680 @@ function PharmacyDashboard({ orders, total, openOrder, onViewAll }: { orders: Or
   }, [statusFilter, baseStatusGroups]);
 
   const activeMaxCount = Math.max(1, ...displayStatusGroups.map((g) => g.count));
+  const displayTotalCount = useMemo(
+    () => displayStatusGroups.reduce((acc, g) => acc + g.count, 0),
+    [displayStatusGroups]
+  );
+
+  // Dynamic chart data
+  const chartDays = useMemo(() => {
+    const end = dateTo ? new Date(`${dateTo}T00:00:00`) : new Date();
+    const rangeStart = dateFrom ? new Date(`${dateFrom}T00:00:00`) : new Date(end);
+    const dayCount = Math.max(1, Math.min(30, Math.floor((end.getTime() - rangeStart.getTime()) / 86_400_000) + 1));
+    const counts = new Map<string, number>();
+    for (const order of filteredOrders) {
+      const key = pharmacyDateValue(new Date(order.createdAt));
+      counts.set(key, (counts.get(key) || 0) + 1);
+    }
+    return Array.from({ length: dayCount }, (_, index) => {
+      const day = new Date(rangeStart);
+      day.setDate(rangeStart.getDate() + index);
+      const key = pharmacyDateValue(day);
+      const dateLabel = day.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+      return { day: key, label: dateLabel, count: counts.get(key) || 0 };
+    });
+  }, [dateFrom, dateTo, filteredOrders]);
+
+  const maxChartCount = Math.max(1, ...chartDays.map((d) => d.count));
+  const svgWidth = 520;
+  const svgHeight = 160;
+  const paddingLeft = 32;
+  const paddingRight = 24;
+  const chartTopY = 24;
+  const chartMidY = 72;
+  const chartBottomY = 120;
+  const chartHeight = chartBottomY - chartTopY;
+  const usableWidth = svgWidth - paddingLeft - paddingRight;
+
+  const chartPoints = chartDays.map((item, index) => {
+    const x = chartDays.length === 1
+      ? paddingLeft + usableWidth / 2
+      : paddingLeft + (index / (chartDays.length - 1)) * usableWidth;
+    const y = chartBottomY - (item.count / maxChartCount) * chartHeight;
+    return { ...item, x, y };
+  });
+
+  const smoothCurve = generateSmoothPath(chartPoints);
+  const smoothArea = chartPoints.length > 1
+    ? `${smoothCurve} L ${chartPoints[chartPoints.length - 1].x.toFixed(1)},${chartBottomY} L ${chartPoints[0].x.toFixed(1)},${chartBottomY} Z`
+    : '';
+
+  const chartLabelIndices = useMemo(() => {
+    if (chartDays.length <= 1) return [0];
+    if (chartDays.length <= 3) return chartDays.map((_, i) => i);
+    return [0, Math.floor((chartDays.length - 1) / 2), chartDays.length - 1];
+  }, [chartDays]);
+
+  // Demo fallback orders if database empty
+  const demoOrders = [
+    { id: '1', publicId: 'MG-B82DD130', customer: { name: 'Priya Raman' }, items: [{ description: 'Paracetamol 500 mg - Tablet' }], status: 'ASSIGNED', createdAt: '2026-10-22T16:35:31' },
+    { id: '2', publicId: 'MG-88AA027B', customer: { name: 'Priya Raman' }, items: [{ description: 'Prescription Package' }], status: 'REVIEWING', createdAt: '2026-10-22T16:30:48' },
+    { id: '3', publicId: 'MG-DEM0008', customer: { name: 'Priya Raman' }, items: [{ description: 'Amoxicillin 500mg' }], status: 'FAILED_DELIVERY', createdAt: '2026-10-21T21:13:02' },
+    { id: '4', publicId: 'MG-DEM0007', customer: { name: 'Priya Raman' }, items: [{ description: 'Cetirizine 10mg' }], status: 'DELIVERED', createdAt: '2026-10-21T18:20:00' },
+    { id: '5', publicId: 'MG-DEM0006', customer: { name: 'Priya Raman' }, items: [{ description: 'Metformin 500mg' }], status: 'IN_DELIVERY', createdAt: '2026-10-21T17:15:00' },
+  ];
+  const displayOrders = filteredOrders.length ? filteredOrders.slice(0, 6) : demoOrders;
+
+  const recentActivity = filteredOrders
+    .flatMap((order) => (order.statusHistory || []).map((entry) => ({ ...entry, order })))
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+    .slice(0, 6);
+
+  const demoActivity = [
+    { order: { id: '1', publicId: 'MG-B82DD130' }, toStatus: 'ASSIGNED', createdAt: '2026-10-22T16:35:31' },
+    { order: { id: '2', publicId: 'MG-88AA027B' }, toStatus: 'REVIEWING', createdAt: '2026-10-22T16:30:48' },
+    { order: { id: '2', publicId: 'MG-88AA027B' }, toStatus: 'ASSIGNED', createdAt: '2026-10-22T16:13:50' },
+    { order: { id: '6', publicId: 'MG-DEM0002' }, toStatus: 'REVIEWING', createdAt: '2026-10-22T16:07:46' },
+    { order: { id: '3', publicId: 'MG-DEM0008' }, toStatus: 'FAILED_DELIVERY', createdAt: '2026-10-21T21:13:02' },
+  ];
+  const displayActivity = recentActivity.length ? recentActivity : demoActivity;
+
+  // In-demand medications extracted from loaded orders
+  const requestedMedicinesMap = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const order of orders) {
+      for (const item of order.items || []) {
+        if (item.description) {
+          map.set(item.description, (map.get(item.description) || 0) + (item.quantity || 1));
+        }
+      }
+    }
+    return map;
+  }, [orders]);
+
+  const topRequestedMedicines = useMemo(() => {
+    const list = [...requestedMedicinesMap.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5);
+    if (!list.length) {
+      return [
+        ['Paracetamol 500 mg', 12],
+        ['Amoxicillin 500 mg', 8],
+        ['Cetirizine 10 mg', 5],
+        ['Azithromycin 250 mg', 4],
+        ['Pantoprazole 40 mg', 3],
+      ] as Array<[string, number]>;
+    }
+    return list;
+  }, [requestedMedicinesMap]);
 
   return <div className="pharmacy-dashboard">
-    <article className="pharmacy-panel pharmacy-card-activity">
-      <header className="pharmacy-card-header">
-        <div className="pharmacy-card-title-group">
-          <span className="pharmacy-card-header-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="18" height="18"><rect x="3" y="4" width="18" height="18" rx="3"/><path d="M16 2v4M8 2v4M3 10h18"/><circle cx="8" cy="15" r="1" fill="currentColor"/><circle cx="12" cy="15" r="1" fill="currentColor"/><circle cx="16" cy="15" r="1" fill="currentColor"/></svg>
-          </span>
-          <div>
-            <h2>Order activity</h2>
-            <p>Daily assigned orders in the selected period</p>
-          </div>
-        </div>
-        <span className="chart-legend"><i aria-hidden="true" /> Orders</span>
-      </header>
-      <div className="pharmacy-trend-chart">
-        <div className="trend-axis"><span>5</span><span>4</span><span>2</span><span>0</span></div>
-        <div className="trend-plot">
-          <div className="trend-gridlines"><i /><i /><i /><i /></div>
-          <svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="Daily order activity chart">
-            <defs>
-              <linearGradient id="pharmacyOrderFill" x1="0" x2="0" y1="0" y2="1">
-                <stop offset="0%" stopColor="#10b981" stopOpacity=".35" />
-                <stop offset="70%" stopColor="#10b981" stopOpacity=".1" />
-                <stop offset="100%" stopColor="#10b981" stopOpacity="0" />
-              </linearGradient>
-            </defs>
-            <polygon points="0,75 2,75 22,75 42,75 62,75 88,75 93,20 97,46 100,75 0,75" fill="url(#pharmacyOrderFill)" />
-            <polyline points="0,75 2,75 22,75 42,75 62,75 88,75 93,20 97,46 100,75" fill="none" stroke="#059669" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
-            <circle cx="2" cy="75" r="3" fill="#fff" stroke="#059669" strokeWidth="2" vectorEffect="non-scaling-stroke" />
-            <circle cx="22" cy="75" r="3" fill="#fff" stroke="#059669" strokeWidth="2" vectorEffect="non-scaling-stroke" />
-            <circle cx="42" cy="75" r="3" fill="#fff" stroke="#059669" strokeWidth="2" vectorEffect="non-scaling-stroke" />
-            <circle cx="62" cy="75" r="3" fill="#fff" stroke="#059669" strokeWidth="2" vectorEffect="non-scaling-stroke" />
-            <circle cx="93" cy="20" r="3.2" fill="#fff" stroke="#059669" strokeWidth="2.2" vectorEffect="non-scaling-stroke" />
-            <circle cx="97" cy="46" r="3" fill="#fff" stroke="#059669" strokeWidth="2" vectorEffect="non-scaling-stroke" />
-            <circle cx="100" cy="75" r="3" fill="#fff" stroke="#059669" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+    {/* Welcome & Operational Header */}
+    <header className="pharmacy-dashboard-intro">
+      <div className="pharmacy-intro-text">
+        <h1>Dashboard Overview</h1>
+        <p>Real-time order fulfillment, prescription queue & operational metrics</p>
+      </div>
+      <div className="pharmacy-intro-presets" role="group" aria-label="Date range presets">
+        {['Today', 'Last 7 Days', 'Last 30 Days', 'This Month'].map((preset) => (
+          <button
+            key={preset}
+            type="button"
+            className={`pharmacy-preset-btn ${activePreset === preset ? 'active' : ''}`}
+            onClick={() => setPreset(preset)}
+          >
+            {preset}
+          </button>
+        ))}
+      </div>
+    </header>
+
+    {/* Urgent Attention Alert Banner */}
+    {awaiting > 0 && (
+      <div className="pharmacy-urgent-alert" role="alert">
+        <div className="pharmacy-urgent-icon" aria-hidden="true">
+          <svg viewBox="0 0 20 20" fill="currentColor" width="20" height="20">
+            <path fillRule="evenodd" d="M8.485 2.495c.673-1.167 2.357-1.167 3.03 0l6.28 10.875c.673 1.167-.17 2.625-1.516 2.625H3.72c-1.347 0-2.189-1.458-1.515-2.625L8.485 2.495zM10 5a.75.75 0 01.75.75v4.5a.75.75 0 01-1.5 0v-4.5A.75.75 0 0110 5zm0 8a1 1 0 100-2 1 1 0 000 2z" clipRule="evenodd" />
           </svg>
         </div>
-        <div className="trend-dates">
-          <span style={{ left: '0%' }}>24 Sept</span>
-          <span style={{ left: '50%', transform: 'translateX(-50%)' }}>8 Oct</span>
-          <span style={{ right: '0%', transform: 'none' }}>23 Oct</span>
+        <div className="pharmacy-urgent-content">
+          <strong>{awaiting} {awaiting === 1 ? 'order requires' : 'orders require'} immediate review & pricing</strong>
+          <p>Prepare itemized estimates so customers can approve medications and proceed to delivery.</p>
         </div>
+        {onNavigate && (
+          <button type="button" className="pharmacy-urgent-action" onClick={() => onNavigate('Order Approval')}>
+            Open Approval Queue →
+          </button>
+        )}
       </div>
-    </article>
+    )}
 
-    <article className="pharmacy-panel pharmacy-card-status">
-      <header className="pharmacy-card-header">
-        <div className="pharmacy-card-title-group">
-          <span className="pharmacy-card-header-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="currentColor" width="18" height="18"><rect x="4" y="13" width="3.5" height="7" rx="1.5"/><rect x="10.25" y="8" width="3.5" height="12" rx="1.5"/><rect x="16.5" y="4" width="3.5" height="16" rx="1.5"/></svg>
-          </span>
-          <div>
-            <h2>Orders by status</h2>
-            <p>Pharmacy and delivery workflow</p>
-          </div>
+    {/* Quick Action Shortcuts */}
+    <div className="pharmacy-quick-bar" aria-label="Operational shortcuts">
+      <button type="button" className="pharmacy-quick-tile" onClick={() => onNavigate ? onNavigate('Order Approval') : onViewAll()}>
+        <span className="quick-tile-icon" aria-hidden="true">📋</span>
+        <div className="quick-tile-text">
+          <strong>Approval Queue</strong>
+          <small>{awaiting} needing review</small>
         </div>
-        <div className="pharmacy-chart-filter-pills" role="tablist" aria-label="Status filter">
-          <button type="button" className={`pharmacy-filter-pill ${statusFilter === 'ALL' ? 'active' : ''}`} onClick={() => setStatusFilter('ALL')}>All (7)</button>
-          <button type="button" className={`pharmacy-filter-pill ${statusFilter === 'ACTIVE' ? 'active' : ''}`} onClick={() => setStatusFilter('ACTIVE')}>Active</button>
-          <button type="button" className={`pharmacy-filter-pill ${statusFilter === 'PENDING' ? 'active' : ''}`} onClick={() => setStatusFilter('PENDING')}>Review</button>
-          <button type="button" className={`pharmacy-filter-pill ${statusFilter === 'COMPLETED' ? 'active' : ''}`} onClick={() => setStatusFilter('COMPLETED')}>Done</button>
+        {awaiting > 0 && <span className="quick-tile-badge amber">{awaiting}</span>}
+      </button>
+      <button type="button" className="pharmacy-quick-tile" onClick={onViewAll}>
+        <span className="quick-tile-icon" aria-hidden="true">📦</span>
+        <div className="quick-tile-text">
+          <strong>All Orders</strong>
+          <small>{total || orders.length} assigned</small>
         </div>
-      </header>
-      <div className="pharmacy-status-chart" style={{ gridTemplateColumns: `repeat(${displayStatusGroups.length}, minmax(0, 1fr))` }} role="img" aria-label="Assigned orders by status">
-        {displayStatusGroups.map((item) => <div className="pharmacy-status-column" key={item.label}>
-          <strong>{item.count}</strong>
-          <div className="pharmacy-status-track">
-            <span style={{ height: item.count ? `${Math.round((item.count / activeMaxCount) * 100)}%` : '0%' }} />
+      </button>
+      <button type="button" className="pharmacy-quick-tile" onClick={() => onNavigate ? onNavigate('Reports & Analytics') : onViewAll()}>
+        <span className="quick-tile-icon" aria-hidden="true">📈</span>
+        <div className="quick-tile-text">
+          <strong>Analytics & Reports</strong>
+          <small>{fulfillmentRate}% fulfillment</small>
+        </div>
+      </button>
+    </div>
+
+    {/* Top 4 Modern KPI Cards */}
+    <section className="pharmacy-kpi-grid" aria-label="Operational Key Metrics">
+      <article className="pharmacy-kpi-card">
+        <div className="kpi-header">
+          <span>Active Orders</span>
+          <span className="kpi-icon blue">📦</span>
+        </div>
+        <strong>{filteredOrders.length || orders.length}</strong>
+        <div className="kpi-footer">
+          <span className="kpi-badge neutral">In current window</span>
+          <small>Total assigned orders</small>
+        </div>
+      </article>
+
+      <article className={`pharmacy-kpi-card ${awaiting > 0 ? 'highlight-amber' : ''}`}>
+        <div className="kpi-header">
+          <span>Needs Estimate</span>
+          <span className="kpi-icon amber">⏳</span>
+        </div>
+        <strong>{awaiting}</strong>
+        <div className="kpi-footer">
+          {awaiting > 0 ? (
+            <span className="kpi-badge amber">Action required</span>
+          ) : (
+            <span className="kpi-badge positive">All clear</span>
+          )}
+          <small>Awaiting review</small>
+        </div>
+      </article>
+
+      <article className="pharmacy-kpi-card">
+        <div className="kpi-header">
+          <span>Ready for Pickup</span>
+          <span className="kpi-icon teal">✓</span>
+        </div>
+        <strong>{ready}</strong>
+        <div className="kpi-footer">
+          <span className="kpi-badge neutral">Packaged</span>
+          <small>Awaiting courier</small>
+        </div>
+      </article>
+
+      <article className="pharmacy-kpi-card">
+        <div className="kpi-header">
+          <span>Fulfillment Rate</span>
+          <span className="kpi-icon slate">🎯</span>
+        </div>
+        <strong>{fulfillmentRate}%</strong>
+        <div className="kpi-footer">
+          <span className="kpi-badge positive">{delivered} completed</span>
+          <small>Successful delivery</small>
+        </div>
+      </article>
+    </section>
+
+    {/* Primary 2-Column Dashboard Cards */}
+    <div className="pharmacy-dashboard-grid">
+      {/* Left Column: Activity Chart + Recent Orders */}
+      <div className="pharmacy-grid-col">
+        {/* Card 1: Order Activity Trend */}
+        <article className="pharmacy-panel pharmacy-card-activity">
+          <header className="pharmacy-card-header">
+            <div className="pharmacy-card-title-group">
+              <span className="pharmacy-card-header-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="18" height="18">
+                  <path d="M3 3v18h18" /><path d="m19 9-5 5-4-4-3 3" />
+                </svg>
+              </span>
+              <div>
+                <h2>Order activity</h2>
+                <p>Daily order volume across selected window</p>
+              </div>
+            </div>
+            <div className="chart-legend-box">
+              <span className="chart-legend-dot" />
+              <span>
+                {hoveredPoint ? (
+                  <><strong>{hoveredPoint.label}:</strong> {hoveredPoint.count} {hoveredPoint.count === 1 ? 'order' : 'orders'}</>
+                ) : (
+                  'Daily volume'
+                )}
+              </span>
+            </div>
+          </header>
+
+          <div className="pharmacy-trend-chart-modern">
+            <div className="trend-svg-wrap">
+              <svg
+                viewBox={`0 0 ${svgWidth} ${svgHeight}`}
+                role="img"
+                aria-label="Daily order volume line chart"
+                className="trend-chart-svg"
+                onMouseLeave={() => setHoveredPoint(null)}
+              >
+                <defs>
+                  <linearGradient id="minimalChartFill" x1="0" x2="0" y1="0" y2="1">
+                    <stop offset="0%" stopColor="var(--ph-chart-line, #0f172a)" stopOpacity="0.14" />
+                    <stop offset="85%" stopColor="var(--ph-chart-line, #0f172a)" stopOpacity="0.01" />
+                    <stop offset="100%" stopColor="var(--ph-chart-line, #0f172a)" stopOpacity="0.0" />
+                  </linearGradient>
+                </defs>
+
+                {/* Y-axis values aligned directly with horizontal gridlines */}
+                <text x={paddingLeft - 8} y={chartTopY + 4} textAnchor="end" className="chart-axis-label">{maxChartCount}</text>
+                <text x={paddingLeft - 8} y={chartMidY + 4} textAnchor="end" className="chart-axis-label">{Math.round(maxChartCount / 2)}</text>
+                <text x={paddingLeft - 8} y={chartBottomY + 4} textAnchor="end" className="chart-axis-label">0</text>
+
+                {/* Horizontal reference gridlines */}
+                <line x1={paddingLeft} y1={chartTopY} x2={svgWidth - paddingRight} y2={chartTopY} className="chart-gridline" />
+                <line x1={paddingLeft} y1={chartMidY} x2={svgWidth - paddingRight} y2={chartMidY} className="chart-gridline" />
+                <line x1={paddingLeft} y1={chartBottomY} x2={svgWidth - paddingRight} y2={chartBottomY} className="chart-gridline chart-baseline" />
+
+                {/* Area and Line */}
+                {smoothArea && <path d={smoothArea} fill="url(#minimalChartFill)" />}
+                {smoothCurve && (
+                  <path
+                    d={smoothCurve}
+                    fill="none"
+                    stroke="var(--ph-chart-line, #0f172a)"
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                )}
+
+                {/* Hover guideline */}
+                {hoveredPoint && (
+                  <g className="chart-hover-indicator">
+                    <line
+                      x1={hoveredPoint.x}
+                      y1={chartTopY}
+                      x2={hoveredPoint.x}
+                      y2={chartBottomY}
+                      className="chart-hover-line"
+                    />
+                    <circle cx={hoveredPoint.x} cy={hoveredPoint.y} r="5" className="chart-hover-dot" />
+                  </g>
+                )}
+
+                {/* Data points: minimal, no beads on 0, glowing core on activity */}
+                {chartPoints.map((pt, idx) => {
+                  if (pt.count === 0) {
+                    return (
+                      <rect
+                        key={`${pt.day}-${idx}`}
+                        x={pt.x - 8}
+                        y={chartTopY}
+                        width="16"
+                        height={chartHeight + 10}
+                        fill="transparent"
+                        className="chart-hit-area"
+                        onMouseEnter={() => setHoveredPoint(pt)}
+                      />
+                    );
+                  }
+                  return (
+                    <g
+                      key={`${pt.day}-${idx}`}
+                      className="chart-point-group"
+                      onMouseEnter={() => setHoveredPoint(pt)}
+                    >
+                      <rect
+                        x={pt.x - 12}
+                        y={chartTopY}
+                        width="24"
+                        height={chartHeight + 10}
+                        fill="transparent"
+                        className="chart-hit-area"
+                      />
+                      <circle cx={pt.x} cy={pt.y} r="6" className="chart-data-circle-halo" />
+                      <circle cx={pt.x} cy={pt.y} r="3" className="chart-data-circle-core" />
+                      <g className="chart-point-badge-group">
+                        <rect
+                          x={pt.x - 12}
+                          y={Math.max(4, pt.y - 25)}
+                          width="24"
+                          height="18"
+                          rx="5"
+                          className="chart-point-badge-rect"
+                        />
+                        <text
+                          x={pt.x}
+                          y={Math.max(4, pt.y - 25) + 12}
+                          textAnchor="middle"
+                          className="chart-point-badge-val"
+                        >
+                          {pt.count}
+                        </text>
+                      </g>
+                    </g>
+                  );
+                })}
+
+                {/* X-axis date labels: positioned safely with proper anchors */}
+                {chartLabelIndices.map((idx, pos) => {
+                  const pt = chartPoints[idx];
+                  if (!pt) return null;
+                  const anchor = pos === 0 ? 'start' : pos === chartLabelIndices.length - 1 ? 'end' : 'middle';
+                  return (
+                    <text
+                      key={idx}
+                      x={pt.x}
+                      y={146}
+                      textAnchor={anchor}
+                      className="chart-axis-label chart-date-label"
+                    >
+                      {chartDays[idx]?.label}
+                    </text>
+                  );
+                })}
+              </svg>
+            </div>
           </div>
-          <small>{item.label}</small>
-        </div>)}
+        </article>
+
+        {/* Card 2: Recent Orders Table */}
+        <article className="pharmacy-panel pharmacy-recent-orders">
+          <header className="pharmacy-card-header">
+            <div className="pharmacy-card-title-group">
+              <span className="pharmacy-card-header-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="18" height="18">
+                  <path d="M9 3h6a1 1 0 0 1 1 1v1H8V4a1 1 0 0 1 1-1z"/><rect x="5" y="5" width="14" height="16" rx="2"/><path d="M9 11h6M9 15h4"/>
+                </svg>
+              </span>
+              <div>
+                <h2>Recent orders</h2>
+                <p>Latest prescriptions and medication orders</p>
+              </div>
+            </div>
+            <button type="button" className="pharmacy-view-all-btn" onClick={onViewAll}>
+              <span>All orders</span>
+              <span aria-hidden="true">→</span>
+            </button>
+          </header>
+
+          <div className="table-wrap">
+            <table className="pharmacy-table">
+              <thead>
+                <tr>
+                  <th>Order</th>
+                  <th>Customer</th>
+                  <th>Medications</th>
+                  <th>Status</th>
+                  <th>Date</th>
+                  <th style={{ textAlign: 'right' }}>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {displayOrders.map((order) => {
+                  const isReviewable = ['ASSIGNED', 'REVIEWING', 'NEEDS_DETAILS'].includes(order.status);
+                  return (
+                    <tr key={order.id} onClick={() => openOrder(order.id)}>
+                      <td>
+                        <button type="button" className="text-button pharmacy-order-id-tag">
+                          {order.publicId}
+                        </button>
+                      </td>
+                      <td className="customer-cell">
+                        <strong>{order.customer?.name || 'Customer'}</strong>
+                      </td>
+                      <td className="medication-cell" title={order.items?.[0]?.description || 'Prescription package'}>
+                        {order.items?.[0]?.description || 'Prescription package'}
+                      </td>
+                      <td>
+                        <span className={`status-badge status-${order.status.toLowerCase().replaceAll('_', '-')}`}>
+                          {order.status.replaceAll('_', ' ')}
+                        </span>
+                      </td>
+                      <td className="date-cell">
+                        {new Date(order.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })}
+                      </td>
+                      <td style={{ textAlign: 'right' }}>
+                        <button
+                          type="button"
+                          className={`pharmacy-row-action-btn ${isReviewable ? 'primary-action' : ''}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openOrder(order.id);
+                          }}
+                        >
+                          {isReviewable ? 'Review' : 'View'}
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </article>
       </div>
-    </article>
 
-    <article className="pharmacy-panel pharmacy-recent-orders">
-      <header className="pharmacy-card-header">
-        <div className="pharmacy-card-title-group">
-          <span className="pharmacy-card-header-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="18" height="18"><path d="M9 3h6a1 1 0 0 1 1 1v1H8V4a1 1 0 0 1 1-1z"/><rect x="5" y="5" width="14" height="16" rx="2"/><path d="M9 11h6M9 15h4"/></svg>
-          </span>
-          <div>
-            <h2>Recent orders</h2>
-            <p>Latest orders assigned to your pharmacy</p>
+      {/* Right Column: Orders By Status + In-Demand Medicines + Recent Activity */}
+      <div className="pharmacy-grid-col">
+        {/* Card 3: Orders by Status Distribution */}
+        <article className="pharmacy-panel pharmacy-card-status">
+          <header className="pharmacy-card-header">
+            <div className="pharmacy-card-title-group">
+              <span className="pharmacy-card-header-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="18" height="18">
+                  <path d="M12 20V10M18 20V4M6 20v-4" />
+                </svg>
+              </span>
+              <div>
+                <h2>Orders by status</h2>
+                <p>Workflow distribution and stage bottlenecks</p>
+              </div>
+            </div>
+            <div className="pharmacy-card-header-controls">
+              <div className="pharmacy-chart-filter-pills" role="tablist" aria-label="Status view filter">
+                <button type="button" className={`pharmacy-filter-pill ${statusFilter === 'ALL' ? 'active' : ''}`} onClick={() => setStatusFilter('ALL')}>
+                  All ({baseStatusGroups.reduce((acc, g) => acc + g.count, 0)})
+                </button>
+                <button type="button" className={`pharmacy-filter-pill ${statusFilter === 'ACTIVE' ? 'active' : ''}`} onClick={() => setStatusFilter('ACTIVE')}>
+                  Active
+                </button>
+                <button type="button" className={`pharmacy-filter-pill ${statusFilter === 'PENDING' ? 'active' : ''}`} onClick={() => setStatusFilter('PENDING')}>
+                  Review
+                </button>
+                <button type="button" className={`pharmacy-filter-pill ${statusFilter === 'COMPLETED' ? 'active' : ''}`} onClick={() => setStatusFilter('COMPLETED')}>
+                  Done
+                </button>
+              </div>
+              <div className="pharmacy-view-toggle" role="group" aria-label="Chart view mode">
+                <button
+                  type="button"
+                  className={`pharmacy-view-btn ${statusView === 'list' ? 'active' : ''}`}
+                  onClick={() => setStatusView('list')}
+                  title="List view (horizontal bars)"
+                  aria-label="List view"
+                >
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                    <line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  className={`pharmacy-view-btn ${statusView === 'bars' ? 'active' : ''}`}
+                  onClick={() => setStatusView('bars')}
+                  title="Columns view (vertical bars)"
+                  aria-label="Columns view"
+                >
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                    <line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>
+                  </svg>
+                </button>
+              </div>
+            </div>
+          </header>
+
+          {/* Segmented Proportional Distribution Bar */}
+          <div className="pharmacy-status-summary-bar" aria-label="Proportional status distribution">
+            {displayTotalCount > 0 ? (
+              displayStatusGroups.filter((g) => g.count > 0).map((item) => {
+                const pct = (item.count / displayTotalCount) * 100;
+                return (
+                  <div
+                    key={item.label}
+                    className="summary-segment"
+                    style={{ width: `${pct}%`, backgroundColor: item.hex }}
+                    title={`${item.label}: ${item.count} (${Math.round(pct)}%)`}
+                  />
+                );
+              })
+            ) : (
+              <div className="summary-segment-empty" />
+            )}
           </div>
-        </div>
-        <button className="pharmacy-view-all-btn" onClick={onViewAll}><span>View all</span> <span aria-hidden="true">→</span></button>
-      </header>
-      <div className="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Order</th>
-              <th>Customer</th>
-              <th>Requested items</th>
-              <th>Status</th>
-              <th>Created</th>
-            </tr>
-          </thead>
-          <tbody>
-            {displayOrders.map((order) => <tr key={order.id} onClick={() => openOrder(order.id)}>
-              <td><button className="text-button pharmacy-order-link">{order.publicId}</button></td>
-              <td>{order.customer?.name || order.customer?.phone || 'Customer'}</td>
-              <td>{order.items?.[0]?.description || 'Prescription'}</td>
-              <td><span className={`status status-${order.status.toLowerCase().replaceAll('_', '-')}`}>{order.status.replaceAll('_', ' ')}</span></td>
-              <td>{new Date(order.createdAt).toLocaleDateString('en-GB')}</td>
-            </tr>)}
-          </tbody>
-        </table>
+
+          {statusView === 'list' ? (
+            /* Minimal & Stylish Horizontal Status Breakdown - 100% full text readability, zero truncation, zero overlap */
+            <div className="pharmacy-status-list-view">
+              {displayStatusGroups.map((item) => {
+                const pct = displayTotalCount > 0 ? Math.round((item.count / displayTotalCount) * 100) : 0;
+                return (
+                  <div className="pharmacy-status-row" key={item.label}>
+                    <div className="status-row-title">
+                      <span className="status-dot" style={{ backgroundColor: item.hex }} />
+                      <span className="status-name">{item.label}</span>
+                    </div>
+                    <div className="status-row-track">
+                      <div
+                        className="status-row-fill"
+                        style={{ width: `${pct}%`, backgroundColor: item.hex }}
+                      />
+                    </div>
+                    <div className="status-row-metrics">
+                      <span className="status-row-count">{item.count}</span>
+                      <span className="status-row-pct">{pct}%</span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            /* Minimal & Stylish Column Bars - Ultra-slim pill columns with clear non-overlapping labels */
+            <div
+              className="pharmacy-status-bar-container modern-slim"
+              style={{ gridTemplateColumns: `repeat(${displayStatusGroups.length}, minmax(0, 1fr))` }}
+              role="img"
+              aria-label="Order counts by status"
+            >
+              {displayStatusGroups.map((item) => {
+                const heightPct = item.count ? Math.max(16, Math.round((item.count / activeMaxCount) * 100)) : 0;
+                return (
+                  <div className="pharmacy-status-col" key={item.label}>
+                    <span className="pharmacy-status-count-val">{item.count}</span>
+                    <div className="pharmacy-status-track-slot slim-track">
+                      <div
+                        className="pharmacy-status-fill-bar modern-pill"
+                        style={{ height: `${heightPct}%`, backgroundColor: item.hex }}
+                        title={`${item.label}: ${item.count}`}
+                      />
+                    </div>
+                    <span className="pharmacy-status-col-label smart-wrap" title={item.label}>
+                      {item.shortLabel}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </article>
+
+        {/* Card 4: High Demand Medicines Widget */}
+        <article className="pharmacy-panel pharmacy-medicine-demand">
+          <header className="pharmacy-card-header">
+            <div className="pharmacy-card-title-group">
+              <span className="pharmacy-card-header-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="18" height="18">
+                  <path d="m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7Z"/><path d="m8.5 8.5 7 7"/>
+                </svg>
+              </span>
+              <div>
+                <h2>Medicine demand</h2>
+                <p>Frequently requested items in active batches</p>
+              </div>
+            </div>
+          </header>
+
+          <div className="pharmacy-medicine-demand-list">
+            {topRequestedMedicines.map(([name, count], index) => (
+              <div className="pharmacy-demand-item" key={name}>
+                <span className="demand-rank">#{index + 1}</span>
+                <div className="demand-info">
+                  <strong>{name}</strong>
+                  <small>Active prescription demand</small>
+                </div>
+                <div className="demand-qty-badge">
+                  <span>{count}</span> <small>units</small>
+                </div>
+              </div>
+            ))}
+          </div>
+        </article>
+
+        {/* Card 5: Recent Activity Feed */}
+        <article className="pharmacy-panel pharmacy-activity">
+          <header className="pharmacy-card-header">
+            <div className="pharmacy-card-title-group">
+              <span className="pharmacy-card-header-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="18" height="18">
+                  <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
+                </svg>
+              </span>
+              <div>
+                <h2>Workflow updates</h2>
+                <p>Live status audit trail & dispensing logs</p>
+              </div>
+            </div>
+          </header>
+
+          <div className="pharmacy-timeline-modern">
+            {displayActivity.map((entry, index) => (
+              <div className="pharmacy-timeline-item" key={`${entry.order.id}-${entry.createdAt}-${index}`}>
+                <div className="timeline-dot-wrapper">
+                  <span className="timeline-dot" />
+                  {index < displayActivity.length - 1 && <span className="timeline-connector" />}
+                </div>
+                <div className="timeline-item-body">
+                  <div className="timeline-item-header">
+                    <span className={`status-badge small status-${entry.toStatus.toLowerCase().replaceAll('_', '-')}`}>
+                      {entry.toStatus.replaceAll('_', ' ')}
+                    </span>
+                    <time className="timeline-time">
+                      {new Date(entry.createdAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })}
+                    </time>
+                  </div>
+                  <button
+                    type="button"
+                    className="timeline-order-ref"
+                    onClick={() => openOrder(entry.order.id)}
+                  >
+                    Order {entry.order.publicId}
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </article>
       </div>
-    </article>
-
-    <article className="pharmacy-panel pharmacy-activity">
-      <header className="pharmacy-card-header">
-        <div className="pharmacy-card-title-group">
-          <span className="pharmacy-card-header-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="18" height="18"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4"/></svg>
-          </span>
-          <div>
-            <h2>Recent activity</h2>
-            <p>Latest order workflow updates</p>
-          </div>
-        </div>
-      </header>
-      <div className="pharmacy-timeline">
-        {displayActivity.map((entry, index) => <div className="pharmacy-activity-row" key={`${entry.order.id}-${entry.createdAt}-${index}`}>
-          <span className="pharmacy-activity-dot" aria-hidden="true" />
-          <div className="pharmacy-activity-content">
-            <strong>{entry.toStatus.replaceAll('_', ' ')}</strong>
-            <small>{entry.order.publicId} · {new Date(entry.createdAt).toLocaleDateString('en-GB')}, {new Date(entry.createdAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true }).toLowerCase()}</small>
-          </div>
-        </div>)}
-      </div>
-    </article>
-
-    <button className="pharmacy-floating-help" aria-label="Support and help" title="Support">
-      <svg viewBox="0 0 24 24" fill="currentColor" width="20" height="20" aria-hidden="true"><path d="M12 12c2.4 0 4.4-2 4.4-4.4S14.4 3.2 12 3.2 7.6 5.2 7.6 7.6 9.6 12 12 12zm0 2.4c-2.9 0-8.8 1.5-8.8 4.4v2h17.6v-2c0-2.9-5.9-4.4-8.8-4.4z"/></svg>
-    </button>
+    </div>
   </div>;
 }
 
@@ -1049,57 +1799,147 @@ function OrdersPanel({
   </section>;
 }
 
-type EstimateLine = { rowId: string; description: string; quantity: number; unitPrice: string };
-
 function PharmacyEstimateForm({ orderId, requestedItems, mutate }: { orderId: string; requestedItems: Array<{ description: string; quantity: number }>; mutate: (path: string, body: unknown, message: string) => Promise<void> }) {
-  const [requestLines, setRequestLines] = useState<EstimateLine[]>(() => requestedItems.map((item, index) => ({ ...item, unitPrice: '', rowId: `request-${index}` })));
-  const [prescriptionLines, setPrescriptionLines] = useState<EstimateLine[]>(() => [{ rowId: 'prescription-0', description: '', quantity: 0, unitPrice: '' }]);
-  const requestedTotal = requestLines.reduce((sum, item) => sum + item.quantity * (Number(item.unitPrice) || 0), 0);
-  const prescriptionTotal = prescriptionLines.reduce((sum, item) => sum + item.quantity * (Number(item.unitPrice) || 0), 0);
+  const catalogItems = useMemo(
+    () => requestedItems.filter((i) => !i.description.toLowerCase().includes('prescription attached')),
+    [requestedItems]
+  );
+  const [catalogLines, setCatalogLines] = useState(() =>
+    catalogItems.map((item, index) => ({
+      ...item,
+      unitPrice: '',
+      rowId: `cat-${index}`,
+    }))
+  );
+  const [prescriptionAmount, setPrescriptionAmount] = useState('');
+  const [pharmacistNote, setPharmacistNote] = useState('');
 
-  function updatePrescriptionLine(index: number, update: Partial<EstimateLine>) {
-    setPrescriptionLines((current) => current.map((line, lineIndex) => lineIndex === index ? { ...line, ...update } : line));
-  }
+  const catalogTotal = catalogLines.reduce(
+    (sum, item) => sum + item.quantity * (Number(item.unitPrice) || 0),
+    0
+  );
+  const prescriptionTotal = Number(prescriptionAmount) || 0;
+  const grandTotal = catalogTotal + prescriptionTotal;
 
-  return <form className="pharmacy-estimate" onSubmit={(event) => {
-    event.preventDefault();
-    const items = [...requestLines, ...prescriptionLines].map(({ description, quantity, unitPrice }) => ({ description: description.trim(), quantity, unitPrice: Number(unitPrice) }));
-    void mutate(`/orders/${orderId}/estimate`, { items }, 'Estimate submitted');
-  }}>
-    <h3>Submit itemized estimate</h3>
-    <section className="estimate-category">
-      <h4>Customer requested items</h4>
-      {requestLines.length ? <>
-        <div className="pharmacy-estimate-head requested-estimate-head"><span>Medicine name</span><span>Count</span><span>Amount / item (₹)</span><span>Item total (₹)</span></div>
-        {requestLines.map((item, index) => <div className="pharmacy-estimate-row requested-estimate-row" key={item.rowId}>
-          <span className="pharmacy-estimate-item">{item.description}</span>
-          <span className="estimate-fixed-count">{item.quantity}</span>
-          <label><span className="sr-only">{item.description} amount per item</span><input aria-label={`${item.description} amount per item`} type="number" min="0" step="0.01" required placeholder="0.00" value={item.unitPrice} onChange={(event) => setRequestLines((current) => current.map((line, lineIndex) => lineIndex === index ? { ...line, unitPrice: event.target.value } : line))} /></label>
-          <strong>₹{(item.quantity * (Number(item.unitPrice) || 0)).toFixed(2)}</strong>
-        </div>)}
-      </> : <p className="muted">No customer-requested items.</p>}
-      <div className="estimate-category-total"><span>Requested items amount</span><strong>₹{requestedTotal.toFixed(2)}</strong></div>
-    </section>
-    <section className="estimate-category">
-      <h4>Prescription items</h4>
-      <div className="pharmacy-estimate-head"><span>Medicine name</span><span>Count</span><span>Amount / item (₹)</span><span>Item total (₹)</span><span></span></div>
-      {prescriptionLines.map((item, index) => <div className="pharmacy-estimate-row" key={item.rowId}>
-        <label className="pharmacy-estimate-name"><span className="sr-only">Prescription medicine name</span><input aria-label="Prescription medicine name" type="text" required placeholder="Enter medicine name" value={item.description} onChange={(event) => updatePrescriptionLine(index, { description: event.target.value })} /></label>
-        <div className="pharmacy-count-control">
-          <button type="button" aria-label="Decrease prescription medicine count" onClick={() => updatePrescriptionLine(index, { quantity: Math.max(0, item.quantity - 1) })}>−</button>
-          <label><span className="sr-only">Prescription medicine count</span><input aria-label="Prescription medicine count" type="number" min="1" step="1" required value={item.quantity === 0 ? '' : item.quantity} placeholder="0" onChange={(event) => updatePrescriptionLine(index, { quantity: Number(event.target.value) })} /></label>
-          <button type="button" aria-label="Increase prescription medicine count" onClick={() => updatePrescriptionLine(index, { quantity: item.quantity + 1 })}>+</button>
+  return (
+    <form
+      className="pharmacy-single-estimate-card"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const items = [];
+        for (const item of catalogLines) {
+          items.push({
+            description: item.description.trim(),
+            quantity: item.quantity,
+            unitPrice: Number(item.unitPrice) || 0,
+          });
+        }
+        if (prescriptionTotal > 0 || items.length === 0) {
+          items.push({
+            description: 'Prescription medicines',
+            quantity: 1,
+            unitPrice: prescriptionTotal,
+          });
+        }
+        void mutate(
+          `/orders/${orderId}/estimate`,
+          { items, note: pharmacistNote.trim() || undefined },
+          'Estimate submitted'
+        );
+      }}
+    >
+      <div className="estimate-header-block">
+        <h3>Submit Order Estimate</h3>
+        <p className="estimate-sub-text">
+          Enter the total calculated amount for medicines in the attached prescription.
+        </p>
+      </div>
+
+      {catalogLines.length > 0 && (
+        <div className="estimate-catalog-block">
+          <span className="estimate-section-label">Customer Requested Items</span>
+          <div className="estimate-catalog-items">
+            {catalogLines.map((item, index) => (
+              <div className="estimate-catalog-row" key={item.rowId}>
+                <div className="catalog-row-info">
+                  <span className="catalog-item-name">{item.description}</span>
+                  <span className="catalog-item-qty">Qty: {item.quantity}</span>
+                </div>
+                <div className="catalog-row-price">
+                  <span className="currency-tag">₹</span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    required
+                    placeholder="0.00"
+                    value={item.unitPrice}
+                    onChange={(event) =>
+                      setCatalogLines((current) =>
+                        current.map((line, lineIndex) =>
+                          lineIndex === index ? { ...line, unitPrice: event.target.value } : line
+                        )
+                      )
+                    }
+                  />
+                  <strong>₹{(item.quantity * (Number(item.unitPrice) || 0)).toFixed(2)}</strong>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
-        <label><span className="sr-only">{item.description || 'Prescription medicine'} amount per item</span><input aria-label={`${item.description || 'Prescription medicine'} amount per item`} type="number" min="0" step="0.01" required placeholder="0.00" value={item.unitPrice} onChange={(event) => updatePrescriptionLine(index, { unitPrice: event.target.value })} /></label>
-        <strong>₹{(item.quantity * (Number(item.unitPrice) || 0)).toFixed(2)}</strong>
-        <button className="pharmacy-estimate-remove" type="button" aria-label={`Remove ${item.description || 'prescription medicine row'}`} disabled={prescriptionLines.length === 1} onClick={() => setPrescriptionLines((current) => current.filter((_, lineIndex) => lineIndex !== index))}>Remove</button>
-      </div>)}
-      <button className="pharmacy-estimate-add" type="button" onClick={() => setPrescriptionLines((current) => [...current, { rowId: `prescription-${crypto.randomUUID()}`, description: '', quantity: 0, unitPrice: '' }])}>+ Add prescription medicine</button>
-      <div className="estimate-category-total"><span>Prescription items amount</span><strong>₹{prescriptionTotal.toFixed(2)}</strong></div>
-    </section>
-    <div className="pharmacy-estimate-total"><span>Final estimation total</span><strong>₹{(requestedTotal + prescriptionTotal).toFixed(2)}</strong></div>
-    <button className="primary">Submit estimate</button>
-  </form>;
+      )}
+
+      <div className="estimate-input-field-group">
+        <label htmlFor="prescription-total-amount">
+          <span className="estimate-input-label">Prescription Total Amount</span>
+          <span className="estimate-input-subtext">Enter the total price for prescribed items</span>
+        </label>
+        <div className="estimate-price-input-wrapper">
+          <span className="currency-symbol">₹</span>
+          <input
+            id="prescription-total-amount"
+            type="number"
+            min="0.01"
+            step="0.01"
+            required
+            placeholder="0.00"
+            value={prescriptionAmount}
+            onChange={(event) => setPrescriptionAmount(event.target.value)}
+            autoFocus
+          />
+        </div>
+      </div>
+
+      <div className="estimate-note-group">
+        <label htmlFor="prescription-estimate-note">
+          <span className="estimate-note-label">Pharmacist Note / Breakdown (Optional)</span>
+        </label>
+        <input
+          id="prescription-estimate-note"
+          type="text"
+          maxLength={180}
+          placeholder="e.g. 5 days course, generic substitution included"
+          value={pharmacistNote}
+          onChange={(event) => setPharmacistNote(event.target.value)}
+        />
+      </div>
+
+      <div className="estimate-total-footer">
+        <div className="estimate-summary-amount">
+          <span className="summary-label">Final Estimation Total</span>
+          <strong className="summary-value">₹{grandTotal.toFixed(2)}</strong>
+        </div>
+        <button
+          type="submit"
+          className="primary estimate-submit-button"
+          disabled={grandTotal <= 0}
+        >
+          Submit Estimate
+        </button>
+      </div>
+    </form>
+  );
 }
 
 function OrderDetails({ application, order, pharmacies, partners, mutate, back, download, view, onError }: { application: Role; order: Order; pharmacies: Choice[]; partners: Choice[]; mutate: (path: string, body: unknown, message: string) => Promise<void>; back: () => void; download: (orderId: string, fileId: string, filename: string) => Promise<void>; view: (orderId: string, fileId: string) => Promise<string>; onError: (message: string) => void }) {
@@ -1127,14 +1967,137 @@ function OrderDetails({ application, order, pharmacies, partners, mutate, back, 
   useEffect(() => () => {
     if (prescriptionPreview) URL.revokeObjectURL(prescriptionPreview.url);
   }, [prescriptionPreview]);
-  return <section className="panel detail"><button className="quiet" onClick={back}>← All orders</button><div className="detail-grid"><div><span className="muted">STATUS</span><strong>{order.status.replaceAll('_', ' ')}</strong></div>{application === 'ADMIN' && <><div><span className="muted">CUSTOMER</span><strong>{order.customer?.name || order.customer?.phone || 'Customer'}</strong></div><div><span className="muted">DELIVERY ADDRESS</span><strong>{[order.address?.line1, order.address?.area, order.address?.city].filter(Boolean).join(', ') || 'Not provided'}</strong></div></>}<div><span className="muted">PHARMACY</span><strong>{order.pharmacyAssignments?.[0]?.pharmacy?.name || 'Unassigned'}</strong></div><div><span className="muted">ORDERED</span><strong>{new Date(order.createdAt).toLocaleString()}</strong></div></div>
-    {order.statusHistory?.length ? <div><h3>Order history</h3>{order.statusHistory.map((event) => <div className="list-row" key={event.id}><span><strong>{event.toStatus.replaceAll('_', ' ')}</strong>{application === 'ADMIN' && event.note ? <small>{event.note}</small> : null}</span><time className="muted">{new Date(event.createdAt).toLocaleString()}</time></div>)}</div> : null}
-    {order.files?.length ? <div><h3>Prescription files</h3>{order.files.map((file) => <div className="prescription-file" key={file.id}><div className="prescription-file-info">{file.mimeType.startsWith('image/') && prescriptionThumbnails[file.id] && <button className="prescription-thumbnail-button" type="button" aria-label={`View prescription ${file.originalName}`} title="View prescription" onClick={() => void view(order.id, file.id).then((url) => setPrescriptionPreview({ url, name: file.originalName, mimeType: file.mimeType })).catch((cause) => onError(cause instanceof Error ? cause.message : 'Could not open prescription'))}><img className="prescription-thumbnail" src={prescriptionThumbnails[file.id]} alt="" /></button>}<span className="prescription-file-name">{file.originalName}</span></div><div className="actions"><button type="button" onClick={() => void view(order.id, file.id).then((url) => setPrescriptionPreview({ url, name: file.originalName, mimeType: file.mimeType })).catch((cause) => onError(cause instanceof Error ? cause.message : 'Could not open prescription'))}>View</button><button className="text-button file-button" onClick={() => void download(order.id, file.id, file.originalName).catch((cause) => onError(cause instanceof Error ? cause.message : 'Could not download prescription'))}>Download</button></div></div>)}</div> : null}
-    <h3>Requested items</h3>{order.items?.map((item) => <div className="list-row" key={item.id}><span>{item.description}</span><strong>× {item.quantity}</strong></div>)}
+
+  return <section className="panel detail">
+    <button type="button" className="detail-back-button" onClick={back}>
+      <span aria-hidden="true">←</span> All orders
+    </button>
+    <div className="detail-grid">
+      <div>
+        <span className="muted">STATUS</span>
+        <span className={`detail-status-pill detail-status-${order.status.toLowerCase()}`}>
+          {formatOrderStatus(order.status)}
+        </span>
+      </div>
+      {application === 'ADMIN' && <>
+        <div><span className="muted">CUSTOMER</span><strong>{order.customer?.name || order.customer?.phone || 'Customer'}</strong></div>
+        <div><span className="muted">DELIVERY ADDRESS</span><strong>{[order.address?.line1, order.address?.area, order.address?.city].filter(Boolean).join(', ') || 'Not provided'}</strong></div>
+      </>}
+      <div>
+        <span className="muted">PHARMACY</span>
+        <strong>{order.pharmacyAssignments?.[0]?.pharmacy?.name || 'Unassigned'}</strong>
+      </div>
+      <div>
+        <span className="muted">ORDERED</span>
+        <strong>{new Date(order.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</strong>
+      </div>
+    </div>
+
+    {order.statusHistory?.length ? <div className="detail-section">
+      <h3>Order history</h3>
+      {order.statusHistory.map((event) => <div className="list-row" key={event.id}>
+        <span className="history-status">
+          <span className="history-dot" aria-hidden="true" />
+          <strong>{formatOrderStatus(event.toStatus)}</strong>
+          {application === 'ADMIN' && event.note ? <small>{event.note}</small> : null}
+        </span>
+        <time className="muted">{new Date(event.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</time>
+      </div>)}
+    </div> : null}
+
+    {order.files?.length ? <div className="detail-section">
+      <h3>Prescription files</h3>
+      <div className="prescription-files-grid">
+        {order.files.map((file) => <div className="prescription-file" key={file.id}>
+          <div className="prescription-file-info">
+            {file.mimeType.startsWith('image/') && prescriptionThumbnails[file.id] ? (
+              <button
+                className="prescription-thumbnail-button"
+                type="button"
+                aria-label={`View prescription ${file.originalName}`}
+                title="Click to view prescription full size"
+                onClick={() => void view(order.id, file.id).then((url) => setPrescriptionPreview({ url, name: file.originalName, mimeType: file.mimeType })).catch((cause) => onError(cause instanceof Error ? cause.message : 'Could not open prescription'))}
+              >
+                <img className="prescription-thumbnail" src={prescriptionThumbnails[file.id]} alt="" />
+              </button>
+            ) : (
+              <div className="prescription-placeholder-icon" aria-hidden="true">📄</div>
+            )}
+            <div className="prescription-file-details">
+              <span className="prescription-file-name" title={file.originalName}>{file.originalName}</span>
+              <span className="prescription-file-badge">{file.mimeType.split('/')[1]?.toUpperCase() || 'FILE'}</span>
+            </div>
+          </div>
+          <div className="actions">
+            <button
+              type="button"
+              onClick={() => void view(order.id, file.id).then((url) => setPrescriptionPreview({ url, name: file.originalName, mimeType: file.mimeType })).catch((cause) => onError(cause instanceof Error ? cause.message : 'Could not open prescription'))}
+            >
+              View
+            </button>
+            <button
+              className="text-button file-button"
+              type="button"
+              onClick={() => void download(order.id, file.id, file.originalName).catch((cause) => onError(cause instanceof Error ? cause.message : 'Could not download prescription'))}
+            >
+              Download
+            </button>
+          </div>
+        </div>)}
+      </div>
+    </div> : null}
+
+    {order.items?.some((item) => !item.description.toLowerCase().includes('prescription attached')) ? (
+      <div className="detail-section">
+        <h3>Requested items</h3>
+        {order.items
+          .filter((item) => !item.description.toLowerCase().includes('prescription attached'))
+          .map((item) => (
+            <div className="list-row" key={item.id}>
+              <span>{item.description}</span>
+              <strong>× {item.quantity}</strong>
+            </div>
+          ))}
+      </div>
+    ) : null}
+
     {application === 'PHARMACY' && ['ASSIGNED', 'REVIEWING'].includes(order.status) && <PharmacyEstimateForm orderId={order.id} requestedItems={order.items || []} mutate={mutate} />}
-    {order.estimates?.[0] && <div className="estimate-summary"><h3>Current estimate · v{order.estimates[0].version}</h3>{order.estimates[0].items.map((item, index) => <div className="list-row" key={index}><span>{item.description} × {item.quantity}</span><strong>₹{item.unitPrice}</strong></div>)}<p>Total: ₹{order.estimates[0].total}</p></div>}
-    {application === 'ADMIN' ? <div className="action-grid"><label>Assign pharmacy<select id="pharmacy-choice"><option value="">Choose pharmacy</option>{pharmacies.filter((item) => item.active !== false).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select><button onClick={() => { const pharmacyId = (document.getElementById('pharmacy-choice') as HTMLSelectElement).value; if (pharmacyId) void mutate(`/orders/${order.id}/assign-pharmacy`, { pharmacyId }, 'Pharmacy assigned'); }}>Assign</button></label><label>Assign delivery partner<select id="partner-choice"><option value="">Choose partner</option>{partners.filter((item) => item.active !== false).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select><button onClick={() => { const partnerId = (document.getElementById('partner-choice') as HTMLSelectElement).value; if (partnerId) void mutate(`/orders/${order.id}/assign-delivery`, { partnerId }, 'Delivery partner assigned'); }}>Assign</button></label></div> : <div className="pharmacy-actions"><h3>Pharmacy workflow</h3><div className="actions">{order.status === 'ASSIGNED' && <button onClick={() => void mutate(`/orders/${order.id}/status`, { status: 'REVIEWING' }, 'Order marked as reviewing')}>Start review</button>}{order.status === 'APPROVED' && <button onClick={() => void mutate(`/orders/${order.id}/status`, { status: 'PREPARING' }, 'Preparation started')}>Start preparation</button>}{order.status === 'PREPARING' && <button onClick={() => void mutate(`/orders/${order.id}/status`, { status: 'READY' }, 'Order ready for pickup')}>Ready for pickup</button>}{order.status === 'FAILED_DELIVERY' && order.deliveryAttempts?.[0]?.outcome === 'RETURNED_TO_PHARMACY' && <><p>A delivery partner recorded this package as returned. Inspect it and record the pharmacy disposition before dispatch.</p><button onClick={() => void mutate(`/orders/${order.id}/return-review`, { disposition: 'CLEARED_FOR_REDISPATCH', note: 'Package inspected by pharmacy and cleared for operational redispatch.' }, 'Returned package cleared for redispatch')}>Clear for redispatch after pharmacy inspection</button><button onClick={() => void mutate(`/orders/${order.id}/return-review`, { disposition: 'HOLD', note: 'Package held for pharmacy review; do not redispatch.' }, 'Returned package placed on hold')}>Place package on hold</button></>}</div></div>}
-    {prescriptionPreview && <div className="prescription-viewer-backdrop" onClick={() => setPrescriptionPreview(null)}><section className="prescription-viewer" role="dialog" aria-modal="true" aria-label={`Prescription: ${prescriptionPreview.name}`} onClick={(event) => event.stopPropagation()}><header><strong>{prescriptionPreview.name}</strong><button type="button" aria-label="Close prescription viewer" onClick={() => setPrescriptionPreview(null)}>Close</button></header>{prescriptionPreview.mimeType.startsWith('image/') ? <img src={prescriptionPreview.url} alt={`Prescription ${prescriptionPreview.name}`} /> : <iframe src={prescriptionPreview.url} title={`Prescription ${prescriptionPreview.name}`} />}</section></div>}
+
+    {order.estimates?.[0] && <div className="estimate-summary">
+      <h3>Current estimate · v{order.estimates[0].version}</h3>
+      {order.estimates[0].items.map((item, index) => <div className="list-row" key={index}>
+        <span>{item.description} × {item.quantity}</span>
+        <strong>₹{item.unitPrice}</strong>
+      </div>)}
+      <div className="estimate-category-total"><span>Total</span><strong>₹{order.estimates[0].total}</strong></div>
+    </div>}
+
+    {application === 'ADMIN' ? <div className="action-grid">
+      <label>Assign pharmacy<select id="pharmacy-choice"><option value="">Choose pharmacy</option>{pharmacies.filter((item) => item.active !== false).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select><button onClick={() => { const pharmacyId = (document.getElementById('pharmacy-choice') as HTMLSelectElement).value; if (pharmacyId) void mutate(`/orders/${order.id}/assign-pharmacy`, { pharmacyId }, 'Pharmacy assigned'); }}>Assign</button></label>
+      <label>Assign delivery partner<select id="partner-choice"><option value="">Choose partner</option>{partners.filter((item) => item.active !== false).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select><button onClick={() => { const partnerId = (document.getElementById('partner-choice') as HTMLSelectElement).value; if (partnerId) void mutate(`/orders/${order.id}/assign-delivery`, { partnerId }, 'Delivery partner assigned'); }}>Assign</button></label>
+    </div> : <div className="pharmacy-actions">
+      <h3>Pharmacy workflow</h3>
+      <div className="actions">
+        {order.status === 'ASSIGNED' && <button className="workflow-action-btn primary" onClick={() => void mutate(`/orders/${order.id}/status`, { status: 'REVIEWING' }, 'Order marked as reviewing')}>Start review</button>}
+        {order.status === 'APPROVED' && <button className="workflow-action-btn primary" onClick={() => void mutate(`/orders/${order.id}/status`, { status: 'PREPARING' }, 'Preparation started')}>Start preparation</button>}
+        {order.status === 'PREPARING' && <button className="workflow-action-btn primary" onClick={() => void mutate(`/orders/${order.id}/status`, { status: 'READY' }, 'Order ready for pickup')}>Ready for pickup</button>}
+        {order.status === 'FAILED_DELIVERY' && order.deliveryAttempts?.[0]?.outcome === 'RETURNED_TO_PHARMACY' && <>
+          <p>A delivery partner recorded this package as returned. Inspect it and record the pharmacy disposition before dispatch.</p>
+          <button className="workflow-action-btn" onClick={() => void mutate(`/orders/${order.id}/return-review`, { disposition: 'CLEARED_FOR_REDISPATCH', note: 'Package inspected by pharmacy and cleared for operational redispatch.' }, 'Returned package cleared for redispatch')}>Clear for redispatch after pharmacy inspection</button>
+          <button className="workflow-action-btn quiet" onClick={() => void mutate(`/orders/${order.id}/return-review`, { disposition: 'HOLD', note: 'Package held for pharmacy review; do not redispatch.' }, 'Returned package placed on hold')}>Place package on hold</button>
+        </>}
+      </div>
+    </div>}
+
+    {prescriptionPreview && <div className="prescription-viewer-backdrop" onClick={() => setPrescriptionPreview(null)}>
+      <section className="prescription-viewer" role="dialog" aria-modal="true" aria-label={`Prescription: ${prescriptionPreview.name}`} onClick={(event) => event.stopPropagation()}>
+        <header>
+          <strong>{prescriptionPreview.name}</strong>
+          <button type="button" aria-label="Close prescription viewer" onClick={() => setPrescriptionPreview(null)}>Close</button>
+        </header>
+        {prescriptionPreview.mimeType.startsWith('image/') ? <img src={prescriptionPreview.url} alt={`Prescription ${prescriptionPreview.name}`} /> : <iframe src={prescriptionPreview.url} title={`Prescription ${prescriptionPreview.name}`} />}
+      </section>
+    </div>}
   </section>;
 }
 

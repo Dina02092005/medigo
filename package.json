@@ -13,6 +13,7 @@
                        "packages/shared-types"
                    ],
     "scripts":  {
+                    "predev": "node scripts/ensure-db.mjs",
                     "dev":  "npm run dev --workspace @medigo/api",
                     "dev:admin":  "npm run dev --workspace @medigo/admin-web",
                     "dev:pharmacy":  "npm run dev --workspace @medigo/pharmacy-web",
@@ -28,8 +29,11 @@
                     "typecheck:mobile":  "npm run typecheck --workspace @medigo/customer-mobile && npm run typecheck --workspace @medigo/delivery-mobile",
                     "test":  "npm test --workspaces --if-present",
                     "db:generate":  "npm run prisma:generate --workspace @medigo/api",
+                    "predb:setup": "node scripts/ensure-db.mjs",
                     "db:setup":  "npm run db:generate && npm run prisma:migrate:deploy --workspace @medigo/api && npm run db:seed",
+                    "predb:migrate": "node scripts/ensure-db.mjs",
                     "db:migrate":  "npm run prisma:migrate --workspace @medigo/api",
+                    "predb:seed": "node scripts/ensure-db.mjs",
                     "db:seed":  "npm run prisma:seed --workspace @medigo/api"
                 },
     "overrides":  {

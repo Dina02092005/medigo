@@ -1,10 +1,13 @@
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 
 const npmCli = process.env.npm_execpath;
 if (!npmCli) {
   console.error('Run this with "npm run dev:all" from the repository root.');
   process.exit(1);
 }
+
+// Ensure PostgreSQL is running before starting dev servers
+spawnSync(process.execPath, ['scripts/ensure-db.mjs'], { stdio: 'inherit' });
 
 const services = ['dev', 'dev:admin'];
 const children = [];
