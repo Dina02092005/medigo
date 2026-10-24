@@ -62,13 +62,32 @@ function getPharmacyReadNotificationIds(email: string) {
   }
 }
 
+const pharmacyPages = [
+  'Dashboard',
+  'Orders',
+  'Order List',
+  'Needs Review',
+  'Order Approval',
+  'Order Picked Up',
+  'Completed',
+  'Reports & Analytics',
+  'Settings & User Roles',
+];
+const pharmacyOrderSubPages = ['Order List', 'Needs Review', 'Order Approval', 'Order Picked Up', 'Completed'];
+
 function pageFromLocation(application: Role) {
   const pages = application === 'ADMIN'
     ? adminPages
-    : ['Dashboard', 'Orders', 'Order List', 'Order Approval', 'Reports & Analytics', 'Settings & User Roles'];
+    : pharmacyPages;
   const slug = window.location.hash.slice(1);
   if (application === 'ADMIN' && slug === 'overview') return 'Dashboard';
-  if (application === 'PHARMACY' && (slug === 'orders' || slug === 'assigned-orders')) return 'Order List';
+  if (application === 'PHARMACY') {
+    if (slug === 'orders' || slug === 'assigned-orders' || slug === 'order_list' || slug === 'order-list') return 'Order List';
+    if (slug === 'needs_review' || slug === 'needs-review') return 'Needs Review';
+    if (slug === 'order_approval' || slug === 'order-approval') return 'Order Approval';
+    if (slug === 'order_picked_up' || slug === 'order-picked-up') return 'Order Picked Up';
+    if (slug === 'completed') return 'Completed';
+  }
   return pages.find((page) => pageSlug(page) === slug) || pages[0];
 }
 
@@ -95,7 +114,7 @@ function DashboardApp({ application }: { application: Role }) {
     return accessToken && user ? { accessToken, user: JSON.parse(user) } : null;
   });
   const [page, setPage] = useState(() => pageFromLocation(application));
-  const [ordersDropdownOpen, setOrdersDropdownOpen] = useState(() => ['Orders', 'Order List', 'Order Approval'].includes(pageFromLocation(application)));
+  const [ordersDropdownOpen, setOrdersDropdownOpen] = useState(() => ['Orders', ...pharmacyOrderSubPages].includes(pageFromLocation(application)));
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [pharmacyDarkMode, setPharmacyDarkMode] = useState(() => localStorage.getItem('medigo-pharmacy-theme') === 'dark');
@@ -123,6 +142,8 @@ function DashboardApp({ application }: { application: Role }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
   const pharmacyNotifications = useMemo(() => orders
     .flatMap((order) => (order.statusHistory || []).map((entry) => ({ ...entry, order })))
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()), [orders]);
@@ -139,16 +160,29 @@ function DashboardApp({ application }: { application: Role }) {
   ], []);
   const activePharmacyNotifications = pharmacyNotifications.length ? pharmacyNotifications : fallbackPharmacyNotifications;
   const activePharmacyUnreadCount = activePharmacyNotifications.filter((notification) => !readPharmacyNotificationIds.has(notification.id)).length;
-  const pharmacyApprovalCount = useMemo(
-    () => orders.filter((order) => ['ASSIGNED', 'REVIEWING'].includes(order.status)).length,
+  const pharmacyReviewCount = useMemo(
+    () => orders.filter((order) => ['NEW', 'NEEDS_DETAILS', 'ASSIGNED', 'REVIEWING'].includes(order.status)).length,
     [orders]
   );
+  const pharmacyApprovedCount = useMemo(
+    () => orders.filter((order) => ['APPROVED', 'READY'].includes(order.status)).length,
+    [orders]
+  );
+  const pharmacyPickedUpCount = useMemo(
+    () => orders.filter((order) => order.status === 'IN_DELIVERY').length,
+    [orders]
+  );
+  const pharmacyCompletedCount = useMemo(
+    () => orders.filter((order) => ['DELIVERED', 'FAILED_DELIVERY'].includes(order.status)).length,
+    [orders]
+  );
+  const pharmacyApprovalCount = pharmacyApprovedCount;
   const updateOrderFilters = useCallback((filters: Partial<OrderFilters>) => {
     setOrderFilters((current) => ({ ...current, ...filters }));
   }, []);
 
   useEffect(() => {
-    if (['Orders', 'Order List', 'Order Approval'].includes(page)) {
+    if (['Orders', ...pharmacyOrderSubPages].includes(page)) {
       setOrdersDropdownOpen(true);
     }
   }, [page]);
@@ -299,6 +333,8 @@ function DashboardApp({ application }: { application: Role }) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     setError('');
+    setNotice('');
+    setBusy(true);
     try {
       const result = await request<Session>('/auth/login', { method: 'POST', body: JSON.stringify({ email: form.get('email'), password: form.get('password') }) });
       if (result.user.role !== application) throw new Error(`Sign in with a ${application.toLowerCase()} account`);
@@ -307,6 +343,36 @@ function DashboardApp({ application }: { application: Role }) {
       setSession(result);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Sign in failed');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function registerPharmacy(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    setError('');
+    setNotice('');
+    setBusy(true);
+    try {
+      await request('/auth/signup', {
+        method: 'POST',
+        body: JSON.stringify({
+          role: 'PHARMACY',
+          name: form.get('name'),
+          email: form.get('email'),
+          password: form.get('password'),
+          phone: form.get('phone'),
+          organizationName: form.get('organizationName'),
+          area: form.get('area'),
+        }),
+      });
+      setNotice('Registration submitted for review! You can sign in once approved.');
+      setAuthMode('login');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Registration failed');
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -365,7 +431,209 @@ function DashboardApp({ application }: { application: Role }) {
     return URL.createObjectURL(await response.blob());
   }, []);
 
-  if (!session) return <main className="login-wrap"><form className="login-card" onSubmit={login}><img className="brand-logo brand-logo-login" src={medigoLogo} alt="MediGo" /><p className="eyebrow">MEDIGO OPERATIONS</p><h1>{application === 'ADMIN' ? 'Admin sign in' : 'Pharmacy sign in'}</h1><label>Email<input name="email" type="email" autoComplete="username" required /></label><label>Password<input name="password" type="password" autoComplete="current-password" required /></label>{error && <p className="error">{error}</p>}<button className="primary">Sign in</button></form></main>;
+  if (!session) {
+    return (
+      <main className="medigo-auth-page">
+        <section className="medigo-branding-panel" aria-label="About MediGo">
+          <div className="medigo-brand-header">
+            <div className="medigo-brand-icon-wrap">
+              <img src={medigoLogo} alt="" className="medigo-brand-mascot" />
+            </div>
+            <div className="medigo-brand-text">
+              <span className="medigo-brand-title">MediGo</span>
+              <span className="medigo-brand-subtitle">CARE, DELIVERED</span>
+            </div>
+          </div>
+
+          <div className="medigo-branding-content">
+            <p className="medigo-hero-eyebrow">CARE, CONNECTED</p>
+            <h1 className="medigo-hero-heading">
+              Healthcare made
+              <br />
+              simpler for
+              <br />
+              everyone.
+            </h1>
+            <p className="medigo-hero-description">
+              From trusted pharmacies to your doorstep, MediGo brings every step of care together.
+            </p>
+          </div>
+
+          <div className="medigo-branding-bottom">
+            <svg className="medigo-login-illustration" viewBox="0 0 520 340" fill="none" role="img" aria-label="First aid kit surrounded by healthcare symbols">
+              <path d="M20 285c78-40 145-45 216-25 73 20 136 10 264-15v95H20v-55Z" fill="#D6EDE0" />
+              <path d="M105 180v-36c0-15 12-27 27-27h104c15 0 27 12 27 27v36" stroke="#B1D4C1" strokeWidth="10" />
+              <rect x="91" y="163" width="190" height="128" rx="20" fill="white" />
+              <path d="M91 189h190" stroke="#E4F1E9" strokeWidth="9" />
+              <rect x="125" y="207" width="122" height="64" rx="12" fill="#E4F3E9" />
+              <path d="M186 220v38m-19-19h38" stroke="#287C62" strokeWidth="12" strokeLinecap="round" />
+              <circle cx="365" cy="96" r="48" fill="#D8EDE1" />
+              <circle cx="365" cy="96" r="25" fill="#B9DCC9" />
+              <path d="m53 143 8 17 19 3-14 13 4 19-17-9-17 9 4-19-14-13 19-3 8-17Z" fill="#F3C75A" />
+              <rect x="301" y="213" width="81" height="62" rx="13" fill="#F5D778" />
+              <path d="m318 242 18 17 33-36" stroke="white" strokeWidth="9" strokeLinecap="round" strokeLinejoin="round" />
+              <path d="M39 291h81m184 0h77" stroke="#A7CDB7" strokeWidth="3" strokeLinecap="round" />
+              <path d="M54 217c18-29 44-38 70-26v63H54c-15-10-24-23 0-37Zm318 42c14-29 39-42 69-34l12 48h-70c-13-5-20-6-11-14Z" fill="#82B99B" />
+              <path d="M69 209c17 13 27 29 30 49m286-4c11-17 25-28 43-31" stroke="#D8EDE1" strokeWidth="5" strokeLinecap="round" />
+              <path d="m301 111 22 39" stroke="#F2C44F" strokeWidth="13" strokeLinecap="round" />
+              <path d="m295 115 20 35" stroke="#FFE7A1" strokeWidth="5" strokeLinecap="round" />
+              <circle cx="414" cy="166" r="7" fill="#F3C75A" />
+              <circle cx="77" cy="185" r="5" fill="#F3C75A" />
+              <path d="M270 290c17-16 38-17 56-2" stroke="#5CA17F" strokeWidth="4" strokeLinecap="round" />
+            </svg>
+          </div>
+        </section>
+
+        <section className="medigo-form-panel" aria-label="Sign in">
+          <div className="medigo-floating-card">
+            <p className="medigo-card-tag">MEDIGO PORTAL</p>
+            <h2 className="medigo-card-heading">{authMode === 'login' ? 'Welcome back' : 'Partner registration'}</h2>
+            <p className="medigo-card-subheading">
+              {authMode === 'login' ? 'Sign in to continue to your account.' : 'Register your pharmacy to join the MediGo network.'}
+            </p>
+
+            {error && <div className="medigo-auth-error" role="alert">{error}</div>}
+            {notice && <div className="medigo-auth-notice" role="status">{notice}</div>}
+
+            {authMode === 'login' ? (
+              <form className="medigo-auth-form" onSubmit={(event) => void login(event)}>
+                <div className="medigo-auth-field">
+                  <input
+                    name="email"
+                    type="email"
+                    autoComplete="username"
+                    required
+                    placeholder="Email address"
+                    disabled={busy}
+                  />
+                </div>
+
+                <div className="medigo-auth-field medigo-password-field">
+                  <input
+                    name="password"
+                    type={showPassword ? 'text' : 'password'}
+                    autoComplete="current-password"
+                    required
+                    placeholder="Password"
+                    disabled={busy}
+                  />
+                  <button
+                    type="button"
+                    className="medigo-eye-toggle"
+                    onClick={() => setShowPassword((show) => !show)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  >
+                    {showPassword ? (
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d="m3 3 18 18M10.6 10.6a2 2 0 0 0 2.8 2.8" />
+                        <path d="M9.9 5.2A11.8 11.8 0 0 1 12 5c5.2 0 9 5.1 9 7a8.8 8.8 0 0 1-2.2 3.4M6.2 6.2C3.9 7.7 3 10.3 3 12c0 1.9 3.8 7 9 7 1.2 0 2.3-.3 3.3-.8" />
+                      </svg>
+                    ) : (
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                        <circle cx="12" cy="12" r="3" />
+                      </svg>
+                    )}
+                  </button>
+                </div>
+
+                <button className="medigo-submit-button" type="submit" disabled={busy}>
+                  {busy ? 'SIGNING IN…' : 'SIGN IN'}
+                </button>
+              </form>
+            ) : (
+              <form className="medigo-auth-form" onSubmit={(event) => void registerPharmacy(event)}>
+                <div className="medigo-auth-field">
+                  <input name="organizationName" required placeholder="Pharmacy name" disabled={busy} />
+                </div>
+                <div className="medigo-auth-field">
+                  <input name="name" required placeholder="Contact person name" disabled={busy} />
+                </div>
+                <div className="medigo-auth-field">
+                  <input name="email" type="email" required placeholder="Email address" disabled={busy} />
+                </div>
+                <div className="medigo-auth-field">
+                  <input name="phone" type="tel" required placeholder="Phone number (+91...)" disabled={busy} />
+                </div>
+                <div className="medigo-auth-field">
+                  <input name="area" required placeholder="Neighborhood / Area" disabled={busy} />
+                </div>
+                <div className="medigo-auth-field medigo-password-field">
+                  <input
+                    name="password"
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    minLength={8}
+                    placeholder="Password (min 8 characters)"
+                    disabled={busy}
+                  />
+                  <button
+                    type="button"
+                    className="medigo-eye-toggle"
+                    onClick={() => setShowPassword((show) => !show)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  >
+                    {showPassword ? (
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d="m3 3 18 18M10.6 10.6a2 2 0 0 0 2.8 2.8" />
+                        <path d="M9.9 5.2A11.8 11.8 0 0 1 12 5c5.2 0 9 5.1 9 7a8.8 8.8 0 0 1-2.2 3.4M6.2 6.2C3.9 7.7 3 10.3 3 12c0 1.9 3.8 7 9 7 1.2 0 2.3-.3 3.3-.8" />
+                      </svg>
+                    ) : (
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                        <circle cx="12" cy="12" r="3" />
+                      </svg>
+                    )}
+                  </button>
+                </div>
+                <button className="medigo-submit-button" type="submit" disabled={busy}>
+                  {busy ? 'SUBMITTING…' : 'SUBMIT REGISTRATION'}
+                </button>
+              </form>
+            )}
+
+            <div className="medigo-switch-row">
+              {authMode === 'login' ? (
+                <>
+                  <span>New to MediGo? </span>
+                  <button
+                    type="button"
+                    className="medigo-switch-link"
+                    onClick={() => {
+                      setError('');
+                      setNotice('');
+                      setAuthMode('register');
+                    }}
+                  >
+                    Create an account
+                  </button>
+                </>
+              ) : (
+                <>
+                  <span>Already have an account? </span>
+                  <button
+                    type="button"
+                    className="medigo-switch-link"
+                    onClick={() => {
+                      setError('');
+                      setNotice('');
+                      setAuthMode('login');
+                    }}
+                  >
+                    Sign in
+                  </button>
+                </>
+              )}
+            </div>
+
+            <p className="medigo-auth-disclaimer">
+              Synthetic demo data · Not for real prescription processing
+            </p>
+          </div>
+        </section>
+      </main>
+    );
+  }
   if (session.user.role !== application) return <main className="login-wrap"><p>This portal requires a {application.toLowerCase()} account.</p><button onClick={() => void signOut()}>Sign out</button></main>;
 
   const navigation = application === 'ADMIN'
@@ -412,17 +680,17 @@ function DashboardApp({ application }: { application: Role }) {
           <div className="pharmacy-nav-group">
             <button
               type="button"
-              className={`nav pharmacy-nav-parent ${['Orders', 'Order List', 'Order Approval'].includes(page) ? 'active-parent' : ''}`}
+              className={`nav pharmacy-nav-parent ${['Orders', ...pharmacyOrderSubPages].includes(page) ? 'active-parent' : ''}`}
               aria-expanded={ordersDropdownOpen}
               aria-label="Orders dropdown"
               data-tooltip={sidebarCollapsed ? 'Orders' : undefined}
               onClick={() => {
                 if (!ordersDropdownOpen) {
                   setOrdersDropdownOpen(true);
-                  if (page !== 'Order List' && page !== 'Order Approval') {
+                  if (!pharmacyOrderSubPages.includes(page)) {
                     navigateToPage('Order List');
                   }
-                } else if (['Order List', 'Order Approval', 'Orders'].includes(page)) {
+                } else if (['Orders', ...pharmacyOrderSubPages].includes(page)) {
                   setOrdersDropdownOpen(false);
                 } else {
                   navigateToPage('Order List');
@@ -431,9 +699,9 @@ function DashboardApp({ application }: { application: Role }) {
             >
               <span className="pharmacy-nav-icon" aria-hidden="true">{pharmacyNavIcon('Orders')}</span>
               <span className="pharmacy-nav-label">Orders</span>
-              {pharmacyApprovalCount > 0 && !sidebarCollapsed && (
-                <span className="pharmacy-nav-pill amber" title={`${pharmacyApprovalCount} to review`}>
-                  {pharmacyApprovalCount}
+              {pharmacyReviewCount > 0 && !sidebarCollapsed && (
+                <span className="pharmacy-nav-pill amber" title={`${pharmacyReviewCount} needing review`}>
+                  {pharmacyReviewCount}
                 </span>
               )}
               {!sidebarCollapsed && (
@@ -465,13 +733,46 @@ function DashboardApp({ application }: { application: Role }) {
                 </button>
                 <button
                   type="button"
+                  className={`pharmacy-subnav-item ${page === 'Needs Review' ? 'active' : ''}`}
+                  onClick={() => navigateToPage('Needs Review')}
+                >
+                  <span className="pharmacy-subnav-indicator" aria-hidden="true" />
+                  <span className="pharmacy-subnav-label">Needs Review</span>
+                  <span className={`pharmacy-subnav-badge ${pharmacyReviewCount > 0 ? 'amber' : ''}`}>
+                    {pharmacyReviewCount}
+                  </span>
+                </button>
+                <button
+                  type="button"
                   className={`pharmacy-subnav-item ${page === 'Order Approval' ? 'active' : ''}`}
                   onClick={() => navigateToPage('Order Approval')}
                 >
                   <span className="pharmacy-subnav-indicator" aria-hidden="true" />
                   <span className="pharmacy-subnav-label">Order Approval</span>
-                  <span className={`pharmacy-subnav-badge ${pharmacyApprovalCount > 0 ? 'amber' : ''}`}>
-                    {pharmacyApprovalCount}
+                  <span className={`pharmacy-subnav-badge ${pharmacyApprovedCount > 0 ? 'green' : ''}`}>
+                    {pharmacyApprovedCount}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className={`pharmacy-subnav-item ${page === 'Order Picked Up' ? 'active' : ''}`}
+                  onClick={() => navigateToPage('Order Picked Up')}
+                >
+                  <span className="pharmacy-subnav-indicator" aria-hidden="true" />
+                  <span className="pharmacy-subnav-label">Order Picked Up</span>
+                  <span className={`pharmacy-subnav-badge ${pharmacyPickedUpCount > 0 ? 'teal' : ''}`}>
+                    {pharmacyPickedUpCount}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className={`pharmacy-subnav-item ${page === 'Completed' ? 'active' : ''}`}
+                  onClick={() => navigateToPage('Completed')}
+                >
+                  <span className="pharmacy-subnav-indicator" aria-hidden="true" />
+                  <span className="pharmacy-subnav-label">Completed</span>
+                  <span className="pharmacy-subnav-badge">
+                    {pharmacyCompletedCount}
                   </span>
                 </button>
               </div>
@@ -490,12 +791,42 @@ function DashboardApp({ application }: { application: Role }) {
                 </button>
                 <button
                   type="button"
+                  className={`pharmacy-flyout-item ${page === 'Needs Review' ? 'active' : ''}`}
+                  onClick={() => navigateToPage('Needs Review')}
+                >
+                  <span>Needs Review</span>
+                  <span className={`pharmacy-subnav-badge ${pharmacyReviewCount > 0 ? 'amber' : ''}`}>
+                    {pharmacyReviewCount}
+                  </span>
+                </button>
+                <button
+                  type="button"
                   className={`pharmacy-flyout-item ${page === 'Order Approval' ? 'active' : ''}`}
                   onClick={() => navigateToPage('Order Approval')}
                 >
                   <span>Order Approval</span>
-                  <span className={`pharmacy-subnav-badge ${pharmacyApprovalCount > 0 ? 'amber' : ''}`}>
-                    {pharmacyApprovalCount}
+                  <span className={`pharmacy-subnav-badge ${pharmacyApprovedCount > 0 ? 'green' : ''}`}>
+                    {pharmacyApprovedCount}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className={`pharmacy-flyout-item ${page === 'Order Picked Up' ? 'active' : ''}`}
+                  onClick={() => navigateToPage('Order Picked Up')}
+                >
+                  <span>Order Picked Up</span>
+                  <span className={`pharmacy-subnav-badge ${pharmacyPickedUpCount > 0 ? 'teal' : ''}`}>
+                    {pharmacyPickedUpCount}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className={`pharmacy-flyout-item ${page === 'Completed' ? 'active' : ''}`}
+                  onClick={() => navigateToPage('Completed')}
+                >
+                  <span>Completed</span>
+                  <span className="pharmacy-subnav-badge">
+                    {pharmacyCompletedCount}
                   </span>
                 </button>
               </div>
@@ -534,13 +865,6 @@ function DashboardApp({ application }: { application: Role }) {
     </aside>
     <main className="main">
       <header className="topbar">
-        {application === 'PHARMACY' && <button type="button" className="pharmacy-sidebar-menu-toggle" aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} onClick={() => { if (!sidebarOpen) setSidebarOpen(true); else setSidebarCollapsed((c) => !c); }}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="18" height="18" aria-hidden="true">
-            <line x1="3.5" y1="6" x2="20.5" y2="6" />
-            <line x1="3.5" y1="12" x2="20.5" y2="12" />
-            <line x1="3.5" y1="18" x2="20.5" y2="18" />
-          </svg>
-        </button>}
         {application === 'ADMIN' ? <nav className="breadcrumbs" aria-label="Breadcrumb">
           <button className="breadcrumb-link" onClick={() => navigateToPage('Dashboard')}>Home</button>
           {selected ? <>
@@ -607,11 +931,11 @@ function DashboardApp({ application }: { application: Role }) {
           <button className={page === 'Dashboard' && !selected ? 'breadcrumb-current' : 'breadcrumb-link'} onClick={() => navigateToPage('Dashboard')}>Home</button>
           {(page !== 'Dashboard' || selected) && <>
             <span className="breadcrumb-separator" aria-hidden="true">›</span>
-            {['Order List', 'Order Approval', 'Orders'].includes(page) ? <>
+            {(pharmacyOrderSubPages.includes(page) || page === 'Orders') ? <>
               <button className="breadcrumb-link" onClick={() => navigateToPage('Order List')}>Orders</button>
               <span className="breadcrumb-separator" aria-hidden="true">›</span>
               {selected ? <>
-                <button className="breadcrumb-link" onClick={() => { setSelected(null); navigateToPage(page === 'Order Approval' ? 'Order Approval' : 'Order List'); }}>{page === 'Order Approval' ? 'Order Approval' : 'Order List'}</button>
+                <button className="breadcrumb-link" onClick={() => { setSelected(null); navigateToPage(page); }}>{page}</button>
                 <span className="breadcrumb-separator" aria-hidden="true">›</span>
                 <span className="breadcrumb-current" aria-current="page">Order {selected.publicId}</span>
               </> : <span className="breadcrumb-current" aria-current="page">{page === 'Orders' ? 'Order List' : page}</span>}
@@ -622,7 +946,7 @@ function DashboardApp({ application }: { application: Role }) {
             </> : <span className="breadcrumb-current" aria-current="page">{page}</span>}
           </>}
         </nav>}
-        {page !== 'Dashboard' && <p className="eyebrow">{['Order List', 'Order Approval', 'Orders'].includes(page) ? 'ORDERS' : page.toUpperCase()}</p>}
+        {page !== 'Dashboard' && <p className="eyebrow">{(pharmacyOrderSubPages.includes(page) || page === 'Orders') ? 'ORDERS' : page.toUpperCase()}</p>}
         {page !== 'Dashboard' && <h1>{selected ? 'Order ' + selected.publicId : (page === 'Orders' ? 'Order List' : page)}</h1>}
         {!selected && application === 'ADMIN' && page === 'Dashboard' && <p className="page-subtitle">Order activity and operational priorities at a glance.</p>}
         {error && <p className="error">{error}</p>}
@@ -634,8 +958,11 @@ function DashboardApp({ application }: { application: Role }) {
           : application === 'ADMIN' && page === 'Orders' ? <OrdersPanel orders={orders} openOrder={openOrder} total={orderFilters.total} page={orderFilters.page} filters={orderFilters} onFiltersChange={updateOrderFilters} />
           : application === 'ADMIN' ? <AdminOperations page={page} request={request} openOrder={openOrder} />
           : page === 'Dashboard' ? <PharmacyDashboard orders={orders} total={orderFilters.total} openOrder={openOrder} onViewAll={() => navigateToPage('Order List')} onNavigate={navigateToPage} />
-          : (page === 'Orders' || page === 'Order List') ? <PharmacyOrdersPage orders={orders} total={orderFilters.total} openOrder={openOrder} />
-          : page === 'Order Approval' ? <PharmacyOrdersPage orders={orders} total={orderFilters.total} openOrder={openOrder} approvalOnly />
+          : (page === 'Orders' || page === 'Order List') ? <PharmacyOrdersPage orders={orders} total={orderFilters.total} openOrder={openOrder} section="ALL" />
+          : page === 'Needs Review' ? <PharmacyOrdersPage orders={orders} total={orderFilters.total} openOrder={openOrder} section="NEEDS_REVIEW" />
+          : page === 'Order Approval' ? <PharmacyOrdersPage orders={orders} total={orderFilters.total} openOrder={openOrder} section="ORDER_APPROVAL" />
+          : page === 'Order Picked Up' ? <PharmacyOrdersPage orders={orders} total={orderFilters.total} openOrder={openOrder} section="ORDER_PICKED_UP" />
+          : page === 'Completed' ? <PharmacyOrdersPage orders={orders} total={orderFilters.total} openOrder={openOrder} section="COMPLETED" />
           : <PharmacyWorkspacePage page={page} orders={orders} accountEmail={session.user.email} openOrder={openOrder} onViewOrders={() => navigateToPage('Order List')} />}
       </section>
     </main>
@@ -745,51 +1072,74 @@ interface StatusCardConfig {
   icon: string;
 }
 
-function PharmacyOrdersPage({ orders, total, openOrder, approvalOnly = false }: { orders: Order[]; total: number; openOrder: (id: string) => void; approvalOnly?: boolean }) {
-  const [activeCategory, setActiveCategory] = useState<StatusFilterCategory>(() => approvalOnly ? 'NEEDS_REVIEW' : 'ALL');
+type PharmacyOrderSection = 'ALL' | 'NEEDS_REVIEW' | 'ORDER_APPROVAL' | 'ORDER_PICKED_UP' | 'COMPLETED';
+
+function PharmacyOrdersPage({ orders, total, openOrder, section = 'ALL' }: { orders: Order[]; total: number; openOrder: (id: string) => void; section?: PharmacyOrderSection }) {
+  const [activeCategory, setActiveCategory] = useState<StatusFilterCategory>(() => {
+    if (section === 'ORDER_APPROVAL') return 'READY';
+    if (section === 'ORDER_PICKED_UP') return 'IN_DELIVERY';
+    if (section === 'NEEDS_REVIEW') return 'NEEDS_REVIEW';
+    if (section === 'COMPLETED') return 'COMPLETED';
+    return 'ALL';
+  });
   const [searchQuery, setSearchQuery] = useState('');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const rangeError = dateFrom && dateTo && dateFrom > dateTo ? 'The start date must be on or before the end date.' : '';
-  const approvalStatuses = ['ASSIGNED', 'REVIEWING'];
 
   const statusCards: StatusCardConfig[] = [
     { id: 'ALL', label: 'Total orders', color: 'blue', icon: '▦' },
     { id: 'NEEDS_REVIEW', label: 'Needs review', color: 'amber', icon: '◷' },
     { id: 'ESTIMATED', label: 'Estimated', color: 'purple', icon: '₹' },
     { id: 'PREPARING', label: 'Preparing', color: 'cyan', icon: '＋' },
-    { id: 'READY', label: 'Ready', color: 'green', icon: '✓' },
-    { id: 'IN_DELIVERY', label: 'In delivery', color: 'teal', icon: '↗' },
+    { id: 'READY', label: 'Order Approved', color: 'green', icon: '✓' },
+    { id: 'IN_DELIVERY', label: 'Order Picked Up', color: 'teal', icon: '↗' },
     { id: 'COMPLETED', label: 'Completed', color: 'slate', icon: '▣' },
   ];
 
+  const sectionOrders = useMemo(() => {
+    if (section === 'ORDER_APPROVAL') {
+      return orders.filter((o) => ['APPROVED', 'READY'].includes(o.status));
+    }
+    if (section === 'ORDER_PICKED_UP') {
+      return orders.filter((o) => o.status === 'IN_DELIVERY');
+    }
+    if (section === 'NEEDS_REVIEW') {
+      return orders.filter((o) => ['NEW', 'NEEDS_DETAILS', 'ASSIGNED', 'REVIEWING'].includes(o.status));
+    }
+    if (section === 'COMPLETED') {
+      return orders.filter((o) => ['DELIVERED', 'FAILED_DELIVERY'].includes(o.status));
+    }
+    return orders;
+  }, [orders, section]);
+
   const counts: Record<StatusFilterCategory, number> = {
-    ALL: approvalOnly ? orders.filter((o) => approvalStatuses.includes(o.status)).length : (total || orders.length),
-    NEEDS_REVIEW: approvalOnly ? orders.filter((o) => o.status === 'ASSIGNED').length : orders.filter((o) => ['NEW', 'NEEDS_DETAILS', 'ASSIGNED', 'REVIEWING'].includes(o.status)).length,
+    ALL: total || orders.length,
+    NEEDS_REVIEW: orders.filter((o) => ['NEW', 'NEEDS_DETAILS', 'ASSIGNED', 'REVIEWING'].includes(o.status)).length,
     ESTIMATED: orders.filter((o) => o.status === 'ESTIMATED').length,
     PREPARING: orders.filter((o) => ['APPROVED', 'PREPARING'].includes(o.status)).length,
-    READY: orders.filter((o) => o.status === 'READY').length,
+    READY: orders.filter((o) => ['APPROVED', 'READY'].includes(o.status)).length,
     IN_DELIVERY: orders.filter((o) => o.status === 'IN_DELIVERY').length,
-    COMPLETED: orders.filter((o) => o.status === 'DELIVERED').length,
+    COMPLETED: orders.filter((o) => ['DELIVERED', 'FAILED_DELIVERY'].includes(o.status)).length,
   };
 
   const visibleOrders = useMemo(() => {
-    return orders.filter((order) => {
-      if (approvalOnly && !approvalStatuses.includes(order.status)) return false;
-
-      // Filter by active category card
-      if (activeCategory === 'NEEDS_REVIEW') {
-        if (!['NEW', 'NEEDS_DETAILS', 'ASSIGNED', 'REVIEWING'].includes(order.status)) return false;
-      } else if (activeCategory === 'ESTIMATED') {
-        if (order.status !== 'ESTIMATED') return false;
-      } else if (activeCategory === 'PREPARING') {
-        if (!['APPROVED', 'PREPARING'].includes(order.status)) return false;
-      } else if (activeCategory === 'READY') {
-        if (order.status !== 'READY') return false;
-      } else if (activeCategory === 'IN_DELIVERY') {
-        if (order.status !== 'IN_DELIVERY') return false;
-      } else if (activeCategory === 'COMPLETED') {
-        if (order.status !== 'DELIVERED') return false;
+    return sectionOrders.filter((order) => {
+      // Filter by active category card if in ALL section
+      if (section === 'ALL') {
+        if (activeCategory === 'NEEDS_REVIEW') {
+          if (!['NEW', 'NEEDS_DETAILS', 'ASSIGNED', 'REVIEWING'].includes(order.status)) return false;
+        } else if (activeCategory === 'ESTIMATED') {
+          if (order.status !== 'ESTIMATED') return false;
+        } else if (activeCategory === 'PREPARING') {
+          if (!['APPROVED', 'PREPARING'].includes(order.status)) return false;
+        } else if (activeCategory === 'READY') {
+          if (!['APPROVED', 'READY'].includes(order.status)) return false;
+        } else if (activeCategory === 'IN_DELIVERY') {
+          if (order.status !== 'IN_DELIVERY') return false;
+        } else if (activeCategory === 'COMPLETED') {
+          if (!['DELIVERED', 'FAILED_DELIVERY'].includes(order.status)) return false;
+        }
       }
 
       // Filter by search query
@@ -805,9 +1155,10 @@ function PharmacyOrdersPage({ orders, total, openOrder, approvalOnly = false }: 
       const created = pharmacyDateValue(new Date(order.createdAt));
       return (!dateFrom || created >= dateFrom) && (!dateTo || created <= dateTo);
     });
-  }, [approvalOnly, activeCategory, searchQuery, dateFrom, dateTo, orders]);
+  }, [section, sectionOrders, activeCategory, searchQuery, dateFrom, dateTo]);
 
   function handleCardClick(categoryId: StatusFilterCategory) {
+    if (section !== 'ALL') return;
     if (activeCategory === categoryId && categoryId !== 'ALL') {
       setActiveCategory('ALL');
     } else {
@@ -817,11 +1168,27 @@ function PharmacyOrdersPage({ orders, total, openOrder, approvalOnly = false }: 
 
   const activeCardInfo = statusCards.find((c) => c.id === activeCategory);
 
+  const displayedCards = useMemo(() => {
+    if (section === 'ORDER_APPROVAL') {
+      return statusCards.filter((card) => card.id === 'READY');
+    }
+    if (section === 'ORDER_PICKED_UP') {
+      return statusCards.filter((card) => card.id === 'IN_DELIVERY');
+    }
+    if (section === 'NEEDS_REVIEW') {
+      return statusCards.filter((card) => card.id === 'NEEDS_REVIEW');
+    }
+    if (section === 'COMPLETED') {
+      return statusCards.filter((card) => card.id === 'COMPLETED');
+    }
+    return statusCards;
+  }, [section]);
+
   return (
     <>
       <section className="pharmacy-order-status-cards" aria-label="Filter orders by status card">
-        {(approvalOnly ? statusCards.filter((card) => ['ALL', 'NEEDS_REVIEW'].includes(card.id)) : statusCards).map((card) => {
-          const isSelected = activeCategory === card.id;
+        {displayedCards.map((card) => {
+          const isSelected = activeCategory === card.id || section !== 'ALL';
           return (
             <button
               key={card.id}
@@ -871,7 +1238,7 @@ function PharmacyOrdersPage({ orders, total, openOrder, approvalOnly = false }: 
           />
         </label>
 
-        {activeCategory !== 'ALL' && (
+        {section === 'ALL' && activeCategory !== 'ALL' && (
           <button
             type="button"
             className="pharmacy-filter-reset-btn"
@@ -884,9 +1251,10 @@ function PharmacyOrdersPage({ orders, total, openOrder, approvalOnly = false }: 
 
         <span className="pharmacy-order-filter-count">
           Showing <strong>{rangeError ? 0 : visibleOrders.length}</strong> of{' '}
-          {approvalOnly ? orders.filter((order) => approvalStatuses.includes(order.status)).length : total} orders
+          {sectionOrders.length} orders
         </span>
       </div>
+
 
       {rangeError && <p className="error">{rangeError}</p>}
 
@@ -1793,7 +2161,7 @@ function OrdersPanel({
       const orderSummary = order.items?.length
         ? `${order.items[0].description}${order.items.length > 1 ? ` +${order.items.length - 1} more` : ''}`
         : order.files?.length ? 'Prescription attached' : 'Order details unavailable';
-      return <tr key={order.id} onClick={() => openOrder(order.id)}><td><button className="text-button">{order.publicId}</button></td><td>{showCustomerDetails ? order.customer?.name || order.customer?.phone || 'Customer' : orderSummary}</td>{showCustomerDetails && <td>{order.pharmacyAssignments?.[0]?.pharmacy?.name || 'Unassigned'}</td>}<td><span className="status">{formatOrderStatus(order.status)}</span></td><td><span className={isAwaiting && ageHours >= 24 ? 'overdue' : ''}>{age}</span></td><td>{new Date(order.createdAt).toLocaleDateString()}</td></tr>;
+      return <tr key={order.id} onClick={() => openOrder(order.id)}><td><button className="text-button">{order.publicId}</button></td><td>{showCustomerDetails ? order.customer?.name || order.customer?.phone || 'Customer' : orderSummary}</td>{showCustomerDetails && <td>{order.pharmacyAssignments?.[0]?.pharmacy?.name || 'Unassigned'}</td>}<td><span className={`status status-${order.status.toLowerCase()}`}>{formatOrderStatus(order.status)}</span></td><td><span className={isAwaiting && ageHours >= 24 ? 'overdue' : ''}>{age}</span></td><td>{new Date(order.createdAt).toLocaleDateString()}</td></tr>;
     })}</tbody></table>{orders.length === 0 && <p className="muted empty">No orders found.</p>}</div>
     {onFiltersChange && <div className="admin-pagination"><span className="muted">Showing {total === 0 ? 0 : (page - 1) * 25 + 1}–{Math.min(page * 25, total)} of {total}</span><div className="actions"><button disabled={page <= 1} onClick={() => onFiltersChange({ page: page - 1 })}>Previous</button><button disabled={page * 25 >= total} onClick={() => onFiltersChange({ page: page + 1 })}>Next</button></div></div>}
   </section>;
@@ -1993,17 +2361,6 @@ function OrderDetails({ application, order, pharmacies, partners, mutate, back, 
       </div>
     </div>
 
-    {order.statusHistory?.length ? <div className="detail-section">
-      <h3>Order history</h3>
-      {order.statusHistory.map((event) => <div className="list-row" key={event.id}>
-        <span className="history-status">
-          <span className="history-dot" aria-hidden="true" />
-          <strong>{formatOrderStatus(event.toStatus)}</strong>
-          {application === 'ADMIN' && event.note ? <small>{event.note}</small> : null}
-        </span>
-        <time className="muted">{new Date(event.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</time>
-      </div>)}
-    </div> : null}
 
     {order.files?.length ? <div className="detail-section">
       <h3>Prescription files</h3>

@@ -1,6 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import './AdminSignIn.css';
 
+const medigoLogo = new URL('../medigo-logo.png', import.meta.url).href;
+
 interface AdminSignInPageProps {
   onLogin: (event: FormEvent<HTMLFormElement>) => Promise<void>;
   onSendReset: (email: string) => Promise<void>;
@@ -102,11 +104,13 @@ export default function AdminSignInPage({
     <main className="admin-auth-page">
       <section className="admin-branding-panel" aria-label="About MediGo">
         <div className="admin-brand-header" aria-label="MediGo">
-          <span className="admin-brand-mark" aria-hidden="true">+</span>
-          <span className="admin-brand-text">
-            <span className="admin-brand-title">medigo</span>
+          <div className="admin-brand-icon-wrap">
+            <img src={medigoLogo} alt="" className="admin-brand-mascot" />
+          </div>
+          <div className="admin-brand-text">
+            <span className="admin-brand-title">MediGo</span>
             <span className="admin-brand-subtitle">CARE, DELIVERED</span>
-          </span>
+          </div>
         </div>
 
         <div className="admin-branding-content">
@@ -253,7 +257,7 @@ export default function AdminSignInPage({
           </form>
           </>
           )}
-          <p className="admin-signin-disclaimer">Secure access to the MediGo operations portal.</p>
+          <p className="admin-signin-disclaimer">Synthetic demo data · Not for real prescription processing</p>
         </div>
       </section>
     </main>
