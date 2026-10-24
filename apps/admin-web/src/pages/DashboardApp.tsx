@@ -21,7 +21,7 @@ type Order = {
 };
 type Choice = { id: string; name: string; active?: boolean };
 type Registration = { id: string; role: string; name: string; organizationName?: string; area?: string; phone?: string; email?: string; licenseRef?: string | null; user?: { email: string } };
-type OrderFilters = { query: string; status: string; page: number; total: number };
+type OrderFilters = { query: string; status: string; page: number; pageSize: number; total: number };
 type AdminNotification = { id: string; type: string; title: string; message: string; resourceType?: string | null; resourceId?: string | null; readAt?: string | null; createdAt: string };
 
 const apiUrl = import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 'http://localhost:3000/api' : '/api');
@@ -232,7 +232,7 @@ function DashboardApp({ application }: { application: Role }) {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [pharmacyDarkMode, setPharmacyDarkMode] = useState(() => localStorage.getItem('medigo-pharmacy-theme') === 'dark');
   const [orders, setOrders] = useState<Order[]>([]);
-  const [orderFilters, setOrderFilters] = useState<OrderFilters>({ query: '', status: '', page: 1, total: 0 });
+  const [orderFilters, setOrderFilters] = useState<OrderFilters>({ query: '', status: '', page: 1, pageSize: 25, total: 0 });
   const [selected, setSelected] = useState<Order | null>(null);
   const [registrations, setRegistrations] = useState<Registration[]>([]);
   const [pharmacies, setPharmacies] = useState<Choice[]>([]);
@@ -385,7 +385,7 @@ function DashboardApp({ application }: { application: Role }) {
     try {
       const params = new URLSearchParams({
         page: application === 'PHARMACY' ? '1' : String(orderFilters.page),
-        limit: application === 'PHARMACY' ? '100' : '25',
+        limit: application === 'PHARMACY' ? '100' : String(orderFilters.pageSize),
       });
       if (application === 'ADMIN' && orderFilters.query.trim()) params.set('q', orderFilters.query.trim());
       if (application === 'ADMIN' && orderFilters.status) params.set('status', orderFilters.status);
@@ -397,7 +397,7 @@ function DashboardApp({ application }: { application: Role }) {
     } finally {
       setBusy(false);
     }
-  }, [application, orderFilters.page, orderFilters.query, orderFilters.status]);
+  }, [application, orderFilters.page, orderFilters.pageSize, orderFilters.query, orderFilters.status]);
 
   useEffect(() => {
     if (!session || session.user.role !== application) return;
@@ -1187,7 +1187,14 @@ function OrdersPanel({
         : order.files?.length ? 'Prescription attached' : 'Order details unavailable';
       return <tr key={order.id} onClick={() => openOrder(order.id)}><td><button className="text-button">{order.publicId}</button></td><td>{showCustomerDetails ? order.customer?.name || order.customer?.phone || 'Customer' : orderSummary}</td>{showCustomerDetails && <td>{order.pharmacyAssignments?.[0]?.pharmacy?.name || 'Unassigned'}</td>}<td><span className="status">{formatOrderStatus(order.status)}</span></td><td><span className={isAwaiting && ageHours >= 24 ? 'overdue' : ''}>{age}</span></td><td>{new Date(order.createdAt).toLocaleDateString()}</td></tr>;
     })}</tbody></table>{orders.length === 0 && <p className="muted empty">No orders found.</p>}</div>
-    {onFiltersChange && <div className="admin-pagination"><span className="muted">Showing {total === 0 ? 0 : (page - 1) * 25 + 1}–{Math.min(page * 25, total)} of {total}</span><div className="actions"><button disabled={page <= 1} onClick={() => onFiltersChange({ page: page - 1 })}>Previous</button><button disabled={page * 25 >= total} onClick={() => onFiltersChange({ page: page + 1 })}>Next</button></div></div>}
+    {onFiltersChange && (() => {
+      const pageSize = filters?.pageSize || 25;
+      const pageCount = Math.max(1, Math.ceil(total / pageSize));
+      return <div className="admin-pagination">
+        <span className="muted">Page {page} of {pageCount}</span>
+        <div className="admin-page-controls"><label className="admin-page-size">Rows per page<select className="admin-input" aria-label="Rows per page" value={pageSize} onChange={(event) => onFiltersChange({ pageSize: Number(event.target.value), page: 1 })}><option value={10}>10</option><option value={25}>25</option><option value={50}>50</option></select></label><div className="actions"><button disabled={page <= 1} onClick={() => onFiltersChange({ page: page - 1 })}>Previous</button><button disabled={page >= pageCount} onClick={() => onFiltersChange({ page: page + 1 })}>Next</button></div></div>
+      </div>;
+    })()}
   </section>;
 }
 
