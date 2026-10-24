@@ -63,21 +63,37 @@ function pageFromLocation(application: Role) {
   const pages = application === 'ADMIN'
     ? [...adminPages, ...adminInternalPages]
     : ['Dashboard', 'Orders', 'Order List', 'Order Approval', 'Medicine Inventory', 'Reports & Analytics', 'Settings & User Roles'];
-  const slug = window.location.hash.slice(1);
+  const slug = window.location.hash.slice(1).split('?')[0];
   if (application === 'ADMIN' && slug === 'overview') return 'Dashboard';
   if (application === 'PHARMACY' && slug === 'assigned-orders') return 'Order List';
   return pages.find((page) => pageSlug(page) === slug) || pages[0];
 }
 
+function orderStatusFromLocation() {
+  const [, query = ''] = window.location.hash.slice(1).split('?');
+  const status = new URLSearchParams(query).get('status') || '';
+  return orderStatuses.find((knownStatus) => knownStatus === status) || '';
+}
+
+function storedAuthItem(key: 'medigo-token' | 'medigo-user') {
+  return localStorage.getItem(key) ?? sessionStorage.getItem(key);
+}
+
+function clearStoredAuth() {
+  localStorage.removeItem('medigo-token');
+  localStorage.removeItem('medigo-user');
+  sessionStorage.removeItem('medigo-token');
+  sessionStorage.removeItem('medigo-user');
+}
+
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const token = localStorage.getItem('medigo-token');
+  const token = storedAuthItem('medigo-token');
   const headers = new Headers(options.headers);
   if (!(options.body instanceof FormData)) headers.set('content-type', 'application/json');
   if (token) headers.set('authorization', `Bearer ${token}`);
   const response = await fetch(`${apiUrl}${path}`, { ...options, headers });
-  if (response.status === 401) {
-    localStorage.removeItem('medigo-token');
-    localStorage.removeItem('medigo-user');
+  if (response.status === 401 && token) {
+    clearStoredAuth();
     window.location.reload();
   }
   const body = await response.json().catch(() => ({}));
@@ -204,8 +220,8 @@ function PartnerRegistrationForm({ onBack }: { onBack: () => void }) {
 
 function DashboardApp({ application }: { application: Role }) {
   const [session, setSession] = useState<Session | null>(() => {
-    const accessToken = localStorage.getItem('medigo-token');
-    const user = localStorage.getItem('medigo-user');
+    const accessToken = storedAuthItem('medigo-token');
+    const user = storedAuthItem('medigo-user');
     return accessToken && user ? { accessToken, user: JSON.parse(user) } : null;
   });
   const [registrationOpen, setRegistrationOpen] = useState(false);
@@ -249,14 +265,33 @@ function DashboardApp({ application }: { application: Role }) {
   );
   const pharmacyUnreadCount = pharmacyNotifications.filter((notification) => !readPharmacyNotificationIds.has(notification.id)).length;
   const updateOrderFilters = useCallback((filters: Partial<OrderFilters>) => {
+    if (
+      application === 'ADMIN'
+      && page === 'Orders'
+      && filters.status !== undefined
+      && filters.status !== orderFilters.status
+    ) {
+      const hash = filters.status
+        ? `#orders?status=${encodeURIComponent(filters.status)}`
+        : '#orders';
+      window.history.pushState({ orderStatus: filters.status }, '', hash);
+    }
     setOrderFilters((current) => ({ ...current, ...filters }));
-  }, []);
+  }, [application, page, orderFilters.status]);
   function navigateToPage(nextPage: string) {
     setPage(nextPage);
     setSelected(null);
     if (application === 'ADMIN') setAdminSidebarOpen(false);
     const hash = `#${pageSlug(nextPage)}`;
     if (window.location.hash !== hash) window.history.pushState(null, '', hash);
+  }
+
+  function backFromOrder() {
+    if (window.history.state?.orderDetail) {
+      window.history.back();
+      return;
+    }
+    setSelected(null);
   }
 
   function togglePharmacyTheme() {
@@ -272,6 +307,13 @@ function DashboardApp({ application }: { application: Role }) {
       const nextPage = pageFromLocation(application);
       setPage(nextPage);
       setSelected(null);
+      if (application === 'ADMIN' && nextPage === 'Orders') {
+        setOrderFilters((current) => ({
+          ...current,
+          status: orderStatusFromLocation(),
+          page: 1,
+        }));
+      }
     };
     window.addEventListener('popstate', restorePageFromLocation);
     window.addEventListener('hashchange', restorePageFromLocation);
@@ -386,8 +428,7 @@ function DashboardApp({ application }: { application: Role }) {
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not record sign out');
     } finally {
-      localStorage.removeItem('medigo-token');
-      localStorage.removeItem('medigo-user');
+      clearStoredAuth();
       setSession(null);
     }
   }
@@ -427,10 +468,13 @@ function DashboardApp({ application }: { application: Role }) {
     setError('');
     setBusy(true);
     try {
-      const result = await request<Session>('/auth/login', { method: 'POST', body: JSON.stringify({ email: form.get('email'), password: form.get('password') }) });
+      const rememberMe = application === 'ADMIN' && form.get('rememberMe') === 'on';
+      const result = await request<Session>('/auth/login', { method: 'POST', body: JSON.stringify({ email: form.get('email'), password: form.get('password'), rememberMe }) });
       if (result.user.role !== application) throw new Error(`Sign in with a ${application.toLowerCase()} account`);
-      localStorage.setItem('medigo-token', result.accessToken);
-      localStorage.setItem('medigo-user', JSON.stringify(result.user));
+      clearStoredAuth();
+      const storage = application === 'ADMIN' && !rememberMe ? sessionStorage : localStorage;
+      storage.setItem('medigo-token', result.accessToken);
+      storage.setItem('medigo-user', JSON.stringify(result.user));
       setSession(result);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Sign in failed');
@@ -441,7 +485,11 @@ function DashboardApp({ application }: { application: Role }) {
 
   async function openOrder(id: string) {
     setError('');
-    try { setSelected(await request<Order>(`/orders/${id}`)); }
+    try {
+      const order = await request<Order>(`/orders/${id}`);
+      window.history.pushState({ orderDetail: id, orderStatus: orderFilters.status }, '', window.location.href);
+      setSelected(order);
+    }
     catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not load order'); }
   }
 
@@ -477,7 +525,8 @@ function DashboardApp({ application }: { application: Role }) {
   }
 
   async function downloadPrescription(orderId: string, fileId: string, filename: string) {
-    const response = await fetch(`${apiUrl}/orders/${orderId}/prescriptions/${fileId}`, { headers: { authorization: `Bearer ${localStorage.getItem('medigo-token')}` } });
+    const token = storedAuthItem('medigo-token');
+    const response = await fetch(`${apiUrl}/orders/${orderId}/prescriptions/${fileId}`, { headers: token ? { authorization: `Bearer ${token}` } : {} });
     if (!response.ok) throw new Error('Prescription download was denied');
     const url = URL.createObjectURL(await response.blob());
     const link = document.createElement('a');
@@ -491,17 +540,19 @@ function DashboardApp({ application }: { application: Role }) {
     if (application === 'ADMIN') {
       return (
         <AdminSignInPage
-          logo={medigoLogo}
-          healthcareVisual={healthcareVisual}
           onLogin={login}
+          onSendReset={async (email) => {
+            await request('/auth/admin-password-reset/send', { method: 'POST', body: JSON.stringify({ email }) });
+          }}
+          onVerifyReset={async (email, otp) => {
+            const result = await request<{ verificationToken: string }>('/auth/admin-password-reset/verify', { method: 'POST', body: JSON.stringify({ email, otp }) });
+            return result.verificationToken;
+          }}
+          onResetPassword={async (email, verificationToken, password) => {
+            await request('/auth/admin-password-reset/complete', { method: 'POST', body: JSON.stringify({ email, verificationToken, password }) });
+          }}
           busy={busy}
           error={error}
-          onOpenRegistration={() => setRegistrationOpen(true)}
-          registrationNode={
-            registrationOpen ? (
-              <PartnerRegistrationForm onBack={() => setRegistrationOpen(false)} />
-            ) : undefined
-          }
         />
       );
     }
@@ -581,7 +632,7 @@ function DashboardApp({ application }: { application: Role }) {
           <button className="breadcrumb-link" onClick={() => navigateToPage('Dashboard')}>Home</button>
           {selected ? <>
             <span className="breadcrumb-separator" aria-hidden="true">›</span>
-            <button className="breadcrumb-link" onClick={() => navigateToPage('Orders')}>Orders</button>
+            <button className="breadcrumb-link" onClick={backFromOrder}>Orders</button>
             <span className="breadcrumb-separator" aria-hidden="true">›</span>
             <span className="breadcrumb-current">{selected.publicId}</span>
           </> : page === 'Add medicine' ? <>
@@ -645,10 +696,10 @@ function DashboardApp({ application }: { application: Role }) {
         {error && <p className="error">{error}</p>}
         {notice && <p className="success">{notice}</p>}
         {busy && <p className="muted">Loading...</p>}
-        {selected ? <OrderDetails key={selected.id} application={application} order={selected} pharmacies={pharmacies} partners={partners} mutate={mutate} back={() => setSelected(null)} download={downloadPrescription} onError={(message) => setError(message)} />
+        {selected ? <OrderDetails key={selected.id} application={application} order={selected} pharmacies={pharmacies} partners={partners} mutate={mutate} back={backFromOrder} download={downloadPrescription} onError={(message) => setError(message)} />
           : application === 'ADMIN' && ['Manage pharmacy access', 'Manage delivery access'].includes(page) ? <PartnerAccessRequests role={page === 'Manage pharmacy access' ? 'PHARMACY' : 'DELIVERY'} registrations={registrations} onReview={reviewRegistration} />
           : application === 'ADMIN' && page === 'Dashboard' ? <><AdminOverview metrics={metrics} pharmacies={pharmacies.length} deliveryPartners={partners.length} navigate={navigateToPage} /><OrdersPanel orders={orders} openOrder={openOrder} total={orderFilters.total} page={orderFilters.page} filters={orderFilters} onFiltersChange={updateOrderFilters} /><button className="quiet" onClick={() => navigateToPage('Reports')}>View reports</button></>
-          : application === 'ADMIN' && page === 'Orders' ? <OrdersPanel orders={orders} openOrder={openOrder} total={orderFilters.total} page={orderFilters.page} filters={orderFilters} onFiltersChange={updateOrderFilters} />
+          : application === 'ADMIN' && page === 'Orders' ? <OrdersPanel orders={orders} openOrder={openOrder} total={orderFilters.total} page={orderFilters.page} filters={orderFilters} onFiltersChange={updateOrderFilters} showStatusTabs />
           : application === 'ADMIN' ? <AdminOperations page={page} request={request} openOrder={openOrder} navigate={navigateToPage} />
           : page === 'Dashboard' ? <PharmacyDashboard orders={orders} total={orderFilters.total} openOrder={openOrder} onViewAll={() => navigateToPage('Order List')} />
           : page === 'Orders' ? <PharmacyOrdersHome orders={orders} total={orderFilters.total} onOpenList={() => navigateToPage('Order List')} onOpenApproval={() => navigateToPage('Order Approval')} />
@@ -1094,6 +1145,7 @@ function OrdersPanel({
   onFiltersChange,
   showFilters = true,
   showCustomerDetails = true,
+  showStatusTabs = false,
 }: {
   orders: Order[];
   openOrder: (id: string) => void;
@@ -1103,6 +1155,7 @@ function OrdersPanel({
   onFiltersChange?: (filters: Partial<OrderFilters>) => void;
   showFilters?: boolean;
   showCustomerDetails?: boolean;
+  showStatusTabs?: boolean;
 }) {
   const [search, setSearch] = useState(filters?.query || '');
   useEffect(() => setSearch(filters?.query || ''), [filters?.query]);
@@ -1116,10 +1169,14 @@ function OrdersPanel({
     <h2>{!showCustomerDetails || (page === 1 && showFilters) ? 'Orders' : 'Recent orders'} <span className="muted">{total} results</span></h2>
     {showFilters && <div className="admin-toolbar order-toolbar">
       <input className="admin-input" aria-label="Search orders" placeholder="Search order ID or customer name" value={search} onChange={(event) => setSearch(event.target.value)} />
-      <select className="admin-input" aria-label="Filter by status" value={filters?.status || ''} onChange={(event) => onFiltersChange?.({ status: event.target.value, page: 1 })}>
-        <option value="">All statuses</option>
-        {orderStatuses.map((status) => <option key={status} value={status}>{formatOrderStatus(status)}</option>)}
-      </select>
+      {!showStatusTabs && <select className="admin-input" aria-label="Filter by status" value={filters?.status || ''} onChange={(event) => onFiltersChange?.({ status: event.target.value, page: 1 })}>
+          <option value="">All statuses</option>
+          {orderStatuses.map((status) => <option key={status} value={status}>{formatOrderStatus(status)}</option>)}
+        </select>}
+    </div>}
+    {showFilters && showStatusTabs && <div className="order-status-filters" role="group" aria-label="Filter orders by status">
+      <button type="button" className={!filters?.status ? 'active' : ''} aria-pressed={!filters?.status} onClick={() => onFiltersChange?.({ status: '', page: 1 })}>All statuses</button>
+      {orderStatuses.map((status) => <button type="button" key={status} className={filters?.status === status ? 'active' : ''} aria-pressed={filters?.status === status} onClick={() => onFiltersChange?.({ status, page: 1 })}>{formatOrderStatus(status)}</button>)}
     </div>}
     <div className="table-wrap"><table><thead><tr><th>Order</th><th>{showCustomerDetails ? 'Customer' : 'Order details'}</th>{showCustomerDetails && <th>Pharmacy</th>}<th>Status</th><th>Age</th><th>Created</th></tr></thead><tbody>{orders.map((order) => {
       const ageHours = Math.floor((Date.now() - new Date(order.createdAt).getTime()) / 3_600_000);
@@ -1141,7 +1198,7 @@ function OrderDetails({ application, order, pharmacies, partners, mutate, back, 
     {order.files?.length ? <div><h3>Prescription files</h3>{order.files.map((file) => <button className="text-button file-button" key={file.id} onClick={() => void download(order.id, file.id, file.originalName).catch((cause) => onError(cause instanceof Error ? cause.message : 'Could not download prescription'))}>{application === 'ADMIN' ? `${file.originalName} · Download` : 'Download prescription'}</button>)}</div> : null}
     <h3>Requested items</h3>{order.items?.map((item) => <div className="list-row" key={item.id}><span>{item.description}</span><strong>× {item.quantity}</strong></div>)}
     {order.estimates?.[0] && <div className="estimate-summary"><h3>Current estimate · v{order.estimates[0].version}</h3>{order.estimates[0].items.map((item, index) => <div className="list-row" key={index}><span>{item.description} × {item.quantity}</span><strong>₹{item.unitPrice}</strong></div>)}<p>Total: ₹{order.estimates[0].total}</p></div>}
-    {application === 'ADMIN' ? <div className="action-grid"><label>Assign pharmacy<select id="pharmacy-choice"><option value="">Choose pharmacy</option>{pharmacies.filter((item) => item.active !== false).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select><button onClick={() => { const pharmacyId = (document.getElementById('pharmacy-choice') as HTMLSelectElement).value; if (pharmacyId) void mutate(`/orders/${order.id}/assign-pharmacy`, { pharmacyId }, 'Pharmacy assigned'); }}>Assign</button></label><label>Assign delivery partner<select id="partner-choice"><option value="">Choose partner</option>{partners.filter((item) => item.active !== false).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select><button onClick={() => { const partnerId = (document.getElementById('partner-choice') as HTMLSelectElement).value; if (partnerId) void mutate(`/orders/${order.id}/assign-delivery`, { partnerId }, 'Delivery partner assigned'); }}>Assign</button></label></div> : <div className="pharmacy-actions"><h3>Pharmacy workflow</h3><div className="actions">{order.status === 'ASSIGNED' && <button onClick={() => void mutate(`/orders/${order.id}/status`, { status: 'REVIEWING' }, 'Order marked as reviewing')}>Start review</button>}{order.status === 'APPROVED' && <button onClick={() => void mutate(`/orders/${order.id}/status`, { status: 'PREPARING' }, 'Preparation started')}>Start preparation</button>}{order.status === 'PREPARING' && <button onClick={() => void mutate(`/orders/${order.id}/status`, { status: 'READY' }, 'Order ready for pickup')}>Ready for pickup</button>}</div>{['ASSIGNED', 'REVIEWING'].includes(order.status) && <form onSubmit={(event) => { event.preventDefault(); void mutate(`/orders/${order.id}/estimate`, { items: estimateItems.map((item) => ({ ...item, unitPrice: Number(item.unitPrice) })) }, 'Estimate submitted'); }}><h4>Submit itemized estimate</h4>{estimateItems.map((item, index) => <label className="estimate-row" key={`${item.description}-${index}`}>{item.description}<input aria-label={`${item.description} unit price`} type="number" min="0" step="0.01" required value={item.unitPrice} onChange={(event) => setEstimateItems((current) => current.map((line, lineIndex) => lineIndex === index ? { ...line, unitPrice: event.target.value } : line))} /></label>)}<button className="primary">Submit estimate</button></form>}</div>}
+    {application === 'ADMIN' ? <div className="action-grid"><p className="muted" style={{ gridColumn: '1 / -1' }}>Automatic routing is used by default. Use manual assignment only as an override.</p><label>Assign pharmacy<select id="pharmacy-choice"><option value="">Choose pharmacy</option>{pharmacies.filter((item) => item.active !== false).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select><button onClick={() => { const pharmacyId = (document.getElementById('pharmacy-choice') as HTMLSelectElement).value; if (pharmacyId) void mutate(`/orders/${order.id}/assign-pharmacy`, { pharmacyId }, 'Pharmacy assigned'); }}>Assign</button></label><label>Assign delivery partner<select id="partner-choice"><option value="">Choose partner</option>{partners.filter((item) => item.active !== false).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select><button onClick={() => { const partnerId = (document.getElementById('partner-choice') as HTMLSelectElement).value; if (partnerId) void mutate(`/orders/${order.id}/assign-delivery`, { partnerId }, 'Delivery partner assigned'); }}>Assign</button></label></div> : <div className="pharmacy-actions"><h3>Pharmacy workflow</h3><div className="actions">{order.status === 'ASSIGNED' && <button onClick={() => void mutate(`/orders/${order.id}/status`, { status: 'REVIEWING' }, 'Order marked as reviewing')}>Start review</button>}{order.status === 'APPROVED' && <button onClick={() => void mutate(`/orders/${order.id}/status`, { status: 'PREPARING' }, 'Preparation started')}>Start preparation</button>}{order.status === 'PREPARING' && <button onClick={() => void mutate(`/orders/${order.id}/status`, { status: 'READY' }, 'Order ready for pickup')}>Ready for pickup</button>}</div>{['ASSIGNED', 'REVIEWING'].includes(order.status) && <form onSubmit={(event) => { event.preventDefault(); void mutate(`/orders/${order.id}/estimate`, { items: estimateItems.map((item) => ({ ...item, unitPrice: Number(item.unitPrice) })) }, 'Estimate submitted'); }}><h4>Submit itemized estimate</h4>{estimateItems.map((item, index) => <label className="estimate-row" key={`${item.description}-${index}`}>{item.description}<input aria-label={`${item.description} unit price`} type="number" min="0" step="0.01" required value={item.unitPrice} onChange={(event) => setEstimateItems((current) => current.map((line, lineIndex) => lineIndex === index ? { ...line, unitPrice: event.target.value } : line))} /></label>)}<button className="primary">Submit estimate</button></form>}</div>}
   </section>;
 }
 

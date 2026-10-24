@@ -5,7 +5,7 @@ import * as nodemailer from 'nodemailer';
 import { createHash, createHmac, randomInt, randomUUID } from 'crypto';
 import { PrismaService } from './prisma.service';
 
-export type VerificationPurpose = 'PUBLIC_REGISTRATION' | 'ADMIN_PROFILE';
+export type VerificationPurpose = 'PUBLIC_REGISTRATION' | 'ADMIN_PROFILE' | 'ADMIN_PASSWORD_RESET';
 
 type MessageResult = {
   email: 'sent' | 'failed';

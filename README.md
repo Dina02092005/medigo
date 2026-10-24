@@ -85,9 +85,11 @@ activities must remain with appropriately authorized professionals.
 
 -   View incoming orders in real time.
 -   Inspect order details and, when authorized, view prescriptions.
--   Assign or reassign orders to appropriate pharmacies.
+-   Monitor customer-selected pharmacy routing and override or reassign
+    pharmacies when needed.
 -   Monitor pharmacy responses and customer decisions.
--   Assign delivery partners.
+-   Monitor automatic delivery offers and manually assign partners only
+    when an exception needs intervention.
 -   Track order progress and delivery status.
 -   Manage customers, pharmacies, delivery partners, and operational
     settings.
@@ -166,8 +168,9 @@ Hiding a button in the frontend is not a security control.
     customer, securely stores the prescription, and creates a unique
     order ID. Missing information is requested from the customer.
 4.  **Admin review:** The new order appears in the admin dashboard.
-5.  **Pharmacy assignment:** The admin assigns the order to an eligible
-    participating pharmacy.
+5.  **Pharmacy selection:** The customer chooses an active pharmacy,
+    with options filtered to the delivery area's pharmacies by default.
+    Admins can override the selection when needed.
 6.  **Prescription and availability review:** Authorized pharmacy staff
     review the prescription and check medicine availability.
 7.  **Estimate submitted:** The pharmacy submits an itemized estimate.
@@ -178,8 +181,11 @@ Hiding a button in the frontend is not a security control.
 9.  **Preparation:** Following customer approval and the required
     professional checks, the pharmacy prepares the order and marks it
     ready for pickup.
-10. **Delivery assignment:** The admin assigns an available delivery
-    partner.
+10. **Delivery dispatch:** When the pharmacy marks an order ready, the
+    system offers it to an available delivery partner in the delivery
+    area. Each partner has 30 seconds to accept; a decline or timeout
+    advances the offer to the next eligible partner. Admins can intervene
+    if no partner is available.
 11. **Pickup:** The delivery partner collects the prepared order and
     updates its status.
 12. **Tracking and notifications:** The customer receives appropriate
