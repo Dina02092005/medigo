@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Req, UnauthorizedException, NotFoundException, BadRequestException, StreamableFile, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, Logger, Param, Patch, Post, Query, Req, UnauthorizedException, NotFoundException, BadRequestException, StreamableFile, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { JwtService } from '@nestjs/jwt';
 import { Prisma, OrderStatus, Role } from '@prisma/client';
@@ -33,6 +33,34 @@ class SignupDto {
  @IsOptional() @IsString() @MinLength(2) @MaxLength(100) area?:string;
  @IsOptional() @IsString() @MaxLength(100) licenseRef?:string;
  @IsOptional() @IsString() @MinLength(20) @MaxLength(2048) emailVerificationToken?:string;
+}
+class CreateDeliveryRegistrationDto {
+ @IsEmail() email:string;
+ @IsString() @MinLength(8) @MaxLength(72) password:string;
+ @IsString() @MinLength(2) @MaxLength(120) name:string;
+ @IsString() @Matches(/^\+?[0-9 ()-]{7,20}$/) phone:string;
+ @IsString() @MinLength(3) @MaxLength(200) addressLine1:string;
+ @IsString() @MinLength(2) @MaxLength(100) area:string;
+ @IsString() @MinLength(2) @MaxLength(100) city:string;
+ @IsString() @MinLength(2) @MaxLength(100) state:string;
+ @IsString() @Matches(/^\d{6}$/) postalCode:string;
+ @IsIn(['CYCLE','E_BIKE','TWO_WHEELER']) vehicleType:'CYCLE'|'E_BIKE'|'TWO_WHEELER';
+ @IsString() @Matches(/^[A-Z]{5}[0-9]{4}[A-Z]$/i) panNumber:string;
+ @IsIn(['AADHAAR','VOTER_ID','PASSPORT']) identityDocumentType:'AADHAAR'|'VOTER_ID'|'PASSPORT';
+ @IsString() @Matches(/^[A-Z0-9/-]{5,24}$/i) identityDocumentRef:string;
+ @IsOptional() @IsString() @Matches(/^[A-Z0-9-]{8,20}$/i) drivingLicenseRef?:string;
+ @IsBoolean() ageConfirmed:boolean;
+ @IsString() @MinLength(20) @MaxLength(2048) emailVerificationToken:string;
+}
+class UpdateDeliveryProfileDto {
+ @IsOptional() @IsString() @MinLength(2) @MaxLength(120) name?:string;
+ @IsOptional() @IsString() @Matches(/^\+?[0-9 ()-]{7,20}$/) phone?:string;
+ @IsOptional() @IsString() @MinLength(3) @MaxLength(200) addressLine1?:string;
+ @IsOptional() @IsString() @MinLength(2) @MaxLength(100) area?:string;
+ @IsOptional() @IsString() @MinLength(2) @MaxLength(100) city?:string;
+ @IsOptional() @IsString() @MinLength(2) @MaxLength(100) state?:string;
+ @IsOptional() @IsString() @Matches(/^\d{6}$/) postalCode?:string;
+ @IsOptional() @IsIn(['CYCLE','E_BIKE','TWO_WHEELER']) vehicleType?:'CYCLE'|'E_BIKE'|'TWO_WHEELER';
 }
 class ItemDto { @IsString() description:string; @IsInt() @Min(1) quantity:number; @Type(()=>Number) @IsNumber({maxDecimalPlaces:2}) @Min(0) unitPrice:number }
 class EstimateDto { @IsArray() @ValidateNested({each:true}) @Type(()=>ItemDto) items:ItemDto[]; @IsOptional() @IsString() note?:string }
@@ -243,8 +271,15 @@ function normalizePartnerPhone(phone:string){
  if(normalized.length<8||normalized.length>15)throw new BadRequestException('Enter a valid phone number with country code');
  return '+'+normalized;
 }
+function profileImageMime(contents:Buffer):string|undefined{
+ if(contents.length>=3&&contents[0]===0xff&&contents[1]===0xd8&&contents[2]===0xff)return 'image/jpeg';
+ if(contents.length>=8&&contents.subarray(0,8).equals(Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a])))return 'image/png';
+ if(contents.length>=12&&contents.toString('ascii',0,4)==='RIFF'&&contents.toString('ascii',8,12)==='WEBP')return 'image/webp';
+ return undefined;
+}
 @Controller()
 export class AppController {
+ private readonly logger=new Logger(AppController.name);
  private outboundOtp:OutboundOtpService;
  private pushNotification:PushNotificationService;
  constructor(private db:PrismaService,private jwt:JwtService,private jobs:JobsService,private prescriptionStorage:PrescriptionStorageService,private onboardingData:OnboardingDataService,private partnerMessaging:PartnerMessagingService,outboundOtp?:OutboundOtpService,pushNotification?:PushNotificationService){
@@ -259,15 +294,53 @@ export class AppController {
   const {identityDocumentRefEncrypted,panNumberEncrypted,drivingLicenseRefEncrypted,...record}=partner;
   return {...record,identityDocumentRef:this.onboardingData.decrypt(identityDocumentRefEncrypted),panNumber:this.onboardingData.decrypt(panNumberEncrypted),drivingLicenseRef:this.onboardingData.decrypt(drivingLicenseRefEncrypted)};
  }
+ private assertEmailCanReceiveMessages(email:string){
+  const domain=email.trim().toLowerCase().split('@')[1]||'';
+  if(domain==='localhost'||domain.endsWith('.local')){
+   throw new BadRequestException('This email domain cannot receive verification messages. Use an inbox you can access, such as Gmail or Outlook.');
+  }
+ }
  @Public() @Get('health') health(){return {status:'ok',service:'medigo-api',time:new Date().toISOString()}}
  @Public() @Throttle({default:{limit:3,ttl:300000}}) @Post('auth/email-verification/send') async sendRegistrationOtp(@Body() dto:EmailOtpDto){
+  this.assertEmailCanReceiveMessages(dto.email);
   await this.partnerMessaging.sendEmailOtp(dto.email,'PUBLIC_REGISTRATION');
   return {sent:true,message:'Verification code sent by email'};
  }
  @Public() @Throttle({default:{limit:5,ttl:300000}}) @Post('auth/email-verification/verify') async verifyRegistrationOtp(@Body() dto:VerifyEmailOtpDto){
   return {verificationToken:await this.partnerMessaging.verifyEmailOtp(dto.email,dto.otp,'PUBLIC_REGISTRATION')};
  }
+ @Public() @Throttle({default:{limit:5,ttl:60000}}) @Post('delivery/registration') async registerDeliveryPartner(@Body() dto:CreateDeliveryRegistrationDto){
+  if([dto.name,dto.addressLine1,dto.area,dto.city,dto.state,dto.panNumber,dto.identityDocumentRef].some(value=>!value.trim()))throw new BadRequestException('Complete every required registration field.');
+  if(!dto.ageConfirmed)throw new BadRequestException('Confirm that you are at least 18 years old.');
+  if(dto.vehicleType!=='CYCLE'&&!dto.drivingLicenseRef)throw new BadRequestException('A driving licence is required for E-bike and Two-wheeler delivery.');
+  const email=dto.email.trim().toLowerCase();
+  const phone=normalizePartnerPhone(dto.phone);
+  if(await this.db.user.findUnique({where:{email},select:{id:true}}))throw new BadRequestException('An account with this email already exists');
+  if(await this.db.deliveryPartner.findUnique({where:{phone},select:{id:true}}))throw new BadRequestException('A delivery partner with this phone number already exists.');
+  if(await this.db.registrationApplication.findFirst({where:{role:Role.DELIVERY,status:'PENDING',phone},select:{id:true}}))throw new BadRequestException('A delivery application with this phone number is already awaiting approval.');
+  try{
+   return await this.db.$transaction(async tx=>{
+    await this.partnerMessaging.consumeEmailVerification(dto.emailVerificationToken,email,'PUBLIC_REGISTRATION',tx);
+    const user=await tx.user.create({data:{email,passwordHash:await bcrypt.hash(dto.password,12),role:Role.DELIVERY,active:false}});
+    const application=await tx.registrationApplication.create({data:{
+     userId:user.id,role:Role.DELIVERY,name:dto.name.trim(),phone,
+     area:dto.area.trim(),addressLine1:dto.addressLine1.trim(),city:dto.city.trim(),state:dto.state.trim(),postalCode:dto.postalCode,
+     vehicleType:dto.vehicleType,identityDocumentType:dto.identityDocumentType,
+     identityDocumentRefEncrypted:this.onboardingData.encrypt(dto.identityDocumentRef.toUpperCase()),
+     panNumberEncrypted:this.onboardingData.encrypt(dto.panNumber.toUpperCase()),
+     drivingLicenseRefEncrypted:this.onboardingData.encrypt(dto.drivingLicenseRef?.toUpperCase()||''),
+     ageConfirmed:dto.ageConfirmed
+    }});
+    await tx.auditLog.create({data:{actorId:user.id,action:'REGISTRATION_SUBMITTED',resourceType:'RegistrationApplication',resourceId:application.id}});
+    return {pendingApproval:true,message:'Application pending approval. We will notify you when it has been reviewed.'};
+   });
+  }catch(error){
+   if((error as any)?.code==='P2002')throw new BadRequestException('An account with this email or phone number already exists.');
+   throw error;
+  }
+ }
  @Roles('ADMIN') @Throttle({default:{limit:3,ttl:300000}}) @Post('admin/email-verification/send') async sendAdminProfileOtp(@Body() dto:EmailOtpDto){
+  this.assertEmailCanReceiveMessages(dto.email);
   await this.partnerMessaging.sendEmailOtp(dto.email,'ADMIN_PROFILE');
   return {sent:true,message:'Verification code sent by email'};
  }
@@ -275,6 +348,7 @@ export class AppController {
   return {verificationToken:await this.partnerMessaging.verifyEmailOtp(dto.email,dto.otp,'ADMIN_PROFILE')};
  }
  @Public() @Throttle({default:{limit:5,ttl:60000}}) @Post('auth/signup') async signup(@Body() dto:SignupDto){
+  if(dto.role==='DELIVERY')throw new BadRequestException('Delivery applicants must use the complete delivery registration form.');
   const email=dto.email.trim().toLowerCase();
   const existing=await this.db.user.findUnique({where:{email},select:{id:true}});
   if(existing)throw new BadRequestException('An account with this email already exists');
@@ -366,8 +440,24 @@ export class AppController {
       const pharmacy=await tx.pharmacy.create({data:{name:application.organizationName||application.name,area:application.area||'',licenseRef:application.licenseRef}});
       relation={pharmacyId:pharmacy.id};
      }else if(application.role==='DELIVERY'){
-      if(!application.phone)throw new BadRequestException('Application is missing a phone number');
-      const partner=await tx.deliveryPartner.create({data:{name:application.name,phone:application.phone}});
+      const phone=application.phone;
+      if(!phone)throw new BadRequestException('Delivery application is missing a phone number. Ask the applicant to submit a complete application.');
+      const hasDeliveryDetails=Boolean(
+       application.addressLine1?.trim()&&application.area?.trim()&&application.city?.trim()&&
+       application.state?.trim()&&/^\d{6}$/.test(application.postalCode||'')&&
+       ['AADHAAR','VOTER_ID','PASSPORT'].includes(application.identityDocumentType||'')&&
+       application.identityDocumentRefEncrypted&&application.panNumberEncrypted&&application.ageConfirmed&&
+       ['CYCLE','E_BIKE','TWO_WHEELER'].includes(application.vehicleType||'')&&
+       (application.vehicleType==='CYCLE'||application.drivingLicenseRefEncrypted)
+      );
+      if(!hasDeliveryDetails)throw new BadRequestException('Delivery application is missing required details. Ask the applicant to submit a complete application.');
+      const partner=await tx.deliveryPartner.create({data:{
+       name:application.name,phone,contactEmail:application.user.email,
+       addressLine1:application.addressLine1,area:application.area,city:application.city,state:application.state,postalCode:application.postalCode,
+       identityDocumentType:application.identityDocumentType,identityDocumentRefEncrypted:application.identityDocumentRefEncrypted,
+       panNumberEncrypted:application.panNumberEncrypted,drivingLicenseRefEncrypted:application.drivingLicenseRefEncrypted,
+       ageConfirmed:application.ageConfirmed,vehicleType:application.vehicleType
+      }});
       relation={deliveryPartnerId:partner.id};
      }else throw new BadRequestException('Unsupported registration role');
      await tx.user.update({where:{id:application.userId},data:{...relation,active:true}});
@@ -393,9 +483,101 @@ export class AppController {
  @Get('delivery/profile') @Roles('DELIVERY') async deliveryProfile(@Req() req:any){
   const partnerId=principal(req).deliveryPartnerId;
   if(!partnerId)throw new NotFoundException('Delivery partner profile not found');
-  const partner=await this.db.deliveryPartner.findUnique({where:{id:partnerId},select:{id:true,name:true,phone:true,area:true,vehicleType:true,active:true,available:true,user:{select:{email:true,active:true}}}});
+  const partner=await this.db.deliveryPartner.findUnique({where:{id:partnerId},select:{
+   id:true,name:true,phone:true,addressLine1:true,area:true,city:true,state:true,postalCode:true,vehicleType:true,
+   profilePhotoKey:true,profilePhotoUpdatedAt:true,active:true,available:true,user:{select:{email:true,active:true}}
+  }});
   if(!partner||!partner.active||!partner.user?.active)throw new NotFoundException('Active delivery partner profile not found');
-  return {id:partner.id,name:partner.name,phone:partner.phone,email:partner.user.email,area:partner.area,vehicleType:partner.vehicleType,active:partner.active,available:partner.available};
+  return {
+   id:partner.id,name:partner.name,phone:partner.phone,email:partner.user.email,addressLine1:partner.addressLine1,
+   area:partner.area,city:partner.city,state:partner.state,postalCode:partner.postalCode,vehicleType:partner.vehicleType,
+   profilePhotoUrl:partner.profilePhotoKey?'/delivery/profile/photo':null,profilePhotoUpdatedAt:partner.profilePhotoUpdatedAt,
+   active:partner.active,available:partner.available
+  };
+ }
+ @Patch('delivery/profile') @Roles('DELIVERY') async updateDeliveryProfile(@Body() dto:UpdateDeliveryProfileDto,@Req() req:any){
+  if(Object.values(dto).some(value=>value===null))throw new BadRequestException('Profile fields cannot be null');
+  if(Object.values(dto).some(value=>typeof value==='string'&&!value.trim()))throw new BadRequestException('Profile fields cannot be blank');
+  if(!Object.keys(dto).length)throw new BadRequestException('Update at least one profile field.');
+  const partnerId=principal(req).deliveryPartnerId;
+  if(!partnerId)throw new NotFoundException('Delivery partner profile not found');
+  const partner=await this.db.deliveryPartner.findUnique({where:{id:partnerId},select:{id:true,phone:true,drivingLicenseRefEncrypted:true,active:true}});
+  if(!partner||!partner.active)throw new NotFoundException('Active delivery partner profile not found');
+  const phone=dto.phone?normalizePartnerPhone(dto.phone):undefined;
+  if(phone&&phone!==partner.phone&&await this.db.deliveryPartner.findUnique({where:{phone},select:{id:true}})){
+   throw new BadRequestException('Another delivery partner already uses this phone number.');
+  }
+  if((dto.vehicleType??'')&&dto.vehicleType!=='CYCLE'&&!partner.drivingLicenseRefEncrypted){
+   throw new BadRequestException('A driving licence is required for E-bike and Two-wheeler delivery.');
+  }
+  await this.db.$transaction(async tx=>{
+   await tx.deliveryPartner.update({where:{id:partnerId},data:{
+    ...(dto.name!==undefined?{name:dto.name.trim()}:{}),...(phone?{phone}:{}),
+    ...(dto.addressLine1!==undefined?{addressLine1:dto.addressLine1.trim()}:{}),
+    ...(dto.area!==undefined?{area:dto.area.trim()}:{}),...(dto.city!==undefined?{city:dto.city.trim()}:{}),
+    ...(dto.state!==undefined?{state:dto.state.trim()}:{}),...(dto.postalCode!==undefined?{postalCode:dto.postalCode.trim()}:{}),
+    ...(dto.vehicleType!==undefined?{vehicleType:dto.vehicleType}:{})
+   }});
+   await tx.auditLog.create({data:{actorId:principal(req).sub,action:'DELIVERY_PROFILE_UPDATE',resourceType:'DeliveryPartner',resourceId:partnerId,metadata:{updatedFields:Object.keys(dto)}}});
+  });
+  return this.deliveryProfile(req);
+ }
+ @Get('delivery/profile/photo') @Roles('DELIVERY') @Header('Cache-Control','private, no-store') async deliveryProfilePhoto(@Req() req:any){
+  const partnerId=principal(req).deliveryPartnerId;
+  if(!partnerId)throw new NotFoundException('Delivery partner profile not found');
+  const partner=await this.db.deliveryPartner.findUnique({where:{id:partnerId},select:{profilePhotoKey:true,active:true}});
+  if(!partner?.active)throw new NotFoundException('Active delivery partner profile not found');
+  if(!partner.profilePhotoKey)throw new NotFoundException('Profile photo not found');
+  const contents=await this.prescriptionStorage.read(partner.profilePhotoKey);
+  if(!contents)throw new NotFoundException('Profile photo content is unavailable');
+  const mimeType=profileImageMime(contents);
+  if(!mimeType)throw new BadRequestException('Stored profile photo is not a supported image.');
+  return new StreamableFile(contents,{type:mimeType,disposition:'inline'});
+ }
+ @Post('delivery/profile/photo') @Roles('DELIVERY') @UseInterceptors(FileInterceptor('photo',{
+  limits:{fileSize:5*1024*1024},
+  fileFilter:(_req,file,callback)=>{
+   if(['image/jpeg','image/png','image/webp'].includes(file.mimetype))callback(null,true);
+   else callback(new BadRequestException('Profile photo must be a JPG, PNG, or WebP image.'),false);
+  }
+ })) async uploadDeliveryProfilePhoto(@UploadedFile() file:UploadedPrescription|undefined,@Req() req:any){
+  if(!file)throw new BadRequestException('Choose a JPG, PNG, or WebP profile photo (maximum 5 MB).');
+  if(profileImageMime(file.buffer)!==file.mimetype)throw new BadRequestException('The selected file is not a valid JPG, PNG, or WebP image.');
+  const partnerId=principal(req).deliveryPartnerId;
+  if(!partnerId)throw new NotFoundException('Delivery partner profile not found');
+  const existing=await this.db.deliveryPartner.findUnique({where:{id:partnerId},select:{profilePhotoKey:true,active:true}});
+  if(!existing?.active)throw new NotFoundException('Active delivery partner profile not found');
+  const profilePhotoKey=randomBytes(16).toString('hex');
+  const profilePhotoUpdatedAt=new Date();
+  await this.prescriptionStorage.write(profilePhotoKey,file.buffer);
+  let updated:{id:string};
+  try{
+   updated=await this.db.$transaction(async tx=>{
+    const result=await tx.deliveryPartner.update({where:{id:partnerId},data:{profilePhotoKey,profilePhotoUpdatedAt},select:{id:true}});
+    await tx.auditLog.create({data:{actorId:principal(req).sub,action:'DELIVERY_PROFILE_PHOTO_UPDATE',resourceType:'DeliveryPartner',resourceId:partnerId}});
+    return result;
+   });
+  }catch(error){
+   try{await this.prescriptionStorage.remove(profilePhotoKey);}catch(cleanupError){this.logger.error('Unable to remove an unreferenced profile photo',cleanupError);}
+   throw error;
+  }
+  if(existing.profilePhotoKey){
+   try{await this.prescriptionStorage.remove(existing.profilePhotoKey);}catch(cleanupError){this.logger.error('Unable to remove a replaced profile photo',cleanupError);}
+  }
+  return {id:updated.id,profilePhotoUrl:'/delivery/profile/photo',profilePhotoUpdatedAt};
+ }
+ @Delete('delivery/profile/photo') @Roles('DELIVERY') async removeDeliveryProfilePhoto(@Req() req:any){
+  const partnerId=principal(req).deliveryPartnerId;
+  if(!partnerId)throw new NotFoundException('Delivery partner profile not found');
+  const partner=await this.db.deliveryPartner.findUnique({where:{id:partnerId},select:{profilePhotoKey:true,active:true}});
+  if(!partner?.active)throw new NotFoundException('Active delivery partner profile not found');
+  if(!partner.profilePhotoKey)return {removed:false};
+  await this.db.$transaction(async tx=>{
+   await tx.deliveryPartner.update({where:{id:partnerId},data:{profilePhotoKey:null,profilePhotoUpdatedAt:null}});
+   await tx.auditLog.create({data:{actorId:principal(req).sub,action:'DELIVERY_PROFILE_PHOTO_REMOVE',resourceType:'DeliveryPartner',resourceId:partnerId}});
+  });
+  try{await this.prescriptionStorage.remove(partner.profilePhotoKey);}catch(cleanupError){this.logger.error('Unable to remove a deleted profile photo',cleanupError);}
+  return {removed:true};
  }
  @Get('delivery/notifications') @Roles('DELIVERY') async deliveryNotifications(@Req() req:any){
   const partnerId=principal(req).deliveryPartnerId;
@@ -1409,6 +1591,11 @@ export class AppController {
   const cleanPhone=normalizePartnerPhone(dto.phone);
   const existing=await this.db.deliveryPartner.findUnique({where:{phone:cleanPhone}});
   if(existing)throw new BadRequestException('A delivery partner with this phone number already exists.');
+  const pendingApplication=await this.db.registrationApplication.findFirst({where:{
+   role:Role.DELIVERY,status:'PENDING',
+   OR:[{phone:cleanPhone},{user:{is:{email:dto.contactEmail.toLowerCase().trim()}}}]
+  },select:{id:true}});
+  if(pendingApplication)throw new BadRequestException('A pending delivery application already uses this phone number or contact email. Review it before creating a partner profile.');
   try{
    const partner=await this.db.$transaction(async tx=>{
     await this.partnerMessaging.consumeEmailVerification(dto.emailVerificationToken,dto.contactEmail,'ADMIN_PROFILE',tx);

@@ -67,6 +67,16 @@ model RegistrationApplication {
   organizationName String?
   area             String?
   licenseRef       String?
+  addressLine1     String?
+  city             String?
+  state            String?
+  postalCode       String?
+  identityDocumentType         String?
+  identityDocumentRefEncrypted String?
+  panNumberEncrypted           String?
+  drivingLicenseRefEncrypted   String?
+  ageConfirmed     Boolean            @default(false)
+  vehicleType      String?
   status           RegistrationStatus @default(PENDING)
   reviewedAt       DateTime?
   reviewedBy       String?
@@ -187,6 +197,8 @@ model DeliveryPartner {
   drivingLicenseRefEncrypted   String?
   ageConfirmed                 Boolean                        @default(false)
   vehicleType                  String?
+  profilePhotoKey              String?
+  profilePhotoUpdatedAt        DateTime?
   active                       Boolean                        @default(true)
   available                    Boolean                        @default(true)
   user                         User?
