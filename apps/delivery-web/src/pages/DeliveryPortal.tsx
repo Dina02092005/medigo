@@ -242,6 +242,12 @@ export default function DeliveryPortal() {
   }, [token, tab]);
 
   useEffect(() => {
+    if (!token || !['home', 'deliveries'].includes(tab)) return;
+    const timer = window.setInterval(() => void load(), 5_000);
+    return () => window.clearInterval(timer);
+  }, [token, tab]);
+
+  useEffect(() => {
     if (token && tab === 'support') void loadSupportTickets();
   }, [token, tab]);
 

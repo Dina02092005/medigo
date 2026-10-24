@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Header, Logger, Param, Patch, Post, Query, Req, UnauthorizedException, NotFoundException, BadRequestException, StreamableFile, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, Logger, Optional, Param, Patch, Post, Query, Req, UnauthorizedException, NotFoundException, BadRequestException, StreamableFile, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { JwtService } from '@nestjs/jwt';
 import { Prisma, OrderStatus, Role } from '@prisma/client';
@@ -13,15 +13,24 @@ import { OnboardingDataService } from './onboarding-data.service';
 import { PartnerMessagingService } from './partner-messaging.service';
 import { OutboundOtpService } from './outbound-otp.service';
 import { PushNotificationService } from './push-notification.service';
+import { DeliveryDispatchService } from './delivery-dispatch.service';
 import { JwtGuard, Roles, Principal, principal, Public } from './auth';
 import { Throttle } from '@nestjs/throttler';
 
-class LoginDto { @IsEmail() email:string; @IsString() @MinLength(8) password:string }
+class LoginDto {
+ @IsEmail() email:string;
+ @IsString() @MinLength(8) password:string;
+ @IsOptional() @IsBoolean() rememberMe?:boolean;
+}
 class EmailOtpDto {
  @IsEmail() email:string;
 }
 class VerifyEmailOtpDto extends EmailOtpDto {
  @IsString() @Matches(/^\d{6}$/) otp:string;
+}
+class ResetAdminPasswordDto extends EmailOtpDto {
+ @IsString() @MinLength(20) @MaxLength(2048) verificationToken:string;
+ @IsString() @MinLength(8) @MaxLength(72) password:string;
 }
 class SignupDto {
  @IsEmail() email:string;
@@ -282,7 +291,7 @@ export class AppController {
  private readonly logger=new Logger(AppController.name);
  private outboundOtp:OutboundOtpService;
  private pushNotification:PushNotificationService;
- constructor(private db:PrismaService,private jwt:JwtService,private jobs:JobsService,private prescriptionStorage:PrescriptionStorageService,private onboardingData:OnboardingDataService,private partnerMessaging:PartnerMessagingService,outboundOtp?:OutboundOtpService,pushNotification?:PushNotificationService){
+ constructor(private db:PrismaService,private jwt:JwtService,private jobs:JobsService,private prescriptionStorage:PrescriptionStorageService,private onboardingData:OnboardingDataService,private partnerMessaging:PartnerMessagingService,outboundOtp?:OutboundOtpService,pushNotification?:PushNotificationService,@Optional() private readonly deliveryDispatch?:DeliveryDispatchService){
   this.outboundOtp=outboundOtp||new OutboundOtpService();
   this.pushNotification=pushNotification||new PushNotificationService(this.db);
  }
@@ -380,7 +389,34 @@ export class AppController {
    return {pendingApproval:false,message:'Account created successfully'};
   });
  }
- @Public() @Throttle({default:{limit:5,ttl:60000}}) @Post('auth/login') async login(@Body() dto:LoginDto){const user=await this.db.user.findUnique({where:{email:dto.email.toLowerCase()}});if(!user?.active||!(await bcrypt.compare(dto.password,user.passwordHash)))throw new UnauthorizedException('Invalid email or password');const accessToken=await this.jwt.signAsync({sub:user.id,email:user.email,role:user.role,pharmacyId:user.pharmacyId,customerId:user.customerId,deliveryPartnerId:user.deliveryPartnerId});await this.db.auditLog.create({data:{actorId:user.id,action:'AUTH_LOGIN',resourceType:'User',resourceId:user.id}});return {accessToken,user:{id:user.id,email:user.email,role:user.role}}}
+ @Public() @Throttle({default:{limit:5,ttl:60000}}) @Post('auth/login') async login(@Body() dto:LoginDto){const user=await this.db.user.findUnique({where:{email:dto.email.toLowerCase()}});if(!user?.active||!(await bcrypt.compare(dto.password,user.passwordHash)))throw new UnauthorizedException('Invalid email or password');const accessToken=await this.jwt.signAsync({sub:user.id,email:user.email,role:user.role,pharmacyId:user.pharmacyId,customerId:user.customerId,deliveryPartnerId:user.deliveryPartnerId},{expiresIn:dto.rememberMe&&user.role===Role.ADMIN?'30d':'8h'});await this.db.auditLog.create({data:{actorId:user.id,action:'AUTH_LOGIN',resourceType:'User',resourceId:user.id}});return {accessToken,user:{id:user.id,email:user.email,role:user.role}}}
+ @Public() @Throttle({default:{limit:3,ttl:300000}}) @Post('auth/admin-password-reset/send') async sendAdminPasswordReset(@Body() dto:EmailOtpDto){
+  const email=dto.email.trim().toLowerCase();
+  const admin=await this.db.user.findFirst({where:{email,role:Role.ADMIN,active:true},select:{id:true}});
+  if(admin){
+   try {
+    await this.partnerMessaging.sendEmailOtp(email,'ADMIN_PASSWORD_RESET');
+   } catch (cause) {
+    this.logger.error('Could not send an admin password recovery email',cause instanceof Error?cause.stack:undefined);
+   }
+  }
+  return {accepted:true,message:'If an active admin account matches that email and email delivery is available, a verification code will be sent.'};
+ }
+ @Public() @Throttle({default:{limit:5,ttl:300000}}) @Post('auth/admin-password-reset/verify') async verifyAdminPasswordReset(@Body() dto:VerifyEmailOtpDto){
+  return {verificationToken:await this.partnerMessaging.verifyEmailOtp(dto.email,dto.otp,'ADMIN_PASSWORD_RESET')};
+ }
+ @Public() @Throttle({default:{limit:5,ttl:300000}}) @Post('auth/admin-password-reset/complete') async completeAdminPasswordReset(@Body() dto:ResetAdminPasswordDto){
+  const email=dto.email.trim().toLowerCase();
+  const passwordHash=await bcrypt.hash(dto.password,12);
+  return this.db.$transaction(async tx=>{
+   const user=await tx.user.findFirst({where:{email,role:Role.ADMIN,active:true},select:{id:true}});
+   if(!user)throw new UnauthorizedException('The admin account could not be verified');
+   await this.partnerMessaging.consumeEmailVerification(dto.verificationToken,email,'ADMIN_PASSWORD_RESET',tx);
+   await tx.user.update({where:{id:user.id},data:{passwordHash}});
+   await tx.auditLog.create({data:{actorId:user.id,action:'ADMIN_PASSWORD_RESET',resourceType:'User',resourceId:user.id}});
+   return {updated:true,message:'Admin password updated. Sign in with your new password.'};
+  });
+ }
  @Get('admin/notifications') @Roles('ADMIN') async adminNotifications(@Req() req:any){
   const recipientId=principal(req).sub;
   const [data,unreadCount]=await Promise.all([
@@ -916,6 +952,7 @@ export class AppController {
   const result=await this.db.deliveryAssignment.updateMany({where:{orderId:id,partnerId,active:true,status:'ASSIGNED',order:{status:'READY'}},data:{status:'REJECTED',active:false}});
   if(!result.count)throw new BadRequestException('This delivery is no longer available to reject');
   await this.db.auditLog.create({data:{actorId:principal(req).sub,action:'DELIVERY_REJECT',resourceType:'Order',resourceId:id}});
+  await this.deliveryDispatch?.dispatchReadyOrder(id);
   return {rejected:true};
  }
  @Post('delivery/orders/:id/return') @Roles('DELIVERY') async returnPackageToPharmacy(@Param('id') id:string,@Req() req:any){
@@ -1389,6 +1426,7 @@ export class AppController {
    }
    return updated;
   });
+  if(dto.status==='READY')await this.deliveryDispatch?.dispatchReadyOrder(id);
   if('verificationFailed' in result)throw new BadRequestException('The customer delivery code is incorrect. Check it and try again.');
   return result;
  }

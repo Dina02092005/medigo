@@ -13,6 +13,44 @@ describe('order transition rules',()=>{
  });
 });
 
+describe('admin password recovery',()=>{
+ it('keeps email recovery responses generic when the account is missing or email delivery fails',async()=>{
+  const db:any={user:{findFirst:jest.fn().mockResolvedValueOnce(null).mockResolvedValueOnce({id:'admin-1'})}};
+  const messaging:any={sendEmailOtp:jest.fn().mockRejectedValue(new Error('SMTP unavailable'))};
+  const controller=new AppController(db,{} as any,{} as any,{} as any,{} as any,messaging);
+  jest.spyOn((controller as any).logger,'error').mockImplementation(()=>undefined);
+
+  const missingAccount=await controller.sendAdminPasswordReset({email:'unknown@example.test'});
+  const deliveryFailure=await controller.sendAdminPasswordReset({email:'admin@example.test'});
+
+  expect(missingAccount).toEqual(deliveryFailure);
+  expect(messaging.sendEmailOtp).toHaveBeenCalledWith('admin@example.test','ADMIN_PASSWORD_RESET');
+ });
+
+ it('updates only an active admin password after consuming its email verification',async()=>{
+  const tx:any={
+   user:{findFirst:jest.fn().mockResolvedValue({id:'admin-1'}),update:jest.fn().mockResolvedValue({})},
+   auditLog:{create:jest.fn().mockResolvedValue({})}
+  };
+  const db:any={$transaction:jest.fn((callback:any)=>callback(tx))};
+  const messaging:any={consumeEmailVerification:jest.fn().mockResolvedValue(undefined)};
+  const controller=new AppController(db,{} as any,{} as any,{} as any,{} as any,messaging);
+
+  await expect(controller.completeAdminPasswordReset({
+   email:' ADMIN@EXAMPLE.TEST ',
+   verificationToken:'verified-reset-token',
+   password:'Admin-recovery-123'
+  })).resolves.toEqual({updated:true,message:'Admin password updated. Sign in with your new password.'});
+
+  expect(tx.user.findFirst).toHaveBeenCalledWith({where:{email:'admin@example.test',role:'ADMIN',active:true},select:{id:true}});
+  expect(messaging.consumeEmailVerification).toHaveBeenCalledWith('verified-reset-token','admin@example.test','ADMIN_PASSWORD_RESET',tx);
+  const update = tx.user.update.mock.calls[0][0];
+  expect(update.where).toEqual({id:'admin-1'});
+  expect(update.data.passwordHash).not.toBe('Admin-recovery-123');
+  expect(tx.auditLog.create).toHaveBeenCalledWith({data:{actorId:'admin-1',action:'ADMIN_PASSWORD_RESET',resourceType:'User',resourceId:'admin-1'}});
+ });
+});
+
 describe('delivery partner profile and availability',()=>{
  const profile={id:'partner-1',name:'Driver',phone:'+910000000000',addressLine1:'1 Main Road',area:'Adyar',city:'Chennai',state:'Tamil Nadu',postalCode:'600001',vehicleType:'CYCLE',profilePhotoKey:null,profilePhotoUpdatedAt:null,active:true,available:true,user:{email:'driver@example.test',active:true}};
  it('returns the signed-in partner profile and photo metadata without exposing sensitive identity details',async()=>{

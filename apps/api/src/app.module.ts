@@ -12,6 +12,7 @@ import { OnboardingDataService } from './onboarding-data.service';
 import { PartnerMessagingService } from './partner-messaging.service';
 import { OutboundOtpService } from './outbound-otp.service';
 import { PushNotificationService } from './push-notification.service';
+import { DeliveryDispatchService } from './delivery-dispatch.service';
 
 @Module({
   imports: [
@@ -76,6 +77,7 @@ import { PushNotificationService } from './push-notification.service';
     PartnerMessagingService,
     OutboundOtpService,
     PushNotificationService,
+    DeliveryDispatchService,
     {
       provide: OnboardingDataService,
       useFactory: (config: ConfigService) => new OnboardingDataService(config.getOrThrow('ONBOARDING_DATA_KEY')),
