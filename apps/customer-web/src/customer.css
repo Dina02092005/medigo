@@ -112,197 +112,548 @@ html, body, #root {
 }
 
 /* =========================================================================
-   2. AUTH SCREEN (MATCHING REFERENCE IMAGE 3)
+   2. AUTH SCREEN (DISTINCT PATIENT PORTAL DESIGN WITH SIGNATURE THEME)
    ========================================================================= */
-.auth-fullscreen-container {
-  height: 100vh;
-  max-height: 100vh;
+.customer-auth-page {
+  position: relative;
+  min-height: 100vh;
   width: 100vw;
-  background-color: #EEF4F1;
+  margin: 0;
+  padding: 0;
+  background: 
+    radial-gradient(circle at 10% 15%, rgba(206, 237, 219, 0.65) 0%, transparent 45%),
+    radial-gradient(circle at 88% 82%, rgba(186, 226, 204, 0.5) 0%, transparent 42%),
+    radial-gradient(circle at 50% 50%, rgba(230, 246, 236, 0.4) 0%, transparent 60%),
+    linear-gradient(135deg, #f7faf8 0%, #edf5f0 50%, #e2efe7 100%);
+  color: #183c32;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  overflow-x: hidden;
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 24px 16px;
-  box-sizing: border-box;
-  overflow-y: auto;
 }
 
-.auth-center-card {
+.customer-auth-page *,
+.customer-auth-page *::before,
+.customer-auth-page *::after {
+  box-sizing: border-box;
+}
+
+/* Background Subtle Tech Grid Dots */
+.customer-auth-page::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(#287c62 0.8px, transparent 0.8px);
+  background-size: 28px 28px;
+  opacity: 0.045;
+  pointer-events: none;
+}
+
+/* Two-Column Responsive Shell */
+.customer-auth-layout {
+  position: relative;
+  z-index: 2;
   width: 100%;
-  max-width: 440px;
-  background-color: #FFFFFF;
-  border-radius: 24px;
-  border: 1px solid #E2EBE6;
-  box-shadow: 0 12px 32px -4px rgba(20, 108, 67, 0.08), 0 4px 12px -2px rgba(0, 0, 0, 0.04);
-  padding: 36px 32px;
-  box-sizing: border-box;
+  max-width: 1240px;
+  min-height: 100vh;
+  padding: 48px clamp(20px, 4vw, 56px);
+  display: grid;
+  grid-template-columns: 1.15fr 0.85fr;
+  gap: clamp(32px, 5vw, 64px);
+  align-items: center;
 }
 
-.auth-logo-badge {
-  width: 64px;
-  height: 64px;
-  border-radius: 16px;
-  background-color: #E8F3ED;
+/* =========================================================================
+   LEFT SHOWCASE: PATIENT VALUE & SOCIAL PROOF
+   ========================================================================= */
+.customer-auth-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  padding-right: 12px;
+}
+
+.customer-brand-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.customer-brand-identity {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.customer-brand-logo-wrap {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: #ffffff;
   display: flex;
   align-items: center;
   justify-content: center;
-  margin: 0 auto 12px;
+  box-shadow: 0 4px 14px rgba(24, 61, 50, 0.08), 0 1px 3px rgba(0, 0, 0, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.8);
 }
 
-.auth-logo-img {
-  width: 52px;
-  height: 52px;
+.customer-brand-logo-img {
+  width: 38px;
+  height: 38px;
   object-fit: contain;
 }
 
-.auth-title {
+.customer-brand-titles {
+  display: flex;
+  flex-direction: column;
+}
+
+.customer-brand-title {
+  color: #146C43;
   font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.6px;
+  line-height: 1.1;
+}
+
+.customer-brand-sub {
+  color: #70847b;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 1.6px;
+  margin-top: 2px;
+  text-transform: uppercase;
+}
+
+/* Formal Hero Typography */
+.customer-hero-text-block {
+  max-width: 540px;
+}
+
+.customer-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+  color: #146C43;
+  margin-bottom: 12px;
+}
+
+.customer-main-heading {
+  margin: 0 0 16px;
+  font-size: clamp(34px, 3.8vw, 48px);
+  font-weight: 800;
+  letter-spacing: -1.2px;
+  line-height: 1.15;
+  color: #183d32;
+}
+
+.customer-subheading {
+  margin: 0 0 18px;
+  font-size: 15px;
+  line-height: 1.6;
+  color: #55675e;
+  max-width: 500px;
+}
+
+/* Formal Assurance Strip */
+.customer-assurance-strip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 2px;
+}
+
+.customer-assurance-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(255, 255, 255, 0.75);
+  backdrop-filter: blur(8px);
+  border: 1px solid #cce5d6;
+  border-radius: 20px;
+  padding: 6px 14px;
+  font-size: 11.5px;
   font-weight: 600;
   color: #146C43;
-  letter-spacing: 0.5px;
-  margin: 0 0 4px;
-  text-align: center;
+  box-shadow: 0 2px 6px rgba(20, 108, 67, 0.04);
 }
 
-.auth-subtitle {
-  font-size: 13px;
-  color: #64748B;
-  margin: 0 0 22px;
-  font-weight: 500;
-  text-align: center;
-}
-
-.auth-toggle-pill {
-  background-color: #E2ECE5;
-  border-radius: 9999px;
-  padding: 4px;
+/* Formal Healthcare Graphic Anchor */
+.customer-illustration-wrap {
+  margin-top: 8px;
+  width: 100%;
+  max-width: 480px;
   display: flex;
+  align-items: center;
+  justify-content: flex-start;
+}
+
+.customer-login-illustration {
+  width: 100%;
+  max-width: 440px;
+  height: auto;
+  filter: drop-shadow(0 12px 28px rgba(20, 108, 67, 0.08));
+}
+
+/* =========================================================================
+   RIGHT PANEL: ELEVATED GLASS AUTH CARD
+   ========================================================================= */
+.customer-auth-card-panel {
+  display: flex;
+  justify-content: center;
+}
+
+.customer-auth-card {
+  width: 100%;
+  max-width: 440px;
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border-radius: 24px;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  padding: 38px 34px 30px;
+  box-shadow: 
+    0 24px 64px -12px rgba(20, 108, 67, 0.14),
+    0 4px 18px rgba(0, 0, 0, 0.03),
+    0 0 0 1px rgba(20, 108, 67, 0.05);
+}
+
+.customer-card-header {
   margin-bottom: 22px;
+}
+
+.customer-portal-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #ebf5ee;
+  border: 1px solid #cde5d7;
+  color: #146C43;
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  margin-bottom: 12px;
+}
+
+.customer-card-heading {
+  margin: 0 0 6px;
+  font-size: 25px;
+  font-weight: 750;
+  letter-spacing: -0.5px;
+  color: #183d32;
+  line-height: 1.2;
+}
+
+.customer-card-subheading {
+  margin: 0;
+  font-size: 13px;
+  color: #6b7d74;
+  line-height: 1.45;
+}
+
+/* Segmented Tab Switcher */
+.customer-auth-tabs {
+  display: flex;
+  background: #edf5f0;
+  padding: 4px;
+  border-radius: 12px;
+  margin-bottom: 22px;
+  border: 1px solid #dcece2;
   gap: 4px;
 }
 
-.auth-toggle-btn {
+.customer-auth-tab-btn {
   flex: 1;
-  padding: 8px 16px;
-  border-radius: 9999px;
+  padding: 9px 14px;
+  border-radius: 9px;
   border: none;
-  font-size: 13.5px;
+  font-size: 13px;
+  font-weight: 650;
   cursor: pointer;
+  background: transparent;
+  color: #55675e;
   transition: all 0.2s ease;
   font-family: inherit;
-  font-weight: 600;
-  color: #4B6357;
-  background: transparent;
   text-align: center;
 }
 
-.auth-toggle-btn.active {
-  background-color: #FFFFFF;
+.customer-auth-tab-btn.active {
+  background: #ffffff;
   color: #146C43;
-  font-weight: 700;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+  box-shadow: 0 2px 6px rgba(20, 108, 67, 0.08);
 }
 
-.auth-input-group {
-  margin-bottom: 16px;
+/* Form Styles */
+.customer-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
 }
 
-.auth-input-label {
-  font-size: 12.5px;
-  font-weight: 600;
-  color: #1E293B;
-  margin-bottom: 6px;
-  display: block;
-}
-
-.auth-input-field {
-  width: 100%;
-  background-color: #F8FAF9;
-  border: 1px solid #D9E2DC;
-  border-radius: 10px;
-  padding: 11px 14px;
-  font-size: 14px;
-  color: #0F172A;
-  outline: none;
-  box-sizing: border-box;
-  transition: all 0.15s ease;
-  font-family: inherit;
-}
-
-.auth-input-field:focus {
-  border-color: #146C43;
-  background-color: #FFFFFF;
-  box-shadow: 0 0 0 3px rgba(20, 108, 67, 0.12);
-}
-
-.auth-password-wrapper {
+.customer-input-group {
   position: relative;
   display: flex;
   align-items: center;
+}
+
+.customer-input-icon {
+  position: absolute;
+  left: 14px;
+  color: #8fa097;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.customer-input {
   width: 100%;
+  height: 48px;
+  padding: 0 16px 0 42px;
+  border: 1px solid #d4ded8;
+  border-radius: 11px;
+  background: #fbfdfc;
+  color: #183d32;
+  font-family: inherit;
+  font-size: 13.5px;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
 }
 
-.auth-password-field {
-  padding-right: 42px;
+.customer-input::placeholder {
+  color: #8fa097;
 }
 
-.auth-password-eye {
+.customer-input:focus {
+  border-color: #146C43;
+  background: #ffffff;
+  box-shadow: 0 0 0 3px rgba(20, 108, 67, 0.14);
+}
+
+.customer-input-password {
+  padding-right: 44px;
+}
+
+.customer-eye-btn {
   position: absolute;
   right: 12px;
   background: none;
   border: none;
+  color: #8fa097;
   cursor: pointer;
-  color: #94A3B8;
   padding: 4px;
   display: flex;
   align-items: center;
   justify-content: center;
   transition: color 0.15s ease;
+  border-radius: 6px;
 }
 
-.auth-password-eye:hover {
+.customer-eye-btn:hover {
   color: #146C43;
 }
 
-.auth-submit-btn {
-  width: 100%;
-  background-color: #146C43;
-  color: #FFFFFF;
-  font-weight: 700;
-  font-size: 14.5px;
-  padding: 12.5px 16px;
-  border-radius: 10px;
+/* Forgot Password */
+.customer-forgot-wrap {
+  text-align: right;
+  margin-top: -4px;
+}
+
+.customer-forgot-link {
+  background: none;
   border: none;
+  padding: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: #146C43;
   cursor: pointer;
-  margin-top: 8px;
-  transition: background-color 0.15s ease, transform 0.05s ease;
-  box-shadow: 0 2px 4px rgba(20, 108, 67, 0.15);
   font-family: inherit;
 }
 
-.auth-submit-btn:hover {
-  background-color: #0F5132;
+.customer-forgot-link:hover {
+  text-decoration: underline;
 }
 
-.auth-submit-btn:active {
-  transform: translateY(1px);
+/* Primary Submit Button */
+.customer-submit-btn {
+  margin-top: 6px;
+  width: 100%;
+  height: 48px;
+  background: linear-gradient(135deg, #146C43 0%, #0F5132 100%);
+  color: #ffffff;
+  border: none;
+  border-radius: 11px;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 750;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  box-shadow: 0 4px 14px rgba(20, 108, 67, 0.25);
+  transition: transform 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
 }
 
-.auth-submit-btn:disabled {
+.customer-submit-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px rgba(20, 108, 67, 0.35);
+  background: linear-gradient(135deg, #167a4c 0%, #115c39 100%);
+}
+
+.customer-submit-btn:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.customer-submit-btn:disabled {
   opacity: 0.7;
-  cursor: not-allowed;
+  cursor: wait;
 }
 
-.auth-demo-hint {
-  text-align: center;
+/* Quick Demo Helpers */
+.customer-demo-box {
   margin-top: 18px;
-  font-size: 12px;
-  color: #64748B;
+  padding-top: 16px;
+  border-top: 1px dashed #dcece2;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  text-align: center;
 }
 
-.auth-demo-hint strong {
-  color: #334155;
+.customer-demo-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 12px;
+  background: #f0f8f3;
+  border: 1px solid #cce5d6;
+  border-radius: 8px;
+  color: #146C43;
+  font-size: 11.5px;
   font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.customer-demo-btn:hover {
+  background: #e3f2e9;
+  border-color: #b5dac3;
+}
+
+.customer-demo-pill {
+  display: inline-block;
+  padding: 8px 14px;
+  background-color: #F4F9F6;
+  border: 1px solid #D9E2DC;
+  border-radius: 8px;
+  font-size: 11.5px;
+  color: #146C43;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  user-select: none;
+}
+
+.customer-demo-pill:hover {
+  background-color: #EBF5EE;
+  border-color: #146C43;
+}
+
+.customer-guest-btn {
+  background: none;
+  border: none;
+  color: #64748B;
+  font-size: 12px;
+  cursor: pointer;
+  font-family: inherit;
+  padding: 4px;
+  transition: color 0.15s ease;
+}
+
+.customer-guest-btn:hover {
+  color: #146C43;
+}
+
+/* Trust Disclaimer */
+.customer-trust-footer {
+  margin-top: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 10px;
+  color: #8da096;
+  text-align: center;
+  letter-spacing: 0.2px;
+}
+
+/* Errors & Notices */
+.customer-auth-alert {
+  padding: 10px 14px;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.4;
+  margin-bottom: 14px;
+}
+
+.customer-auth-alert.error {
+  background: #fff3f2;
+  border: 1px solid #f9cdcb;
+  color: #b92e2e;
+}
+
+.customer-auth-alert.notice {
+  background: #eef8f2;
+  border: 1px solid #c9ebd7;
+  color: #1f6b4e;
+}
+
+/* Mobile & Tablet Responsive */
+@media (max-width: 960px) {
+  .customer-auth-layout {
+    grid-template-columns: 1fr;
+    padding: 32px 20px 48px;
+    gap: 36px;
+    min-height: auto;
+  }
+  .customer-auth-hero {
+    padding-right: 0;
+    text-align: center;
+    align-items: center;
+  }
+  .customer-brand-bar {
+    justify-content: center;
+  }
+  .customer-hero-text-block {
+    text-align: center;
+  }
+  .customer-subheading {
+    margin: 0 auto;
+  }
+  .customer-features-grid {
+    width: 100%;
+  }
+  .customer-social-proof {
+    justify-content: center;
+  }
+  .customer-auth-card {
+    max-width: 480px;
+  }
 }
 
 /* =========================================================================
@@ -2475,6 +2826,728 @@ strong, b {
 
 .swiggy-radar-ring-2 {
   animation: radarWave 2s ease-out 0.8s infinite;
+}
+
+/* =========================================================================
+   PHARMACY ORDER SINGLE-PAGE FLOW & RX SECTION HIGHLIGHT
+   ========================================================================= */
+
+@keyframes rxSectionPulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(20, 108, 67, 0.45);
+    background-color: #f0fdf4;
+    border-radius: 18px;
+  }
+  50% {
+    box-shadow: 0 0 0 10px rgba(20, 108, 67, 0.15);
+    background-color: #f0fdf4;
+    border-radius: 18px;
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(20, 108, 67, 0);
+    background-color: transparent;
+    border-radius: 18px;
+  }
+}
+
+/* =========================================================================
+   FORMAL NOTIFICATION CENTER STYLES
+   ========================================================================= */
+.notifications-container {
+  max-width: 860px;
+  margin: 0 auto;
+}
+
+.notifications-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.btn-clear-notifications {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #b91c1c;
+  background-color: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  font-family: inherit;
+}
+
+.btn-clear-notifications:hover {
+  background-color: #fee2e2;
+  border-color: #fca5a5;
+  color: #991b1b;
+}
+
+.notifications-filter-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 20px;
+  border-bottom: 1px solid #e2e8f0;
+  padding-bottom: 12px;
+}
+
+.notifications-filter-btn {
+  padding: 6px 14px;
+  border-radius: 20px;
+  border: 1px solid transparent;
+  font-size: 13px;
+  font-weight: 600;
+  color: #64748b;
+  background: transparent;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  font-family: inherit;
+}
+
+.notifications-filter-btn.active {
+  background-color: #ebf5ee;
+  color: #146c43;
+  border-color: #cce5d6;
+}
+
+.notifications-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* Formal Notification Text Box / Card */
+.notification-formal-box {
+  background-color: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-left: 4px solid #94a3b8;
+  border-radius: 12px;
+  padding: 18px 20px;
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+  transition: all 0.18s ease;
+  position: relative;
+}
+
+.notification-formal-box.unread {
+  border-left-color: #146c43;
+  background-color: #fcfeff;
+  box-shadow: 0 2px 8px rgba(20, 108, 67, 0.06);
+}
+
+.notification-formal-box:hover {
+  border-color: #cbd5e1;
+  border-left-color: #146c43;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.06);
+  transform: translateY(-1px);
+}
+
+.notification-icon-wrap {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.notification-icon-wrap.request {
+  background-color: #ebf5ee;
+  color: #146c43;
+}
+
+.notification-icon-wrap.estimate {
+  background-color: #fef3c7;
+  color: #b45309;
+}
+
+.notification-icon-wrap.order {
+  background-color: #eff6ff;
+  color: #1d4ed8;
+}
+
+.notification-icon-wrap.delivery {
+  background-color: #f3e8ff;
+  color: #7e22ce;
+}
+
+.notification-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.notification-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 6px;
+  flex-wrap: wrap;
+}
+
+.notification-tag-pill {
+  font-size: 10.5px;
+  font-weight: 750;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background-color: #f1f5f9;
+  color: #475569;
+}
+
+.notification-time {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  color: #64748b;
+  font-weight: 500;
+}
+
+.notification-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: #1e293b;
+  margin: 0 0 6px 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.notification-unread-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background-color: #10b981;
+  flex-shrink: 0;
+}
+
+.notification-message {
+  font-size: 13.5px;
+  color: #475569;
+  line-height: 1.5;
+  margin: 0 0 8px 0;
+}
+
+.notification-action-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #146c43;
+  cursor: pointer;
+  background: none;
+  border: none;
+  padding: 0;
+  font-family: inherit;
+  transition: gap 0.15s ease;
+}
+
+.notification-action-link:hover {
+  gap: 8px;
+  text-decoration: underline;
+}
+
+.notification-dismiss-btn {
+  background: none;
+  border: none;
+  color: #94a3b8;
+  cursor: pointer;
+  padding: 4px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s ease;
+  flex-shrink: 0;
+}
+
+.notification-dismiss-btn:hover {
+  color: #ef4444;
+  background-color: #fee2e2;
+}
+
+.notification-empty-card {
+  text-align: center;
+  padding: 56px 24px;
+  background-color: #ffffff;
+  border-radius: 14px;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
+}
+
+.notification-empty-icon {
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+  background-color: #ebf5ee;
+  color: #146c43;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 16px;
+}
+
+.rx-section-highlight {
+  animation: rxSectionPulse 1.8s ease-out;
+  border-radius: 18px;
+}
+
+.pharmacy-order-page-flow {
+  scroll-behavior: smooth;
+}
+
+@media (max-width: 768px) {
+  .pharmacy-order-page-flow .pharmacies-grid {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+/* =========================================================================
+   MEDIGO INSPIRATION CUSTOMER LOGIN & HERO THEME
+   Faithfully matching the modern pastel mint healthcare portal design
+   ========================================================================= */
+
+.medigo-template-page {
+  height: 100vh;
+  max-height: 100vh;
+  width: 100vw;
+  background: #f3f8f4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  box-sizing: border-box;
+  padding: 0;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Inter', Helvetica, Arial, sans-serif;
+  color: #17382c;
+}
+
+.medigo-template-canvas {
+  position: relative;
+  width: 100%;
+  max-width: 1400px;
+  max-height: 100vh;
+  aspect-ratio: 1024 / 521;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.medigo-template-backdrop {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  user-select: none;
+  pointer-events: none;
+}
+
+/* Clickable zone over top-right Customer Login button in the template */
+.medigo-template-login-trigger {
+  position: absolute;
+  top: 3.2%;
+  right: 5.2%;
+  width: 13.2%;
+  height: 7%;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  border-radius: 9999px;
+  z-index: 10;
+}
+
+/* Form overlay positioned directly on the white card in the template */
+.medigo-template-card-overlay {
+  position: absolute;
+  top: 17%;
+  right: 5.1%;
+  width: 32.7%;
+  height: 77.2%;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+}
+
+.medigo-template-card-overlay .medigo-inspire-card {
+  width: 100%;
+  height: 100%;
+  background: #ffffff;
+  border-radius: 20px;
+  padding: clamp(10px, 1.8vh, 18px) clamp(14px, 1.6vw, 22px) clamp(8px, 1.2vh, 14px);
+  box-shadow: 
+    0 16px 44px rgba(18, 59, 43, 0.08),
+    0 4px 16px rgba(0, 0, 0, 0.02),
+    0 0 0 1px rgba(220, 238, 228, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  box-sizing: border-box;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.medigo-inspire-card-header {
+  margin-bottom: 8px;
+}
+
+.card-top-tag {
+  display: inline-block;
+  font-size: 9.5px;
+  font-weight: 750;
+  letter-spacing: 1.8px;
+  color: #166534;
+  text-transform: uppercase;
+  margin-bottom: 2px;
+}
+
+.card-top-heading {
+  margin: 0 0 2px;
+  font-size: clamp(17px, 2.3vh, 21px);
+  font-weight: 800;
+  color: #143528;
+  letter-spacing: -0.4px;
+}
+
+.card-top-subtext {
+  margin: 0;
+  font-size: 11px;
+  color: #60796e;
+  line-height: 1.35;
+}
+
+/* Card Form Styles */
+.medigo-inspire-form {
+  display: flex;
+  flex-direction: column;
+}
+
+.inspire-field-group {
+  position: relative;
+  display: flex;
+  align-items: center;
+  margin-bottom: 7px;
+}
+
+.inspire-field-icon {
+  position: absolute;
+  left: 14px;
+  color: #889e92;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.inspire-input {
+  width: 100%;
+  height: clamp(32px, 3.8vh, 36px);
+  padding: 0 12px 0 36px;
+  border: 1.5px solid #dce8e0;
+  border-radius: 9px;
+  background: #fafcfb;
+  color: #143528;
+  font-family: inherit;
+  font-size: 12px;
+  outline: none;
+  transition: all 0.15s ease;
+}
+
+.inspire-input::placeholder {
+  color: #8fa297;
+}
+
+.inspire-input:focus {
+  border-color: #146C43;
+  background: #ffffff;
+  box-shadow: 0 0 0 3px rgba(20, 108, 67, 0.12);
+}
+
+.inspire-input-pwd {
+  padding-right: 36px;
+}
+
+.inspire-eye-toggle {
+  position: absolute;
+  right: 10px;
+  background: none;
+  border: none;
+  color: #8fa297;
+  cursor: pointer;
+  padding: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: color 0.15s ease;
+}
+
+.inspire-eye-toggle:hover {
+  color: #146C43;
+}
+
+/* Options Row (Remember Me + Forgot Password) */
+.inspire-options-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 1px 0 7px;
+  font-size: 11px;
+}
+
+.inspire-checkbox-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #4a6659;
+  cursor: pointer;
+  user-select: none;
+}
+
+.inspire-checkbox {
+  width: 14px;
+  height: 14px;
+  accent-color: #146C43;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.inspire-forgot-link {
+  background: none;
+  border: none;
+  padding: 0;
+  font-size: 11px;
+  font-weight: 600;
+  color: #146C43;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.inspire-forgot-link:hover {
+  text-decoration: underline;
+}
+
+/* Primary Action Button: "Login to MediGo →" */
+.inspire-primary-btn {
+  width: 100%;
+  height: clamp(33px, 4vh, 37px);
+  background: #146C43;
+  color: #ffffff;
+  border: none;
+  border-radius: 9px;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 650;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  box-shadow: 0 4px 12px rgba(20, 108, 67, 0.18);
+  transition: all 0.15s ease;
+}
+
+.inspire-primary-btn:hover:not(:disabled) {
+  background: #0f5836;
+  box-shadow: 0 6px 16px rgba(20, 108, 67, 0.25);
+  transform: translateY(-1px);
+}
+
+.inspire-primary-btn:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.inspire-primary-btn:disabled {
+  opacity: 0.7;
+  cursor: wait;
+}
+
+.inspire-btn-arrow {
+  font-size: 14px;
+  transition: transform 0.15s ease;
+}
+
+.inspire-primary-btn:hover .inspire-btn-arrow {
+  transform: translateX(3px);
+}
+
+/* OR Divider */
+.inspire-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 6px 0;
+}
+
+.inspire-divider-line {
+  flex: 1;
+  height: 1px;
+  background: #e2ede6;
+}
+
+.inspire-divider-text {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #8ea397;
+  letter-spacing: 1px;
+}
+
+/* Continue with Google Button */
+.inspire-google-btn {
+  width: 100%;
+  height: clamp(31px, 3.6vh, 35px);
+  border-radius: 9px;
+  background: #ffffff;
+  border: 1.5px solid #e0e8e3;
+  color: #244133;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
+}
+
+.inspire-google-btn:hover {
+  background: #f7faf8;
+  border-color: #ccdcd2;
+  transform: translateY(-1px);
+}
+
+/* Switcher Footer */
+.inspire-switch-text {
+  text-align: center;
+  margin-top: 6px;
+  font-size: 11.5px;
+  color: #557264;
+}
+
+.inspire-switch-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  color: #146C43;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 12.5px;
+}
+
+.inspire-switch-btn:hover {
+  color: #0e4f31;
+}
+
+/* Patient Testing & Guest Demo Shortcuts */
+.inspire-demo-section {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed #d6e8dd;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.inspire-demo-pill {
+  width: 100%;
+  padding: 6px 10px;
+  background: #eef8f2;
+  border: 1px solid #cbe5d6;
+  border-radius: 7px;
+  color: #146C43;
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 550;
+  cursor: pointer;
+  text-align: center;
+  transition: all 0.15s ease;
+}
+
+.inspire-demo-pill:hover {
+  background: #e2f4e9;
+  border-color: #b7dbc6;
+}
+
+.inspire-guest-btn {
+  width: 100%;
+  padding: 6px 10px;
+  background: transparent;
+  border: 1px solid #d4e7dc;
+  border-radius: 7px;
+  color: #3b5f50;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.inspire-guest-btn:hover {
+  background: #f4faf6;
+  color: #146C43;
+  border-color: #146C43;
+}
+
+/* Responsive Breakpoints */
+@media (max-width: 1024px) {
+  .medigo-inspire-page {
+    height: auto;
+    min-height: 100vh;
+  }
+
+  .medigo-inspire-stage {
+    grid-template-columns: 1fr;
+    gap: 32px;
+    padding: 16px 24px 36px;
+  }
+
+  .medigo-inspire-card-panel {
+    justify-content: center;
+  }
+
+  .medigo-inspire-card {
+    max-width: 100%;
+  }
+
+  .medigo-inspire-header {
+    padding: 12px 24px;
+  }
+
+  .medigo-inspire-nav-links {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .medigo-inspire-heading {
+    font-size: 28px;
+  }
+
+  .medigo-inspire-badges-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .badge-text {
+    max-width: none;
+  }
+
+  .medigo-inspire-card {
+    padding: 20px 18px 18px;
+  }
 }
 
 

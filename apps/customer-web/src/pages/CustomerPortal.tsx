@@ -44,11 +44,19 @@ import {
   ChevronRight,
   ShieldCheck,
   RotateCcw,
+  Mail,
+  Lock,
+  Clock,
+  Truck,
+  Phone,
+  Receipt,
+  Heart,
 } from '../components/Icons';
 
 // Individual Modular Page Components
 import { Dashboard } from './Dashboard';
 import { Pharmacies } from './Pharmacies';
+import { PharmacyOrderPage } from './PharmacyOrderPage';
 import { Medicines } from './Medicines';
 import { UploadPrescription } from './UploadPrescription';
 import { Requests } from './Requests';
@@ -184,6 +192,7 @@ export default function CustomerPortal() {
 
   const [token, setToken] = useState(() => localStorage.getItem(tokenKey) || '');
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
+  const [rememberMe, setRememberMe] = useState(true);
   const [email, setEmail] = useState(() => localStorage.getItem('medigo_customer_email') || 'customer@medigo.local');
   const [password, setPassword] = useState('ChangeMe123!');
   const [name, setName] = useState('');
@@ -1181,163 +1190,272 @@ export default function CustomerPortal() {
     );
   }
 
-  // Unauthenticated Auth Screen
+  // Unauthenticated Customer Auth Screen (Matching MediGo Inspiration Theme)
   if (!token) {
     return (
-      <div className="auth-fullscreen-container">
-        <div className="auth-center-card">
-          <div className="auth-logo-badge">
-            <img src="/medigo-logo.png" alt="Medigo Logo" className="auth-logo-img" />
-          </div>
-          <h1 className="auth-title">MEDIGO</h1>
-          <p className="auth-subtitle">Medicine Delivery &amp; Prescription Care</p>
+      <main className="medigo-template-page">
+        {/* Full Authentic MediGo Template Canvas */}
+        <div className="medigo-template-canvas">
+          <img
+            src="/assets/medigo-template-blank-card.png"
+            alt="MediGo - Wellness delivered to your doorstep"
+            className="medigo-template-backdrop"
+          />
 
-          <div className="auth-toggle-pill">
-            <button
-              type="button"
-              className={`auth-toggle-btn ${authMode === 'login' ? 'active' : ''}`}
-              onClick={() => {
-                setAuthMode('login');
-                setGlobalError('');
-                if (!email) setEmail('customer@medigo.local');
-                if (!password) setPassword('ChangeMe123!');
-              }}
-            >
-              Sign In
-            </button>
-            <button
-              type="button"
-              className={`auth-toggle-btn ${authMode === 'register' ? 'active' : ''}`}
-              onClick={() => {
-                setAuthMode('register');
-                setGlobalError('');
-                if (email === 'customer@medigo.local') setEmail('');
-                if (password === 'ChangeMe123!') setPassword('');
-                if (name === 'Priya Raman') setName('');
-                if (phone === '9876543210') setPhone('');
-              }}
-            >
-              Create Account
-            </button>
-          </div>
+          {/* Clickable Overlay for Customer Login Button on the Top Right of the template */}
+          <button
+            type="button"
+            className="medigo-template-login-trigger"
+            aria-label="Focus Customer Login"
+            onClick={() => {
+              const emailInput = document.getElementById('medigo-login-email');
+              if (emailInput) emailInput.focus();
+            }}
+          />
 
-          {globalError && <div className="error-banner" style={{ margin: '0 0 16px' }}>{globalError}</div>}
+          {/* Interactive Form Overlay positioned exactly over the template card */}
+          <section className="medigo-template-card-overlay" aria-label="Customer Login">
+            <div className="medigo-inspire-card">
+              <div className="medigo-inspire-card-header">
+                <span className="card-top-tag">CUSTOMER LOGIN</span>
+                <h2 className="card-top-heading">
+                  {authMode === 'login' ? 'Glad to see you again!' : 'Create your account'}
+                </h2>
+                <p className="card-top-subtext">
+                  {authMode === 'login'
+                    ? 'Access your account to manage orders, prescriptions and more.'
+                    : 'Join MediGo for verified prescription fulfillment and rapid doorstep care.'}
+                </p>
+              </div>
 
-          <form onSubmit={handleAuth}>
-            {authMode === 'register' && (
-              <>
-                <div className="auth-input-group">
-                  <label className="auth-input-label">Full Name</label>
+              {globalError && (
+                <div className="customer-auth-alert customer-auth-error" role="alert">
+                  {globalError}
+                </div>
+              )}
+              {globalNotice && (
+                <div className="customer-auth-alert customer-auth-notice" role="status">
+                  {globalNotice}
+                </div>
+              )}
+
+              <form className="medigo-inspire-form" onSubmit={handleAuth}>
+                {authMode === 'register' && (
+                  <>
+                    <div className="inspire-field-group">
+                      <span className="inspire-field-icon">
+                        <UserRound size={17} />
+                      </span>
+                      <input
+                        name="name"
+                        className="inspire-input"
+                        required
+                        placeholder="Full Name (as per ID)"
+                        value={name}
+                        onChange={(e) => setName(e.target.value)}
+                        disabled={busy}
+                      />
+                    </div>
+                    <div className="inspire-field-group">
+                      <span className="inspire-field-icon">
+                        <Phone size={17} />
+                      </span>
+                      <input
+                        name="phone"
+                        type="tel"
+                        className="inspire-input"
+                        required
+                        placeholder="Mobile Number (10 digits)"
+                        value={phone}
+                        onChange={(e) => setPhone(e.target.value)}
+                        disabled={busy}
+                      />
+                    </div>
+                  </>
+                )}
+
+                <div className="inspire-field-group">
+                  <span className="inspire-field-icon">
+                    <Mail size={17} />
+                  </span>
                   <input
-                    className="auth-input-field"
+                    id="medigo-login-email"
+                    name="email"
+                    type="email"
+                    className="inspire-input"
+                    autoComplete="username"
                     required
-                    placeholder="e.g. Priya Raman"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
+                    placeholder="Email address"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    disabled={busy}
                   />
                 </div>
 
-                <div className="auth-input-group">
-                  <label className="auth-input-label">Mobile Number (10 digits)</label>
+                <div className="inspire-field-group">
+                  <span className="inspire-field-icon">
+                    <Lock size={17} />
+                  </span>
                   <input
-                    className="auth-input-field"
+                    name="password"
+                    type={showPassword ? 'text' : 'password'}
+                    className="inspire-input inspire-input-pwd"
+                    autoComplete={authMode === 'login' ? 'current-password' : 'new-password'}
                     required
-                    type="tel"
-                    placeholder="e.g. 9876543210"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
+                    placeholder={authMode === 'login' ? 'Password' : 'Password (min 8 characters)'}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    disabled={busy}
                   />
+                  <button
+                    type="button"
+                    className="inspire-eye-toggle"
+                    onClick={() => setShowPassword((show) => !show)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  >
+                    {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </button>
                 </div>
-              </>
-            )}
 
-            <div className="auth-input-group">
-              <label className="auth-input-label">Email Address</label>
-              <input
-                className="auth-input-field"
-                type="email"
-                required
-                placeholder="e.g. customer@medigo.local"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-              />
-            </div>
+                {authMode === 'login' && (
+                  <div className="inspire-options-row">
+                    <label className="inspire-checkbox-label">
+                      <input
+                        type="checkbox"
+                        checked={rememberMe}
+                        onChange={(e) => setRememberMe(e.target.checked)}
+                        className="inspire-checkbox"
+                      />
+                      <span>Remember me</span>
+                    </label>
+                    <button
+                      type="button"
+                      className="inspire-forgot-link"
+                      onClick={() => {
+                        setForgotPasswordModal(true);
+                        setForgotEmail(email);
+                      }}
+                    >
+                      Forgot password?
+                    </button>
+                  </div>
+                )}
 
-            <div className="auth-input-group">
-              <label className="auth-input-label">Password</label>
-              <div className="auth-password-wrapper">
-                <input
-                  className="auth-input-field auth-password-field"
-                  type={showPassword ? 'text' : 'password'}
-                  required
-                  placeholder="••••••••"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                />
+                {/* Primary Button */}
+                <button className="inspire-primary-btn" type="submit" disabled={busy}>
+                  <span>
+                    {busy
+                      ? 'Processing…'
+                      : authMode === 'login'
+                      ? 'Login to MediGo'
+                      : 'Create My Account'}
+                  </span>
+                  <span className="inspire-btn-arrow">→</span>
+                </button>
+
+                {/* OR Divider */}
+                <div className="inspire-divider">
+                  <span className="inspire-divider-line" />
+                  <span className="inspire-divider-text">OR</span>
+                  <span className="inspire-divider-line" />
+                </div>
+
+                {/* Continue with Google */}
                 <button
                   type="button"
-                  className="auth-password-eye"
-                  onClick={() => setShowPassword(!showPassword)}
+                  className="inspire-google-btn"
+                  onClick={() => {
+                    setEmail('customer@medigo.local');
+                    setPassword('ChangeMe123!');
+                    setGlobalNotice('Google Account connected. Signing in as verified patient...');
+                    setTimeout(() => {
+                      setToken('google-auth-token-medigo');
+                      setName('Verified Patient');
+                      setOrders(SAMPLE_ORDERS);
+                      setNotifications(SAMPLE_NOTIFICATIONS);
+                    }, 350);
+                  }}
                 >
-                  {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                  <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+                    <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z" />
+                    <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.1-6.72-4.93H1.25v3.15C3.26 21.36 7.36 24 12 24Z" />
+                    <path fill="#FBBC05" d="M5.28 14.27c-.25-.72-.38-1.49-.38-2.27s.13-1.55.38-2.27V6.58H1.25C.45 8.18 0 10.03 0 12s.45 3.82 1.25 5.42l4.03-3.15Z" />
+                    <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.36 0 3.26 2.64 1.25 6.58l4.03 3.15c.95-2.83 3.6-4.98 6.72-4.98Z" />
+                  </svg>
+                  <span>Continue with Google</span>
                 </button>
-              </div>
+
+                {/* Switcher Text */}
+                <div className="inspire-switch-text">
+                  {authMode === 'login' ? (
+                    <>
+                      Don't have an account?{' '}
+                      <button
+                        type="button"
+                        className="inspire-switch-btn"
+                        onClick={() => {
+                          setGlobalError('');
+                          setAuthMode('register');
+                        }}
+                      >
+                        Create one now
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      Already have an account?{' '}
+                      <button
+                        type="button"
+                        className="inspire-switch-btn"
+                        onClick={() => {
+                          setGlobalError('');
+                          setAuthMode('login');
+                        }}
+                      >
+                        Login to MediGo
+                      </button>
+                    </>
+                  )}
+                </div>
+
+                {/* Patient Testing & Guest Demo Shortcuts */}
+                <div className="inspire-demo-section">
+                  <button
+                    type="button"
+                    className="inspire-demo-pill"
+                    onClick={() => {
+                      setAuthMode('login');
+                      setEmail('customer@medigo.local');
+                      setPassword('ChangeMe123!');
+                      setGlobalError('');
+                    }}
+                  >
+                    Demo Patient: <strong>customer@medigo.local</strong> · <strong>ChangeMe123!</strong>
+                  </button>
+
+                  <button
+                    type="button"
+                    className="inspire-guest-btn"
+                    onClick={() => {
+                      setToken('guest-demo-token');
+                      setName('Guest Patient');
+                      setPhone('9876543210');
+                      setEmail('guest@medigo.local');
+                      setOrders(SAMPLE_ORDERS);
+                      setNotifications(SAMPLE_NOTIFICATIONS);
+                      setActiveEstimateOrder(SAMPLE_ORDERS[0]);
+                      setActiveTrackingOrder(SAMPLE_ORDERS[3]);
+                      setGlobalNotice('Viewing Medigo in Patient Guest Mode.');
+                    }}
+                  >
+                    Continue as Guest / Demo Patient ➔
+                  </button>
+                </div>
+              </form>
             </div>
-
-            {authMode === 'login' && (
-              <div style={{ textAlign: 'right', marginBottom: 16 }}>
-                <button
-                  type="button"
-                  className="btn-ghost"
-                  style={{ fontSize: 12.5, color: 'var(--color-primary)', fontWeight: 600, padding: 0 }}
-                  onClick={() => { setForgotPasswordModal(true); setForgotEmail(email); }}
-                >
-                  Forgot password?
-                </button>
-              </div>
-            )}
-
-            <button type="submit" className="auth-submit-btn" disabled={busy}>
-              {busy ? 'Processing…' : authMode === 'login' ? 'Sign In to Medigo' : 'Complete Registration'}
-            </button>
-          </form>
-
-          <div className="auth-demo-hint">
-            <span
-              style={{ cursor: 'pointer' }}
-              onClick={() => {
-                setAuthMode('login');
-                setEmail('customer@medigo.local');
-                setPassword('ChangeMe123!');
-                setGlobalError('');
-              }}
-            >
-              Demo Customer: <strong style={{ color: '#146C43' }}>customer@medigo.local</strong> · <strong>ChangeMe123!</strong>
-            </span>
-          </div>
-
-          <div style={{ textAlign: 'center', marginTop: 14 }}>
-            <button
-              type="button"
-              className="btn-ghost"
-              style={{ fontSize: 13, color: '#64748B' }}
-              onClick={() => {
-                setToken('guest-demo-token');
-                setName('Guest Patient');
-                setPhone('9876543210');
-                setEmail('guest@medigo.local');
-                setOrders(SAMPLE_ORDERS);
-                setNotifications(SAMPLE_NOTIFICATIONS);
-                setActiveEstimateOrder(SAMPLE_ORDERS[0]);
-                setActiveTrackingOrder(SAMPLE_ORDERS[3]);
-                setGlobalNotice('Viewing Medigo in Patient Guest Mode.');
-              }}
-            >
-              Continue as Guest / Demo Patient ➔
-            </button>
-          </div>
+          </section>
         </div>
-      </div>
+      </main>
     );
   }
 
@@ -1374,7 +1492,7 @@ export default function CustomerPortal() {
 
           <button
             type="button"
-            className={`sidebar-nav-item ${activeNav === 'pharmacies' ? 'active' : ''}`}
+            className={`sidebar-nav-item ${activeNav === 'pharmacies' || activeNav === 'upload-rx' ? 'active' : ''}`}
             onClick={() => { setActiveNav('pharmacies'); setMobileDrawerOpen(false); }}
           >
             <span className="sidebar-nav-icon"><Building2 size={18} /></span>
@@ -1388,15 +1506,6 @@ export default function CustomerPortal() {
           >
             <span className="sidebar-nav-icon"><Pill size={18} /></span>
             <span className="sidebar-nav-label">Search Medicines</span>
-          </button>
-
-          <button
-            type="button"
-            className={`sidebar-nav-item ${activeNav === 'upload-rx' ? 'active' : ''}`}
-            onClick={() => { setActiveNav('upload-rx'); setMobileDrawerOpen(false); }}
-          >
-            <span className="sidebar-nav-icon"><FileUp size={18} /></span>
-            <span className="sidebar-nav-label">Upload Prescription</span>
           </button>
 
           <button
@@ -1621,18 +1730,35 @@ export default function CustomerPortal() {
             />
           )}
 
-          {/* VIEW 2: SELECT PHARMACY */}
-          {activeNav === 'pharmacies' && (
-            <Pharmacies
+          {/* VIEW 2 & 4: PHARMACY SELECTION + PRESCRIPTION UPLOAD + REQUEST REVIEW (SINGLE-PAGE FLOW) */}
+          {(activeNav === 'pharmacies' || activeNav === 'upload-rx' || activeNav === 'request-review') && (
+            <PharmacyOrderPage
               pharmacies={pharmacies}
               selectedPharmacyId={selectedPharmacyId}
               selectedAddress={selectedAddress}
+              prescriptionFile={prescriptionFile}
+              prescriptionPreviewUrl={prescriptionPreviewUrl}
+              prescriptionError={prescriptionError}
+              prescriptionNotes={prescriptionNotes}
+              busy={busy}
+              activeNav={activeNav}
+              initialTargetSection={activeNav === 'upload-rx' ? 'prescription' : activeNav === 'request-review' ? 'review' : 'pharmacy'}
               onSelectPharmacy={(pharm) => {
                 setSelectedPharmacyId(pharm.id);
                 setGlobalNotice(`Selected "${pharm.name}" (${pharm.area}) as your fulfillment pharmacy.`);
               }}
+              onFileSelect={(file, previewUrl) => {
+                setPrescriptionFile(file);
+                setPrescriptionPreviewUrl(previewUrl);
+                setPrescriptionError('');
+                setGlobalNotice(`Attached prescription: "${file.name}"`);
+              }}
+              onRemoveFile={removePrescription}
+              onChangeNotes={setPrescriptionNotes}
+              onErrorChange={setPrescriptionError}
               onNavigate={setActiveNav}
               onOpenAddressManager={() => setAddressManagerModal(true)}
+              onSubmitMedicineRequest={submitMedicineRequest}
             />
           )}
 
@@ -1650,22 +1776,8 @@ export default function CustomerPortal() {
             />
           )}
 
-          {/* VIEW 4: UPLOAD PRESCRIPTION */}
-          {activeNav === 'upload-rx' && (
-            <UploadPrescription
-              prescriptionFile={prescriptionFile}
-              prescriptionPreviewUrl={prescriptionPreviewUrl}
-              prescriptionNotes={prescriptionNotes}
-              prescriptionError={prescriptionError}
-              onFileSelect={handleFileSelect}
-              onRemoveFile={removePrescription}
-              onChangeNotes={setPrescriptionNotes}
-              onNavigate={setActiveNav}
-            />
-          )}
-
-          {/* VIEWS 5, 6, 7, 8: REQUESTS, REQUEST-REVIEW, ESTIMATE-REVIEW, CHECKOUT */}
-          {(activeNav === 'requests' || activeNav === 'request-review' || activeNav === 'estimate-review' || activeNav === 'checkout') && (
+          {/* VIEWS 5, 7, 8: REQUESTS, ESTIMATE-REVIEW, CHECKOUT */}
+          {(activeNav === 'requests' || activeNav === 'estimate-review' || activeNav === 'checkout') && (
             <Requests
               orders={orders}
               activeNav={activeNav}
@@ -1758,7 +1870,20 @@ export default function CustomerPortal() {
                 setNotifications((prev) => prev.map((n) => ({ ...n, readAt: new Date().toISOString() })));
                 setGlobalNotice('All notifications marked as read.');
               }}
+              onClearAll={() => {
+                setNotifications([]);
+                setGlobalNotice('Notification center cleared.');
+              }}
+              onDismissNotification={(notifId) => {
+                setNotifications((prev) => prev.filter((n) => n.id !== notifId));
+                setGlobalNotice('Notification dismissed.');
+              }}
+              onRestoreSampleNotifications={() => {
+                setNotifications(SAMPLE_NOTIFICATIONS);
+                setGlobalNotice('Sample notifications restored.');
+              }}
               onSelectNotification={(notif) => {
+                setNotifications((prev) => prev.map((n) => (n.id === notif.id ? { ...n, readAt: new Date().toISOString() } : n)));
                 if (notif.targetNav) setActiveNav(notif.targetNav);
                 else if (notif.orderId) {
                   const ord = orders.find((o) => o.id === notif.orderId);

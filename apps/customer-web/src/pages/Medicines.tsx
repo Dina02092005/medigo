@@ -43,12 +43,6 @@ export const Medicines: React.FC<MedicinesProps> = ({
     return cart.find((i) => i.medicine.id === medId)?.quantity || 0;
   };
 
-  const cartTotalAmount = useMemo(() => {
-    return cart.reduce((sum, item) => {
-      const p = typeof item.medicine.price === 'number' ? item.medicine.price : Number(item.medicine.price || 40);
-      return sum + p * item.quantity;
-    }, 0);
-  }, [cart]);
 
   const filteredMedicines = useMemo(() => {
     return allAvailableMedicines.filter((med) => {
@@ -115,7 +109,6 @@ export const Medicines: React.FC<MedicinesProps> = ({
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 16 }}>
           {filteredMedicines.map((med) => {
             const qty = getCartItemQuantity(med.id);
-            const displayPrice = med.price ? `₹${med.price}` : '₹35.00';
             return (
               <div key={med.id} className="medicine-card-modern">
                 <div>
@@ -141,12 +134,11 @@ export const Medicines: React.FC<MedicinesProps> = ({
                       Generic: {med.genericName}
                     </div>
                   )}
-                  <div style={{ fontSize: 16, fontWeight: 600, color: 'var(--color-primary)', margin: '8px 0 12px' }}>
-                    {displayPrice}{' '}
-                    <span style={{ fontSize: 11, color: 'var(--color-text-muted)', fontWeight: 500 }}>
-                      per {med.packSize || 'pack'}
-                    </span>
-                  </div>
+                  {med.packSize && (
+                    <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', margin: '8px 0 12px' }}>
+                      Packaging: <span style={{ fontWeight: 600, color: 'var(--color-text-primary)' }}>{med.packSize}</span>
+                    </div>
+                  )}
                 </div>
 
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 10, paddingTop: 10, borderTop: '1px solid #f5f8f5' }}>
@@ -239,7 +231,7 @@ export const Medicines: React.FC<MedicinesProps> = ({
                 {cart.length} medicine{cart.length > 1 ? 's' : ''} in request draft
               </div>
               <div style={{ fontSize: 12.5, color: 'var(--color-text-secondary)' }}>
-                Estimated Total: <strong>₹{cartTotalAmount.toFixed(2)}</strong> (Fulfillment by {selectedPharmacy.name})
+                Fulfillment by <strong>{selectedPharmacy.name}</strong> · Prescription request draft
               </div>
             </div>
           </div>
