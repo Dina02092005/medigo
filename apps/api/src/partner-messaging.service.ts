@@ -1,4 +1,4 @@
-import { Injectable, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
+import { Injectable, Logger, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Prisma, PrismaClient } from '@prisma/client';
 import * as nodemailer from 'nodemailer';
@@ -14,6 +14,8 @@ type MessageResult = {
 
 @Injectable()
 export class PartnerMessagingService {
+  private readonly logger = new Logger(PartnerMessagingService.name);
+
   constructor(
     private readonly db: PrismaService,
     private readonly jwt: JwtService,
@@ -40,14 +42,24 @@ export class PartnerMessagingService {
         text: `Your MediGo verification code is ${otp}. It expires in 5 minutes. If you did not request this code, you can ignore this email.`,
         html: `<p>Your MediGo verification code is:</p><p style="font-size:28px;font-weight:bold;letter-spacing:6px">${otp}</p><p>This code expires in 5 minutes. If you did not request it, you can ignore this email.</p>`,
       });
-    } catch {
+    } catch (error) {
       await this.db.$executeRaw(Prisma.sql`
         DELETE FROM "EmailVerification"
         WHERE "email" = ${normalizedEmail}
           AND "purpose" = ${purpose}
           AND "tokenHash" = ${this.hashOtp(otp)}
       `);
-      throw new ServiceUnavailableException('Email OTP could not be sent; check Gmail SMTP configuration and delivery status');
+      const failure = error as { code?: unknown; responseCode?: unknown };
+      const code = typeof failure?.code === 'string' ? failure.code : 'UNKNOWN';
+      const responseCode = typeof failure?.responseCode === 'number' ? failure.responseCode : undefined;
+      this.logger.error(`Email OTP delivery failed (code=${code}, responseCode=${responseCode ?? 'none'})`);
+      if (code === 'EAUTH' || responseCode === 535) {
+        throw new ServiceUnavailableException('Email delivery authentication failed. Please contact support.');
+      }
+      if (code === 'EENVELOPE' || responseCode === 550 || responseCode === 553) {
+        throw new ServiceUnavailableException('The email provider rejected this address or sender. Check the address or contact support.');
+      }
+      throw new ServiceUnavailableException('Email delivery is temporarily unavailable. Please retry shortly or contact support.');
     }
   }
 
