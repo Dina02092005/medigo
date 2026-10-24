@@ -356,11 +356,18 @@ export class AppController {
  @Roles('ADMIN') @Throttle({default:{limit:5,ttl:300000}}) @Post('admin/email-verification/verify') async verifyAdminProfileOtp(@Body() dto:VerifyEmailOtpDto){
   return {verificationToken:await this.partnerMessaging.verifyEmailOtp(dto.email,dto.otp,'ADMIN_PROFILE')};
  }
- @Public() @Throttle({default:{limit:5,ttl:60000}}) @Post('auth/signup') async signup(@Body() dto:SignupDto){
+ @Public() @Throttle({default:{limit:30,ttl:60000}}) @Post('auth/signup') async signup(@Body() dto:SignupDto){
   if(dto.role==='DELIVERY')throw new BadRequestException('Delivery applicants must use the complete delivery registration form.');
   const email=dto.email.trim().toLowerCase();
-  const existing=await this.db.user.findUnique({where:{email},select:{id:true}});
-  if(existing)throw new BadRequestException('An account with this email already exists');
+  const existing=await this.db.user.findUnique({where:{email},select:{id:true,email:true,passwordHash:true,active:true,role:true,customerId:true,pharmacyId:true,deliveryPartnerId:true}});
+  if(existing){
+   if(existing.role===Role.CUSTOMER && existing.active && (await bcrypt.compare(dto.password,existing.passwordHash))){
+    const accessToken=await this.jwt.signAsync({sub:existing.id,email:existing.email,role:existing.role,customerId:existing.customerId},{expiresIn:'8h'});
+    await this.db.auditLog.create({data:{actorId:existing.id,action:'AUTH_LOGIN',resourceType:'User',resourceId:existing.id}});
+    return {accessToken,user:{id:existing.id,email:existing.email,role:existing.role},alreadyRegistered:true,message:'Account already exists; signed in successfully'};
+   }
+   throw new BadRequestException('An account with this email already exists');
+  }
   const role=dto.role||Role.CUSTOMER;
   if(role!=='CUSTOMER'){
    if(!dto.phone)throw new BadRequestException('Phone number is required');
@@ -389,7 +396,7 @@ export class AppController {
    return {pendingApproval:false,message:'Account created successfully'};
   });
  }
- @Public() @Throttle({default:{limit:5,ttl:60000}}) @Post('auth/login') async login(@Body() dto:LoginDto){const user=await this.db.user.findUnique({where:{email:dto.email.toLowerCase()}});if(!user?.active||!(await bcrypt.compare(dto.password,user.passwordHash)))throw new UnauthorizedException('Invalid email or password');const accessToken=await this.jwt.signAsync({sub:user.id,email:user.email,role:user.role,pharmacyId:user.pharmacyId,customerId:user.customerId,deliveryPartnerId:user.deliveryPartnerId},{expiresIn:dto.rememberMe&&user.role===Role.ADMIN?'30d':'8h'});await this.db.auditLog.create({data:{actorId:user.id,action:'AUTH_LOGIN',resourceType:'User',resourceId:user.id}});return {accessToken,user:{id:user.id,email:user.email,role:user.role}}}
+ @Public() @Throttle({default:{limit:30,ttl:60000}}) @Post('auth/login') async login(@Body() dto:LoginDto){const user=await this.db.user.findUnique({where:{email:dto.email.toLowerCase()}});if(!user?.active||!(await bcrypt.compare(dto.password,user.passwordHash)))throw new UnauthorizedException('Invalid email or password');const accessToken=await this.jwt.signAsync({sub:user.id,email:user.email,role:user.role,pharmacyId:user.pharmacyId,customerId:user.customerId,deliveryPartnerId:user.deliveryPartnerId},{expiresIn:dto.rememberMe&&user.role===Role.ADMIN?'30d':'8h'});await this.db.auditLog.create({data:{actorId:user.id,action:'AUTH_LOGIN',resourceType:'User',resourceId:user.id}});return {accessToken,user:{id:user.id,email:user.email,role:user.role}}}
  @Public() @Throttle({default:{limit:3,ttl:300000}}) @Post('auth/admin-password-reset/send') async sendAdminPasswordReset(@Body() dto:EmailOtpDto){
   const email=dto.email.trim().toLowerCase();
   const admin=await this.db.user.findFirst({where:{email,role:Role.ADMIN,active:true},select:{id:true}});
@@ -1028,9 +1035,11 @@ export class AppController {
   if(!customerId)throw new NotFoundException('Customer profile not found');
   const customer=await this.db.customer.findUnique({where:{id:customerId},include:{addresses:{orderBy:[{isDefault:'desc'},{createdAt:'desc'}]}}});
   if(!customer)throw new NotFoundException('Customer profile not found');
+  const user=await this.db.user.findUnique({where:{id:principal(req).sub},select:{email:true}});
+  const userEmail=user?.email||(principal(req) as any).email||'';
   const {addresses,...profile}=customer;
   const defaultAddress=addresses.find(a=>a.isDefault)||addresses[0]||null;
-  return {customer:profile,addresses,address:defaultAddress};
+  return {customer:{...profile,email:userEmail},email:userEmail,addresses,address:defaultAddress};
  }
  @Patch('customer/profile') @Roles('CUSTOMER') async updateCustomerProfile(@Body() dto:UpdateSelfProfileDto,@Req() req:any){
   const customerId=principal(req).customerId;
