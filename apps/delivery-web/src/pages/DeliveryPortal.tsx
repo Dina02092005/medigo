@@ -817,83 +817,213 @@ export default function DeliveryPortal() {
 
   if (!token) {
     return (
-      <main className="delivery-auth">
-        <form className={`delivery-auth-card${authMode === 'register' ? ' is-registration' : ''}`} onSubmit={(event) => void signIn(event)}>
-          <img src={mascotLogo} alt="" className="delivery-auth-logo" />
-          <span className="delivery-eyebrow">DELIVERY PARTNER</span>
-          <h1>{authMode === 'login' ? 'Partner sign in' : 'Partner registration'}</h1>
-          <p>{authMode === 'login' ? 'Sign in to access assignments and track earnings.' : 'Register to deliver essential medicines safely in your city.'}</p>
-          {error && <p className="delivery-error" role="alert">{error}</p>}
-          {notice && <p className="delivery-success" role="status">{notice}</p>}
-          {authMode === 'register' && (
-            <div className="delivery-registration-grid">
-              <div className="delivery-registration-section delivery-registration-wide"><span>01</span><div><strong>Personal details</strong><small>Your name and contact information</small></div></div>
-              <label>Full name <span aria-hidden="true">*</span><input required autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} aria-invalid={!!name && !!registrationErrors.name} />{name && registrationErrors.name && <small className="delivery-field-error">{registrationErrors.name}</small>}</label>
-              <label>Mobile number <span aria-hidden="true">*</span><input required type="tel" autoComplete="tel" value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="+91..." aria-invalid={!!phone && !!registrationErrors.phone} />{phone && registrationErrors.phone && <small className="delivery-field-error">{registrationErrors.phone}</small>}</label>
-              <label className="delivery-registration-wide">Email address <span aria-hidden="true">*</span><input type="email" autoComplete="email" required value={email} onChange={(event) => { setEmail(event.target.value); setEmailVerificationToken(''); setRegistrationEmailSent(''); setRegistrationOtp(''); }} aria-invalid={!!email && !!registrationErrors.email} />{email && registrationErrors.email && <small className="delivery-field-error">{registrationErrors.email}</small>}<small>Use an inbox you can access. Local-only addresses such as @medigo.local cannot receive verification codes.</small></label>
-              <div className="delivery-email-verification delivery-registration-wide">
-                {registrationEmailSent && registrationEmailSent === normalizedEmail ? (
+      <main className="medigo-auth-page">
+        <section className="medigo-branding-panel" aria-label="About MediGo">
+          <div className="medigo-brand-header">
+            <div className="medigo-brand-icon-wrap">
+              <img src={mascotLogo} alt="" className="medigo-brand-mascot" />
+            </div>
+            <div className="medigo-brand-text">
+              <span className="medigo-brand-title">MediGo</span>
+              <span className="medigo-brand-subtitle">CARE, DELIVERED</span>
+            </div>
+          </div>
+
+          <div className="medigo-branding-content">
+            <p className="medigo-hero-eyebrow">CARE, CONNECTED</p>
+            <h1 className="medigo-hero-heading">
+              Healthcare made
+              <br />
+              simpler for
+              <br />
+              everyone.
+            </h1>
+            <p className="medigo-hero-description">
+              From trusted pharmacies to your doorstep, MediGo brings every step of care together.
+            </p>
+          </div>
+
+          <div className="medigo-branding-bottom">
+            <svg className="medigo-login-illustration" viewBox="0 0 520 340" fill="none" role="img" aria-label="First aid kit surrounded by healthcare symbols">
+              <path d="M20 285c78-40 145-45 216-25 73 20 136 10 264-15v95H20v-55Z" fill="#D6EDE0" />
+              <path d="M105 180v-36c0-15 12-27 27-27h104c15 0 27 12 27 27v36" stroke="#B1D4C1" strokeWidth="10" />
+              <rect x="91" y="163" width="190" height="128" rx="20" fill="white" />
+              <path d="M91 189h190" stroke="#E4F1E9" strokeWidth="9" />
+              <rect x="125" y="207" width="122" height="64" rx="12" fill="#E4F3E9" />
+              <path d="M186 220v38m-19-19h38" stroke="#287C62" strokeWidth="12" strokeLinecap="round" />
+              <circle cx="365" cy="96" r="48" fill="#D8EDE1" />
+              <circle cx="365" cy="96" r="25" fill="#B9DCC9" />
+              <path d="m53 143 8 17 19 3-14 13 4 19-17-9-17 9 4-19-14-13 19-3 8-17Z" fill="#F3C75A" />
+              <rect x="301" y="213" width="81" height="62" rx="13" fill="#F5D778" />
+              <path d="m318 242 18 17 33-36" stroke="white" strokeWidth="9" strokeLinecap="round" strokeLinejoin="round" />
+              <path d="M39 291h81m184 0h77" stroke="#A7CDB7" strokeWidth="3" strokeLinecap="round" />
+              <path d="M54 217c18-29 44-38 70-26v63H54c-15-10-24-23 0-37Zm318 42c14-29 39-42 69-34l12 48h-70c-13-5-20-6-11-14Z" fill="#82B99B" />
+              <path d="M69 209c17 13 27 29 30 49m286-4c11-17 25-28 43-31" stroke="#D8EDE1" strokeWidth="5" strokeLinecap="round" />
+              <path d="m301 111 22 39" stroke="#F2C44F" strokeWidth="13" strokeLinecap="round" />
+              <path d="m295 115 20 35" stroke="#FFE7A1" strokeWidth="5" strokeLinecap="round" />
+              <circle cx="414" cy="166" r="7" fill="#F3C75A" />
+              <circle cx="77" cy="185" r="5" fill="#F3C75A" />
+              <path d="M270 290c17-16 38-17 56-2" stroke="#5CA17F" strokeWidth="4" strokeLinecap="round" />
+            </svg>
+          </div>
+        </section>
+
+        <section className="medigo-form-panel" aria-label="Sign in">
+          <div className={`medigo-floating-card${authMode === 'register' ? ' is-registration' : ''}`}>
+            <p className="medigo-card-tag">MEDIGO PORTAL</p>
+            <h2 className="medigo-card-heading">{authMode === 'login' ? 'Welcome back' : 'Partner registration'}</h2>
+            <p className="medigo-card-subheading">
+              {authMode === 'login' ? 'Sign in to continue to your account.' : 'Register to deliver essential medicines safely in your city.'}
+            </p>
+
+            {error && <p className="delivery-error" role="alert">{error}</p>}
+            {notice && <p className="delivery-success" role="status">{notice}</p>}
+
+            <form className="medigo-auth-form" onSubmit={(event) => void signIn(event)}>
+              {authMode === 'register' && (
+                <div className="delivery-registration-grid">
+                  <div className="delivery-registration-section delivery-registration-wide"><span>01</span><div><strong>Personal details</strong><small>Your name and contact information</small></div></div>
+                  <label>Full name <span aria-hidden="true">*</span><input required autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} aria-invalid={!!name && !!registrationErrors.name} />{name && registrationErrors.name && <small className="delivery-field-error">{registrationErrors.name}</small>}</label>
+                  <label>Mobile number <span aria-hidden="true">*</span><input required type="tel" autoComplete="tel" value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="+91..." aria-invalid={!!phone && !!registrationErrors.phone} />{phone && registrationErrors.phone && <small className="delivery-field-error">{registrationErrors.phone}</small>}</label>
+                  <label className="delivery-registration-wide">Email address <span aria-hidden="true">*</span><input type="email" autoComplete="email" required value={email} onChange={(event) => { setEmail(event.target.value); setEmailVerificationToken(''); setRegistrationEmailSent(''); setRegistrationOtp(''); }} aria-invalid={!!email && !!registrationErrors.email} />{email && registrationErrors.email && <small className="delivery-field-error">{registrationErrors.email}</small>}<small>Use an inbox you can access. Local-only addresses such as @medigo.local cannot receive verification codes.</small></label>
+                  <div className="delivery-email-verification delivery-registration-wide">
+                    {registrationEmailSent && registrationEmailSent === normalizedEmail ? (
+                      <>
+                        <label>Email verification code<input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={registrationOtp} onChange={(event) => setRegistrationOtp(event.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="6-digit code" /></label>
+                        <button type="button" className="delivery-secondary" disabled={busy || registrationOtp.length !== 6} onClick={() => void verifyRegistrationCode()}>{emailVerificationToken ? 'Email verified' : busy ? 'Verifying…' : 'Verify email'}</button>
+                        {emailVerificationToken && <small className="delivery-field-success">Email address verified.</small>}
+                      </>
+                    ) : (
+                      <button type="button" className="delivery-secondary" disabled={busy || !!registrationErrors.email} onClick={() => void sendRegistrationCode()}>{busy ? 'Sending…' : 'Send verification code'}</button>
+                    )}
+                  </div>
+                  <label>Password <span aria-hidden="true">*</span>
+                    <div className="delivery-password-field">
+                      <input type={showPassword ? 'text' : 'password'} autoComplete="new-password" required minLength={8} maxLength={72} value={password} onChange={(event) => setPassword(event.target.value)} aria-invalid={!!password && !!registrationErrors.password} />
+                      <button className="delivery-password-toggle" type="button" onClick={() => setShowPassword((show) => !show)} aria-label={showPassword ? 'Hide password' : 'Show password'}>{showPassword ? 'Hide' : 'Show'}</button>
+                    </div>
+                    <small className={`delivery-field-error delivery-password-error${password && registrationErrors.password ? ' is-visible' : ''}`} aria-live="polite">{password && registrationErrors.password ? registrationErrors.password : '\u00a0'}</small>
+                    <small className="delivery-password-hint">Use at least 8 characters.</small>
+                  </label>
+                  <label>Confirm password <span aria-hidden="true">*</span>
+                    <div className="delivery-password-field">
+                      <input type={showPassword ? 'text' : 'password'} autoComplete="new-password" required value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} aria-invalid={!!confirmPassword && !!registrationErrors.confirmPassword} />
+                      <button className="delivery-password-toggle" type="button" onClick={() => setShowPassword((show) => !show)} aria-label={showPassword ? 'Hide confirmation' : 'Show confirmation'}>{showPassword ? 'Hide' : 'Show'}</button>
+                    </div>
+                    <small className={`delivery-field-error delivery-password-error${confirmPassword && registrationErrors.confirmPassword ? ' is-visible' : ''}`} aria-live="polite">{confirmPassword && registrationErrors.confirmPassword ? registrationErrors.confirmPassword : '\u00a0'}</small>
+                    <small className="delivery-password-hint">Re-enter your password to confirm.</small>
+                  </label>
+                  <div className="delivery-registration-section delivery-registration-wide"><span>02</span><div><strong>Home address</strong><small>Your current address for account records</small></div></div>
+                  <label className="delivery-registration-wide">Address line <span aria-hidden="true">*</span><input required autoComplete="street-address" value={registration.addressLine1} onChange={(event) => changeRegistration('addressLine1', event.target.value)} />{registration.addressLine1 && registrationErrors.addressLine1 && <small className="delivery-field-error">{registrationErrors.addressLine1}</small>}</label>
+                  <label>Area <span aria-hidden="true">*</span><input required autoComplete="address-level3" value={registration.area} onChange={(event) => changeRegistration('area', event.target.value)} />{registration.area && registrationErrors.area && <small className="delivery-field-error">{registrationErrors.area}</small>}</label>
+                  <label>City <span aria-hidden="true">*</span><input required autoComplete="address-level2" value={registration.city} onChange={(event) => changeRegistration('city', event.target.value)} />{registration.city && registrationErrors.city && <small className="delivery-field-error">{registrationErrors.city}</small>}</label>
+                  <label>State <span aria-hidden="true">*</span><input required autoComplete="address-level1" value={registration.state} onChange={(event) => changeRegistration('state', event.target.value)} />{registration.state && registrationErrors.state && <small className="delivery-field-error">{registrationErrors.state}</small>}</label>
+                  <label>6-digit PIN code <span aria-hidden="true">*</span><input required inputMode="numeric" autoComplete="postal-code" maxLength={6} value={registration.postalCode} onChange={(event) => changeRegistration('postalCode', event.target.value.replace(/\D/g, '').slice(0, 6))} aria-invalid={!!registration.postalCode && !!registrationErrors.postalCode} />{registration.postalCode && registrationErrors.postalCode && <small className="delivery-field-error">{registrationErrors.postalCode}</small>}</label>
+                  <div className="delivery-registration-section delivery-registration-wide"><span>03</span><div><strong>Delivery and identity</strong><small>Vehicle eligibility and encrypted verification details</small></div></div>
+                  <label>Vehicle type <span aria-hidden="true">*</span><select required value={registration.vehicleType} onChange={(event) => changeRegistration('vehicleType', event.target.value as VehicleType | '')}><option value="">Choose a vehicle</option><option value="CYCLE">Cycle</option><option value="E_BIKE">E-bike</option><option value="TWO_WHEELER">Two-wheeler</option></select>{registrationErrors.vehicleType && registration.vehicleType && <small className="delivery-field-error">{registrationErrors.vehicleType}</small>}</label>
+                  {registration.vehicleType && registration.vehicleType !== 'CYCLE' && (
+                    <label>Driving-licence number <span aria-hidden="true">*</span><input required value={registration.drivingLicenseRef} onChange={(event) => changeRegistration('drivingLicenseRef', event.target.value.toUpperCase())} />{registration.drivingLicenseRef && registrationErrors.drivingLicenseRef && <small className="delivery-field-error">{registrationErrors.drivingLicenseRef}</small>}<small>Required for E-bike and Two-wheeler delivery.</small></label>
+                  )}
+                  <label>PAN number <span aria-hidden="true">*</span><input required autoCapitalize="characters" maxLength={10} value={registration.panNumber} onChange={(event) => changeRegistration('panNumber', event.target.value.toUpperCase())} />{registration.panNumber && registrationErrors.panNumber && <small className="delivery-field-error">{registrationErrors.panNumber}</small>}</label>
+                  <label>Identity document type <span aria-hidden="true">*</span><select required value={registration.identityDocumentType} onChange={(event) => changeRegistration('identityDocumentType', event.target.value as RegistrationFields['identityDocumentType'])}><option value="">Choose a document</option><option value="AADHAAR">Aadhaar</option><option value="VOTER_ID">Voter ID</option><option value="PASSPORT">Passport</option></select>{registration.identityDocumentType && registrationErrors.identityDocumentType && <small className="delivery-field-error">{registrationErrors.identityDocumentType}</small>}</label>
+                  <label className="delivery-registration-wide">Identity-document number <span aria-hidden="true">*</span><input required maxLength={24} value={registration.identityDocumentRef} onChange={(event) => changeRegistration('identityDocumentRef', event.target.value.toUpperCase())} />{registration.identityDocumentRef && registrationErrors.identityDocumentRef && <small className="delivery-field-error">{registrationErrors.identityDocumentRef}</small>}<small>Only authorized operations staff can review your encrypted identity details.</small></label>
+                  <label className="delivery-age-confirm delivery-registration-wide"><input type="checkbox" checked={registration.ageConfirmed} onChange={(event) => changeRegistration('ageConfirmed', event.target.checked)} /><span>I confirm that I am at least 18 years old. <strong>*</strong></span></label>
+                  {!emailVerificationToken && <small className="delivery-registration-wide">Verify your email and complete all required fields to enable submission.</small>}
+                </div>
+              )}
+              {authMode === 'login' && (
+                <>
+                  <div className="medigo-auth-field">
+                    <input
+                      type="email"
+                      autoComplete="username"
+                      required
+                      placeholder="Email address"
+                      value={email}
+                      onChange={(event) => setEmail(event.target.value)}
+                      disabled={busy}
+                    />
+                  </div>
+                  <div className="medigo-auth-field medigo-password-field">
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      autoComplete="current-password"
+                      required
+                      placeholder="Password"
+                      value={password}
+                      onChange={(event) => setPassword(event.target.value)}
+                      disabled={busy}
+                    />
+                    <button
+                      type="button"
+                      className="medigo-eye-toggle"
+                      onClick={() => setShowPassword(!showPassword)}
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    >
+                      {showPassword ? (
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <path d="m3 3 18 18M10.6 10.6a2 2 0 0 0 2.8 2.8" />
+                          <path d="M9.9 5.2A11.8 11.8 0 0 1 12 5c5.2 0 9 5.1 9 7a8.8 8.8 0 0 1-2.2 3.4M6.2 6.2C3.9 7.7 3 10.3 3 12c0 1.9 3.8 7 9 7 1.2 0 2.3-.3 3.3-.8" />
+                        </svg>
+                      ) : (
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                          <circle cx="12" cy="12" r="3" />
+                        </svg>
+                      )}
+                    </button>
+                  </div>
+                </>
+              )}
+              <button
+                className="medigo-submit-button"
+                type="submit"
+                disabled={busy || (authMode === 'register' ? !registrationValid : !email.trim() || !password)}
+              >
+                {busy ? 'PROCESSING…' : authMode === 'login' ? 'SIGN IN' : 'SUBMIT REGISTRATION'}
+              </button>
+              <div className="medigo-switch-row">
+                {authMode === 'login' ? (
                   <>
-                    <label>Email verification code<input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={registrationOtp} onChange={(event) => setRegistrationOtp(event.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="6-digit code" /></label>
-                    <button type="button" className="delivery-secondary" disabled={busy || registrationOtp.length !== 6} onClick={() => void verifyRegistrationCode()}>{emailVerificationToken ? 'Email verified' : busy ? 'Verifying…' : 'Verify email'}</button>
-                    {emailVerificationToken && <small className="delivery-field-success">Email address verified.</small>}
+                    <span>New to MediGo? </span>
+                    <button
+                      type="button"
+                      className="medigo-switch-link"
+                      onClick={() => {
+                        setAuthMode('register');
+                        setError('');
+                        setNotice('');
+                        setPassword('');
+                        setConfirmPassword('');
+                      }}
+                    >
+                      Create an account
+                    </button>
                   </>
                 ) : (
-                  <button type="button" className="delivery-secondary" disabled={busy || !!registrationErrors.email} onClick={() => void sendRegistrationCode()}>{busy ? 'Sending…' : 'Send verification code'}</button>
+                  <>
+                    <span>Already approved? </span>
+                    <button
+                      type="button"
+                      className="medigo-switch-link"
+                      onClick={() => {
+                        setAuthMode('login');
+                        setError('');
+                        setNotice('');
+                        setConfirmPassword('');
+                      }}
+                    >
+                      Back to sign in
+                    </button>
+                  </>
                 )}
               </div>
-              <label>Password <span aria-hidden="true">*</span>
-                <div className="delivery-password-field">
-                  <input type={showPassword ? 'text' : 'password'} autoComplete="new-password" required minLength={8} maxLength={72} value={password} onChange={(event) => setPassword(event.target.value)} aria-invalid={!!password && !!registrationErrors.password} />
-                  <button className="delivery-password-toggle" type="button" onClick={() => setShowPassword((show) => !show)} aria-label={showPassword ? 'Hide password' : 'Show password'}>{showPassword ? 'Hide' : 'Show'}</button>
-                </div>
-                <small className={`delivery-field-error delivery-password-error${password && registrationErrors.password ? ' is-visible' : ''}`} aria-live="polite">{password && registrationErrors.password ? registrationErrors.password : '\u00a0'}</small>
-                <small className="delivery-password-hint">Use at least 8 characters.</small>
-              </label>
-              <label>Confirm password <span aria-hidden="true">*</span>
-                <div className="delivery-password-field">
-                  <input type={showPassword ? 'text' : 'password'} autoComplete="new-password" required value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} aria-invalid={!!confirmPassword && !!registrationErrors.confirmPassword} />
-                  <button className="delivery-password-toggle" type="button" onClick={() => setShowPassword((show) => !show)} aria-label={showPassword ? 'Hide confirmation' : 'Show confirmation'}>{showPassword ? 'Hide' : 'Show'}</button>
-                </div>
-                <small className={`delivery-field-error delivery-password-error${confirmPassword && registrationErrors.confirmPassword ? ' is-visible' : ''}`} aria-live="polite">{confirmPassword && registrationErrors.confirmPassword ? registrationErrors.confirmPassword : '\u00a0'}</small>
-                <small className="delivery-password-hint">Re-enter your password to confirm.</small>
-              </label>
-              <div className="delivery-registration-section delivery-registration-wide"><span>02</span><div><strong>Home address</strong><small>Your current address for account records</small></div></div>
-              <label className="delivery-registration-wide">Address line <span aria-hidden="true">*</span><input required autoComplete="street-address" value={registration.addressLine1} onChange={(event) => changeRegistration('addressLine1', event.target.value)} />{registration.addressLine1 && registrationErrors.addressLine1 && <small className="delivery-field-error">{registrationErrors.addressLine1}</small>}</label>
-              <label>Area <span aria-hidden="true">*</span><input required autoComplete="address-level3" value={registration.area} onChange={(event) => changeRegistration('area', event.target.value)} />{registration.area && registrationErrors.area && <small className="delivery-field-error">{registrationErrors.area}</small>}</label>
-              <label>City <span aria-hidden="true">*</span><input required autoComplete="address-level2" value={registration.city} onChange={(event) => changeRegistration('city', event.target.value)} />{registration.city && registrationErrors.city && <small className="delivery-field-error">{registrationErrors.city}</small>}</label>
-              <label>State <span aria-hidden="true">*</span><input required autoComplete="address-level1" value={registration.state} onChange={(event) => changeRegistration('state', event.target.value)} />{registration.state && registrationErrors.state && <small className="delivery-field-error">{registrationErrors.state}</small>}</label>
-              <label>6-digit PIN code <span aria-hidden="true">*</span><input required inputMode="numeric" autoComplete="postal-code" maxLength={6} value={registration.postalCode} onChange={(event) => changeRegistration('postalCode', event.target.value.replace(/\D/g, '').slice(0, 6))} aria-invalid={!!registration.postalCode && !!registrationErrors.postalCode} />{registration.postalCode && registrationErrors.postalCode && <small className="delivery-field-error">{registrationErrors.postalCode}</small>}</label>
-              <div className="delivery-registration-section delivery-registration-wide"><span>03</span><div><strong>Delivery and identity</strong><small>Vehicle eligibility and encrypted verification details</small></div></div>
-              <label>Vehicle type <span aria-hidden="true">*</span><select required value={registration.vehicleType} onChange={(event) => changeRegistration('vehicleType', event.target.value as VehicleType | '')}><option value="">Choose a vehicle</option><option value="CYCLE">Cycle</option><option value="E_BIKE">E-bike</option><option value="TWO_WHEELER">Two-wheeler</option></select>{registrationErrors.vehicleType && registration.vehicleType && <small className="delivery-field-error">{registrationErrors.vehicleType}</small>}</label>
-              {registration.vehicleType && registration.vehicleType !== 'CYCLE' && (
-                <label>Driving-licence number <span aria-hidden="true">*</span><input required value={registration.drivingLicenseRef} onChange={(event) => changeRegistration('drivingLicenseRef', event.target.value.toUpperCase())} />{registration.drivingLicenseRef && registrationErrors.drivingLicenseRef && <small className="delivery-field-error">{registrationErrors.drivingLicenseRef}</small>}<small>Required for E-bike and Two-wheeler delivery.</small></label>
-              )}
-              <label>PAN number <span aria-hidden="true">*</span><input required autoCapitalize="characters" maxLength={10} value={registration.panNumber} onChange={(event) => changeRegistration('panNumber', event.target.value.toUpperCase())} />{registration.panNumber && registrationErrors.panNumber && <small className="delivery-field-error">{registrationErrors.panNumber}</small>}</label>
-              <label>Identity document type <span aria-hidden="true">*</span><select required value={registration.identityDocumentType} onChange={(event) => changeRegistration('identityDocumentType', event.target.value as RegistrationFields['identityDocumentType'])}><option value="">Choose a document</option><option value="AADHAAR">Aadhaar</option><option value="VOTER_ID">Voter ID</option><option value="PASSPORT">Passport</option></select>{registration.identityDocumentType && registrationErrors.identityDocumentType && <small className="delivery-field-error">{registrationErrors.identityDocumentType}</small>}</label>
-              <label className="delivery-registration-wide">Identity-document number <span aria-hidden="true">*</span><input required maxLength={24} value={registration.identityDocumentRef} onChange={(event) => changeRegistration('identityDocumentRef', event.target.value.toUpperCase())} />{registration.identityDocumentRef && registrationErrors.identityDocumentRef && <small className="delivery-field-error">{registrationErrors.identityDocumentRef}</small>}<small>Only authorized operations staff can review your encrypted identity details.</small></label>
-              <label className="delivery-age-confirm delivery-registration-wide"><input type="checkbox" checked={registration.ageConfirmed} onChange={(event) => changeRegistration('ageConfirmed', event.target.checked)} /><span>I confirm that I am at least 18 years old. <strong>*</strong></span></label>
-              {!emailVerificationToken && <small className="delivery-registration-wide">Verify your email and complete all required fields to enable submission.</small>}
-            </div>
-          )}
-          {authMode === 'login' && <>
-            <label>Email address<input type="email" autoComplete="username" required value={email} onChange={(event) => setEmail(event.target.value)} /></label>
-            <label>Password
-              <div className="delivery-password-field">
-                <input type={showPassword ? 'text' : 'password'} autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} />
-                <button className="delivery-password-toggle" type="button" onClick={() => setShowPassword((show) => !show)} aria-label={showPassword ? 'Hide password' : 'Show password'}>{showPassword ? 'Hide' : 'Show'}</button>
-              </div>
-            </label>
-          </>}
-          <button className="delivery-primary" disabled={busy || (authMode === 'register' ? !registrationValid : !email.trim() || !password)}>{busy ? 'Processing…' : authMode === 'login' ? 'Sign in' : 'Submit registration'}</button>
-          <div className="delivery-auth-switch">
-            {authMode === 'login' ? (
-              <p>Need an account? <button type="button" onClick={() => { setAuthMode('register'); setError(''); setNotice(''); setPassword(''); setConfirmPassword(''); }}>Apply as partner</button></p>
-            ) : (
-              <p>Already approved? <button type="button" onClick={() => { setAuthMode('login'); setError(''); setNotice(''); setConfirmPassword(''); }}>Back to sign in</button></p>
-            )}
+              <p className="medigo-auth-disclaimer">
+                Synthetic demo data · Not for real prescription processing
+              </p>
+            </form>
           </div>
-        </form>
+        </section>
       </main>
     );
   }

@@ -1,9 +1,9 @@
 {
   "apps/admin-web/package.json": {
-    "mtime": 1792668184.2222724,
-    "seen": 1792835008.6018739,
-    "ast_hash": "9ca44b448fbbe43e7ee567608f492d4e",
-    "semantic_hash": "9ca44b448fbbe43e7ee567608f492d4e"
+    "mtime": 1792835819.1440163,
+    "seen": 1792851291.84376,
+    "ast_hash": "90c8221484b27adcab8fd2a09f8b266f",
+    "semantic_hash": ""
   },
   "apps/admin-web/src/env.d.ts": {
     "mtime": 1792668184.2222724,
@@ -24,16 +24,16 @@
     "semantic_hash": "03d5d4fa910db0c72007478792a47c7a"
   },
   "apps/admin-web/src/pages/AdminSignInPage.tsx": {
-    "mtime": 1792825962.130294,
-    "seen": 1792835008.6018739,
-    "ast_hash": "532c866538d2514f2b54a63ba3f65bea",
-    "semantic_hash": "532c866538d2514f2b54a63ba3f65bea"
+    "mtime": 1792854445.5236561,
+    "seen": 1792854502.9619172,
+    "ast_hash": "b98235232377f9fcd97b28d4842cf4b1",
+    "semantic_hash": ""
   },
   "apps/admin-web/src/pages/DashboardApp.tsx": {
-    "mtime": 1792833184.5891862,
-    "seen": 1792835008.6018739,
-    "ast_hash": "7e76d0eef7240f82b99cc01177ce2916",
-    "semantic_hash": "7e76d0eef7240f82b99cc01177ce2916"
+    "mtime": 1792835872.5318177,
+    "seen": 1792851291.84376,
+    "ast_hash": "55b6ea26a32951e8cfd8680558a05170",
+    "semantic_hash": ""
   },
   "apps/admin-web/src/services/order-statuses.ts": {
     "mtime": 1792668184.2281747,
@@ -186,16 +186,16 @@
     "semantic_hash": "7ef6236c8e60bce1fddbf06eb8ab0fe9"
   },
   "apps/api/src/app.controller.spec.ts": {
-    "mtime": 1792825962.130294,
-    "seen": 1792835008.6018739,
-    "ast_hash": "a16d52f61034a5eebb698f8bf1f0843e",
-    "semantic_hash": "a16d52f61034a5eebb698f8bf1f0843e"
+    "mtime": 1792835872.5381267,
+    "seen": 1792851291.84376,
+    "ast_hash": "bb8b842999c0c5cae7fce55434c370cc",
+    "semantic_hash": ""
   },
   "apps/api/src/app.controller.ts": {
-    "mtime": 1792825962.144218,
-    "seen": 1792835008.6018739,
-    "ast_hash": "24fc59d0306cac10bcbb452a467cfa94",
-    "semantic_hash": "24fc59d0306cac10bcbb452a467cfa94"
+    "mtime": 1792835872.539394,
+    "seen": 1792851291.84376,
+    "ast_hash": "57e62d9e085e93a5c48ec441b09ae287",
+    "semantic_hash": ""
   },
   "apps/api/src/app.module.ts": {
     "mtime": 1792825962.145035,
@@ -276,10 +276,10 @@
     "semantic_hash": "fecbee8c0ddc19f9ad7d9ca2396abad0"
   },
   "apps/api/src/partner-messaging.service.ts": {
-    "mtime": 1792825962.1455407,
-    "seen": 1792835008.6018739,
-    "ast_hash": "63271932b3222587ca0371082aab5c87",
-    "semantic_hash": "63271932b3222587ca0371082aab5c87"
+    "mtime": 1792835872.5418825,
+    "seen": 1792851291.84376,
+    "ast_hash": "4799932399e1b91de299e6325b187ead",
+    "semantic_hash": ""
   },
   "apps/api/src/prescription-storage.service.spec.ts": {
     "mtime": 1792668184.252159,
@@ -462,10 +462,10 @@
     "semantic_hash": "1301a7c432585c2c6fe26a6837a5cf70"
   },
   "apps/delivery-web/src/pages/DeliveryPortal.tsx": {
-    "mtime": 1792825962.1602786,
-    "seen": 1792835008.6018739,
-    "ast_hash": "620904d839d03045e62b3fdecdc0bc7e",
-    "semantic_hash": "620904d839d03045e62b3fdecdc0bc7e"
+    "mtime": 1792854294.6119745,
+    "seen": 1792854502.9619172,
+    "ast_hash": "94d9a571b4fdad12023657c2b1102b2d",
+    "semantic_hash": ""
   },
   "apps/delivery-web/tsconfig.json": {
     "mtime": 1792668184.290651,
@@ -546,16 +546,16 @@
     "semantic_hash": "d34af21692ec476aa4ce38aece0ab962"
   },
   "apps/mobile/delivery/app.json": {
-    "mtime": 1792668184.3051376,
-    "seen": 1792835008.6018739,
-    "ast_hash": "5e17660989960f4519e9b3a2392ebcc5",
-    "semantic_hash": "5e17660989960f4519e9b3a2392ebcc5"
+    "mtime": 1792835872.5471776,
+    "seen": 1792851291.84376,
+    "ast_hash": "24eaf9c4f3f61b345340dec62f17608f",
+    "semantic_hash": ""
   },
   "apps/mobile/delivery/package.json": {
-    "mtime": 1792668184.312349,
-    "seen": 1792835008.6018739,
-    "ast_hash": "52823736cb9cbef0f50e1c996c1e8728",
-    "semantic_hash": "52823736cb9cbef0f50e1c996c1e8728"
+    "mtime": 1792835872.548394,
+    "seen": 1792851291.84376,
+    "ast_hash": "2e81c0ead59464ce52c6b592a8429f3f",
+    "semantic_hash": ""
   },
   "apps/mobile/delivery/plugins/withApiNetworkSecurity.js": {
     "mtime": 1792668184.312349,
@@ -564,16 +564,16 @@
     "semantic_hash": "6d5f96ec8f92acf8cb396454bd5a36a7"
   },
   "apps/mobile/delivery/src/App.tsx": {
-    "mtime": 1792825962.1602786,
-    "seen": 1792835008.6018739,
-    "ast_hash": "5c1e7576a4f03cb4c3496bcafccd4ab3",
-    "semantic_hash": "5c1e7576a4f03cb4c3496bcafccd4ab3"
+    "mtime": 1792835872.549196,
+    "seen": 1792851291.84376,
+    "ast_hash": "6ad55b531df00f8956daf1c4c9d4523a",
+    "semantic_hash": ""
   },
   "apps/mobile/delivery/src/api.ts": {
-    "mtime": 1792668184.312349,
-    "seen": 1792835008.6018739,
-    "ast_hash": "083cde7a41ad2996a56b25d0b41bf84a",
-    "semantic_hash": "083cde7a41ad2996a56b25d0b41bf84a"
+    "mtime": 1792835872.5522277,
+    "seen": 1792851291.84376,
+    "ast_hash": "97b7520bb87246c764b6e98d77ee85b6",
+    "semantic_hash": ""
   },
   "apps/mobile/delivery/src/backgroundLocation.ts": {
     "mtime": 1792668184.312349,
@@ -618,16 +618,16 @@
     "semantic_hash": "1daf9b021aee75618c4db47751035fce"
   },
   "apps/pharmacy-web/src/pages/DashboardApp.tsx": {
-    "mtime": 1792834201.8432674,
-    "seen": 1792835008.6018739,
-    "ast_hash": "798ee01dec1fb02f73093196bce125fd",
-    "semantic_hash": "798ee01dec1fb02f73093196bce125fd"
+    "mtime": 1792854143.0346432,
+    "seen": 1792854502.9619172,
+    "ast_hash": "8f7e8785a7b1941497a3fea46ea14905",
+    "semantic_hash": ""
   },
   "apps/pharmacy-web/src/services/order-statuses.ts": {
-    "mtime": 1792668184.3224833,
-    "seen": 1792835008.6018739,
-    "ast_hash": "7fa81304ce723e482273899a90515410",
-    "semantic_hash": "7fa81304ce723e482273899a90515410"
+    "mtime": 1792852084.1412013,
+    "seen": 1792852432.6507466,
+    "ast_hash": "b6f65ad2334c4840db3efadb0560dbb6",
+    "semantic_hash": ""
   },
   "apps/pharmacy-web/tsconfig.json": {
     "mtime": 1792668184.3224833,
@@ -708,9 +708,195 @@
     "semantic_hash": "7e5a7a67b570a41b70d8053dc8c5a46b"
   },
   "docs/IMPLEMENTATION.md": {
+    "mtime": 1792835872.5531673,
+    "seen": 1792851291.84376,
+    "ast_hash": "aace4fbcc989aeea4dd86f8fd4f5f996",
+    "semantic_hash": ""
+  },
+  "apps/api/prisma/migrations/20261024052251_delivery_registration_profile/migration.sql": {
+    "mtime": 1792835872.5324097,
+    "seen": 1792851291.84376,
+    "ast_hash": "ded8f8e997bd71a28001a2f04929e62d",
+    "semantic_hash": ""
+  },
+  ".agents/rules/graphify.md": {
+    "mtime": 1792834811.2759416,
+    "seen": 1792851291.84376,
+    "ast_hash": "a0e4d192b9e2e17256124dbfc8e24e6a",
+    "semantic_hash": ""
+  },
+  ".agents/workflows/graphify.md": {
+    "mtime": 1792834811.2769153,
+    "seen": 1792851291.84376,
+    "ast_hash": "a831cf3669f1e6ab85d8a80ebe655f99",
+    "semantic_hash": ""
+  },
+  "apps/admin-web/index.html": {
+    "mtime": 1792825962.1196954,
+    "seen": 1792851291.84376,
+    "ast_hash": "e69bcb8cc0597babb04d04777733d5ec",
+    "semantic_hash": ""
+  },
+  "apps/customer-web/index.html": {
+    "mtime": 1792668184.2567275,
+    "seen": 1792851291.84376,
+    "ast_hash": "ba5902a5f27bc0a90586d86ba9478782",
+    "semantic_hash": ""
+  },
+  "apps/delivery-web/index.html": {
+    "mtime": 1792668184.2770581,
+    "seen": 1792851291.84376,
+    "ast_hash": "152b5dfa1dc5a1abe8e5ecc4349389c6",
+    "semantic_hash": ""
+  },
+  "apps/pharmacy-web/index.html": {
+    "mtime": 1792828998.1751184,
+    "seen": 1792851291.84376,
+    "ast_hash": "03307f722ca50c44ae7fc8809cc3c28c",
+    "semantic_hash": ""
+  },
+  "docs/MIGRATION-STATUS.md": {
     "mtime": 1792825962.175926,
-    "seen": 1792835008.6018739,
-    "ast_hash": "905b134fb8656f0ee56bc5266549dcdc",
-    "semantic_hash": "905b134fb8656f0ee56bc5266549dcdc"
+    "seen": 1792851291.84376,
+    "ast_hash": "91a0bbd6448c56564d3d2a26434ff5da",
+    "semantic_hash": ""
+  },
+  "index.html": {
+    "mtime": 1792668184.3270845,
+    "seen": 1792851291.84376,
+    "ast_hash": "4a1aa102fb6c2c2186d846606e8f249c",
+    "semantic_hash": ""
+  },
+  "pnpm-workspace.yaml": {
+    "mtime": 1792668184.3323207,
+    "seen": 1792851291.84376,
+    "ast_hash": "80046a4a8f228b5739f858cc364fed2a",
+    "semantic_hash": ""
+  },
+  "apps/admin-web/src/assets/healthcare-artwork-full.png": {
+    "mtime": 1792825962.121291,
+    "seen": 1792851291.84376,
+    "ast_hash": "ec22f88f83e0155d87b91c1a7af95b0f",
+    "semantic_hash": ""
+  },
+  "apps/admin-web/src/assets/healthcare-banner.jpg": {
+    "mtime": 1792825962.1219049,
+    "seen": 1792851291.84376,
+    "ast_hash": "413e59c573b04ae5abd9472c6618aeaa",
+    "semantic_hash": ""
+  },
+  "apps/admin-web/src/assets/healthcare-scene.png": {
+    "mtime": 1792825962.1236503,
+    "seen": 1792851291.84376,
+    "ast_hash": "c5d1e9e29bd2dc1da4c4a4af22f0ce09",
+    "semantic_hash": ""
+  },
+  "apps/admin-web/src/assets/healthcare-visual-exact.png": {
+    "mtime": 1792825962.1252506,
+    "seen": 1792851291.84376,
+    "ast_hash": "7eca20f9e2e1e66163de56101ea3c58d",
+    "semantic_hash": ""
+  },
+  "apps/admin-web/src/assets/healthcare-visual.jpg": {
+    "mtime": 1792825962.1282876,
+    "seen": 1792851291.84376,
+    "ast_hash": "ff00c5ece0ddc6db1d28601390173da9",
+    "semantic_hash": ""
+  },
+  "apps/admin-web/src/assets/left-panel-lower.png": {
+    "mtime": 1792825962.130294,
+    "seen": 1792851291.84376,
+    "ast_hash": "9dea71d04a5b71be4df966a90cdb2951",
+    "semantic_hash": ""
+  },
+  "apps/admin-web/src/medigo-logo.png": {
+    "mtime": 1792668184.2222724,
+    "seen": 1792851291.84376,
+    "ast_hash": "5e9dd74cab859cca48cc68aa7ea9fe5b",
+    "semantic_hash": ""
+  },
+  "apps/customer-web/public/medigo-logo.png": {
+    "mtime": 1792825962.1455407,
+    "seen": 1792851291.84376,
+    "ast_hash": "0bb04849c81ad882f9fb4cf189b6e17d",
+    "semantic_hash": ""
+  },
+  "apps/customer-web/public/medigo-mascot-transparent.png": {
+    "mtime": 1792668184.2567275,
+    "seen": 1792851291.84376,
+    "ast_hash": "5b442f9307ed92191d80353b6edc3747",
+    "semantic_hash": ""
+  },
+  "apps/customer-web/public/medigo-mascot.png": {
+    "mtime": 1792668184.2648757,
+    "seen": 1792851291.84376,
+    "ast_hash": "0bb04849c81ad882f9fb4cf189b6e17d",
+    "semantic_hash": ""
+  },
+  "apps/customer-web/src/assets/medigo-logo.png": {
+    "mtime": 1792825962.1530256,
+    "seen": 1792851291.84376,
+    "ast_hash": "0bb04849c81ad882f9fb4cf189b6e17d",
+    "semantic_hash": ""
+  },
+  "apps/customer-web/src/assets/medigo-mascot-transparent.png": {
+    "mtime": 1792668184.270514,
+    "seen": 1792851291.84376,
+    "ast_hash": "5b442f9307ed92191d80353b6edc3747",
+    "semantic_hash": ""
+  },
+  "apps/customer-web/src/assets/medigo-mascot.png": {
+    "mtime": 1792668184.272519,
+    "seen": 1792851291.84376,
+    "ast_hash": "0bb04849c81ad882f9fb4cf189b6e17d",
+    "semantic_hash": ""
+  },
+  "apps/delivery-web/src/assets/medigo-mascot-transparent.png": {
+    "mtime": 1792668184.2839339,
+    "seen": 1792851291.84376,
+    "ast_hash": "5b442f9307ed92191d80353b6edc3747",
+    "semantic_hash": ""
+  },
+  "apps/delivery-web/src/assets/medigo-mascot.png": {
+    "mtime": 1792668184.2839339,
+    "seen": 1792851291.84376,
+    "ast_hash": "0bb04849c81ad882f9fb4cf189b6e17d",
+    "semantic_hash": ""
+  },
+  "apps/mobile/customer/assets/medigo-mascot-transparent.png": {
+    "mtime": 1792668184.2923462,
+    "seen": 1792851291.84376,
+    "ast_hash": "5b442f9307ed92191d80353b6edc3747",
+    "semantic_hash": ""
+  },
+  "apps/mobile/customer/assets/medigo-mascot.png": {
+    "mtime": 1792668184.2978132,
+    "seen": 1792851291.84376,
+    "ast_hash": "0bb04849c81ad882f9fb4cf189b6e17d",
+    "semantic_hash": ""
+  },
+  "apps/mobile/delivery/assets/medigo-mascot.png": {
+    "mtime": 1792668184.3118448,
+    "seen": 1792851291.84376,
+    "ast_hash": "0bb04849c81ad882f9fb4cf189b6e17d",
+    "semantic_hash": ""
+  },
+  "apps/pharmacy-web/src/medigo-logo.png": {
+    "mtime": 1792668184.3199792,
+    "seen": 1792851291.84376,
+    "ast_hash": "5e9dd74cab859cca48cc68aa7ea9fe5b",
+    "semantic_hash": ""
+  },
+  "emulator-current.png": {
+    "mtime": 1792825962.175926,
+    "seen": 1792851291.84376,
+    "ast_hash": "c7ed052b1f4390df27337458f299b25a",
+    "semantic_hash": ""
+  },
+  "emulator-history.png": {
+    "mtime": 1792825962.175926,
+    "seen": 1792851291.84376,
+    "ast_hash": "6ec8263e00cafe6cd12cb92efc01e5c8",
+    "semantic_hash": ""
   }
 }

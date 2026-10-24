@@ -50,6 +50,24 @@ tbody tr:hover { background: #f8fafc; }
 .text-button { border: 0; background: transparent; color: #2563eb; padding: 0; font-weight: 500; cursor: pointer; }
 .text-button:hover { text-decoration: underline; }
 .status { background: #f1f5f9; border-radius: 9999px; padding: 3px 8px; font-size: 10px; font-weight: 600; text-transform: uppercase; }
+.status.status-ready,
+.status.status-approved {
+  background: #dcfce7;
+  color: #15803d;
+}
+.pharmacy-shell.pharmacy-dark .status.status-ready,
+.pharmacy-shell.pharmacy-dark .status.status-approved {
+  background: rgba(34, 197, 94, 0.2);
+  color: #4ade80;
+}
+.status.status-in_delivery {
+  background: #ccfbf1;
+  color: #0f766e;
+}
+.pharmacy-shell.pharmacy-dark .status.status-in_delivery {
+  background: rgba(20, 184, 166, 0.2);
+  color: #2dd4bf;
+}
 .empty { padding: 24px; text-align: center; color: #94a3b8; font-size: 12.5px; }
 .notice, .error { padding: 12px 16px; border-radius: 8px; font-size: 13px; }
 .error { background: #fff1f2; color: #9f1239; border: 1px solid #fecdd3; }
@@ -57,6 +75,368 @@ tbody tr:hover { background: #f8fafc; }
 .muted { color: #94a3b8; }
 .actions { display: flex; gap: 8px; }
 .quiet { background: #f8fafc; }
+/* Modern Split-Screen Auth (matches MediGo Portal design) */
+.medigo-auth-page {
+  display: grid;
+  grid-template-columns: 63% 37%;
+  width: 100%;
+  min-height: 100vh;
+  margin: 0;
+  padding: 0;
+  background: #f7faf8;
+  color: #183c32;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  overflow-x: hidden;
+  box-sizing: border-box;
+}
+
+.medigo-auth-page *,
+.medigo-auth-page *::before,
+.medigo-auth-page *::after {
+  box-sizing: border-box;
+}
+
+/* Left Branding Panel */
+.medigo-branding-panel {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 100vh;
+  padding: 42px clamp(36px, 5.5vw, 84px) 30px;
+  background: linear-gradient(175deg, #f8faf8 0%, #edf5f0 100%);
+  position: relative;
+  overflow: hidden;
+}
+
+.medigo-brand-header {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  width: fit-content;
+  z-index: 2;
+}
+
+.medigo-brand-icon-wrap {
+  width: 46px;
+  height: 46px;
+  border-radius: 13px;
+  background: #e3f2e9;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  box-shadow: 0 2px 8px rgba(24, 61, 50, 0.08);
+}
+
+.medigo-brand-mascot {
+  width: 38px;
+  height: 38px;
+  object-fit: contain;
+}
+
+.medigo-brand-text {
+  display: flex;
+  flex-direction: column;
+}
+
+.medigo-brand-title {
+  color: #183d32;
+  font-size: 21px;
+  font-weight: 750;
+  letter-spacing: -0.5px;
+  line-height: 1.1;
+}
+
+.medigo-brand-subtitle {
+  color: #70847b;
+  font-size: 7.5px;
+  font-weight: 700;
+  letter-spacing: 1.6px;
+  margin-top: 3px;
+  text-transform: uppercase;
+}
+
+.medigo-branding-content {
+  margin-top: clamp(36px, 7vh, 72px);
+  max-width: 470px;
+  z-index: 2;
+}
+
+.medigo-hero-eyebrow {
+  margin: 0 0 16px;
+  color: #287c62;
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+}
+
+.medigo-hero-heading {
+  margin: 0;
+  color: #183d32;
+  font-size: clamp(34px, 3.2vw, 48px);
+  font-weight: 750;
+  letter-spacing: -1.6px;
+  line-height: 1.1;
+}
+
+.medigo-hero-description {
+  margin: 18px 0 0;
+  color: #70847b;
+  font-size: 13.5px;
+  line-height: 1.65;
+  max-width: 395px;
+}
+
+.medigo-branding-bottom {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 480px);
+  min-height: 180px;
+  margin-top: auto;
+  padding-top: 20px;
+  z-index: 1;
+}
+
+.medigo-login-illustration {
+  display: block;
+  width: 100%;
+  max-height: min(38vh, 320px);
+  object-fit: contain;
+}
+
+/* Right Form Panel with Faceted Sage Green Background */
+.medigo-form-panel {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  padding: 40px clamp(24px, 4vw, 56px);
+  background: #d8ede1;
+  background: linear-gradient(145deg, #d8ede1 0%, #cde5d7 55%, #c5dfd0 100%);
+  overflow-y: auto;
+}
+
+.medigo-form-panel::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 55%;
+  height: 65%;
+  background: linear-gradient(135deg, rgba(189, 219, 203, 0.45) 0%, rgba(175, 209, 191, 0.25) 100%);
+  clip-path: polygon(100% 0, 0 0, 100% 100%);
+  pointer-events: none;
+}
+
+/* Floating White Card */
+.medigo-floating-card {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  max-width: 420px;
+  padding: 44px 38px 36px;
+  background: #ffffff;
+  border-radius: 20px;
+  box-shadow: 0 20px 48px -10px rgba(18, 54, 42, 0.12), 0 4px 16px rgba(18, 54, 42, 0.04);
+}
+
+.medigo-card-tag {
+  margin: 0 0 12px;
+  color: #287c62;
+  font-size: 9.5px;
+  font-weight: 750;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+}
+
+.medigo-card-heading {
+  margin: 0 0 6px;
+  color: #183d32;
+  font-size: 27px;
+  font-weight: 750;
+  letter-spacing: -0.6px;
+  line-height: 1.15;
+}
+
+.medigo-card-subheading {
+  margin: 0 0 26px;
+  color: #70847b;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+/* Inputs & Form */
+.medigo-auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.medigo-auth-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.medigo-auth-field input {
+  width: 100%;
+  height: 48px;
+  padding: 0 16px;
+  border: 1px solid #d4ded8;
+  border-radius: 9px;
+  background: #ffffff;
+  color: #183d32;
+  font-family: inherit;
+  font-size: 13.5px;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.medigo-auth-field input::placeholder {
+  color: #83968d;
+}
+
+.medigo-auth-field input:focus {
+  border-color: #287c62;
+  box-shadow: 0 0 0 3px rgba(40, 124, 98, 0.14);
+}
+
+.medigo-password-field input {
+  padding-right: 44px;
+}
+
+.medigo-eye-toggle {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: #70847b;
+  cursor: pointer;
+  border-radius: 6px;
+}
+
+.medigo-eye-toggle:hover {
+  color: #183d32;
+}
+
+.medigo-eye-toggle svg {
+  width: 17px;
+  height: 17px;
+}
+
+/* Submit Button */
+.medigo-submit-button {
+  margin-top: 8px;
+  width: 100%;
+  height: 48px;
+  background: #1e5e4b;
+  color: #ffffff;
+  border: none;
+  border-radius: 9px;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 750;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.15s ease;
+}
+
+.medigo-submit-button:hover:not(:disabled) {
+  background: #174d3d;
+  transform: translateY(-1px);
+}
+
+.medigo-submit-button:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.medigo-submit-button:disabled {
+  opacity: 0.7;
+  cursor: wait;
+}
+
+/* Switch Row */
+.medigo-switch-row {
+  margin-top: 22px;
+  text-align: center;
+  color: #70847b;
+  font-size: 12px;
+}
+
+.medigo-switch-link {
+  background: none;
+  border: none;
+  padding: 0;
+  color: #287c62;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.medigo-switch-link:hover {
+  text-decoration: underline;
+}
+
+/* Disclaimer */
+.medigo-auth-disclaimer {
+  margin: 28px 0 0;
+  color: #9ab0a4;
+  font-size: 9.5px;
+  text-align: center;
+  letter-spacing: 0.1px;
+}
+
+/* Messages */
+.medigo-auth-error {
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  background: #fff3f2;
+  border: 1px solid #f9cdcb;
+  border-radius: 8px;
+  color: #b92e2e;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.medigo-auth-notice {
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  background: #eef8f2;
+  border: 1px solid #c9ebd7;
+  border-radius: 8px;
+  color: #1f6b4e;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+/* Responsive */
+@media (max-width: 900px) {
+  .medigo-auth-page {
+    grid-template-columns: 1fr;
+  }
+  .medigo-branding-panel {
+    display: none;
+  }
+  .medigo-form-panel {
+    min-height: 100vh;
+    padding: 32px 16px;
+  }
+}
+
+/* Old login styles preserved for compatibility */
 .login-wrap { min-height: 100vh; display: grid; place-items: center; padding: 20px; background: #f8fafc; }
 .login-card { width: min(400px, 100%); padding: 32px; display: grid; gap: 14px; box-shadow: 0 10px 25px -5px rgba(0,0,0,0.06); }
 .login-card h1 { font-size: 22px; margin: 0 0 4px; }
@@ -178,6 +558,127 @@ tbody tr:hover { background: #f8fafc; }
 .pharmacy-dashboard-content > .eyebrow,
 .pharmacy-dashboard-content > h1 {
   display: none !important;
+}
+
+/* Typography & panels inside pharmacy-shell */
+.pharmacy-shell .content h1 {
+  font: 700 24px 'Plus Jakarta Sans', sans-serif;
+  margin: 8px 0 20px;
+  color: var(--ph-text-primary);
+}
+
+.pharmacy-shell .eyebrow {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ph-text-muted);
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+
+.pharmacy-shell .panel {
+  background: var(--ph-surface);
+  border: 1px solid var(--ph-border);
+  border-radius: var(--ph-radius-lg);
+  padding: 22px;
+  margin: 16px 0;
+  color: var(--ph-text-primary);
+  box-shadow: var(--ph-shadow-card);
+}
+
+.pharmacy-shell .panel h2 {
+  font: 600 15px 'Plus Jakarta Sans', sans-serif;
+  margin: 0 0 16px;
+  color: var(--ph-text-primary);
+}
+
+.pharmacy-shell .panel h2 .muted {
+  color: var(--ph-text-muted);
+}
+
+.pharmacy-shell th {
+  color: var(--ph-text-muted);
+  border-bottom: 1px solid var(--ph-border);
+}
+
+.pharmacy-shell td {
+  color: var(--ph-text-primary);
+  border-bottom: 1px solid var(--ph-border-subtle);
+}
+
+.pharmacy-shell tbody tr:hover {
+  background: var(--ph-surface-hover);
+}
+
+.pharmacy-shell .text-button {
+  color: var(--ph-accent-blue);
+}
+
+.pharmacy-shell .admin-pagination {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 16px;
+  font-size: 12px;
+}
+
+.pharmacy-shell .admin-pagination button {
+  background: var(--ph-surface-subtle);
+  border: 1px solid var(--ph-border);
+  color: var(--ph-text-primary);
+  border-radius: var(--ph-radius-sm);
+  padding: 6px 12px;
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.pharmacy-shell .admin-pagination button:hover:not(:disabled) {
+  background: var(--ph-surface-hover);
+  border-color: var(--ph-border-hover);
+}
+
+.pharmacy-shell .admin-pagination button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.pharmacy-shell.pharmacy-dark .status {
+  background: var(--ph-surface-subtle);
+  color: var(--ph-text-secondary);
+}
+
+.pharmacy-shell.pharmacy-dark .status.status-ready,
+.pharmacy-shell.pharmacy-dark .status.status-approved {
+  background: rgba(34, 197, 94, 0.2);
+  color: #4ade80;
+}
+
+.pharmacy-shell.pharmacy-dark .status.status-in_delivery {
+  background: rgba(20, 184, 166, 0.2);
+  color: #2dd4bf;
+}
+
+.pharmacy-shell.pharmacy-dark .status.status-estimated {
+  background: rgba(168, 85, 247, 0.2);
+  color: #c084fc;
+}
+
+.pharmacy-shell.pharmacy-dark .status.status-delivered {
+  background: rgba(100, 116, 139, 0.25);
+  color: #cbd5e1;
+}
+
+.pharmacy-shell.pharmacy-dark .status.status-failed_delivery {
+  background: rgba(239, 68, 68, 0.2);
+  color: #f87171;
+}
+
+.pharmacy-shell.pharmacy-dark .status.status-needs_review,
+.pharmacy-shell.pharmacy-dark .status.status-assigned,
+.pharmacy-shell.pharmacy-dark .status.status-reviewing {
+  background: rgba(245, 158, 11, 0.2);
+  color: #fbbf24;
 }
 
 /* ==========================================================================
@@ -536,6 +1037,42 @@ tbody tr:hover { background: #f8fafc; }
 }
 
 .pharmacy-subnav-item.active .pharmacy-subnav-badge.amber {
+  background: rgba(255, 255, 255, 0.25);
+  color: #ffffff;
+  border-color: transparent;
+}
+
+.pharmacy-subnav-badge.green {
+  background: #dcfce7;
+  color: #15803d;
+  border-color: #bbf7d0;
+}
+
+.pharmacy-shell.pharmacy-dark .pharmacy-subnav-badge.green {
+  background: rgba(34, 197, 94, 0.2);
+  color: #4ade80;
+  border-color: rgba(34, 197, 94, 0.35);
+}
+
+.pharmacy-subnav-item.active .pharmacy-subnav-badge.green {
+  background: rgba(255, 255, 255, 0.25);
+  color: #ffffff;
+  border-color: transparent;
+}
+
+.pharmacy-subnav-badge.teal {
+  background: #ccfbf1;
+  color: #0f766e;
+  border-color: #99f6e4;
+}
+
+.pharmacy-shell.pharmacy-dark .pharmacy-subnav-badge.teal {
+  background: rgba(20, 184, 166, 0.2);
+  color: #2dd4bf;
+  border-color: rgba(20, 184, 166, 0.35);
+}
+
+.pharmacy-subnav-item.active .pharmacy-subnav-badge.teal {
   background: rgba(255, 255, 255, 0.25);
   color: #ffffff;
   border-color: transparent;
