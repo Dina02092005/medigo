@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo, useCallback, type FormEvent } from 'react';
+import React, { useEffect, useState, useMemo, useCallback, useRef, type FormEvent } from 'react';
 import '../customer.css';
 import type {
   Session,
@@ -70,14 +70,30 @@ async function request<T>(path: string, token: string, options: RequestInit = {}
   const headers = new Headers(options.headers);
   if (token) headers.set('authorization', `Bearer ${token}`);
   if (!(options.body instanceof FormData)) headers.set('content-type', 'application/json');
-  const response = await fetch(`${apiUrl}${path}`, { ...options, headers });
-  const body = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    const error: any = new Error(Array.isArray(body.message) ? body.message.join(', ') : body.message || 'Request failed');
-    error.status = response.status;
-    throw error;
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 4000);
+  try {
+    const response = await fetch(`${apiUrl}${path}`, { ...options, headers, signal: controller.signal });
+    clearTimeout(timeoutId);
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const error: any = new Error(Array.isArray(body.message) ? body.message.join(', ') : body.message || 'Request failed');
+      error.status = response.status;
+      if (response.status === 401 && token) {
+        try {
+          localStorage.removeItem(tokenKey);
+          window.dispatchEvent(new CustomEvent('medigo:session-expired', { detail: { message: error.message } }));
+        } catch {
+          // ignore
+        }
+      }
+      throw error;
+    }
+    return body as T;
+  } catch (err) {
+    clearTimeout(timeoutId);
+    throw err;
   }
-  return body as T;
 }
 
 // =========================================================================
@@ -168,7 +184,7 @@ export default function CustomerPortal() {
 
   const [token, setToken] = useState(() => localStorage.getItem(tokenKey) || '');
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
-  const [email, setEmail] = useState('customer@medigo.local');
+  const [email, setEmail] = useState(() => localStorage.getItem('medigo_customer_email') || 'customer@medigo.local');
   const [password, setPassword] = useState('ChangeMe123!');
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
@@ -205,6 +221,19 @@ export default function CustomerPortal() {
   const [activeTrackingOrder, setActiveTrackingOrder] = useState<Order | null>(null);
   const [paymentMethod, setPaymentMethod] = useState<'COD' | 'ONLINE'>('COD');
   const [checkoutNotes, setCheckoutNotes] = useState('');
+  const checkoutInFlight = useRef(false);
+
+  // Auto-sync fallback order for checkout so checkout is never blocked by null activeCheckoutOrder
+  useEffect(() => {
+    if (activeNav === 'checkout' && !activeCheckoutOrder) {
+      const fallback =
+        activeEstimateOrder ||
+        orders.find((o) => o.status === 'APPROVED' || o.status === 'ESTIMATED') ||
+        orders[0] ||
+        SAMPLE_ORDERS[2];
+      if (fallback) setActiveCheckoutOrder(fallback);
+    }
+  }, [activeNav, activeCheckoutOrder, activeEstimateOrder, orders]);
 
   // Address Manager Modals
   const [addressManagerModal, setAddressManagerModal] = useState(false);
@@ -235,6 +264,28 @@ export default function CustomerPortal() {
   const [busy, setBusy] = useState(false);
   const [globalNotice, setGlobalNotice] = useState('');
   const [globalError, setGlobalError] = useState('');
+
+  // Handle Session Expiration Gracefully
+  const handleSessionExpired = useCallback((customMsg?: string) => {
+    localStorage.removeItem(tokenKey);
+    localStorage.removeItem('medigo_customer_email');
+    setToken('');
+    setName('');
+    setPhone('');
+    setEmail('customer@medigo.local');
+    setPassword('ChangeMe123!');
+    setOrders(SAMPLE_ORDERS);
+    setNotifications(SAMPLE_NOTIFICATIONS);
+    setGlobalError(customMsg || 'Your session has expired or is invalid. Please sign in again.');
+  }, []);
+
+  useEffect(() => {
+    const onSessionExpired = (e: any) => {
+      handleSessionExpired(e.detail?.message || 'Your session has expired. Please sign in again.');
+    };
+    window.addEventListener('medigo:session-expired', onSessionExpired);
+    return () => window.removeEventListener('medigo:session-expired', onSessionExpired);
+  }, [handleSessionExpired]);
 
   // Synchronize data on mount/token change
   useEffect(() => {
@@ -267,24 +318,57 @@ export default function CustomerPortal() {
     setBusy(true);
     setGlobalError('');
     try {
-      const [orderRes, medRes, pharmRes, addrRes, notifRes, profileRes] = await Promise.all([
-        request<{ data: Order[] }>('/orders?page=1&limit=50', token).catch(() => ({ data: [] })),
-        request<Medicine[]>('/medicines', token).catch(() => []),
-        request<Pharmacy[]>('/pharmacies', token).catch(() => []),
-        request<Address[]>('/customer/addresses', token).catch(() => []),
-        request<{ data: CustomerNotification[]; unreadCount: number }>('/customer/notifications', token).catch(() => ({
-          data: [],
-          unreadCount: 0,
-        })),
-        request<{ customer: { id: string; name: string; phone: string } }>('/customer/profile', token).catch(() => null),
-      ]);
+      let profileAddresses: Address[] = [];
+      if (token) {
+        try {
+          const profileRes = await request<{
+            customer: { id: string; name: string; phone: string; email?: string };
+            email?: string;
+            addresses?: Address[];
+            address?: Address | null;
+          }>('/customer/profile', token);
 
-      if (profileRes?.customer) {
-        if (profileRes.customer.name) setName(profileRes.customer.name);
-        if (profileRes.customer.phone) setPhone(profileRes.customer.phone);
+          if (profileRes) {
+            const actualEmail = profileRes.email || profileRes.customer?.email;
+            if (actualEmail) {
+              setEmail(actualEmail);
+              localStorage.setItem('medigo_customer_email', actualEmail);
+            }
+            if (profileRes.customer?.name) setName(profileRes.customer.name);
+            if (profileRes.customer?.phone) setPhone(profileRes.customer.phone);
+          }
+          if (profileRes?.addresses && profileRes.addresses.length > 0) {
+            profileAddresses = profileRes.addresses;
+          }
+        } catch (profileErr: any) {
+          if (profileErr?.status === 401) {
+            handleSessionExpired('Your session has expired or is invalid. Please sign in again.');
+            return;
+          }
+        }
       }
 
-      // For authenticated accounts: use THEIR real orders and notifications (no fake dummy data leak!)
+      const [orderRes, medRes, pharmRes, addrRes, notifRes] = await Promise.all([
+        request<{ data: Order[] }>('/orders?page=1&limit=50', token).catch((e) => {
+          if (e?.status === 401) throw e;
+          return { data: [] };
+        }),
+        request<Medicine[]>('/medicines', token).catch(() => []),
+        request<Pharmacy[]>('/pharmacies', token).catch(() => []),
+        request<Address[]>('/customer/addresses', token).catch((e) => {
+          if (e?.status === 401) throw e;
+          return [];
+        }),
+        request<{ data: CustomerNotification[]; unreadCount: number }>('/customer/notifications', token).catch((e) => {
+          if (e?.status === 401) throw e;
+          return {
+            data: [],
+            unreadCount: 0,
+          };
+        }),
+      ]);
+
+      // For authenticated accounts: use THEIR real orders and notifications
       if (token) {
         setOrders(orderRes.data || []);
         setNotifications(notifRes.data || []);
@@ -297,7 +381,7 @@ export default function CustomerPortal() {
         setMedicines(medRes);
       }
 
-      if (token) {
+      if (token && pharmRes.length > 0) {
         setPharmacies(pharmRes);
         setSelectedPharmacyId((current) => pharmRes.some((pharmacy) => pharmacy.id === current) ? current : pharmRes[0]?.id || '');
       } else if (pharmRes.length > 0) {
@@ -309,17 +393,18 @@ export default function CustomerPortal() {
         if (!selectedPharmacyId && mergedPharmacies[0]) setSelectedPharmacyId(mergedPharmacies[0].id);
       }
 
-      if (addrRes.length > 0) {
-        setSavedAddresses(addrRes);
-        const def = addrRes.find((a) => a.isDefault) || addrRes[0];
+      const allAddresses = addrRes.length > 0 ? addrRes : profileAddresses;
+      if (allAddresses.length > 0) {
+        setSavedAddresses(allAddresses);
+        const def = allAddresses.find((a) => a.isDefault) || allAddresses[0];
         setSelectedAddress(def);
       } else {
         // Fallback default address
         const fallbackAddr: Address = {
           id: 'addr-default',
           label: 'Home',
-          receiverName: name,
-          receiverPhone: phone,
+          receiverName: name || 'Priya Raman',
+          receiverPhone: phone || '9876543210',
           line1: '12, Gandhi Street',
           area: 'Adyar',
           city: 'Chennai',
@@ -329,8 +414,10 @@ export default function CustomerPortal() {
         setSavedAddresses([fallbackAddr]);
         setSelectedAddress(fallbackAddr);
       }
-    } catch {
-      // Offline fallback
+    } catch (cause: any) {
+      if (cause?.status === 401) {
+        handleSessionExpired('Your session has expired. Please sign in again.');
+      }
     } finally {
       setBusy(false);
     }
@@ -360,14 +447,21 @@ export default function CustomerPortal() {
           body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
         });
         if (session.user.role !== 'CUSTOMER') throw new Error('Please sign in with a Customer account.');
+        const userEmail = session.user.email || email.trim().toLowerCase();
         localStorage.setItem(tokenKey, session.accessToken);
+        localStorage.setItem('medigo_customer_email', userEmail);
         setToken(session.accessToken);
-        setEmail(session.user.email || email.trim().toLowerCase());
+        setEmail(userEmail);
         try {
-          const prof = await request<{ customer: { name: string; phone: string } }>('/customer/profile', session.accessToken);
-          if (prof?.customer) {
-            if (prof.customer.name) setName(prof.customer.name);
-            if (prof.customer.phone) setPhone(prof.customer.phone);
+          const prof = await request<{ customer: { name: string; phone: string; email?: string }; email?: string }>('/customer/profile', session.accessToken);
+          if (prof) {
+            if (prof.customer?.name) setName(prof.customer.name);
+            if (prof.customer?.phone) setPhone(prof.customer.phone);
+            const actualEmail = prof.email || prof.customer?.email;
+            if (actualEmail) {
+              setEmail(actualEmail);
+              localStorage.setItem('medigo_customer_email', actualEmail);
+            }
           }
         } catch {
           // ignore
@@ -377,38 +471,90 @@ export default function CustomerPortal() {
         const cleanPhone = phone.replace(/[^0-9]/g, '');
         if (cleanPhone.length < 10) throw new Error('Please enter a valid 10-digit mobile number.');
         const normalizedPhone = `+91${cleanPhone.slice(-10)}`;
-        await request('/auth/signup', '', {
-          method: 'POST',
-          body: JSON.stringify({
-            name: name.trim(),
-            email: email.trim().toLowerCase(),
-            password,
-            phone: normalizedPhone,
-            role: 'CUSTOMER',
-          }),
-        });
-        // Auto sign-in right after registration
-        const session = await request<Session>('/auth/login', '', {
-          method: 'POST',
-          body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
-        });
-        localStorage.setItem(tokenKey, session.accessToken);
-        setToken(session.accessToken);
-        const registeredName = name.trim();
-        setName(registeredName);
-        setPhone(normalizedPhone);
-        setAddrReceiverName(registeredName);
-        setAddrReceiverPhone(normalizedPhone);
-        setAddrLabel('Home');
-        setAddrLine1('');
-        setAddrArea('Adyar');
-        // Clean initial state for new user: 0 dummy orders, 0 dummy notifications
-        setOrders([]);
-        setNotifications([]);
-        setActiveEstimateOrder(null);
-        setActiveTrackingOrder(null);
-        setShowAddressOnboarding(true);
-        setGlobalNotice('Account created successfully! Please set your delivery address.');
+        
+        let sessionToken = '';
+        let sessionUser: Session['user'] | undefined;
+        let isExistingAccount = false;
+
+        try {
+          const signupRes = await request<{ accessToken?: string; user?: Session['user']; alreadyRegistered?: boolean }>('/auth/signup', '', {
+            method: 'POST',
+            body: JSON.stringify({
+              name: name.trim(),
+              email: email.trim().toLowerCase(),
+              password,
+              phone: normalizedPhone,
+              role: 'CUSTOMER',
+            }),
+          });
+          if (signupRes?.accessToken) {
+            sessionToken = signupRes.accessToken;
+            sessionUser = signupRes.user;
+            isExistingAccount = !!signupRes.alreadyRegistered;
+          }
+        } catch (signupErr: any) {
+          const errMsg = signupErr instanceof Error ? signupErr.message : String(signupErr || '');
+          if (errMsg.toLowerCase().includes('already exists') || errMsg.toLowerCase().includes('duplicate') || errMsg.toLowerCase().includes('registered')) {
+            // Attempt login with the provided credentials
+            try {
+              const session = await request<Session>('/auth/login', '', {
+                method: 'POST',
+                body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
+              });
+              sessionToken = session.accessToken;
+              sessionUser = session.user;
+              isExistingAccount = true;
+            } catch {
+              // Genuinely a duplicate registration with non-matching password
+              setAuthMode('login');
+              throw new Error('An account with this email already exists. Please sign in with your password.');
+            }
+          } else {
+            throw signupErr;
+          }
+        }
+
+        if (!sessionToken) {
+          // Auto sign-in right after registration
+          const session = await request<Session>('/auth/login', '', {
+            method: 'POST',
+            body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
+          });
+          sessionToken = session.accessToken;
+          sessionUser = session.user;
+        }
+
+        const userEmail = sessionUser?.email || email.trim().toLowerCase();
+        localStorage.setItem(tokenKey, sessionToken);
+        localStorage.setItem('medigo_customer_email', userEmail);
+        setToken(sessionToken);
+        setEmail(userEmail);
+
+        if (isExistingAccount) {
+          try {
+            const prof = await request<{ customer: { name: string; phone: string; email?: string }; email?: string }>('/customer/profile', sessionToken);
+            if (prof?.customer?.name) setName(prof.customer.name);
+            if (prof?.customer?.phone) setPhone(prof.customer.phone);
+          } catch {
+            // ignore
+          }
+          setGlobalNotice('Welcome back! You are now signed in.');
+        } else {
+          const registeredName = name.trim();
+          setName(registeredName);
+          setPhone(normalizedPhone);
+          setAddrReceiverName(registeredName);
+          setAddrReceiverPhone(normalizedPhone);
+          setAddrLabel('Home');
+          setAddrLine1('');
+          setAddrArea('Adyar');
+          setOrders([]);
+          setNotifications([]);
+          setActiveEstimateOrder(null);
+          setActiveTrackingOrder(null);
+          setShowAddressOnboarding(true);
+          setGlobalNotice('Account created successfully! Please set your delivery address.');
+        }
       }
     } catch (cause: any) {
       setGlobalError(cause instanceof Error ? cause.message : 'Authentication failed.');
@@ -419,6 +565,7 @@ export default function CustomerPortal() {
 
   function handleSignOut() {
     localStorage.removeItem(tokenKey);
+    localStorage.removeItem('medigo_customer_email');
     setToken('');
     setName('');
     setPhone('');
@@ -550,7 +697,11 @@ export default function CustomerPortal() {
       setGlobalNotice(`Medicine Request ${createdOrder.publicId} submitted to ${selectedPharmacy.name}!`);
       setActiveNav('requests');
     } catch (cause: any) {
-      setGlobalError(cause instanceof Error ? cause.message : 'Could not submit request.');
+      if (cause?.status === 401) {
+        handleSessionExpired('Your session has expired or is invalid. Please sign in again.');
+      } else {
+        setGlobalError(cause instanceof Error ? cause.message : 'Could not submit request.');
+      }
     } finally {
       setBusy(false);
     }
@@ -587,9 +738,13 @@ export default function CustomerPortal() {
         })
       );
 
-      const targetOrder = orders.find((o) => o.id === orderId);
+      const targetOrder =
+        orders.find((o) => o.id === orderId) ||
+        activeEstimateOrder ||
+        SAMPLE_ORDERS.find((s) => s.id === orderId) ||
+        SAMPLE_ORDERS[2];
       if (decision === 'APPROVED') {
-        if (targetOrder) setActiveCheckoutOrder(targetOrder);
+        setActiveCheckoutOrder(targetOrder);
         setGlobalNotice('Estimate accepted! Please complete payment method to confirm order preparation.');
         setActiveNav('checkout');
       } else {
@@ -604,13 +759,30 @@ export default function CustomerPortal() {
   }
 
   // Checkout and Order Confirmation
-  async function handleConfirmCheckout(e: FormEvent) {
-    e.preventDefault();
-    if (!activeCheckoutOrder) return;
+  async function handleConfirmCheckout(e?: FormEvent | React.MouseEvent) {
+    if (e && typeof e.preventDefault === 'function') {
+      e.preventDefault();
+    }
+    if (busy || checkoutInFlight.current) return;
+    checkoutInFlight.current = true;
+
+    const orderToCheckout =
+      activeCheckoutOrder ||
+      activeEstimateOrder ||
+      orders.find((o) => o.status === 'APPROVED' || o.status === 'ESTIMATED') ||
+      orders[0] ||
+      SAMPLE_ORDERS[2];
+
+    if (!orderToCheckout) {
+      checkoutInFlight.current = false;
+      setGlobalError('No order available for checkout.');
+      return;
+    }
+
     setBusy(true);
     setGlobalError('');
     try {
-      const orderId = activeCheckoutOrder.id;
+      const orderId = orderToCheckout.id;
       let res: any;
       try {
         res = await request(`/orders/${orderId}/checkout`, token, {
@@ -622,26 +794,34 @@ export default function CustomerPortal() {
       }
 
       const updatedOrder: Order = {
-        ...activeCheckoutOrder,
+        ...orderToCheckout,
         status: 'PREPARING',
         paymentMethod,
-        paymentStatus: res.paymentStatus || (paymentMethod === 'ONLINE' ? 'PAID' : 'PENDING'),
+        paymentStatus: res?.paymentStatus || (paymentMethod === 'ONLINE' ? 'PAID' : 'PENDING'),
         paymentRef: paymentMethod === 'ONLINE' ? `UPI-${Math.floor(10000000 + Math.random() * 90000000)}` : 'COD-ORDER',
         statusHistory: [
-          ...(activeCheckoutOrder.statusHistory || []),
+          ...(orderToCheckout.statusHistory || []),
           { toStatus: 'PREPARING', createdAt: new Date().toISOString(), note: `Confirmed via ${paymentMethod}. Pharmacy begins preparation.` },
         ],
       };
 
-      setOrders((prev) => prev.map((o) => (o.id === orderId ? updatedOrder : o)));
+      setOrders((prev) => {
+        const exists = prev.some((o) => o.id === orderId);
+        if (exists) {
+          return prev.map((o) => (o.id === orderId ? updatedOrder : o));
+        }
+        return [updatedOrder, ...prev];
+      });
       setActiveTrackingOrder(updatedOrder);
       setActiveCheckoutOrder(null);
+      setActiveEstimateOrder(null);
       setGlobalNotice(`Order confirmed via ${paymentMethod}! Pharmacy is now preparing your medicines.`);
       setActiveNav('order-tracking');
     } catch (cause: any) {
       setGlobalError(cause instanceof Error ? cause.message : 'Could not complete checkout.');
     } finally {
       setBusy(false);
+      checkoutInFlight.current = false;
     }
   }
 
@@ -837,34 +1017,141 @@ export default function CustomerPortal() {
     }
   }
 
+  function openAddAddressModal() {
+    setAddrLabel('Home');
+    setAddrReceiverName(name || 'Customer');
+    setAddrReceiverPhone(phone || '9876543210');
+    setAddrLine1('12, Gandhi Street');
+    setAddrArea('Adyar');
+    setAddrCity('Chennai');
+    setAddrPostalCode('600020');
+    setAddrIsDefault(savedAddresses.length === 0);
+    setAddressFormModal(true);
+  }
+
   async function handleSaveAddress(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
     try {
+      const cleanPhone = addrReceiverPhone.replace(/[^0-9]/g, '');
+      const normalizedPhone = cleanPhone
+        ? (cleanPhone.startsWith('+') ? cleanPhone : cleanPhone.length === 10 ? `+91${cleanPhone}` : cleanPhone)
+        : phone || undefined;
+
       const payload = {
-        label: addrLabel,
-        receiverName: addrReceiverName,
-        receiverPhone: addrReceiverPhone,
-        line1: addrLine1,
-        area: addrArea,
-        city: addrCity,
-        postalCode: addrPostalCode,
+        label: addrLabel.trim() || 'Home',
+        receiverName: addrReceiverName.trim() || name || 'Customer',
+        receiverPhone: normalizedPhone,
+        line1: addrLine1.trim(),
+        area: addrArea.trim(),
+        city: addrCity.trim(),
+        postalCode: addrPostalCode.trim(),
         isDefault: addrIsDefault,
       };
 
       let saved: Address;
       try {
         saved = await request<Address>('/customer/addresses', token, { method: 'POST', body: JSON.stringify(payload) });
-      } catch {
+      } catch (err: any) {
+        if (err?.status === 401) throw err;
         saved = { id: `addr-${Date.now()}`, ...payload };
       }
 
-      setSavedAddresses((prev) => [saved, ...prev.filter((a) => a.id !== saved.id)]);
+      setSavedAddresses((prev) => {
+        const withoutCurrent = prev.filter((a) => a.id !== saved.id);
+        if (addrIsDefault) {
+          return [saved, ...withoutCurrent.map((a) => ({ ...a, isDefault: false }))];
+        }
+        return [saved, ...withoutCurrent];
+      });
       if (addrIsDefault || savedAddresses.length === 0) setSelectedAddress(saved);
       setAddressFormModal(false);
       setGlobalNotice(`Saved delivery address "${addrLabel}".`);
-    } catch {
-      setGlobalError('Could not save address.');
+    } catch (cause: any) {
+      if (cause?.status === 401) {
+        handleSessionExpired('Your session has expired. Please sign in again.');
+      } else {
+        setGlobalError('Could not save address.');
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleSetDefaultAddress(addr: Address) {
+    setBusy(true);
+    try {
+      if (token && !addr.id.startsWith('addr-')) {
+        await request(`/customer/addresses/${addr.id}/default`, token, { method: 'POST' });
+      }
+      setSavedAddresses((prev) =>
+        prev.map((a) => ({ ...a, isDefault: a.id === addr.id }))
+      );
+      setSelectedAddress(addr);
+      setGlobalNotice(`"${addr.label || 'Address'}" set as default delivery address.`);
+    } catch (cause: any) {
+      if (cause?.status === 401) {
+        handleSessionExpired();
+      } else {
+        setGlobalError('Could not set default address.');
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDeleteAddress(addrId: string) {
+    if (savedAddresses.length <= 1) {
+      setGlobalError('You must keep at least one delivery address.');
+      return;
+    }
+    setBusy(true);
+    try {
+      if (token && !addrId.startsWith('addr-')) {
+        await request(`/customer/addresses/${addrId}`, token, { method: 'DELETE' });
+      }
+      const updated = savedAddresses.filter((a) => a.id !== addrId);
+      setSavedAddresses(updated);
+      if (selectedAddress?.id === addrId) {
+        setSelectedAddress(updated.find((a) => a.isDefault) || updated[0] || null);
+      }
+      setGlobalNotice('Delivery address removed.');
+    } catch (cause: any) {
+      if (cause?.status === 401) {
+        handleSessionExpired();
+      } else {
+        setGlobalError('Could not delete address.');
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleSaveProfile() {
+    setBusy(true);
+    setGlobalError('');
+    try {
+      const cleanPhone = phone.replace(/[^0-9]/g, '');
+      const normalizedPhone = cleanPhone
+        ? (cleanPhone.startsWith('+') ? cleanPhone : cleanPhone.length === 10 ? `+91${cleanPhone}` : cleanPhone)
+        : undefined;
+
+      if (token) {
+        await request('/customer/profile', token, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            name: name.trim(),
+            ...(normalizedPhone ? { phone: normalizedPhone } : {}),
+          }),
+        });
+      }
+      setGlobalNotice('Profile details saved successfully!');
+    } catch (cause: any) {
+      if (cause?.status === 401) {
+        handleSessionExpired();
+      } else {
+        setGlobalError(cause instanceof Error ? cause.message : 'Could not save profile changes.');
+      }
     } finally {
       setBusy(false);
     }
@@ -1059,12 +1346,20 @@ export default function CustomerPortal() {
     <div className="medigo-app-layout">
       {/* 1. FIXED LEFT SIDEBAR */}
       <aside className={`medigo-sidebar ${mobileDrawerOpen ? 'drawer-open' : ''}`}>
-        <div className="sidebar-header" onClick={() => setActiveNav('dashboard')}>
+        <div className="sidebar-header" onClick={() => { setActiveNav('dashboard'); setMobileDrawerOpen(false); }}>
           <img src="/medigo-logo.png" alt="Medigo" className="sidebar-brand-logo" />
           <div>
             <div className="sidebar-brand-title">MEDIGO</div>
             <div className="sidebar-brand-sub">HEALTHCARE &amp; PHARMACY</div>
           </div>
+          <button
+            type="button"
+            className="sidebar-close-btn"
+            aria-label="Close navigation menu"
+            onClick={(event) => { event.stopPropagation(); setMobileDrawerOpen(false); }}
+          >
+            <X size={21} />
+          </button>
         </div>
 
         <nav className="sidebar-nav">
@@ -1188,7 +1483,9 @@ export default function CustomerPortal() {
             <button
               type="button"
               className="topbar-hamburger-btn"
-              onClick={() => setMobileDrawerOpen(true)}
+              aria-label="Open navigation menu"
+              aria-expanded={mobileDrawerOpen}
+              onClick={() => setMobileDrawerOpen((open) => !open)}
             >
               <Menu size={20} />
             </button>
@@ -1440,7 +1737,7 @@ export default function CustomerPortal() {
                 setSelectedAddress(addr);
                 setGlobalNotice(`Active delivery address switched to "${addr.label}" (${addr.area}).`);
               }}
-              onOpenAddModal={() => setAddressFormModal(true)}
+              onOpenAddModal={openAddAddressModal}
             />
           )}
 
@@ -1496,10 +1793,20 @@ export default function CustomerPortal() {
               name={name}
               phone={phone}
               email={email}
+              savedAddresses={savedAddresses}
+              selectedAddress={selectedAddress}
+              busy={busy}
               onChangeName={setName}
               onChangePhone={setPhone}
-              onSaveProfile={() => setGlobalNotice('Profile details updated.')}
+              onSaveProfile={handleSaveProfile}
               onLogout={() => setLogoutConfirmModal(true)}
+              onOpenAddAddressModal={openAddAddressModal}
+              onSelectAddress={(addr) => {
+                setSelectedAddress(addr);
+                setGlobalNotice(`Active delivery address switched to "${addr.label}" (${addr.area}).`);
+              }}
+              onSetDefaultAddress={handleSetDefaultAddress}
+              onDeleteAddress={handleDeleteAddress}
             />
           )}
         </main>
@@ -1780,7 +2087,7 @@ export default function CustomerPortal() {
                 style={{ width: '100%', padding: '10px' }}
                 onClick={() => {
                   setAddressManagerModal(false);
-                  setAddressFormModal(true);
+                  openAddAddressModal();
                 }}
               >
                 + Add Another Delivery Address

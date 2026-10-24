@@ -461,6 +461,10 @@ html, body, #root {
   flex-shrink: 0;
 }
 
+.sidebar-close-btn {
+  display: none;
+}
+
 .sidebar-brand-logo {
   width: 38px;
   height: 38px;
@@ -1593,19 +1597,55 @@ html, body, #root {
     position: fixed !important;
     top: 0;
     left: -270px;
+    right: auto !important;
+    width: min(310px, 84vw);
+    min-width: 0;
+    max-width: 84vw;
     height: 100vh;
-    z-index: 1000;
+    height: 100dvh;
+    z-index: 1001;
     transition: left 0.25s cubic-bezier(0.16, 1, 0.3, 1);
     box-shadow: 0 0 30px rgba(0, 0, 0, 0.15);
+    border-right: 1px solid var(--color-border);
   }
   .medigo-sidebar.drawer-open {
     left: 0 !important;
+    right: auto !important;
   }
   .sidebar-backdrop {
     position: fixed;
     inset: 0;
     background-color: rgba(0, 0, 0, 0.4);
-    z-index: 999;
+    z-index: 1000;
+  }
+  .sidebar-header {
+    position: relative;
+    height: 80px;
+    min-height: 80px;
+    padding: 0 52px 0 16px;
+  }
+  .sidebar-brand-sub {
+    text-transform: none;
+    letter-spacing: 0;
+    font-weight: 500;
+    font-size: 11px;
+  }
+  .sidebar-close-btn {
+    position: absolute;
+    right: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--color-text-primary);
+    cursor: pointer;
   }
   .topbar-hamburger-btn {
     display: flex;
@@ -1626,6 +1666,14 @@ html, body, #root {
   }
   .medigo-topbar {
     padding: 0 16px;
+  }
+  .topbar-hamburger-btn {
+    background: transparent;
+    border: 0;
+    border-radius: 6px;
+    width: 40px;
+    height: 40px;
+    padding: 0;
   }
   .medigo-content-body {
     padding: 16px 16px 80px;

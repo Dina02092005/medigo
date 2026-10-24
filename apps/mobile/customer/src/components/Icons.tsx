@@ -693,3 +693,29 @@ export function Navigation({ size = 18, color = '#146C43' }: IconProps) {
     </View>
   );
 }
+
+export function Trash2({ size = 18, color = '#DC2626' }: IconProps) {
+  const s = size;
+  return (
+    <View style={{ width: s, height: s, alignItems: 'center', justifyContent: 'center' }}>
+      <View style={{ width: s * 0.75, height: 1.6, backgroundColor: color, borderRadius: 1 }} />
+      <View style={{ width: s * 0.35, height: 2.2, borderWidth: 1.2, borderColor: color, borderTopLeftRadius: 2, borderTopRightRadius: 2, borderBottomWidth: 0, position: 'absolute', top: 0 }} />
+      <View style={{ width: s * 0.58, height: s * 0.62, borderWidth: 1.4, borderColor: color, borderTopWidth: 0, borderBottomLeftRadius: 3, borderBottomRightRadius: 3, marginTop: 1, flexDirection: 'row', justifyContent: 'space-evenly', alignItems: 'center', paddingVertical: 2 }}>
+        <View style={{ width: 1.2, height: s * 0.35, backgroundColor: color }} />
+        <View style={{ width: 1.2, height: s * 0.35, backgroundColor: color }} />
+      </View>
+    </View>
+  );
+}
+
+export function Camera({ size = 18, color = '#FFFFFF' }: IconProps) {
+  const s = size;
+  return (
+    <View style={{ width: s, height: s, alignItems: 'center', justifyContent: 'center' }}>
+      <View style={{ width: s * 0.3, height: 2, backgroundColor: color, borderTopLeftRadius: 1, borderTopRightRadius: 1 }} />
+      <View style={{ width: s * 0.85, height: s * 0.6, borderWidth: 1.5, borderColor: color, borderRadius: 3, alignItems: 'center', justifyContent: 'center' }}>
+        <View style={{ width: s * 0.3, height: s * 0.3, borderRadius: s * 0.15, borderWidth: 1.4, borderColor: color }} />
+      </View>
+    </View>
+  );
+}

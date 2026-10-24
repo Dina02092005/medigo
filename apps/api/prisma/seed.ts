@@ -50,7 +50,15 @@ async function main() {
   await db.user.upsert({where:{email:'customer@medigo.local'},update:{passwordHash},create:{email:'customer@medigo.local',passwordHash,role:Role.CUSTOMER,customerId:customer.id}});
   const homeAddress = await db.address.findFirst({ where: { customerId: customer.id, label: 'Home' } });
   const latestAddress = await db.address.findFirst({ where: { customerId: customer.id }, orderBy: { createdAt: 'desc' } });
-  const homeAddressData = { line1: '12, Gandhi Street', area: 'Adyar', city: 'Chennai', postalCode: '600020' };
+  const homeAddressData = {
+    line1: '12, Gandhi Street',
+    area: 'Adyar',
+    city: 'Chennai',
+    postalCode: '600020',
+    receiverName: 'Priya Raman',
+    receiverPhone: '9876543210',
+    isDefault: true,
+  };
   const homeCreatedAt = new Date(Math.max(Date.now(), (latestAddress?.createdAt.getTime() || 0) + 1000));
   if (homeAddress) {
     await db.address.update({ where: { id: homeAddress.id }, data: { ...homeAddressData, createdAt: homeCreatedAt } });

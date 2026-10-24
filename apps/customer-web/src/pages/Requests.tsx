@@ -37,7 +37,7 @@ export interface RequestsProps {
   onToggleAlternative: (itemId: string) => void;
   onSetPaymentMethod: (method: 'COD' | 'ONLINE') => void;
   onSetCheckoutNotes: (notes: string) => void;
-  onConfirmCheckout: (e: React.FormEvent) => void;
+  onConfirmCheckout: (e?: React.FormEvent | React.MouseEvent) => void;
   onCancelRequest: (orderId: string) => void;
   onTrackOrder: (order: Order) => void;
   onAskSupport: (order: Order) => void;
@@ -138,7 +138,10 @@ export const Requests: React.FC<RequestsProps> = ({
           </div>
           {selectedAddress ? (
             <div>
-              <strong style={{ fontSize: 14 }}>{selectedAddress.label}</strong> · {selectedAddress.receiverName} ({selectedAddress.receiverPhone})
+              <strong style={{ fontSize: 14 }}>{selectedAddress.label}</strong>
+              {(selectedAddress.receiverName || selectedAddress.receiverPhone) ? (
+                <> · {selectedAddress.receiverName || ''}{selectedAddress.receiverPhone ? ` (${selectedAddress.receiverPhone})` : ''}</>
+              ) : null}
               <p style={{ margin: '2px 0 0', fontSize: 13, color: 'var(--color-text-secondary)' }}>
                 {selectedAddress.line1}, {selectedAddress.area}, {selectedAddress.city} {selectedAddress.postalCode}
               </p>
@@ -488,12 +491,17 @@ export const Requests: React.FC<RequestsProps> = ({
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
               <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--color-primary)' }}>DELIVERY DESTINATION</span>
             </div>
-            <strong style={{ fontSize: 14 }}>{selectedAddress?.label} · {selectedAddress?.receiverName}</strong>
+            <strong style={{ fontSize: 14 }}>
+              {selectedAddress?.label}
+              {selectedAddress?.receiverName ? ` · ${selectedAddress.receiverName}` : ''}
+            </strong>
             <div style={{ fontSize: 12.5, color: 'var(--color-text-secondary)', display: 'flex', alignItems: 'center', gap: 6, marginTop: 2 }}>
               <span>{selectedAddress?.line1}, {selectedAddress?.area}, {selectedAddress?.city} {selectedAddress?.postalCode}</span>
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                <Phone size={12} /> {selectedAddress?.receiverPhone}
-              </span>
+              {selectedAddress?.receiverPhone && (
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                  <Phone size={12} /> {selectedAddress.receiverPhone}
+                </span>
+              )}
             </div>
           </div>
 
@@ -550,8 +558,14 @@ export const Requests: React.FC<RequestsProps> = ({
             <button type="button" className="btn-outline" onClick={() => onNavigate('requests')}>
               Cancel
             </button>
-            <button type="submit" className="btn-primary" disabled={busy} style={{ width: 'auto', padding: '12px 32px', display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-              <span>{busy ? 'Confirming Order…' : `Pay & Confirm Order (${activeEstimateOrder ? `₹${activeEstimateOrder.estimates[0]?.total}` : '₹205.00'})`}</span>
+            <button
+              type="submit"
+              className="btn-primary"
+              disabled={busy}
+              onClick={(e) => onConfirmCheckout(e)}
+              style={{ width: 'auto', padding: '12px 32px', display: 'inline-flex', alignItems: 'center', gap: 8, cursor: busy ? 'not-allowed' : 'pointer' }}
+            >
+              <span>{busy ? 'Confirming Order…' : `Pay & Confirm Order (₹${activeEstimateOrder?.estimates?.[0]?.total || '205.00'})`}</span>
               <ArrowRight size={14} />
             </button>
           </div>
