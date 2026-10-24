@@ -13,7 +13,7 @@ html.admin-login-html body {
 
 .admin-auth-page {
   display: grid;
-  grid-template-columns: 55% 45%;
+  grid-template-columns: 63% 37%;
   width: 100%;
   min-height: 100dvh;
   overflow: hidden;
