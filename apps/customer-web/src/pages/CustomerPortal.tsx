@@ -297,7 +297,10 @@ export default function CustomerPortal() {
         setMedicines(medRes);
       }
 
-      if (pharmRes.length > 0) {
+      if (token) {
+        setPharmacies(pharmRes);
+        setSelectedPharmacyId((current) => pharmRes.some((pharmacy) => pharmacy.id === current) ? current : pharmRes[0]?.id || '');
+      } else if (pharmRes.length > 0) {
         const mergedPharmacies = [
           ...pharmRes.map((p) => ({ ...p, isOpen: true, distance: '1.5 km away' })),
           ...SAMPLE_PHARMACIES.filter((sp) => !pharmRes.some((p) => p.name === sp.name)),
@@ -332,6 +335,18 @@ export default function CustomerPortal() {
       setBusy(false);
     }
   }
+
+  useEffect(() => {
+    const area = selectedAddress?.area.trim().toLocaleLowerCase();
+    if (!area) return;
+    const nearestAreaPharmacy = pharmacies.find((pharmacy) => pharmacy.area.trim().toLocaleLowerCase() === area);
+    if (!nearestAreaPharmacy) return;
+    setSelectedPharmacyId((current) =>
+      pharmacies.some((pharmacy) => pharmacy.id === current && pharmacy.area.trim().toLocaleLowerCase() === area)
+        ? current
+        : nearestAreaPharmacy.id
+    );
+  }, [pharmacies, selectedAddress?.area]);
 
   // Auth Handling
   async function handleAuth(e: FormEvent) {
@@ -480,6 +495,10 @@ export default function CustomerPortal() {
       setAddressManagerModal(true);
       return;
     }
+    if (token && !pharmacies.some((pharmacy) => pharmacy.id === selectedPharmacy.id)) {
+      setGlobalError('Select an active pharmacy before placing your order.');
+      return;
+    }
 
     setBusy(true);
     setGlobalError('');
@@ -505,7 +524,8 @@ export default function CustomerPortal() {
       let createdOrder: Order;
       try {
         createdOrder = await request<Order>('/customer/orders', token, { method: 'POST', body });
-      } catch {
+      } catch (cause) {
+        if (token) throw cause;
         // Fallback local simulation if backend unavailable
         createdOrder = {
           id: `req-${Date.now()}`,

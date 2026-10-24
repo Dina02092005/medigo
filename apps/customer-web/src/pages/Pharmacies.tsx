@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import type { Pharmacy, Address, NavItem } from '../types';
 import {
   Building2,
@@ -30,7 +30,11 @@ export const Pharmacies: React.FC<PharmaciesProps> = ({
   onOpenAddressManager,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
-  const [areaFilter, setAreaFilter] = useState('All');
+  const [areaFilter, setAreaFilter] = useState(selectedAddress?.area || 'All');
+
+  useEffect(() => {
+    setAreaFilter(selectedAddress?.area || 'All');
+  }, [selectedAddress?.area]);
 
   const uniqueAreas = useMemo(() => {
     const areas = Array.from(new Set(pharmacies.map((p) => p.area).filter(Boolean)));
@@ -295,9 +299,13 @@ export const Pharmacies: React.FC<PharmaciesProps> = ({
           );
         })}
       </div>
+      {!filteredPharmacies.length && (
+        <p className="muted">
+          No active pharmacies are listed for {areaFilter === 'All' ? 'this location' : areaFilter}. Choose another area or update your delivery address.
+        </p>
+      )}
     </div>
   );
 };
 
 export default Pharmacies;
-

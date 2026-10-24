@@ -5,13 +5,13 @@
 - Separate React + TypeScript + Vite admin, pharmacy, customer, and delivery web portals.
 - NestJS REST API with Swagger at `/api/docs`, class validation, Helmet, throttling, JWT login and role guards.
 - PostgreSQL/Prisma normalized order, customer, pharmacy, estimates, delivery, WhatsApp event, tracking and audit models.
-- Order search and pagination; pharmacy assignment; itemized estimate creation with server-calculated totals; version and expiry checks on customer decisions; status history; delivery assignment; authorized location updates; hashed expiring tracking links.
+- Order search and pagination; customer selection of an active pharmacy (area filter defaults to the delivery address); itemized estimate creation with server-calculated totals; version and expiry checks on customer decisions; status history; automatic area-matched delivery offers with sequential 30-second accept windows and admin override; authorized location updates; hashed expiring tracking links.
 - Customer sessions are routed only to customer-authorized screens. Customers can create orders with medicines from the seeded catalog, choose an active pharmacy, and edit their saved phone/address; prescription uploads are limited to 5 MB PDF/JPG/PNG files.
 - Prescription bytes are stored in PostgreSQL and downloadable only by the owning customer, an administrator, or the assigned pharmacy.
 - The portal has a branded split-screen sign-in. Customers can self-register; administrators create pharmacy and delivery-partner records with business, license, contact, location, tax, and vehicle details. PAN, identity-document references, and driving-license references are encrypted with AES-256-GCM before database storage.
 - In-process mock webhook event handling. WhatsApp webhook verify-token handshake and HMAC SHA-256 request signature validation when live mode is selected.
 - Persisted per-admin notifications for customer orders, delivery dispatch/delivery exceptions, and explicit delivery-partner sign-out. The admin web polls for updates every 15 seconds; sign-out events require the partner to use the app's sign-out action.
-- Persistent delivery-partner notifications for dispatch and assignment changes, with partner-scoped read APIs and web/mobile polling.
+- Persistent delivery-partner notifications for dispatch and assignment changes, with partner-scoped read APIs; the delivery web portal polls for new offers every five seconds.
 - Serialized delivery assignment and availability changes, separate accepted/arrived/picked-up states, persisted delivery attempts, and reason-coded failed deliveries.
 - Delivery completion requires a server-verified 6-digit customer code. The API stores a salted hash and encrypted code, expires it after ten minutes, and limits verification to five attempts. Authenticated customer apps can retrieve the code while the order is out for delivery; the API does not send delivery codes over SMS or WhatsApp.
 - Damaged or missing packages require a partner-recorded return and pharmacy disposition before the API permits redispatch. Delivery partners cannot clear returned packages for resale or dispatch.
