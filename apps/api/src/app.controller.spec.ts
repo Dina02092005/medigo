@@ -13,13 +13,224 @@ describe('order transition rules',()=>{
  });
 });
 
+describe('admin password recovery',()=>{
+ it('keeps email recovery responses generic when the account is missing or email delivery fails',async()=>{
+  const db:any={user:{findFirst:jest.fn().mockResolvedValueOnce(null).mockResolvedValueOnce({id:'admin-1'})}};
+  const messaging:any={sendEmailOtp:jest.fn().mockRejectedValue(new Error('SMTP unavailable'))};
+  const controller=new AppController(db,{} as any,{} as any,{} as any,{} as any,messaging);
+  jest.spyOn((controller as any).logger,'error').mockImplementation(()=>undefined);
+
+  const missingAccount=await controller.sendAdminPasswordReset({email:'unknown@example.test'});
+  const deliveryFailure=await controller.sendAdminPasswordReset({email:'admin@example.test'});
+
+  expect(missingAccount).toEqual(deliveryFailure);
+  expect(messaging.sendEmailOtp).toHaveBeenCalledWith('admin@example.test','ADMIN_PASSWORD_RESET');
+ });
+
+ it('updates only an active admin password after consuming its email verification',async()=>{
+  const tx:any={
+   user:{findFirst:jest.fn().mockResolvedValue({id:'admin-1'}),update:jest.fn().mockResolvedValue({})},
+   auditLog:{create:jest.fn().mockResolvedValue({})}
+  };
+  const db:any={$transaction:jest.fn((callback:any)=>callback(tx))};
+  const messaging:any={consumeEmailVerification:jest.fn().mockResolvedValue(undefined)};
+  const controller=new AppController(db,{} as any,{} as any,{} as any,{} as any,messaging);
+
+  await expect(controller.completeAdminPasswordReset({
+   email:' ADMIN@EXAMPLE.TEST ',
+   verificationToken:'verified-reset-token',
+   password:'Admin-recovery-123'
+  })).resolves.toEqual({updated:true,message:'Admin password updated. Sign in with your new password.'});
+
+  expect(tx.user.findFirst).toHaveBeenCalledWith({where:{email:'admin@example.test',role:'ADMIN',active:true},select:{id:true}});
+  expect(messaging.consumeEmailVerification).toHaveBeenCalledWith('verified-reset-token','admin@example.test','ADMIN_PASSWORD_RESET',tx);
+  const update = tx.user.update.mock.calls[0][0];
+  expect(update.where).toEqual({id:'admin-1'});
+  expect(update.data.passwordHash).not.toBe('Admin-recovery-123');
+  expect(tx.auditLog.create).toHaveBeenCalledWith({data:{actorId:'admin-1',action:'ADMIN_PASSWORD_RESET',resourceType:'User',resourceId:'admin-1'}});
+ });
+});
+
 describe('delivery partner profile and availability',()=>{
- const profile={id:'partner-1',name:'Driver',phone:'+910000000000',area:'Adyar',vehicleType:'CYCLE',active:true,available:true,user:{email:'driver@example.test',active:true}};
- it('returns only the signed-in partner profile fields',async()=>{
+ const profile={id:'partner-1',name:'Driver',phone:'+910000000000',addressLine1:'1 Main Road',area:'Adyar',city:'Chennai',state:'Tamil Nadu',postalCode:'600001',vehicleType:'CYCLE',profilePhotoKey:null,profilePhotoUpdatedAt:null,active:true,available:true,user:{email:'driver@example.test',active:true}};
+ it('returns the signed-in partner profile and photo metadata without exposing sensitive identity details',async()=>{
   const db:any={deliveryPartner:{findUnique:jest.fn().mockResolvedValue(profile)}};
   const controller=new AppController(db,{} as any,{} as any,{} as any,{} as any,{} as any);
-  await expect(controller.deliveryProfile({user:{deliveryPartnerId:'partner-1'}})).resolves.toEqual({id:'partner-1',name:'Driver',phone:'+910000000000',email:'driver@example.test',area:'Adyar',vehicleType:'CYCLE',active:true,available:true});
-  expect(db.deliveryPartner.findUnique).toHaveBeenCalledWith({where:{id:'partner-1'},select:{id:true,name:true,phone:true,area:true,vehicleType:true,active:true,available:true,user:{select:{email:true,active:true}}}});
+  await expect(controller.deliveryProfile({user:{deliveryPartnerId:'partner-1'}})).resolves.toEqual({
+   id:'partner-1',name:'Driver',phone:'+910000000000',email:'driver@example.test',addressLine1:'1 Main Road',
+   area:'Adyar',city:'Chennai',state:'Tamil Nadu',postalCode:'600001',vehicleType:'CYCLE',
+   profilePhotoUrl:null,profilePhotoUpdatedAt:null,active:true,available:true
+  });
+  expect(db.deliveryPartner.findUnique).toHaveBeenCalledWith({where:{id:'partner-1'},select:{
+   id:true,name:true,phone:true,addressLine1:true,area:true,city:true,state:true,postalCode:true,vehicleType:true,
+   profilePhotoKey:true,profilePhotoUpdatedAt:true,active:true,available:true,user:{select:{email:true,active:true}}
+  }  });
+ });
+
+ describe('delivery partner registration and profile updates',()=>{
+  it('does not allow the generic signup contract to create incomplete delivery applications',async()=>{
+   const controller=new AppController({} as any,{} as any,{} as any,{} as any,{} as any,{} as any);
+   await expect(controller.signup({role:'DELIVERY'} as any)).rejects.toThrow('complete delivery registration form');
+  });
+  it('requires a driving licence for E-bike and Two-wheeler applications only',async()=>{
+   const controller=new AppController({} as any,{} as any,{} as any,{} as any,{} as any,{} as any);
+   await expect(controller.registerDeliveryPartner({
+    email:'driver@example.test',password:'secure-pass-123',name:'Driver Name',phone:'+919876543210',
+    addressLine1:'1 Main Road',area:'Adyar',city:'Chennai',state:'Tamil Nadu',postalCode:'600001',
+    vehicleType:'E_BIKE',panNumber:'ABCDE1234F',identityDocumentType:'AADHAAR',identityDocumentRef:'123456789012',
+    ageConfirmed:true,emailVerificationToken:'verified-email-token-123456'
+   } as any)).rejects.toThrow('A driving licence is required');
+  });
+  it('rejects local-only email domains before attempting OTP delivery',async()=>{
+   const messaging={sendEmailOtp:jest.fn()};
+   const controller=new AppController({} as any,{} as any,{} as any,{} as any,{} as any,messaging as any);
+   await expect(controller.sendRegistrationOtp({email:'delivery@medigo.local'} as any)).rejects.toThrow('cannot receive verification messages');
+   expect(messaging.sendEmailOtp).not.toHaveBeenCalled();
+  });
+  it('rejects self-registration when the phone is already on a pending delivery application',async()=>{
+   const db:any={
+    user:{findUnique:jest.fn().mockResolvedValue(null)},
+    deliveryPartner:{findUnique:jest.fn().mockResolvedValue(null)},
+    registrationApplication:{findFirst:jest.fn().mockResolvedValue({id:'existing-application'})}
+   };
+   const controller=new AppController(db,{} as any,{} as any,{} as any,{} as any,{} as any);
+   await expect(controller.registerDeliveryPartner({
+    email:'new-driver@example.test',password:'secure-pass-123',name:'Driver Name',phone:'9876543210',
+    addressLine1:'1 Main Road',area:'Adyar',city:'Chennai',state:'Tamil Nadu',postalCode:'600001',
+    vehicleType:'CYCLE',panNumber:'ABCDE1234F',identityDocumentType:'AADHAAR',identityDocumentRef:'123456789012',
+    ageConfirmed:true,emailVerificationToken:'verified-email-token-123456'
+   } as any)).rejects.toThrow('already awaiting approval');
+   expect(db.registrationApplication.findFirst).toHaveBeenCalledWith({where:{role:'DELIVERY',status:'PENDING',phone:'+919876543210'},select:{id:true}});
+  });
+  it('stores every delivery registration field for the pending approval flow',async()=>{
+   const tx:any={
+    user:{create:jest.fn().mockResolvedValue({id:'user-1'})},
+    registrationApplication:{create:jest.fn().mockResolvedValue({id:'application-1'})},
+    auditLog:{create:jest.fn().mockResolvedValue({})}
+   };
+   const db:any={
+    user:{findUnique:jest.fn().mockResolvedValue(null)},
+    deliveryPartner:{findUnique:jest.fn().mockResolvedValue(null)},
+    registrationApplication:{findFirst:jest.fn().mockResolvedValue(null)},
+    $transaction:jest.fn((callback:any)=>callback(tx))
+   };
+   const messaging:any={consumeEmailVerification:jest.fn().mockResolvedValue(undefined)};
+   const onboarding:any={encrypt:jest.fn((value:string)=>`encrypted:${value}`)};
+   const controller=new AppController(db,{} as any,{} as any,{} as any,onboarding,messaging);
+   const result=await controller.registerDeliveryPartner({
+    email:'driver@example.test',password:'secure-pass-123',name:'Driver Name',phone:'9876543210',
+    addressLine1:'1 Main Road',area:'Adyar',city:'Chennai',state:'Tamil Nadu',postalCode:'600001',
+    vehicleType:'TWO_WHEELER',panNumber:'abcde1234f',identityDocumentType:'AADHAAR',
+    identityDocumentRef:'123456789012',drivingLicenseRef:'DL-12345678',ageConfirmed:true,
+    emailVerificationToken:'verified-email-token-123456'
+   } as any);
+   expect(result).toMatchObject({pendingApproval:true});
+   expect(db.user.findUnique).toHaveBeenCalledWith({where:{email:'driver@example.test'},select:{id:true}});
+   expect(messaging.consumeEmailVerification).toHaveBeenCalledWith('verified-email-token-123456','driver@example.test','PUBLIC_REGISTRATION',tx);
+   expect(tx.registrationApplication.create).toHaveBeenCalledWith({data:expect.objectContaining({
+    userId:'user-1',role:'DELIVERY',name:'Driver Name',phone:'+919876543210',addressLine1:'1 Main Road',
+    area:'Adyar',city:'Chennai',state:'Tamil Nadu',postalCode:'600001',vehicleType:'TWO_WHEELER',
+    identityDocumentType:'AADHAAR',identityDocumentRefEncrypted:'encrypted:123456789012',
+    panNumberEncrypted:'encrypted:ABCDE1234F',drivingLicenseRefEncrypted:'encrypted:DL-12345678',ageConfirmed:true
+   })});
+   expect(tx.user.create.mock.calls[0][0].data).toMatchObject({email:'driver@example.test',role:'DELIVERY',active:false});
+  });
+  it('prevents admins from creating a profile for an already-pending delivery application',async()=>{
+   const db:any={
+    deliveryPartner:{findUnique:jest.fn().mockResolvedValue(null)},
+    registrationApplication:{findFirst:jest.fn().mockResolvedValue({id:'application-1'})}
+   };
+   const controller=new AppController(db,{} as any,{} as any,{} as any,{} as any,{} as any);
+   await expect(controller.createPartner({
+    name:'Driver Name',phone:'9876543210',contactEmail:'driver@example.test',
+    addressLine1:'1 Main Road',area:'Adyar',city:'Chennai',state:'Tamil Nadu',postalCode:'600001',
+    identityDocumentType:'AADHAAR',identityDocumentRef:'123456789012',panNumber:'ABCDE1234F',
+    ageConfirmed:true,vehicleType:'CYCLE',emailVerificationToken:'verified-email-token-123456'
+   } as any,{user:{sub:'admin-1'}})).rejects.toThrow('pending delivery application');
+   expect(db.registrationApplication.findFirst).toHaveBeenCalledWith({where:{
+    role:'DELIVERY',status:'PENDING',
+    OR:[{phone:'+919876543210'},{user:{is:{email:'driver@example.test'}}}]
+   },select:{id:true}});
+  });
+  it('moves the complete pending application into the partner profile when approved',async()=>{
+   const application={
+    id:'application-1',userId:'user-1',role:'DELIVERY',name:'Driver Name',phone:'+919876543210',
+    addressLine1:'1 Main Road',area:'Adyar',city:'Chennai',state:'Tamil Nadu',postalCode:'600001',
+    vehicleType:'TWO_WHEELER',identityDocumentType:'AADHAAR',identityDocumentRefEncrypted:'encrypted:id',
+    panNumberEncrypted:'encrypted:pan',drivingLicenseRefEncrypted:'encrypted:licence',ageConfirmed:true,
+    status:'PENDING',user:{id:'user-1',email:'driver@example.test'}
+   };
+   const tx:any={
+    registrationApplication:{updateMany:jest.fn().mockResolvedValue({count:1}),findUnique:jest.fn().mockResolvedValue(application)},
+    deliveryPartner:{create:jest.fn().mockResolvedValue({id:'partner-1'})},
+    user:{update:jest.fn().mockResolvedValue({})},
+    auditLog:{create:jest.fn().mockResolvedValue({})}
+   };
+   const db:any={registrationApplication:{findUnique:jest.fn().mockResolvedValue(application)},$transaction:jest.fn((callback:any)=>callback(tx))};
+   const messaging:any={sendRegistrationApproved:jest.fn().mockResolvedValue({sent:true})};
+   const controller=new AppController(db,{} as any,{} as any,{} as any,{} as any,messaging);
+   await controller.reviewRegistration('application-1','approve',{user:{sub:'admin-1'}});
+   expect(tx.deliveryPartner.create).toHaveBeenCalledWith({data:{
+    name:'Driver Name',phone:'+919876543210',contactEmail:'driver@example.test',
+    addressLine1:'1 Main Road',area:'Adyar',city:'Chennai',state:'Tamil Nadu',postalCode:'600001',
+    identityDocumentType:'AADHAAR',identityDocumentRefEncrypted:'encrypted:id',panNumberEncrypted:'encrypted:pan',
+    drivingLicenseRefEncrypted:'encrypted:licence',ageConfirmed:true,vehicleType:'TWO_WHEELER'
+   }});
+   expect(tx.user.update).toHaveBeenCalledWith({where:{id:'user-1'},data:{deliveryPartnerId:'partner-1',active:true}});
+  });
+  it('updates only editable delivery profile fields and keeps email outside the update contract',async()=>{
+   const current={id:'partner-1',phone:'+919876543210',drivingLicenseRefEncrypted:null,active:true};
+   const saved={id:'partner-1',name:'Updated Driver',phone:'+919876543210',addressLine1:'1 Main Road',area:'Adyar',city:'Madurai',state:'Tamil Nadu',postalCode:'600001',vehicleType:'CYCLE',profilePhotoKey:null,profilePhotoUpdatedAt:null,active:true,available:false,user:{email:'driver@example.test',active:true}};
+   const tx:any={deliveryPartner:{update:jest.fn().mockResolvedValue({})},auditLog:{create:jest.fn().mockResolvedValue({})}};
+   const db:any={$transaction:jest.fn((callback:any)=>callback(tx)),deliveryPartner:{findUnique:jest.fn().mockResolvedValueOnce(current).mockResolvedValueOnce(saved)}};
+   const controller=new AppController(db,{} as any,{} as any,{} as any,{} as any,{} as any);
+   await expect(controller.updateDeliveryProfile({name:'Updated Driver',city:'Madurai'},{user:{sub:'user-1',deliveryPartnerId:'partner-1'}})).resolves.toMatchObject({name:'Updated Driver',email:'driver@example.test'});
+   expect(tx.deliveryPartner.update).toHaveBeenCalledWith({where:{id:'partner-1'},data:{name:'Updated Driver',city:'Madurai'}});
+  });
+  it('validates profile image bytes, replaces the stored image, and supports authenticated removal',async()=>{
+   const storage:any={write:jest.fn().mockResolvedValue(undefined),read:jest.fn(),remove:jest.fn().mockResolvedValue(undefined)};
+   const tx:any={deliveryPartner:{update:jest.fn().mockResolvedValue({id:'partner-1'})},auditLog:{create:jest.fn().mockResolvedValue({})}};
+   const db:any={
+    deliveryPartner:{findUnique:jest.fn().mockResolvedValue({profilePhotoKey:'old-photo-key',active:true})},
+    $transaction:jest.fn((callback:any)=>callback(tx))
+   };
+   const controller=new AppController(db,{} as any,{} as any,storage,{} as any,{} as any);
+   const uploaded=await controller.uploadDeliveryProfilePhoto({buffer:Buffer.from([0xff,0xd8,0xff,0x00]),mimetype:'image/jpeg',originalname:'driver.jpg',size:4},{user:{sub:'user-1',deliveryPartnerId:'partner-1'}});
+   expect(uploaded).toMatchObject({id:'partner-1',profilePhotoUrl:'/delivery/profile/photo'});
+   expect(storage.write).toHaveBeenCalledWith(expect.stringMatching(/^[a-f0-9]{32}$/),Buffer.from([0xff,0xd8,0xff,0x00]));
+   expect(storage.remove).toHaveBeenCalledWith('old-photo-key');
+   expect(tx.deliveryPartner.update).toHaveBeenCalledWith({where:{id:'partner-1'},data:{profilePhotoKey:expect.any(String),profilePhotoUpdatedAt:expect.any(Date)},select:{id:true}});
+   db.deliveryPartner.findUnique.mockResolvedValue({profilePhotoKey:'saved-photo-key',active:true});
+   await expect(controller.removeDeliveryProfilePhoto({user:{sub:'user-1',deliveryPartnerId:'partner-1'}})).resolves.toEqual({removed:true});
+   expect(storage.remove).toHaveBeenLastCalledWith('saved-photo-key');
+  });
+  it('serves the same persisted profile-photo URL after a new authenticated profile read',async()=>{
+   const photoDate=new Date('2026-10-24T06:00:00.000Z');
+   const savedProfile={...profile,profilePhotoKey:'persisted-photo-key',profilePhotoUpdatedAt:photoDate};
+   const db:any={deliveryPartner:{findUnique:jest.fn().mockResolvedValue(savedProfile)}};
+   const controller=new AppController(db,{} as any,{} as any,{} as any,{} as any,{} as any);
+   await expect(controller.deliveryProfile({user:{deliveryPartnerId:'partner-1'}})).resolves.toMatchObject({
+    profilePhotoUrl:'/delivery/profile/photo',profilePhotoUpdatedAt:photoDate
+   });
+  });
+  it('submits a delivery support request and records the audit event',async()=>{
+   const ticket={id:'ticket-1',partnerId:'partner-1',category:'VEHICLE_ISSUE',message:'My delivery bike needs service.'};
+   const db:any={
+    deliveryPartnerSupportTicket:{create:jest.fn().mockResolvedValue(ticket)},
+    auditLog:{create:jest.fn().mockResolvedValue({})}
+   };
+   const controller=new AppController(db,{} as any,{} as any,{} as any,{} as any,{} as any);
+   await expect(controller.createDeliverySupportTicket(
+    {category:'VEHICLE_ISSUE',message:' My delivery bike needs service. '},
+    {user:{sub:'user-1',deliveryPartnerId:'partner-1'}}
+   )).resolves.toEqual(ticket);
+   expect(db.deliveryPartnerSupportTicket.create).toHaveBeenCalledWith({data:{
+    partnerId:'partner-1',category:'VEHICLE_ISSUE',message:'My delivery bike needs service.',resourceType:null,resourceId:null
+   }});
+   expect(db.auditLog.create).toHaveBeenCalledWith({data:{
+    actorId:'user-1',action:'DELIVERY_SUPPORT_CREATE',resourceType:'DeliveryPartnerSupportTicket',resourceId:'ticket-1'
+   }});
+  });
  });
  it('rejects a missing or inactive partner profile',async()=>{
   const db:any={deliveryPartner:{findUnique:jest.fn().mockResolvedValue(null)}};
