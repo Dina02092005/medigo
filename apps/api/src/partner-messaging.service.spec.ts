@@ -131,4 +131,139 @@ describe('partner email verification', () => {
       });
     }
   });
+
+  it('stores the OTP and logs it in development when SMTP is unconfigured', async () => {
+    const db = { $executeRaw: jest.fn().mockResolvedValue(1) };
+    const jwt = {};
+    const environment = {
+      NODE_ENV: process.env.NODE_ENV,
+      SMTP_HOST: process.env.SMTP_HOST,
+      SMTP_PORT: process.env.SMTP_PORT,
+      SMTP_USER: process.env.SMTP_USER,
+      SMTP_PASSWORD: process.env.SMTP_PASSWORD,
+      SMTP_FROM: process.env.SMTP_FROM,
+    };
+    process.env.NODE_ENV = 'development';
+    delete process.env.SMTP_HOST;
+    delete process.env.SMTP_PORT;
+    delete process.env.SMTP_USER;
+    delete process.env.SMTP_PASSWORD;
+    delete process.env.SMTP_FROM;
+    const service = new PartnerMessagingService(db as any, jwt as any);
+
+    try {
+      await expect(service.sendEmailOtp(email, 'PUBLIC_REGISTRATION')).resolves.toBeUndefined();
+      expect(db.$executeRaw).toHaveBeenCalledTimes(2);
+    } finally {
+      Object.entries(environment).forEach(([key, value]) => {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      });
+    }
+  });
+
+  it('rejects sending OTP when SMTP is unconfigured in production', async () => {
+    const db = { $executeRaw: jest.fn().mockResolvedValue(1) };
+    const jwt = {};
+    const environment = {
+      NODE_ENV: process.env.NODE_ENV,
+      SMTP_HOST: process.env.SMTP_HOST,
+      SMTP_PORT: process.env.SMTP_PORT,
+      SMTP_USER: process.env.SMTP_USER,
+      SMTP_PASSWORD: process.env.SMTP_PASSWORD,
+      SMTP_FROM: process.env.SMTP_FROM,
+    };
+    process.env.NODE_ENV = 'production';
+    delete process.env.SMTP_HOST;
+    delete process.env.SMTP_PORT;
+    delete process.env.SMTP_USER;
+    delete process.env.SMTP_PASSWORD;
+    delete process.env.SMTP_FROM;
+    const service = new PartnerMessagingService(db as any, jwt as any);
+
+    try {
+      await expect(service.sendEmailOtp(email, 'PUBLIC_REGISTRATION')).rejects.toThrow(
+        'SMTP service is not configured',
+      );
+      // It deletes prior, inserts, then deletes because unconfigured in production
+      expect(db.$executeRaw).toHaveBeenCalledTimes(3);
+    } finally {
+      Object.entries(environment).forEach(([key, value]) => {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      });
+    }
+  });
+
+  it('preserves the OTP and logs a warning if SMTP fails in development', async () => {
+    const db = { $executeRaw: jest.fn().mockResolvedValue(1) };
+    const jwt = {};
+    const sendMail = jest.fn().mockRejectedValue(new Error('Connection timed out'));
+    const transportMock = jest.mocked(nodemailer.createTransport);
+    transportMock.mockReturnValue({ sendMail } as never);
+    const environment = {
+      NODE_ENV: process.env.NODE_ENV,
+      SMTP_HOST: process.env.SMTP_HOST,
+      SMTP_PORT: process.env.SMTP_PORT,
+      SMTP_USER: process.env.SMTP_USER,
+      SMTP_PASSWORD: process.env.SMTP_PASSWORD,
+      SMTP_FROM: process.env.SMTP_FROM,
+    };
+    process.env.NODE_ENV = 'development';
+    process.env.SMTP_HOST = 'smtp.gmail.com';
+    process.env.SMTP_PORT = '587';
+    process.env.SMTP_USER = 'sender@example.test';
+    process.env.SMTP_PASSWORD = 'password';
+    process.env.SMTP_FROM = 'sender@example.test';
+    const service = new PartnerMessagingService(db as any, jwt as any);
+
+    try {
+      await expect(service.sendEmailOtp(email, 'PUBLIC_REGISTRATION')).resolves.toBeUndefined();
+      // Should NOT delete the OTP in dev
+      expect(db.$executeRaw).toHaveBeenCalledTimes(2);
+    } finally {
+      transportMock.mockReset();
+      Object.entries(environment).forEach(([key, value]) => {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      });
+    }
+  });
+
+  it('deletes OTP and throws ServiceUnavailableException if SMTP fails in production', async () => {
+    const db = { $executeRaw: jest.fn().mockResolvedValue(1) };
+    const jwt = {};
+    const sendMail = jest.fn().mockRejectedValue(new Error('Connection timed out'));
+    const transportMock = jest.mocked(nodemailer.createTransport);
+    transportMock.mockReturnValue({ sendMail } as never);
+    const environment = {
+      NODE_ENV: process.env.NODE_ENV,
+      SMTP_HOST: process.env.SMTP_HOST,
+      SMTP_PORT: process.env.SMTP_PORT,
+      SMTP_USER: process.env.SMTP_USER,
+      SMTP_PASSWORD: process.env.SMTP_PASSWORD,
+      SMTP_FROM: process.env.SMTP_FROM,
+    };
+    process.env.NODE_ENV = 'production';
+    process.env.SMTP_HOST = 'smtp.gmail.com';
+    process.env.SMTP_PORT = '587';
+    process.env.SMTP_USER = 'sender@example.test';
+    process.env.SMTP_PASSWORD = 'password';
+    process.env.SMTP_FROM = 'sender@example.test';
+    const service = new PartnerMessagingService(db as any, jwt as any);
+
+    try {
+      await expect(service.sendEmailOtp(email, 'PUBLIC_REGISTRATION')).rejects.toThrow(
+        'Email delivery is temporarily unavailable',
+      );
+      // Deletes prior, inserts, then cleans up failure
+      expect(db.$executeRaw).toHaveBeenCalledTimes(3);
+    } finally {
+      transportMock.mockReset();
+      Object.entries(environment).forEach(([key, value]) => {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      });
+    }
+  });
 });
