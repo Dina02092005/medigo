@@ -55,9 +55,10 @@ type Profile = {
   profilePhotoUpdatedAt?: string | null;
   active: boolean;
   available: boolean;
+  registrationRequired?: boolean;
 };
 type DeliveryNotification = { id: string; type: string; title: string; message: string; readAt?: string | null; resourceType?: string | null; resourceId?: string | null; createdAt: string };
-type Session = { accessToken: string; user: { role: string; email: string } };
+type Session = { accessToken: string; user: { role: string; email: string; registrationRequired?: boolean; registration?: { name: string; phone: string } } };
 type Tab = 'home' | 'deliveries' | 'history' | 'earnings' | 'support' | 'notifications' | 'profile';
 type SupportTicket = { id: string; category: string; message: string; status: string; response?: string | null; createdAt: string; resourceId?: string | null };
 type PayoutRecord = { id: string; payoutReference: string; amount: number; currency: string; status: string; settlementReference?: string | null; paidAt?: string | null; createdAt: string };
@@ -93,6 +94,28 @@ const dateTime = (value: unknown) => {
 const list = <T,>(value: unknown): T[] => Array.isArray(value) ? value as T[] : [];
 const initials = (name?: string) => name?.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase() || 'D';
 type ProfilePhotoSelection = { uri: string; mimeType: string; fileName: string; fileSize: number };
+type RegistrationDocumentSelection = ProfilePhotoSelection;
+function RegistrationDocumentCard({ title, helper, selection, error, onPress }: {
+  title: string;
+  helper: string;
+  selection: RegistrationDocumentSelection | null;
+  error: string;
+  onPress: () => void;
+}) {
+  return <View style={styles.documentField}>
+    <Pressable accessibilityRole="button" accessibilityLabel={`${selection ? 'Replace' : 'Upload'} ${title}`} onPress={onPress} style={[styles.documentCard, selection && styles.documentCardSelected]}>
+      {selection
+        ? <Image source={{ uri: selection.uri }} style={styles.documentPreview} resizeMode="cover" />
+        : <View style={styles.documentIcon}><Text style={styles.documentIconText}>＋</Text></View>}
+      <View style={styles.documentCopy}>
+        <Text numberOfLines={1} style={styles.documentTitle}>{selection ? selection.fileName : title}</Text>
+        <Text style={styles.documentHelper}>{selection ? 'Photo ready · tap to replace' : helper}</Text>
+      </View>
+      <Text style={styles.documentAction}>{selection ? 'Replace' : 'Add photo'}</Text>
+    </Pressable>
+    {error ? <Text style={styles.fieldError}>{error}</Text> : null}
+  </View>;
+}
 
 export default function App() { return <QueryClientProvider client={queryClient}><DeliveryApp /></QueryClientProvider>; }
 
@@ -100,6 +123,8 @@ function DeliveryApp() {
   const cache = useQueryClient();
   const [splash, setSplash] = useState(true);
   const [token, setToken] = useState('');
+  const [registrationSetup, setRegistrationSetup] = useState(false);
+  const [registrationSubmitted, setRegistrationSubmitted] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -111,11 +136,14 @@ function DeliveryApp() {
     addressLine1: '', area: '', city: '', state: '', postalCode: '', vehicleType: '',
     panNumber: '', identityDocumentType: '', identityDocumentRef: '', drivingLicenseRef: '', ageConfirmed: false,
   });
+  const [registrationDocuments, setRegistrationDocuments] = useState<{ identity: RegistrationDocumentSelection | null; pan: RegistrationDocumentSelection | null; drivingLicense: RegistrationDocumentSelection | null }>({
+    identity: null, pan: null, drivingLicense: null,
+  });
   const [registrationOtp, setRegistrationOtp] = useState('');
   const [registrationEmailSent, setRegistrationEmailSent] = useState('');
   const [emailVerificationToken, setEmailVerificationToken] = useState('');
   const [profileDraft, setProfileDraft] = useState({
-    name: '', phone: '', addressLine1: '', area: '', city: '', state: '', postalCode: '', vehicleType: 'CYCLE' as VehicleType,
+    name: '', phone: '', addressLine1: '', area: '', city: '', state: '', postalCode: '', vehicleType: 'E_BIKE' as VehicleType,
   });
   const [selectedProfilePhoto, setSelectedProfilePhoto] = useState<ProfilePhotoSelection | null>(null);
   const [error, setError] = useState('');
@@ -158,26 +186,48 @@ function DeliveryApp() {
       Animated.timing(introBounce, { toValue: 0, duration: 160, easing: Easing.in(Easing.quad), useNativeDriver: true }),
       Animated.timing(brandOpacity, { toValue: 1, duration: 250, useNativeDriver: true }),
     ]).start();
-    void SecureStore.getItemAsync('medigo-token').then((stored) => {
+    void Promise.all([SecureStore.getItemAsync('medigo-token'), SecureStore.getItemAsync('medigo-registration-setup')]).then(([stored, setup]) => {
       if (stored) setToken(stored);
+      setRegistrationSetup(!!stored && setup === 'true');
       setTimeout(() => {
         Animated.timing(splashOpacity, { toValue: 0, duration: 220, useNativeDriver: true }).start(() => setSplash(false));
       }, 1450);
     });
   }, []);
 
-  const ordersQuery = useQuery({ queryKey: ['delivery-orders', token], queryFn: () => api<{ data?: unknown }>('/orders', token).then((res) => list<Order>(res.data)), enabled: !!token });
+  const ordersQuery = useQuery({ queryKey: ['delivery-orders', token], queryFn: () => api<{ data?: unknown }>('/orders', token).then((res) => list<Order>(res.data)), enabled: !!token && !registrationSetup });
   const profileQuery = useQuery({ queryKey: ['delivery-profile', token], queryFn: () => api<Profile>('/delivery/profile', token), enabled: !!token });
-  const notificationsQuery = useQuery({ queryKey: ['delivery-notifications', token], queryFn: () => api<{ data: DeliveryNotification[]; unreadCount: number }>('/delivery/notifications', token), enabled: !!token, refetchInterval: tab === 'notifications' ? 30_000 : false });
-  const supportQuery = useQuery({ queryKey: ['delivery-support', token], queryFn: () => api<unknown>('/delivery/support', token).then((res) => list<SupportTicket>(Array.isArray(res) ? res : (res as { data?: unknown })?.data)), enabled: !!token && tab === 'support' });
-  const earningsQuery = useQuery({ queryKey: ['delivery-earnings', token], queryFn: () => api<EarningsStatus>('/delivery/earnings', token), enabled: !!token && tab === 'earnings' });
+  const notificationsQuery = useQuery({ queryKey: ['delivery-notifications', token], queryFn: () => api<{ data: DeliveryNotification[]; unreadCount: number }>('/delivery/notifications', token), enabled: !!token && !registrationSetup, refetchInterval: tab === 'notifications' ? 30_000 : false });
+  const supportQuery = useQuery({ queryKey: ['delivery-support', token], queryFn: () => api<unknown>('/delivery/support', token).then((res) => list<SupportTicket>(Array.isArray(res) ? res : (res as { data?: unknown })?.data)), enabled: !!token && !registrationSetup && tab === 'support' });
+  const earningsQuery = useQuery({ queryKey: ['delivery-earnings', token], queryFn: () => api<EarningsStatus>('/delivery/earnings', token), enabled: !!token && !registrationSetup && tab === 'earnings' });
   const profile = profileQuery.data;
+  useEffect(() => {
+    if (!registrationSetup || !profile?.registrationRequired) return;
+    setName(profile.name || '');
+    setPhone(profile.phone || '');
+    setRegistration((current) => ({
+      ...current,
+      addressLine1: profile.addressLine1 || '',
+      area: profile.area || '',
+      city: profile.city || '',
+      state: profile.state || '',
+      postalCode: profile.postalCode || '',
+      vehicleType: profile.vehicleType || '',
+    }));
+  }, [registrationSetup, profile?.id, profile?.registrationRequired, profile?.addressLine1, profile?.area, profile?.city, profile?.state, profile?.postalCode, profile?.vehicleType]);
+
+  useEffect(() => {
+    if (registrationSetup) {
+      setTab('profile');
+      setSelectedOrderId('');
+    }
+  }, [registrationSetup]);
   useEffect(() => {
     if (!profile) return;
     setProfileDraft({
       name: profile.name || '', phone: profile.phone || '', addressLine1: profile.addressLine1 || '',
       area: profile.area || '', city: profile.city || '', state: profile.state || '',
-      postalCode: profile.postalCode || '', vehicleType: profile.vehicleType || 'CYCLE',
+      postalCode: profile.postalCode || '', vehicleType: profile.vehicleType === 'CYCLE' ? 'CYCLE' : profile.vehicleType === 'TWO_WHEELER' ? 'TWO_WHEELER' : 'E_BIKE',
     });
   }, [profile?.id, profile?.name, profile?.phone, profile?.addressLine1, profile?.area, profile?.city, profile?.state, profile?.postalCode, profile?.vehicleType]);
   useEffect(() => { setProfilePhotoLoadFailed(false); }, [selectedProfilePhoto?.uri, profile?.profilePhotoUrl, profile?.profilePhotoUpdatedAt]);
@@ -213,11 +263,17 @@ function DeliveryApp() {
     panNumber: /^[A-Z]{5}[0-9]{4}[A-Z]$/i.test(registration.panNumber.trim()) ? '' : 'Enter a valid PAN number.',
     identityDocumentType: registration.identityDocumentType ? '' : 'Choose an identity document type.',
     identityDocumentRef: /^[A-Z0-9/-]{5,24}$/i.test(registration.identityDocumentRef.trim()) ? '' : 'Enter a valid document number.',
-    drivingLicenseRef: registration.vehicleType === 'CYCLE' || (registration.vehicleType && /^[A-Z0-9-]{8,20}$/i.test(registration.drivingLicenseRef.trim())) ? '' : 'A valid driving-licence number is required for this vehicle.',
+    drivingLicenseRef: /^[A-Z0-9-]{8,20}$/i.test(registration.drivingLicenseRef.trim()) ? '' : 'Enter a valid driving-licence number.',
+    identityDocumentFile: registrationDocuments.identity ? '' : 'Upload a clear photo of this identity document.',
+    panDocumentFile: registrationDocuments.pan ? '' : 'Upload a clear photo of the PAN card.',
+    drivingLicenseFile: registrationDocuments.drivingLicense ? '' : 'Upload a clear photo of the driving licence.',
     ageConfirmed: registration.ageConfirmed ? '' : 'Confirm that you are at least 18 years old.',
-    verification: emailVerificationToken && registrationEmailSent === normalizedEmail ? '' : 'Verify your email address to submit.',
+    verification: emailVerificationToken && registrationEmailSent === normalizedEmail ? '' : 'Verify your email address to create your account.',
   };
-  const registrationValid = Object.values(registrationErrors).every((message) => !message);
+  const personalDetailsValid = ['name', 'phone', 'email', 'password', 'confirmPassword', 'verification']
+    .every((field) => !registrationErrors[field as keyof typeof registrationErrors]);
+  const completionDetailsValid = ['addressLine1', 'area', 'city', 'state', 'postalCode', 'vehicleType', 'panNumber', 'identityDocumentType', 'identityDocumentRef', 'drivingLicenseRef', 'identityDocumentFile', 'panDocumentFile', 'drivingLicenseFile', 'ageConfirmed']
+    .every((field) => !registrationErrors[field as keyof typeof registrationErrors]);
   const profileErrors = {
     name: profileDraft.name.trim().length >= 2 ? '' : 'Enter your full name.',
     phone: /^\+?[0-9 ()-]{7,20}$/.test(profileDraft.phone.trim()) && profileDraft.phone.replace(/\D/g, '').length >= 8 ? '' : 'Enter a valid phone number.',
@@ -252,7 +308,7 @@ function DeliveryApp() {
     try {
       const result = await api<{ verificationToken: string }>('/auth/email-verification/verify', '', { method: 'POST', body: JSON.stringify({ email: registrationEmailSent, otp: registrationOtp }) });
       setEmailVerificationToken(result.verificationToken);
-      setNotice('Email verified. Complete the form to submit your application.');
+      setNotice('Email verified. Create your account, then complete your delivery details after signing in.');
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not verify the code.'); }
     finally { setAuthBusy(false); }
   }
@@ -263,18 +319,15 @@ function DeliveryApp() {
     setError('');
     try {
       if (authMode === 'register') {
-        if (!registrationValid) { setError('Complete all required fields and verify your email before submitting.'); return; }
+        if (!personalDetailsValid) { setError('Complete your personal details and verify your email before creating your account.'); return; }
         const result = await api<{ message?: string }>('/delivery/registration', '', {
           method: 'POST',
           body: JSON.stringify({
             email: normalizedEmail, password, name: name.trim(), phone: phone.trim(),
-            ...registration, panNumber: registration.panNumber.trim().toUpperCase(),
-            identityDocumentRef: registration.identityDocumentRef.trim().toUpperCase(),
-            drivingLicenseRef: registration.drivingLicenseRef.trim().toUpperCase() || undefined,
             emailVerificationToken,
           }),
         });
-        setNotice(result.message || 'Application pending approval. We will notify you when it has been reviewed.');
+        setNotice(result.message || 'Your account is ready. Sign in to complete your delivery and identity details.');
         setAuthMode('login');
         setPassword('');
         setConfirmPassword('');
@@ -285,6 +338,19 @@ function DeliveryApp() {
       const response = await api<Session>('/auth/login', '', { method: 'POST', body: JSON.stringify({ email: email.trim().toLowerCase(), password }) });
       if (response.user.role !== 'DELIVERY') throw new Error('Use your approved delivery partner account to sign in.');
       await SecureStore.setItemAsync('medigo-token', response.accessToken);
+      if (response.user.registrationRequired) {
+        await SecureStore.setItemAsync('medigo-registration-setup', 'true');
+        setRegistrationSetup(true);
+        setTab('profile');
+        setName(response.user.registration?.name || '');
+        setPhone(response.user.registration?.phone || '');
+        setToken(response.accessToken);
+        setPassword('');
+        setNotice('');
+        return;
+      }
+      await SecureStore.deleteItemAsync('medigo-registration-setup');
+      setRegistrationSetup(false);
       setToken(response.accessToken);
       setPassword('');
       setNotice('');
@@ -292,10 +358,86 @@ function DeliveryApp() {
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Sign in failed'); }
     finally { setAuthBusy(false); }
   }
+  async function completeRegistration() {
+    if (!token || authBusy) return;
+    if (!completionDetailsValid) {
+      setError('Complete all required address, vehicle, and identity details before submitting.');
+      return;
+    }
+    setAuthBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const documents = [
+        ['identity', registrationDocuments.identity],
+        ['pan', registrationDocuments.pan],
+        ['driving-license', registrationDocuments.drivingLicense],
+      ] as const;
+      for (const [documentType, selection] of documents) {
+        if (!selection) throw new Error('Upload the identity document, PAN card, and driving licence before submitting.');
+        const form = new FormData();
+        form.append('document', {
+          uri: selection.uri,
+          name: selection.fileName,
+          type: selection.mimeType,
+        } as unknown as Blob);
+        await api(`/delivery/registration/documents/${documentType}`, token, { method: 'POST', body: form });
+      }
+      const result = await api<{ message?: string }>('/delivery/registration/complete', token, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          ...registration,
+          panNumber: registration.panNumber.trim().toUpperCase(),
+          identityDocumentRef: registration.identityDocumentRef.trim().toUpperCase(),
+          drivingLicenseRef: registration.drivingLicenseRef.trim().toUpperCase() || undefined,
+        }),
+      });
+      setRegistrationSubmitted(true);
+      await cache.invalidateQueries({ queryKey: ['delivery-profile', token] });
+      setRegistrationDocuments({ identity: null, pan: null, drivingLicense: null });
+      setNotice(result.message || 'Your application is complete and pending approval.');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not submit your delivery details.');
+    } finally {
+      setAuthBusy(false);
+    }
+  }
+  async function selectRegistrationDocument(field: keyof typeof registrationDocuments, source: 'camera' | 'library') {
+    setError('');
+    try {
+      const result = source === 'camera'
+        ? await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.9 })
+        : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: false, quality: 0.9 });
+      if (result.canceled) return;
+      const asset = result.assets[0];
+      const extensionMime = asset.fileName?.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg';
+      const mimeType = asset.mimeType || extensionMime;
+      if (!['image/jpeg', 'image/png'].includes(mimeType)) throw new Error('Choose a JPG or PNG photo of the document.');
+      if ((asset.fileSize || 0) > 5 * 1024 * 1024) throw new Error('Each document photo must be 5 MB or smaller.');
+      setRegistrationDocuments((current) => ({
+        ...current,
+        [field]: {
+          uri: asset.uri,
+          mimeType,
+          fileName: asset.fileName || `${field}.${mimeType === 'image/png' ? 'png' : 'jpg'}`,
+          fileSize: asset.fileSize || 0,
+        },
+      }));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not select the document photo.');
+    }
+  }
+  function chooseRegistrationDocument(field: keyof typeof registrationDocuments) {
+    Alert.alert('Add document photo', 'Take a clear photo now or choose one from your gallery.', [
+      { text: 'Take photo', onPress: () => void selectRegistrationDocument(field, 'camera') },
+      { text: 'Choose from gallery', onPress: () => void selectRegistrationDocument(field, 'library') },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
+  }
   async function stopTracking() { if (await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK)) await Location.stopLocationUpdatesAsync(LOCATION_TASK); await SecureStore.deleteItemAsync('pending-location-updates'); await SecureStore.deleteItemAsync('active-delivery-id'); }
   async function signOut() {
     try { if (token) await api('/auth/logout', token, { method: 'POST', body: '{}' }); } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not record sign out'); }
-    finally { await stopTracking(); await SecureStore.deleteItemAsync('medigo-token'); setToken(''); setPassword(''); setConfirmPassword(''); setSelectedProfilePhoto(null); setTab('home'); setSelectedOrderId(''); cache.clear(); }
+    finally { await stopTracking(); await SecureStore.deleteItemAsync('medigo-token'); await SecureStore.deleteItemAsync('medigo-registration-setup'); setToken(''); setRegistrationSetup(false); setPassword(''); setConfirmPassword(''); setSelectedProfilePhoto(null); setTab('home'); setSelectedOrderId(''); cache.clear(); }
   }
   async function chooseProfilePhoto() {
     setError('');
@@ -494,76 +636,104 @@ function DeliveryApp() {
             </View>
             <Text style={[styles.fieldError, styles.passwordFeedback, !(confirmPassword && registrationErrors.confirmPassword) && styles.passwordFeedbackEmpty]}>{confirmPassword && registrationErrors.confirmPassword ? registrationErrors.confirmPassword : ' '}</Text>
             <Text style={styles.passwordHint}>Re-enter your password to confirm.</Text>
-            <Text style={styles.sectionTitle}>Address</Text>
-            <Text style={styles.fieldLabel}>Address line *</Text>
-            <TextInput autoComplete="street-address" accessibilityLabel="Address line" placeholder="House / street / building" value={registration.addressLine1} onChangeText={(value) => changeRegistration('addressLine1', value)} style={styles.input} />
-            {registration.addressLine1 && registrationErrors.addressLine1 ? <Text style={styles.fieldError}>{registrationErrors.addressLine1}</Text> : null}
-            <Text style={styles.fieldLabel}>Area *</Text>
-            <TextInput accessibilityLabel="Area" placeholder="Your area" value={registration.area} onChangeText={(value) => changeRegistration('area', value)} style={styles.input} />
-            {registration.area && registrationErrors.area ? <Text style={styles.fieldError}>{registrationErrors.area}</Text> : null}
-            <Text style={styles.fieldLabel}>City *</Text>
-            <TextInput accessibilityLabel="City" placeholder="City" value={registration.city} onChangeText={(value) => changeRegistration('city', value)} style={styles.input} />
-            {registration.city && registrationErrors.city ? <Text style={styles.fieldError}>{registrationErrors.city}</Text> : null}
-            <Text style={styles.fieldLabel}>State *</Text>
-            <TextInput accessibilityLabel="State" placeholder="State" value={registration.state} onChangeText={(value) => changeRegistration('state', value)} style={styles.input} />
-            {registration.state && registrationErrors.state ? <Text style={styles.fieldError}>{registrationErrors.state}</Text> : null}
-            <Text style={styles.fieldLabel}>6-digit PIN code *</Text>
-            <TextInput keyboardType="number-pad" maxLength={6} accessibilityLabel="PIN code" placeholder="PIN code" value={registration.postalCode} onChangeText={(value) => changeRegistration('postalCode', value.replace(/\D/g, '').slice(0, 6))} style={styles.input} />
-            {registration.postalCode && registrationErrors.postalCode ? <Text style={styles.fieldError}>{registrationErrors.postalCode}</Text> : null}
-            <Text style={styles.sectionTitle}>Delivery details</Text>
-            <Text style={styles.fieldLabel}>Vehicle type *</Text>
-            <View style={styles.choiceRow}>
-              {([['Cycle', 'CYCLE'], ['E-bike', 'E_BIKE'], ['Two-wheeler', 'TWO_WHEELER']] as const).map(([title, value]) => (
-                <Pressable key={value} accessibilityRole="radio" accessibilityState={{ checked: registration.vehicleType === value }} style={registration.vehicleType === value ? styles.choiceActive : styles.choice} onPress={() => changeRegistration('vehicleType', value)}>
-                  <Text style={registration.vehicleType === value ? styles.choiceTextActive : styles.choiceText}>{title}</Text>
-                </Pressable>
-              ))}
-            </View>
-            {!registration.vehicleType ? <Text style={styles.hint}>{registrationErrors.vehicleType}</Text> : null}
-            {registration.vehicleType && registration.vehicleType !== 'CYCLE' ? <>
-              <Text style={styles.fieldLabel}>Driving-licence number *</Text>
-              <TextInput autoCapitalize="characters" accessibilityLabel="Driving licence number" placeholder="Required for E-bike and Two-wheeler" value={registration.drivingLicenseRef} onChangeText={(value) => changeRegistration('drivingLicenseRef', value.toUpperCase())} style={styles.input} />
-              {registration.drivingLicenseRef && registrationErrors.drivingLicenseRef ? <Text style={styles.fieldError}>{registrationErrors.drivingLicenseRef}</Text> : null}
-            </> : null}
-            <Text style={styles.fieldLabel}>PAN number *</Text>
-            <TextInput autoCapitalize="characters" maxLength={10} accessibilityLabel="PAN number" placeholder="ABCDE1234F" value={registration.panNumber} onChangeText={(value) => changeRegistration('panNumber', value.toUpperCase())} style={styles.input} />
-            {registration.panNumber && registrationErrors.panNumber ? <Text style={styles.fieldError}>{registrationErrors.panNumber}</Text> : null}
-            <Text style={styles.sectionTitle}>Identity verification</Text>
-            <Text style={styles.fieldLabel}>Identity document type *</Text>
-            <View style={styles.choiceRow}>
-              {([['Aadhaar', 'AADHAAR'], ['Voter ID', 'VOTER_ID'], ['Passport', 'PASSPORT']] as const).map(([title, value]) => (
-                <Pressable key={value} accessibilityRole="radio" accessibilityState={{ checked: registration.identityDocumentType === value }} style={registration.identityDocumentType === value ? styles.choiceActive : styles.choice} onPress={() => changeRegistration('identityDocumentType', value)}>
-                  <Text style={registration.identityDocumentType === value ? styles.choiceTextActive : styles.choiceText}>{title}</Text>
-                </Pressable>
-              ))}
-            </View>
-            {!registration.identityDocumentType ? <Text style={styles.hint}>{registrationErrors.identityDocumentType}</Text> : null}
-            <Text style={styles.fieldLabel}>Identity-document number *</Text>
-            <TextInput autoCapitalize="characters" maxLength={24} accessibilityLabel="Identity document number" placeholder="Enter document number" value={registration.identityDocumentRef} onChangeText={(value) => changeRegistration('identityDocumentRef', value.toUpperCase())} style={styles.input} />
-            {registration.identityDocumentRef && registrationErrors.identityDocumentRef ? <Text style={styles.fieldError}>{registrationErrors.identityDocumentRef}</Text> : null}
-            <Text style={styles.hint}>Identity and tax details are encrypted and reviewed by authorized operations staff.</Text>
-            <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: registration.ageConfirmed }} onPress={() => changeRegistration('ageConfirmed', !registration.ageConfirmed)} style={styles.ageConfirmation}>
-              <View style={registration.ageConfirmed ? styles.checkboxChecked : styles.checkbox} />
-              <Text style={styles.body}>I confirm that I am at least 18 years old. *</Text>
-            </Pressable>
-            {!registration.ageConfirmed ? <Text style={styles.hint}>{registrationErrors.ageConfirmed}</Text> : null}
-            <Text style={styles.hint}>Required fields are marked *. Complete every field and verify your email before submitting.</Text>
+            <Text style={styles.hint}>Verify your email to create your account. You can complete your address, vehicle, and identity details after signing in.</Text>
           </View>
         )}
         {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
-        <Pressable accessibilityRole="button" disabled={authBusy || (authMode === 'register' ? !registrationValid : !email.trim() || !password)} style={[styles.primary, (authBusy || (authMode === 'register' ? !registrationValid : !email.trim() || !password)) && styles.disabled]} onPress={() => void signIn()}>
-          <Text style={styles.primaryText}>{authBusy ? 'Processing…' : authMode === 'login' ? 'Sign in' : 'Submit registration'}</Text>
+        <Pressable accessibilityRole="button" disabled={authBusy || (authMode === 'register' ? !personalDetailsValid : !email.trim() || !password)} style={[styles.primary, (authBusy || (authMode === 'register' ? !personalDetailsValid : !email.trim() || !password)) && styles.disabled]} onPress={() => void signIn()}>
+          <Text style={styles.primaryText}>{authBusy ? 'Processing…' : authMode === 'login' ? 'Sign in' : 'Create account'}</Text>
         </Pressable>
-        <View style={styles.authSwitch}>
+        <View style={[styles.authSwitch, styles.authSwitchCompact]}>
           <Text style={styles.authSwitchPrompt}>{authMode === 'login' ? 'Need an account?' : 'Already approved?'}</Text>
-          <Pressable accessibilityRole="button" onPress={() => { setAuthMode(authMode === 'login' ? 'register' : 'login'); setError(''); setNotice(''); setPassword(''); setConfirmPassword(''); }} style={styles.authSwitchButton}>
-            <Text style={styles.authSwitchAction}>{authMode === 'login' ? 'Apply as partner' : 'Back to sign in'}</Text>
+          <Pressable accessibilityRole="button" onPress={() => { setAuthMode(authMode === 'login' ? 'register' : 'login'); setError(''); setNotice(''); setPassword(''); setConfirmPassword(''); }} style={[styles.authSwitchButton, styles.authSwitchActionButton]}>
+            <Text style={[styles.authSwitchAction, styles.authSwitchActionText]}>{authMode === 'login' ? 'Apply as partner' : 'Back to sign in'}</Text>
           </Pressable>
         </View>
       </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
+
+  const registrationSetupForm = registrationSetup ? (
+    <View style={styles.registrationGateCard}>
+        <View style={[styles.authContent, styles.registrationAuthContent]}>
+          <Image source={mascot} style={[styles.authLogo, styles.registrationAuthLogo]} resizeMode="contain" />
+          <Text style={[styles.eyebrow, styles.authEyebrow]}>DELIVERY PARTNER</Text>
+          <Text style={[styles.authTitle, styles.registrationAuthTitle]}>Complete your profile</Text>
+          <Text style={[styles.authSubtitle, styles.registrationAuthSubtitle]}>Signed in as {profile?.name || 'delivery partner'} · {profile?.phone || profile?.email}</Text>
+          <View style={styles.registrationForm}>
+            <Text style={[styles.sectionTitle, styles.registrationSectionTitle]}>Home address</Text>
+            <Text style={[styles.fieldLabel, styles.registrationFieldLabel]}>Address line *</Text>
+            <TextInput autoComplete="street-address" accessibilityLabel="Address line" placeholder="House / street / building" value={registration.addressLine1} onChangeText={(value) => changeRegistration('addressLine1', value)} style={[styles.input, styles.registrationInput]} />
+            {registration.addressLine1 && registrationErrors.addressLine1 ? <Text style={styles.fieldError}>{registrationErrors.addressLine1}</Text> : null}
+            <Text style={[styles.fieldLabel, styles.registrationFieldLabel]}>Area *</Text>
+            <TextInput accessibilityLabel="Area" placeholder="Your area" value={registration.area} onChangeText={(value) => changeRegistration('area', value)} style={[styles.input, styles.registrationInput]} />
+            {registration.area && registrationErrors.area ? <Text style={styles.fieldError}>{registrationErrors.area}</Text> : null}
+            <Text style={[styles.fieldLabel, styles.registrationFieldLabel]}>City *</Text>
+            <TextInput accessibilityLabel="City" placeholder="City" value={registration.city} onChangeText={(value) => changeRegistration('city', value)} style={[styles.input, styles.registrationInput]} />
+            {registration.city && registrationErrors.city ? <Text style={styles.fieldError}>{registrationErrors.city}</Text> : null}
+            <Text style={[styles.fieldLabel, styles.registrationFieldLabel]}>State *</Text>
+            <TextInput accessibilityLabel="State" placeholder="State" value={registration.state} onChangeText={(value) => changeRegistration('state', value)} style={[styles.input, styles.registrationInput]} />
+            {registration.state && registrationErrors.state ? <Text style={styles.fieldError}>{registrationErrors.state}</Text> : null}
+            <Text style={[styles.fieldLabel, styles.registrationFieldLabel]}>6-digit PIN code *</Text>
+            <TextInput keyboardType="number-pad" maxLength={6} accessibilityLabel="PIN code" placeholder="PIN code" value={registration.postalCode} onChangeText={(value) => changeRegistration('postalCode', value.replace(/\D/g, '').slice(0, 6))} style={[styles.input, styles.registrationInput]} />
+            {registration.postalCode && registrationErrors.postalCode ? <Text style={styles.fieldError}>{registrationErrors.postalCode}</Text> : null}
+            <Text style={[styles.sectionTitle, styles.registrationSectionTitle]}>Delivery details</Text>
+            <Text style={[styles.fieldLabel, styles.registrationFieldLabel]}>Vehicle type *</Text>
+            <View style={styles.choiceRow}>
+              {([['E-bike', 'E_BIKE'], ['Two-wheeler', 'TWO_WHEELER']] as const).map(([title, value]) => (
+                <Pressable key={value} accessibilityRole="radio" accessibilityState={{ checked: registration.vehicleType === value }} style={registration.vehicleType === value ? styles.choiceActive : styles.choice} onPress={() => changeRegistration('vehicleType', value)}>
+                  <Text style={registration.vehicleType === value ? styles.choiceTextActive : styles.choiceText}>{title}</Text>
+                </Pressable>
+              ))}
+            </View>
+            {!registration.vehicleType ? <Text style={styles.hint}>{registrationErrors.vehicleType}</Text> : null}
+            <Text style={[styles.fieldLabel, styles.registrationFieldLabel]}>Driving-licence number *</Text>
+            <TextInput autoCapitalize="characters" accessibilityLabel="Driving licence number" placeholder="Enter your driving-licence number" value={registration.drivingLicenseRef} onChangeText={(value) => changeRegistration('drivingLicenseRef', value.toUpperCase())} style={[styles.input, styles.registrationInput]} />
+            {registration.drivingLicenseRef && registrationErrors.drivingLicenseRef ? <Text style={styles.fieldError}>{registrationErrors.drivingLicenseRef}</Text> : null}
+            <Text style={styles.hint}>Required for all delivery partners. An administrator will verify it before approval.</Text>
+            <RegistrationDocumentCard title="Driving licence photo *" helper="Take a photo or choose from your gallery · max 5 MB" selection={registrationDocuments.drivingLicense} error={registrationDocuments.drivingLicense ? '' : registrationErrors.drivingLicenseFile} onPress={() => chooseRegistrationDocument('drivingLicense')} />
+            <Text style={[styles.fieldLabel, styles.registrationFieldLabel]}>PAN number *</Text>
+            <TextInput autoCapitalize="characters" maxLength={10} accessibilityLabel="PAN number" placeholder="ABCDE1234F" value={registration.panNumber} onChangeText={(value) => changeRegistration('panNumber', value.toUpperCase())} style={[styles.input, styles.registrationInput]} />
+            {registration.panNumber && registrationErrors.panNumber ? <Text style={styles.fieldError}>{registrationErrors.panNumber}</Text> : null}
+            <RegistrationDocumentCard title="PAN card photo *" helper="Take a photo or choose from your gallery · max 5 MB" selection={registrationDocuments.pan} error={registrationDocuments.pan ? '' : registrationErrors.panDocumentFile} onPress={() => chooseRegistrationDocument('pan')} />
+            <Text style={[styles.sectionTitle, styles.registrationSectionTitle]}>Identity verification</Text>
+            <Text style={[styles.fieldLabel, styles.registrationFieldLabel]}>Identity document type *</Text>
+            <View style={styles.choiceRow}>
+              {([['Aadhaar', 'AADHAAR'], ['Voter ID', 'VOTER_ID'], ['Passport', 'PASSPORT']] as const).map(([title, value]) => (
+                <Pressable key={value} accessibilityRole="radio" accessibilityState={{ checked: registration.identityDocumentType === value }} style={registration.identityDocumentType === value ? styles.choiceActive : styles.choice} onPress={() => {
+                  if (registration.identityDocumentType !== value) setRegistrationDocuments((current) => ({ ...current, identity: null }));
+                  changeRegistration('identityDocumentType', value);
+                }}>
+                  <Text style={registration.identityDocumentType === value ? styles.choiceTextActive : styles.choiceText}>{title}</Text>
+                </Pressable>
+              ))}
+            </View>
+            {!registration.identityDocumentType ? <Text style={styles.hint}>{registrationErrors.identityDocumentType}</Text> : null}
+            <Text style={[styles.fieldLabel, styles.registrationFieldLabel]}>Identity-document number *</Text>
+            <TextInput autoCapitalize="characters" maxLength={24} accessibilityLabel="Identity document number" placeholder="Enter document number" value={registration.identityDocumentRef} onChangeText={(value) => changeRegistration('identityDocumentRef', value.toUpperCase())} style={[styles.input, styles.registrationInput]} />
+            {registration.identityDocumentRef && registrationErrors.identityDocumentRef ? <Text style={styles.fieldError}>{registrationErrors.identityDocumentRef}</Text> : null}
+            <RegistrationDocumentCard
+              title={`${registration.identityDocumentType === 'AADHAAR' ? 'Aadhaar' : registration.identityDocumentType === 'VOTER_ID' ? 'Voter ID' : registration.identityDocumentType === 'PASSPORT' ? 'Passport' : 'Identity document'} photo *`}
+              helper="Take a clear photo or choose one from your gallery · max 5 MB"
+              selection={registrationDocuments.identity}
+              error={registrationDocuments.identity ? '' : registrationErrors.identityDocumentFile}
+              onPress={() => chooseRegistrationDocument('identity')}
+            />
+            <Text style={styles.hint}>Identity and tax details are encrypted and reviewed by authorized operations staff.</Text>
+            <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: registration.ageConfirmed }} onPress={() => changeRegistration('ageConfirmed', !registration.ageConfirmed)} style={styles.ageConfirmation}>
+              <View style={registration.ageConfirmed ? styles.checkboxChecked : styles.checkbox} />
+              <Text style={styles.body}>I confirm that I am at least 18 years old. *</Text>
+            </Pressable>
+            {!registration.ageConfirmed ? <Text style={styles.hint}>{registrationErrors.ageConfirmed}</Text> : null}
+          </View>
+          {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
+          {notice ? <Text style={styles.success} accessibilityLiveRegion="polite">{notice}</Text> : null}
+          <Primary title="Submit for review" busy={authBusy} disabled={!completionDetailsValid} onPress={() => void completeRegistration()} />
+          <Pressable style={styles.secondary} onPress={() => void signOut()}><Text style={styles.secondaryText}>Sign out</Text></Pressable>
+        </View>
+    </View>
+  ) : null;
 
   const pickupCount = orders.filter((order) => order.status === 'READY').length;
   const activeCount = orders.filter((order) => order.status === 'IN_DELIVERY').length;
@@ -589,10 +759,20 @@ function DeliveryApp() {
         </View>
       </View>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}>
+      {registrationSetup && tab !== 'profile' ? (
+        <View style={styles.lockedFeature} accessibilityRole="alert">
+          <Text style={styles.lockedFeatureIcon}>🔒</Text>
+          <Text style={styles.lockedFeatureTitle}>Feature locked</Text>
+          <Text style={styles.body}>Complete your profile and wait for verification to unlock delivery features.</Text>
+          <Pressable style={styles.primary} onPress={() => setTab('profile')}><Text style={styles.primaryText}>Go to profile</Text></Pressable>
+          <Text style={styles.lockWatermark} accessibilityElementsHidden>🔒</Text>
+        </View>
+      ) : (
+      <>
       {error ? <Text style={styles.error} accessibilityRole="alert">{error}</Text> : null}
       {notice ? <Text style={styles.success} accessibilityLiveRegion="polite">{notice}</Text> : null}
       {tab === 'home' && <>
-        <View style={styles.headingRow}><View><Text style={styles.eyebrow}>OVERVIEW</Text><Text style={styles.title}>Welcome back</Text></View><Pressable onPress={() => void ordersQuery.refetch()} style={styles.refresh}><Text style={styles.link}>↻</Text></Pressable></View>
+        <View style={styles.headingRow}><View><Text style={styles.eyebrow}>OVERVIEW</Text><Text style={styles.title}>Welcome, {profile?.name || 'Partner'}</Text></View><Pressable onPress={() => void ordersQuery.refetch()} style={styles.refresh}><Text style={styles.link}>↻</Text></Pressable></View>
         <View style={styles.availability}><View style={styles.availabilityLeft}><View style={[styles.dot, profile?.available && styles.dotOnline]} /><View><Text style={styles.availabilityTitle}>{profile?.available ? 'You’re online' : 'You’re offline'}</Text><Text style={styles.availabilityText}>{profile?.available ? 'Ready for medicine delivery assignments' : 'Turn on to receive order assignments'}</Text></View></View><Switch value={!!profile?.available} disabled={availabilityMutation.isPending || !profile?.active} onValueChange={(val) => availabilityMutation.mutate(val)} thumbColor="#fff" trackColor={{ false: '#d7ded9', true: C.green }} /></View>
         <View style={styles.statGrid}>
           <View style={styles.stat}><Text style={styles.statValue}>{pickupCount}</Text><Text style={styles.statLabel}>Ready for pickup</Text></View>
@@ -745,12 +925,26 @@ function DeliveryApp() {
       </>}
       {tab === 'support' && <><Text style={styles.eyebrow}>HELP</Text><Text style={styles.title}>Help & support</Text><View style={styles.card}><Text style={styles.fieldLabel}>Issue type</Text>{[['Delivery problem','DELIVERY_PROBLEM'],['Damaged or missing package','PACKAGE_DAMAGED_OR_MISSING'],['Vehicle issue','VEHICLE_ISSUE'],['Earnings discrepancy','EARNINGS_DISCREPANCY'],['Other','OTHER']].map(([lbl,category])=><Pressable key={category} style={supportCategory===category?styles.filterActive:styles.filter} onPress={()=>setSupportCategory(category)}><Text style={supportCategory===category?styles.filterTextActive:styles.filterText}>{lbl}</Text></Pressable>)}<TextInput value={supportMessage} onChangeText={setSupportMessage} placeholder="Describe the issue" multiline maxLength={2000} style={[styles.input,{minHeight:92,textAlignVertical:'top'}]} accessibilityLabel="Support request details" /><Primary title="Submit support request" busy={supportMutation.isPending} onPress={()=>{if(supportMessage.trim().length<5){setError('Add at least five characters describing the issue.');return;}supportMutation.mutate();}} /></View><Text style={styles.sectionTitle}>My support requests</Text>{supportQuery.isLoading?<View style={styles.empty}><ActivityIndicator color={C.green} /><Text style={styles.body}>Loading support requests…</Text></View>:supportQuery.data?.length?supportQuery.data.map((ticket)=><View key={ticket.id} style={styles.card}><Text style={styles.eyebrow}>{label(ticket.category)} · {label(ticket.status)}</Text><Text style={styles.body}>{text(ticket.message, 'No details provided.')}</Text>{ticket.response&&<Text style={styles.body}>Support response: {ticket.response}</Text>}<Text style={styles.muted}>{dateTime(ticket.createdAt)}</Text></View>):<Empty title="No support requests yet" copy="Submit a request and its status will appear here." onRetry={()=>void supportQuery.refetch()} />}</>}
       {tab === 'notifications' && <><Text style={styles.eyebrow}>UPDATES</Text><Text style={styles.title}>Notifications</Text><Text style={styles.subtitle}>{notificationsQuery.data?.unreadCount || 0} unread · Refreshes while this screen is open.</Text>{notificationsQuery.isLoading ? <View style={styles.empty}><ActivityIndicator color={C.green} /><Text style={styles.body}>Loading notifications…</Text></View> : notificationsQuery.data?.data.length ? notificationsQuery.data.data.map((item) => <View key={item.id} style={styles.card}><Text style={styles.eyebrow}>{new Date(item.createdAt).toLocaleString()}</Text><Text style={styles.cardTitle}>{item.title}</Text><Text style={styles.body}>{item.message}</Text>{item.resourceType === 'Order' && item.resourceId && <Pressable style={styles.secondary} onPress={() => { setTab('deliveries'); setSelectedOrderId(item.resourceId!); void api(`/delivery/notifications/${item.id}/read`, token, { method: 'PATCH', body: '{}' }).then(() => cache.invalidateQueries({ queryKey: ['delivery-notifications', token] })); void ordersQuery.refetch(); }}><Text style={styles.secondaryText}>View delivery</Text></Pressable>}{!item.readAt && <Pressable style={styles.secondary} onPress={() => void api(`/delivery/notifications/${item.id}/read`, token, { method: 'PATCH', body: '{}' }).then(() => cache.invalidateQueries({ queryKey: ['delivery-notifications', token] })).catch((cause) => setError(cause instanceof Error ? cause.message : 'Could not mark as read'))}><Text style={styles.secondaryText}>Mark as read</Text></Pressable>}</View>) : <Empty title="You’re all caught up" copy="New assignments and delivery changes will appear here." onRetry={() => void notificationsQuery.refetch()} />}</>}
-      {tab === 'profile' && !profile && <View style={styles.empty}>
+      {tab === 'profile' && registrationSetup && (registrationSubmitted || profile?.registrationRequired === false) && <>
+        <Text style={styles.eyebrow}>APPLICATION STATUS</Text>
+        <Text style={styles.title}>Application submitted</Text>
+        <View style={styles.card}>
+          <Text style={styles.success}>✓ Your profile is under review</Text>
+          <Text style={styles.body}>Your details and documents are with our team for verification. You can stay signed in; delivery features unlock once your account is approved.</Text>
+        </View>
+      </>}
+      {tab === 'profile' && registrationSetup && !registrationSubmitted && profile?.registrationRequired !== false && <>
+        <Text style={styles.eyebrow}>YOUR ACCOUNT</Text>
+        <Text style={styles.title}>Complete your profile</Text>
+        <Text style={styles.subtitle}>Submit the required details for verification. Other features unlock after approval.</Text>
+        {registrationSetupForm}
+      </>}
+      {tab === 'profile' && !registrationSetup && !profile && <View style={styles.empty}>
         {profileQuery.isLoading ? <ActivityIndicator color={C.green} /> : <Text style={styles.cardTitle}>Profile unavailable</Text>}
         <Text style={styles.body}>{profileQuery.isLoading ? 'Loading your account details…' : 'We could not load your account details. Try again.'}</Text>
         {!profileQuery.isLoading ? <Pressable accessibilityRole="button" style={styles.secondary} onPress={() => void profileQuery.refetch()}><Text style={styles.secondaryText}>Retry</Text></Pressable> : null}
       </View>}
-      {tab === 'profile' && profile && <>
+      {tab === 'profile' && !registrationSetup && profile && <>
         <Text style={styles.eyebrow}>YOUR ACCOUNT</Text>
         <Text style={styles.title}>Profile</Text>
         <Text style={styles.subtitle}>Manage your profile, contact details, and account settings.</Text>
@@ -806,7 +1000,8 @@ function DeliveryApp() {
           <Text style={styles.sectionTitle}>Delivery details</Text>
           <Text style={styles.fieldLabel}>Vehicle type *</Text>
           <View style={styles.choiceRow}>
-            {([['Cycle', 'CYCLE'], ['E-bike', 'E_BIKE'], ['Two-wheeler', 'TWO_WHEELER']] as const).map(([title, value]) => (
+            {profileDraft.vehicleType === 'CYCLE' ? <Text style={styles.hint}>This account has a legacy cycle vehicle. Choose an available vehicle to replace it.</Text> : null}
+            {([['E-bike', 'E_BIKE'], ['Two-wheeler', 'TWO_WHEELER']] as const).map(([title, value]) => (
               <Pressable key={value} accessibilityRole="radio" accessibilityState={{ checked: profileDraft.vehicleType === value }} style={profileDraft.vehicleType === value ? styles.choiceActive : styles.choice} onPress={() => setProfileDraft((draft) => ({ ...draft, vehicleType: value }))}>
                 <Text style={profileDraft.vehicleType === value ? styles.choiceTextActive : styles.choiceText}>{title}</Text>
               </Pressable>
@@ -971,12 +1166,14 @@ function DeliveryApp() {
           )}
         </View>
       )}
+      </>
+      )}
     </ScrollView>
     <View style={styles.bottomNav}>
       {(['home', 'deliveries', 'history', 'earnings', 'support', 'profile'] as const).map((item) => (
-        <Pressable key={item} style={styles.navButton} accessibilityRole="button" accessibilityLabel={`${item === 'earnings' ? 'Earnings' : item === 'support' ? 'Help and support' : item[0].toUpperCase() + item.slice(1)} tab`} accessibilityState={{ selected: tab === item }} onPress={() => { setTab(item); setSelectedOrderId(''); }}>
+        <Pressable key={item} style={styles.navButton} accessibilityRole="button" accessibilityLabel={`${item === 'earnings' ? 'Earnings' : item === 'support' ? 'Help and support' : item[0].toUpperCase() + item.slice(1)} tab${registrationSetup && item !== 'profile' ? ', locked' : ''}`} accessibilityState={{ selected: tab === item, disabled: registrationSetup && item !== 'profile' }} onPress={() => { setTab(item); setSelectedOrderId(''); }}>
           <Text style={[styles.navIcon, tab === item && styles.navActive]}>{({ home: '⌂', deliveries: '▣', history: '◷', earnings: '₹', support: '?', profile: '●' })[item]}</Text>
-          <Text style={[styles.navLabel, tab === item && styles.navActive]}>{({ home: 'Home', deliveries: 'Deliveries', history: 'History', earnings: 'Earn', support: 'Help', profile: 'Profile' })[item]}</Text>
+          <Text style={[styles.navLabel, tab === item && styles.navActive]}>{({ home: 'Home', deliveries: 'Deliveries', history: 'History', earnings: 'Earn', support: 'Help', profile: 'Profile' })[item]}{registrationSetup && item !== 'profile' ? ' 🔒' : ''}</Text>
         </Pressable>
       ))}
     </View>
@@ -1069,4 +1266,29 @@ const styles = StyleSheet.create({
   filterRow: { flexDirection: 'row', gap: 7 }, filter: { paddingHorizontal: 12, paddingVertical: 8, borderWidth: 1, borderColor: '#dce6df', borderRadius: 20, backgroundColor: '#fff' }, filterActive: { paddingHorizontal: 12, paddingVertical: 8, borderWidth: 1, borderColor: C.green, borderRadius: 20, backgroundColor: C.green }, filterText: { color: '#617269', fontSize: 9, fontWeight: '600' }, filterTextActive: { color: '#fff', fontSize: 9, fontWeight: '700' }, empty: { minHeight: 170, padding: 19, borderWidth: 1, borderColor: C.border, borderRadius: 10, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', gap: 9 }, emptyIcon: { color: C.green, fontSize: 21 }, bottomGap: { marginBottom: 5 },
   profileHead: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingBottom: 13, borderBottomWidth: 1, borderColor: '#edf1ee' }, avatarLarge: { width: 52, height: 52, borderRadius: 26 }, info: { paddingVertical: 10, borderBottomWidth: 1, borderColor: '#f0f3f1', flexDirection: 'row', justifyContent: 'space-between', gap: 8 }, infoLabel: { color: '#859189', fontSize: 10 }, infoValue: { flexShrink: 1, color: '#34493d', fontSize: 10, fontWeight: '600', textAlign: 'right' }, warning: { padding: 11, borderRadius: 8, backgroundColor: '#fff5d8', color: '#72591d', fontSize: 10, lineHeight: 16 }, error: { padding: 11, borderRadius: 8, backgroundColor: '#fbefee', color: '#9c4944', fontSize: 10, lineHeight: 16 }, success: { padding: 11, borderRadius: 8, backgroundColor: '#edf7f0', color: C.green, fontSize: 10 }, muted: { color: C.muted, fontSize: 10 }, bottomNav: { minHeight: 59, paddingHorizontal: 3, paddingTop: 6, paddingBottom: 4, borderTopWidth: 1, borderColor: C.border, backgroundColor: '#fff', flexDirection: 'row', justifyContent: 'space-around' }, navButton: { minWidth: 0, flex: 1, alignItems: 'center', gap: 2 }, navIcon: { color: '#829087', fontSize: 18 }, navLabel: { color: '#829087', fontSize: 7 }, navActive: { color: C.green, fontWeight: '800' },
   registrationForm: { gap: 8 }, passwordInputRow: { minHeight: 46, flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: '#dce6df', borderRadius: 8, backgroundColor: '#fff' }, passwordInput: { flex: 1, minHeight: 44, paddingHorizontal: 12, borderWidth: 0, borderRadius: 8, backgroundColor: 'transparent' }, passwordToggle: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 12 }, fieldError: { color: '#9c4944', fontSize: 10 }, passwordFeedback: { minHeight: 12, lineHeight: 12 }, passwordFeedbackEmpty: { color: 'transparent' }, passwordHint: { minHeight: 12, color: C.muted, fontSize: 10, lineHeight: 12 }, fieldSuccess: { color: C.green, fontSize: 10 }, hint: { color: C.muted, fontSize: 10, lineHeight: 15 }, choiceRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 }, choice: { paddingHorizontal: 10, paddingVertical: 8, borderWidth: 1, borderColor: '#dce6df', borderRadius: 20, backgroundColor: '#fff' }, choiceActive: { paddingHorizontal: 10, paddingVertical: 8, borderWidth: 1, borderColor: C.green, borderRadius: 20, backgroundColor: C.green }, choiceText: { color: '#617269', fontSize: 9, fontWeight: '600' }, choiceTextActive: { color: '#fff', fontSize: 9, fontWeight: '700' }, ageConfirmation: { minHeight: 42, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, borderWidth: 1, borderColor: C.border, borderRadius: 8, backgroundColor: C.bg }, checkbox: { width: 18, height: 18, borderWidth: 1, borderColor: '#9aa79f', borderRadius: 4, backgroundColor: '#fff' }, checkboxChecked: { width: 18, height: 18, borderWidth: 1, borderColor: C.green, borderRadius: 4, backgroundColor: C.green }, readOnlyInput: { backgroundColor: '#f5f8f5', color: C.muted }, avatarImage: { width: '100%', height: '100%', borderRadius: 26 }, profileHeadingText: { flex: 1, gap: 2 },
+  documentField: { gap: 5 },
+  documentCard: { minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 8, padding: 7, borderWidth: 1, borderStyle: 'dashed', borderColor: '#bfd3c6', borderRadius: 9, backgroundColor: '#f8fbf8' },
+  documentCardSelected: { borderStyle: 'solid', borderColor: '#9fc6ad', backgroundColor: '#f4faf5' },
+  documentIcon: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#e0ebe3', borderRadius: 8, backgroundColor: '#fff' },
+  documentIconText: { color: C.green, fontSize: 20, fontWeight: '600' },
+  documentPreview: { width: 42, height: 42, borderRadius: 7, backgroundColor: '#eaf3ed' },
+  documentCopy: { flex: 1, gap: 2 },
+  documentTitle: { color: C.ink, fontSize: 10, fontWeight: '700' },
+  documentHelper: { color: C.muted, fontSize: 8, lineHeight: 11 },
+  documentAction: { color: C.green, fontSize: 8, fontWeight: '800' },
+  registrationGateCard: { width: '100%', borderRadius: 12, borderWidth: 1, borderColor: C.border, backgroundColor: '#fff', overflow: 'hidden' },
+  registrationAuthContent: { paddingHorizontal: 18, paddingTop: 18, paddingBottom: 24, gap: 8 },
+  registrationAuthLogo: { width: 62, height: 54, marginBottom: 0 },
+  registrationAuthTitle: { fontSize: 22 },
+  registrationAuthSubtitle: { marginTop: -5, marginBottom: 3, fontSize: 10, lineHeight: 15 },
+  registrationSectionTitle: { marginTop: 6, fontSize: 14 },
+  registrationInput: { minHeight: 42, paddingHorizontal: 10 },
+  registrationFieldLabel: { fontSize: 10 },
+  authSwitchCompact: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', columnGap: 3, rowGap: 0, paddingTop: 8, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#e4ece6' },
+  authSwitchActionButton: { minHeight: 44, paddingHorizontal: 8, borderWidth: 0, backgroundColor: 'transparent' },
+  authSwitchActionText: { color: C.green, fontSize: 11, fontWeight: '800' },
+  lockedFeature: { flex: 1, minHeight: 430, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', gap: 12, padding: 22, borderRadius: 14, borderWidth: 1, borderColor: C.border, backgroundColor: '#fff', textAlign: 'center' },
+  lockedFeatureIcon: { color: C.green, fontSize: 36 },
+  lockedFeatureTitle: { color: C.ink, fontSize: 21, fontWeight: '800' },
+  lockWatermark: { position: 'absolute', right: -8, bottom: -45, color: 'rgba(23, 100, 71, 0.055)', fontSize: 190 },
 });

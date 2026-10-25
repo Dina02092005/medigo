@@ -43,6 +43,12 @@ type Registration = {
   identityDocumentRef?: string;
   panNumber?: string;
   drivingLicenseRef?: string;
+  drivingLicenseVerifiedAt?: string | null;
+  drivingLicenseVerifiedBy?: string | null;
+  documentsVerifiedAt?: string | null;
+  hasIdentityDocumentUpload?: boolean;
+  hasPanDocumentUpload?: boolean;
+  hasDrivingLicenseUpload?: boolean;
   ageConfirmed?: boolean;
   vehicleType?: string | null;
   createdAt: string;
@@ -593,6 +599,47 @@ function DashboardApp({ application }: { application: Role }) {
     }
   }
 
+  async function verifyRegistrationDocuments(id: string) {
+    setError('');
+    setNotice('');
+    try {
+      await request(`/admin/registrations/${id}/verify-documents`, { method: 'POST', body: '{}' });
+      setRegistrations(await request<Registration[]>('/admin/registrations'));
+      setNotice('Uploaded identity, PAN, and driving-licence documents verified.');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not verify uploaded documents');
+    }
+  }
+
+  async function openRegistrationDocument(id: string, documentType: 'identity' | 'pan' | 'driving-license') {
+    setError('');
+    const previewWindow = window.open('about:blank', '_blank');
+    try {
+      const token = storedAuthItem('medigo-token');
+      const response = await fetch(`${apiUrl}/admin/registrations/${id}/documents/${documentType}`, {
+        headers: token ? { authorization: 'Bearer '.concat(token) } : {},
+      });
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({}));
+        throw new Error(Array.isArray(body.message) ? body.message.join(', ') : body.message || 'Document download was denied');
+      }
+      const url = URL.createObjectURL(await response.blob());
+      if (previewWindow) {
+        previewWindow.opener = null;
+        previewWindow.location.href = url;
+      } else {
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `${documentType}-document`;
+        link.click();
+      }
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (cause) {
+      previewWindow?.close();
+      setError(cause instanceof Error ? cause.message : 'Could not open uploaded document');
+    }
+  }
+
   async function downloadPrescription(orderId: string, fileId: string, filename: string) {
     const token = storedAuthItem('medigo-token');
     const response = await fetch(`${apiUrl}/orders/${orderId}/prescriptions/${fileId}`, { headers: token ? { authorization: `Bearer ${token}` } : {} });
@@ -788,7 +835,7 @@ function DashboardApp({ application }: { application: Role }) {
         {notice && <p className="success">{notice}</p>}
         {busy && <p className="muted">Loading...</p>}
         {selected ? <OrderDetails key={selected.id} application={application} order={selected} pharmacies={pharmacies} partners={partners} mutate={mutate} back={backFromOrder} download={downloadPrescription} onError={(message) => setError(message)} />
-          : application === 'ADMIN' && ['Manage pharmacy access', 'Manage delivery access'].includes(page) ? <PartnerAccessRequests role={page === 'Manage pharmacy access' ? 'PHARMACY' : 'DELIVERY'} registrations={registrations} onReview={reviewRegistration} />
+          : application === 'ADMIN' && ['Manage pharmacy access', 'Manage delivery access'].includes(page) ? <PartnerAccessRequests role={page === 'Manage pharmacy access' ? 'PHARMACY' : 'DELIVERY'} registrations={registrations} onReview={reviewRegistration} onVerifyDocuments={verifyRegistrationDocuments} onOpenDocument={openRegistrationDocument} />
           : application === 'ADMIN' && page === 'Dashboard' ? <><AdminOverview metrics={metrics} pharmacies={pharmacies.length} deliveryPartners={partners.length} navigate={navigateToPage} /><OrdersPanel orders={orders} openOrder={openOrder} total={orderFilters.total} page={orderFilters.page} filters={orderFilters} onFiltersChange={updateOrderFilters} /><button className="quiet" onClick={() => navigateToPage('Reports')}>View reports</button></>
           : application === 'ADMIN' && page === 'Orders' ? <OrdersPanel orders={orders} openOrder={openOrder} total={orderFilters.total} page={orderFilters.page} filters={orderFilters} onFiltersChange={updateOrderFilters} showStatusTabs />
           : application === 'ADMIN' ? <AdminOperations key={`${page}-${window.location.hash}`} page={page} request={request} openOrder={openOrder} navigate={navigateToPage} openNotification={openNotification} />
@@ -866,10 +913,14 @@ function PartnerAccessRequests({
   role,
   registrations,
   onReview,
+  onVerifyDocuments,
+  onOpenDocument,
 }: {
   role: 'PHARMACY' | 'DELIVERY';
   registrations: Registration[];
   onReview: (id: string, decision: 'approve' | 'reject') => Promise<void>;
+  onVerifyDocuments: (id: string) => Promise<void>;
+  onOpenDocument: (id: string, documentType: 'identity' | 'pan' | 'driving-license') => Promise<void>;
 }) {
   const requests = registrations.filter((registration) => registration.role === role);
   const label = role === 'PHARMACY' ? 'pharmacy' : 'delivery partner';
@@ -888,7 +939,8 @@ function PartnerAccessRequests({
       </div>
       {item.licenseRef && <span className="partner-access-license">License {item.licenseRef}</span>}
       <div className="partner-access-actions">
-        <button className="primary" onClick={() => void onReview(item.id, 'approve')}>Approve</button>
+        {role === 'DELIVERY' && !item.documentsVerifiedAt && <button className="quiet" disabled={!item.hasIdentityDocumentUpload || !item.hasPanDocumentUpload || !item.hasDrivingLicenseUpload} title={!item.hasIdentityDocumentUpload || !item.hasPanDocumentUpload || !item.hasDrivingLicenseUpload ? 'All three documents must be uploaded before verification.' : undefined} onClick={() => void onVerifyDocuments(item.id)}>Verify uploaded documents</button>}
+        <button className="primary" disabled={role === 'DELIVERY' && !item.documentsVerifiedAt} title={role === 'DELIVERY' && !item.documentsVerifiedAt ? 'Review and verify all three documents before approval.' : undefined} onClick={() => void onReview(item.id, 'approve')}>Approve</button>
         <button className="quiet" onClick={() => void onReview(item.id, 'reject')}>Decline</button>
       </div>
       <details className="partner-access-review">
@@ -909,7 +961,11 @@ function PartnerAccessRequests({
             <div><span>Identity document type</span><strong>{item.identityDocumentType?.replaceAll('_', ' ') || 'Not provided'}</strong></div>
             <div><span>Identity document number</span><strong>{item.identityDocumentRef || 'Not provided'}</strong></div>
             <div><span>PAN number</span><strong>{item.panNumber || 'Not provided'}</strong></div>
-            {item.vehicleType !== 'CYCLE' && <div><span>Driving license number</span><strong>{item.drivingLicenseRef || 'Not provided'}</strong></div>}
+            <div><span>Driving licence number</span><strong>{item.drivingLicenseRef || 'Not provided'}</strong></div>
+            <div><span>Identity document scan</span><strong>{item.hasIdentityDocumentUpload ? <button className="quiet" onClick={() => void onOpenDocument(item.id, 'identity')}>Open document</button> : 'Not uploaded'}</strong></div>
+            <div><span>PAN card scan</span><strong>{item.hasPanDocumentUpload ? <button className="quiet" onClick={() => void onOpenDocument(item.id, 'pan')}>Open document</button> : 'Not uploaded'}</strong></div>
+            <div><span>Driving licence scan</span><strong>{item.hasDrivingLicenseUpload ? <button className="quiet" onClick={() => void onOpenDocument(item.id, 'driving-license')}>Open document</button> : 'Not uploaded'}</strong></div>
+            <div><span>Document verification</span><strong>{item.documentsVerifiedAt ? `Verified ${new Date(item.documentsVerifiedAt).toLocaleString()}` : 'Awaiting admin review'}</strong></div>
             <div><span>Age 18 or older confirmed</span><strong>{item.ageConfirmed ? 'Yes' : 'No'}</strong></div>
           </>}
           <div><span>Application submitted</span><strong>{new Date(item.createdAt).toLocaleString()}</strong></div>
