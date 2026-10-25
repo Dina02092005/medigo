@@ -2584,8 +2584,8 @@ tbody tr:hover { background: #f8fafc; }
 
 .pharmacy-order-status-cards {
   display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 10px;
   margin: 0 0 16px;
 }
 
@@ -2594,7 +2594,8 @@ tbody tr:hover { background: #f8fafc; }
   background: var(--ph-surface);
   border: 1px solid var(--ph-border);
   border-radius: var(--ph-radius-md);
-  padding: 13px 15px;
+  min-width: 0;
+  padding: 12px 11px;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -2726,6 +2727,15 @@ tbody tr:hover { background: #f8fafc; }
   background: #475569;
   color: #ffffff;
 }
+.pharmacy-order-status-card.active.red {
+  border-color: #dc2626;
+  box-shadow: 0 0 0 2px #dc2626, 0 4px 12px rgba(220, 38, 38, 0.12);
+  background: #fff7f7;
+}
+.pharmacy-order-status-card.active.red i {
+  background: #dc2626;
+  color: #ffffff;
+}
 
 /* Dark Mode Overrides */
 .pharmacy-shell.pharmacy-dark .pharmacy-order-status-card.active.blue {
@@ -2748,6 +2758,23 @@ tbody tr:hover { background: #f8fafc; }
 }
 .pharmacy-shell.pharmacy-dark .pharmacy-order-status-card.active.slate {
   background: rgba(71, 85, 105, 0.15);
+}
+.pharmacy-shell.pharmacy-dark .pharmacy-order-status-card.active.red {
+  background: rgba(220, 38, 38, 0.15);
+}
+.pharmacy-shell.pharmacy-dark .pharmacy-order-status-card {
+  color: var(--ph-text-primary);
+}
+.pharmacy-shell.pharmacy-dark .pharmacy-order-status-card:hover {
+  background: var(--ph-surface-hover);
+  color: var(--ph-text-primary);
+}
+.pharmacy-shell.pharmacy-dark .pharmacy-order-status-card:hover > div {
+  color: var(--ph-text-primary);
+}
+.pharmacy-shell.pharmacy-dark .pharmacy-order-status-card:hover i {
+  background: #303038;
+  color: #f4f4f5;
 }
 
 .pharmacy-order-module-cards {
@@ -3807,7 +3834,8 @@ tbody tr:hover { background: #f8fafc; }
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .pharmacy-order-status-cards {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(8, minmax(132px, 1fr));
+    overflow-x: auto;
   }
 }
 
@@ -3834,7 +3862,8 @@ tbody tr:hover { background: #f8fafc; }
     grid-template-columns: 1fr;
   }
   .pharmacy-order-status-cards {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(8, minmax(132px, 1fr));
+    overflow-x: auto;
   }
 }
 
