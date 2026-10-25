@@ -2187,6 +2187,7 @@ function PharmacyEstimateForm({ orderId, requestedItems, hasPrescription, mutate
   const [medicineSearch, setMedicineSearch] = useState('');
   const [medicineResults, setMedicineResults] = useState<MedicineSearchResult[]>([]);
   const [medicineSearchLoading, setMedicineSearchLoading] = useState(false);
+  const [medicineDropdownOpen, setMedicineDropdownOpen] = useState(false);
   const [prescriptionLines, setPrescriptionLines] = useState<Array<{ id: string; description: string; quantity: number; unitPrice: string }>>([]);
   const [pharmacistNote, setPharmacistNote] = useState('');
   const medicineSearchRef = useRef<HTMLInputElement>(null);
@@ -2194,7 +2195,7 @@ function PharmacyEstimateForm({ orderId, requestedItems, hasPrescription, mutate
 
   useEffect(() => {
     const query = medicineSearch.trim();
-    if (query.length < 2) {
+    if (query.length < 2 && !medicineDropdownOpen) {
       setMedicineResults([]);
       setMedicineSearchLoading(false);
       return;
@@ -2203,7 +2204,8 @@ function PharmacyEstimateForm({ orderId, requestedItems, hasPrescription, mutate
     let active = true;
     const timeout = window.setTimeout(() => {
       setMedicineSearchLoading(true);
-      void request<MedicineSearchResult[]>(`/medicines?q=${encodeURIComponent(query)}`)
+      const searchParam = query ? `?q=${encodeURIComponent(query)}` : '';
+      void request<MedicineSearchResult[]>(`/medicines${searchParam}`)
         .then((results) => {
           if (active) setMedicineResults(results);
         })
@@ -2219,7 +2221,7 @@ function PharmacyEstimateForm({ orderId, requestedItems, hasPrescription, mutate
       active = false;
       window.clearTimeout(timeout);
     };
-  }, [medicineSearch, onError]);
+  }, [medicineSearch, medicineDropdownOpen, onError]);
 
   const catalogTotal = catalogLines.reduce((sum, item) => {
     if (item.availability === 'UNAVAILABLE') return sum;
@@ -2242,6 +2244,7 @@ function PharmacyEstimateForm({ orderId, requestedItems, hasPrescription, mutate
     });
     setMedicineSearch('');
     setMedicineResults([]);
+    setMedicineDropdownOpen(false);
   }
 
   return (
@@ -2423,13 +2426,15 @@ function PharmacyEstimateForm({ orderId, requestedItems, hasPrescription, mutate
               type="search"
               role="combobox"
               aria-autocomplete="list"
-              aria-expanded={medicineSearch.trim().length >= 2}
+              aria-expanded={medicineDropdownOpen || medicineSearch.trim().length >= 2}
               aria-controls="prescription-medicine-results"
               placeholder="Search medicine name, strength, or form"
               value={medicineSearch}
+              onFocus={() => setMedicineDropdownOpen(true)}
+              onBlur={() => window.setTimeout(() => setMedicineDropdownOpen(false), 150)}
               onChange={(event) => setMedicineSearch(event.target.value)}
             />
-            {medicineSearch.trim().length >= 2 && (
+            {(medicineDropdownOpen || medicineSearch.trim().length >= 2) && (
               <div className="estimate-medicine-results" id="prescription-medicine-results" role="listbox">
                 {medicineSearchLoading ? (
                   <p className="muted">Searching medicines...</p>
@@ -2446,7 +2451,7 @@ function PharmacyEstimateForm({ orderId, requestedItems, hasPrescription, mutate
                     </button>
                   ))
                 ) : (
-                  <p className="muted">No medicines found.</p>
+                  <p className="muted">{medicineSearch.trim().length >= 2 ? 'No medicines found.' : 'No medicines available.'}</p>
                 )}
               </div>
             )}
