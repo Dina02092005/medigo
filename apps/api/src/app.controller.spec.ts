@@ -11,6 +11,130 @@ describe('order transition rules',()=>{
   await expect((controller as any).move(tx,{id:'order-1',status:'READY'},'IN_DELIVERY','partner-user')).rejects.toThrow('order changed');
   expect(tx.order.updateMany).toHaveBeenCalledWith({where:{id:'order-1',status:'READY'},data:{status:'IN_DELIVERY'}});
  });
+ it('includes the completed delivery partner on delivered order details',async()=>{
+  const completedAssignment={active:false,partner:{id:'partner-1',name:'Vikram Sethi',phone:'+919840166542'}};
+  const order={id:'order-1',status:'DELIVERED',customerId:'customer-1',pharmacyAssignments:[],deliveryAssignments:[completedAssignment]};
+  const db:any={order:{findUnique:jest.fn().mockResolvedValue(order)}};
+  const controller=new AppController(db,{} as any,{} as any,{} as any,{} as any,{} as any);
+
+  const result=await controller.getOrder('order-1',{user:{role:'ADMIN',sub:'admin-1'}});
+
+  expect(result.deliveryAssignments).toEqual([completedAssignment]);
+ });
+});
+
+describe('admin customer support updates',()=>{
+ it('resolves a query, stores feedback, audits the action, and notifies the customer',async()=>{
+  const query={id:'query-1',customerId:'customer-1'};
+  const updated={...query,status:'RESOLVED',feedback:'We have addressed your concern.'};
+  const db:any={
+   customerSupportMessage:{
+    findUnique:jest.fn().mockResolvedValue(query),
+    update:jest.fn().mockResolvedValue(updated)
+   },
+   auditLog:{create:jest.fn().mockResolvedValue({})},
+   customerNotification:{create:jest.fn().mockResolvedValue({})}
+  };
+  const controller=new AppController(db,{} as any,{} as any,{} as any,{} as any,{} as any);
+
+  await expect(controller.updateCustomerSupportQuery('query-1',{
+   status:'RESOLVED',feedback:'  We have addressed your concern.  '
+  },{user:{sub:'admin-1'}})).resolves.toBe(updated);
+
+  expect(db.customerSupportMessage.update).toHaveBeenCalledWith({
+   where:{id:'query-1'},
+   data:{status:'RESOLVED',feedback:'We have addressed your concern.',feedbackSentAt:expect.any(Date),resolvedAt:expect.any(Date)}
+  });
+  expect(db.customerNotification.create).toHaveBeenCalledWith({data:{
+   customerId:'customer-1',type:'SUPPORT_RESPONSE',title:'Response to your support query',message:'We have addressed your concern.'
+  }});
+  expect(db.auditLog.create).toHaveBeenCalledWith({data:{
+   actorId:'admin-1',action:'CUSTOMER_SUPPORT_UPDATE',resourceType:'CustomerSupportMessage',resourceId:'query-1',
+   metadata:{status:'RESOLVED',feedbackSent:true}
+  }});
+ });
+
+ it('reopens a query and clears its resolved timestamp',async()=>{
+  const query={id:'query-1',customerId:'customer-1'};
+  const db:any={
+   customerSupportMessage:{
+    findUnique:jest.fn().mockResolvedValue(query),
+    update:jest.fn().mockResolvedValue({...query,status:'OPEN'})
+   },
+   auditLog:{create:jest.fn().mockResolvedValue({})},
+   customerNotification:{create:jest.fn().mockResolvedValue({})}
+  };
+  const controller=new AppController(db,{} as any,{} as any,{} as any,{} as any,{} as any);
+
+  await controller.updateCustomerSupportQuery('query-1',{status:'OPEN'},{user:{sub:'admin-1'}});
+
+  expect(db.customerSupportMessage.update).toHaveBeenCalledWith({
+   where:{id:'query-1'},data:{status:'OPEN',resolvedAt:null}
+  });
+  expect(db.customerNotification.create).not.toHaveBeenCalled();
+ });
+});
+
+describe('admin registration review details',()=>{
+ it('returns all submitted delivery verification fields decrypted and omits encrypted storage columns',async()=>{
+  const applications=[
+   {
+    id:'application-1',role:'DELIVERY',name:'Vikram Sethi',phone:'+919840166542',
+    identityDocumentType:'AADHAAR',identityDocumentRefEncrypted:'encrypted-id',
+    panNumberEncrypted:'encrypted-pan',drivingLicenseRefEncrypted:'encrypted-license',
+    user:{email:'vikram@example.test'}
+   },
+   {
+    id:'application-2',role:'PHARMACY',name:'Apollo contact',organizationName:'Apollo Pharmacy',
+    identityDocumentRefEncrypted:null,panNumberEncrypted:null,drivingLicenseRefEncrypted:null,
+    user:{email:'pharmacy@example.test'}
+   }
+  ];
+  const db:any={registrationApplication:{findMany:jest.fn().mockResolvedValue(applications)}};
+  const onboardingData:any={decrypt:jest.fn((value:string|null)=>value?`revealed-${value}`:'')};
+  const controller=new AppController(db,{} as any,{} as any,{} as any,onboardingData,{} as any);
+
+  const result=await controller.registrations();
+
+  expect(result[0]).toMatchObject({
+   identityDocumentRef:'revealed-encrypted-id',
+   panNumber:'revealed-encrypted-pan',
+   drivingLicenseRef:'revealed-encrypted-license',
+   user:{email:'vikram@example.test'}
+  });
+  expect(result[0]).not.toHaveProperty('identityDocumentRefEncrypted');
+  expect(result[0]).not.toHaveProperty('panNumberEncrypted');
+  expect(result[1]).not.toHaveProperty('panNumber');
+  expect(onboardingData.decrypt).toHaveBeenCalledTimes(3);
+ });
+});
+
+describe('admin notification history and read state',()=>{
+ it('returns the requested history page together with total and unread counts',async()=>{
+  const data=[{id:'notification-51',readAt:new Date()}];
+  const db:any={adminNotification:{
+   findMany:jest.fn().mockResolvedValue(data),
+   count:jest.fn().mockResolvedValueOnce(76).mockResolvedValueOnce(4)
+  }};
+  const controller=new AppController(db,{} as any,{} as any,{} as any,{} as any,{} as any);
+
+  await expect(controller.adminNotifications({user:{sub:'admin-1'}},'2','50')).resolves.toEqual({
+   data,total:76,page:2,limit:50,unreadCount:4
+  });
+  expect(db.adminNotification.findMany).toHaveBeenCalledWith({
+   where:{recipientId:'admin-1'},orderBy:{createdAt:'desc'},skip:50,take:50
+  });
+ });
+
+ it('marks all unread notifications for the signed-in admin and returns the affected count',async()=>{
+  const db:any={adminNotification:{updateMany:jest.fn().mockResolvedValue({count:3})}};
+  const controller=new AppController(db,{} as any,{} as any,{} as any,{} as any,{} as any);
+
+  await expect(controller.markAllAdminNotificationsRead({user:{sub:'admin-1'}})).resolves.toEqual({updated:3});
+  expect(db.adminNotification.updateMany).toHaveBeenCalledWith({
+   where:{recipientId:'admin-1',readAt:null},data:{readAt:expect.any(Date)}
+  });
+ });
 });
 
 describe('admin password recovery',()=>{
