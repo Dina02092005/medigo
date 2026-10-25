@@ -251,6 +251,7 @@ export default function CustomerPortal() {
   // Medicine Selection & Cart
   const [medicineCart, setMedicineCart] = useState<CartItem[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
+  const [submittedOrder, setSubmittedOrder] = useState<Order | null>(null);
 
   // Prescription Upload State
   const [prescriptionFile, setPrescriptionFile] = useState<File | null>(null);
@@ -850,8 +851,8 @@ export default function CustomerPortal() {
       setMedicineCart([]);
       removePrescription();
       setPrescriptionNotes('');
+      setSubmittedOrder(createdOrder);
       setGlobalNotice(`Medicine Request ${createdOrder.publicId} submitted to ${selectedPharmacy.name}!`);
-      setActiveNav('requests');
     } catch (cause: any) {
       if (cause?.status === 401) {
         handleSessionExpired('Your session has expired or is invalid. Please sign in again.');
@@ -2041,10 +2042,16 @@ export default function CustomerPortal() {
               selectedPharmacy={selectedPharmacy}
               selectedAddress={selectedAddress}
               prescriptionFile={prescriptionFile}
+              prescriptionNotes={prescriptionNotes}
+              onSetPrescriptionNotes={setPrescriptionNotes}
               onUpdateCartQuantity={updateCartQuantity}
               onClearCart={() => setMedicineCart([])}
               onNavigate={setActiveNav}
               onOpenAddressManager={() => setAddressManagerModal(true)}
+              onSubmitRequest={submitMedicineRequest}
+              busy={busy}
+              submittedOrder={submittedOrder}
+              onDismissSubmittedOrder={() => setSubmittedOrder(null)}
             />
           )}
 

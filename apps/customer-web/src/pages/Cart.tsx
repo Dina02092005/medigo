@@ -10,6 +10,8 @@ import {
   RotateCcw,
   ShieldCheck,
   Check,
+  CheckCircle2,
+  Clock,
   Pill,
 } from '../components/Icons';
 
@@ -18,6 +20,12 @@ export interface CartProps {
   selectedPharmacy: Pharmacy;
   selectedAddress: Address | null;
   prescriptionFile: File | null;
+  busy?: boolean;
+  prescriptionNotes?: string;
+  onSetPrescriptionNotes?: (notes: string) => void;
+  onSubmitRequest?: () => Promise<void> | void;
+  submittedOrder?: { publicId: string; id: string; status: string } | null;
+  onDismissSubmittedOrder?: () => void;
   onUpdateCartQuantity: (medicine: Medicine, delta: number) => void;
   onClearCart: () => void;
   onNavigate: (nav: NavItem, param?: string) => void;
@@ -29,11 +37,18 @@ export const Cart: React.FC<CartProps> = ({
   selectedPharmacy,
   selectedAddress,
   prescriptionFile,
+  busy = false,
+  prescriptionNotes = '',
+  onSetPrescriptionNotes,
+  onSubmitRequest,
+  submittedOrder,
+  onDismissSubmittedOrder,
   onUpdateCartQuantity,
   onClearCart,
   onNavigate,
   onOpenAddressManager,
 }) => {
+
   const totalItemsCount = medicineCart.reduce((sum, item) => sum + item.quantity, 0);
 
   return (
@@ -297,22 +312,70 @@ export const Cart: React.FC<CartProps> = ({
               )}
             </div>
 
-            {/* Summary & Checkout Action */}
+            {/* Summary & Submit Request Action */}
             <div style={{ backgroundColor: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 14, padding: 20 }}>
               <h4 style={{ margin: '0 0 10px', fontSize: 14, fontWeight: 700, color: 'var(--color-text-primary)' }}>
-                Order Quote Process
+                Pharmacy Request &amp; Quote Process
               </h4>
-              <p style={{ margin: '0 0 16px', fontSize: 12.5, color: 'var(--color-text-secondary)', lineHeight: 1.5 }}>
-                Submitting your cart creates a verified quote request. The pharmacist at <strong>{selectedPharmacy.name}</strong> checks inventory, verifies formulations, and issues an itemized price estimate. You only pay after you review and accept the estimate.
+              <p style={{ margin: '0 0 14px', fontSize: 12.5, color: 'var(--color-text-secondary)', lineHeight: 1.5 }}>
+                Submitting your cart creates a verified medicine request for <strong>{selectedPharmacy.name}</strong>. The pharmacist checks medicine availability, confirms stock quantities, and sends an itemized quotation.
               </p>
+
+              <div style={{ padding: '10px 12px', backgroundColor: '#f0fdf4', borderRadius: 10, border: '1px solid #bbf7d0', marginBottom: 16 }}>
+                <span style={{ fontSize: 12, fontWeight: 700, color: '#166534', display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <ShieldCheck size={15} />
+                  <span>No payment required now</span>
+                </span>
+                <p style={{ margin: '3px 0 0', fontSize: 11.5, color: '#15803d', lineHeight: 1.4 }}>
+                  You review and approve the pharmacy's price estimate before making any payment.
+                </p>
+              </div>
+
+              {/* Special Instructions for Dispensing Pharmacist */}
+              <div style={{ marginBottom: 14 }}>
+                <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: 5 }}>
+                  Optional Instructions for Pharmacist
+                </label>
+                <textarea
+                  rows={2}
+                  style={{
+                    width: '100%',
+                    padding: '8px 10px',
+                    fontSize: 12.5,
+                    border: '1px solid var(--color-border)',
+                    borderRadius: 8,
+                    resize: 'vertical',
+                    fontFamily: 'inherit',
+                  }}
+                  placeholder="e.g. Please deliver by evening; generic substitute acceptable..."
+                  value={prescriptionNotes}
+                  onChange={(e) => onSetPrescriptionNotes?.(e.target.value)}
+                />
+              </div>
 
               <button
                 type="button"
                 className="btn-primary"
-                style={{ width: '100%', padding: '12px 20px', fontSize: 14, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8, marginBottom: 10 }}
-                onClick={() => onNavigate('checkout')}
+                disabled={busy || (!medicineCart.length && !prescriptionFile) || !selectedAddress}
+                style={{
+                  width: '100%',
+                  padding: '13px 20px',
+                  fontSize: 14.5,
+                  fontWeight: 700,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 8,
+                  marginBottom: 10,
+                  opacity: busy || (!medicineCart.length && !prescriptionFile) || !selectedAddress ? 0.65 : 1,
+                  cursor: busy || (!medicineCart.length && !prescriptionFile) || !selectedAddress ? 'not-allowed' : 'pointer',
+                }}
+                onClick={() => {
+                  if (onSubmitRequest) void onSubmitRequest();
+                  else onNavigate('request-review');
+                }}
               >
-                <span>Proceed to Checkout</span>
+                <span>{busy ? 'Sending Request to Pharmacy…' : 'Send Request to Pharmacy'}</span>
                 <ArrowRight size={16} />
               </button>
 
@@ -323,6 +386,82 @@ export const Cart: React.FC<CartProps> = ({
                 onClick={() => onNavigate('medicines')}
               >
                 Continue Browsing Medicines
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Confirmation Modal upon Successful Request Submission */}
+      {submittedOrder && (
+        <div className="modal-backdrop" style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: 20 }}>
+          <div style={{ backgroundColor: '#ffffff', borderRadius: 16, maxWidth: 480, width: '100%', padding: 28, boxShadow: '0 20px 40px rgba(0,0,0,0.15)', textAlign: 'center' }}>
+            <div style={{ width: 64, height: 64, borderRadius: '50%', backgroundColor: '#ecfdf5', color: '#047857', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}>
+              <CheckCircle2 size={36} />
+            </div>
+
+            <span style={{ fontSize: 12, fontWeight: 700, color: '#047857', letterSpacing: 0.5, textTransform: 'uppercase' }}>
+              Request Sent Successfully
+            </span>
+            <h2 style={{ margin: '6px 0 8px', fontSize: 20, fontWeight: 700, color: 'var(--color-text-primary)' }}>
+              Medicine Request Submitted
+            </h2>
+            <p style={{ margin: '0 0 16px', fontSize: 13.5, color: 'var(--color-text-secondary)', lineHeight: 1.5 }}>
+              Your medicine request has been sent to <strong>{selectedPharmacy.name}</strong>.
+            </p>
+
+            <div style={{ backgroundColor: '#f8fafc', borderRadius: 12, padding: 16, border: '1px solid #e2e8f0', marginBottom: 20, textAlign: 'left' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                <span style={{ fontSize: 12, color: '#64748b' }}>Request / Order ID:</span>
+                <strong style={{ fontSize: 15, color: '#0f172a', fontFamily: 'monospace', letterSpacing: 0.5 }}>{submittedOrder.publicId}</strong>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                <span style={{ fontSize: 12, color: '#64748b' }}>Status:</span>
+                <span style={{ fontSize: 12, fontWeight: 700, backgroundColor: '#fef3c7', color: '#92400e', padding: '3px 10px', borderRadius: 20 }}>
+                  Pending Pharmacy Review
+                </span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span style={{ fontSize: 12, color: '#64748b' }}>Selected Pharmacy:</span>
+                <strong style={{ fontSize: 13, color: '#334155' }}>{selectedPharmacy.name}</strong>
+              </div>
+            </div>
+
+            <div style={{ padding: '12px 14px', backgroundColor: '#f0fdf4', borderRadius: 10, border: '1px solid #bbf7d0', marginBottom: 22, textAlign: 'left' }}>
+              <strong style={{ fontSize: 12.5, color: '#166534', display: 'flex', alignItems: 'center', gap: 6 }}>
+                <Clock size={15} />
+                <span>What happens next?</span>
+              </strong>
+              <ol style={{ margin: '6px 0 0', paddingLeft: 18, fontSize: 12, color: '#15803d', lineHeight: 1.5 }}>
+                <li>The pharmacy checks medicine availability &amp; confirms quantities.</li>
+                <li>The pharmacy submits an itemized price estimate to you.</li>
+                <li>You review the estimate and choose to accept or decline. Payment is only collected after estimate approval.</li>
+              </ol>
+            </div>
+
+            <div style={{ display: 'flex', gap: 12 }}>
+              <button
+                type="button"
+                className="btn-outline"
+                style={{ flex: 1, padding: '11px 16px', fontSize: 13.5 }}
+                onClick={() => {
+                  onDismissSubmittedOrder?.();
+                  onNavigate('dashboard');
+                }}
+              >
+                Dashboard
+              </button>
+              <button
+                type="button"
+                className="btn-primary"
+                style={{ flex: 2, padding: '11px 18px', fontSize: 13.5, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
+                onClick={() => {
+                  onDismissSubmittedOrder?.();
+                  onNavigate('request-detail', submittedOrder.publicId);
+                }}
+              >
+                <span>View Request Details</span>
+                <ArrowRight size={15} />
               </button>
             </div>
           </div>

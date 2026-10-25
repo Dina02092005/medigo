@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import type { Order, NavItem } from '../types';
+import { formatRequiredStatus } from '../types';
 import {
   Truck,
   Check,
@@ -166,7 +167,12 @@ export const Orders: React.FC<OrdersProps> = ({
             / <strong>{effectiveTrackingOrder.publicId}</strong>
           </div>
           <span className={`status-badge status-${effectiveTrackingOrder.status}`} style={{ fontSize: 12, padding: '5px 12px' }}>
-            {effectiveTrackingOrder.status.replaceAll('_', ' ')}
+            {formatRequiredStatus(
+              effectiveTrackingOrder.status,
+              effectiveTrackingOrder.paymentStatus,
+              effectiveTrackingOrder.decisions?.[0]?.decision,
+              effectiveTrackingOrder.statusHistory?.[0]?.note
+            )}
           </span>
         </div>
 
@@ -903,7 +909,9 @@ export const Orders: React.FC<OrdersProps> = ({
                 <div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                     <strong style={{ fontSize: 17, color: 'var(--color-primary)' }}>{ord.publicId}</strong>
-                    <span className={`status-badge status-${ord.status}`}>{ord.status.replaceAll('_', ' ')}</span>
+                    <span className={`status-badge status-${ord.status}`}>
+                      {formatRequiredStatus(ord.status, ord.paymentStatus, ord.decisions?.[0]?.decision, ord.statusHistory?.[0]?.note)}
+                    </span>
                     {ord.paymentStatus && (
                       <span
                         style={{
