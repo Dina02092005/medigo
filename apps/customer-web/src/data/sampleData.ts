@@ -12,12 +12,20 @@ export const CATEGORIES = [
   'Other Medicines',
 ];
 
+export interface RouteInfo {
+  nav: NavItem;
+  path: string;
+  param?: string;
+}
+
 export const NAV_TO_PATH: Record<NavItem, string> = {
-  dashboard: '/dashboard',
-  pharmacies: '/pharmacies',
+  dashboard: '/',
+  pharmacies: '/pharmacy',
+  'pharmacy-detail': '/pharmacy',
   medicines: '/medicines',
-  'upload-rx': '/upload-prescription',
+  'upload-rx': '/pharmact/upload-prescription',
   requests: '/requests',
+  'request-detail': '/requests',
   orders: '/orders',
   addresses: '/addresses',
   payments: '/payments',
@@ -25,50 +33,200 @@ export const NAV_TO_PATH: Record<NavItem, string> = {
   support: '/help',
   profile: '/profile',
   'estimate-review': '/estimate-review',
-  'request-review': '/request-review',
+  'request-review': '/cart',
+  cart: '/cart',
   checkout: '/checkout',
   'order-tracking': '/order-tracking',
+  login: '/login',
+  register: '/register',
 };
 
 export const PATH_TO_NAV: Record<string, NavItem> = {
   '/': 'dashboard',
-  '/dashboard': 'dashboard',
+  '/pharmacy': 'pharmacies',
   '/pharmacies': 'pharmacies',
   '/medicines': 'medicines',
+  '/pharmact/upload-prescription': 'upload-rx',
   '/upload-prescription': 'upload-rx',
-  '/upload-rx': 'upload-rx',
   '/requests': 'requests',
   '/orders': 'orders',
+  '/cart': 'cart',
+  '/checkout': 'checkout',
+  '/estimate-review': 'estimate-review',
+  '/order-tracking': 'order-tracking',
   '/addresses': 'addresses',
   '/payments': 'payments',
   '/notifications': 'notifications',
   '/help': 'support',
-  '/support': 'support',
   '/profile': 'profile',
-  '/estimate-review': 'estimate-review',
-  '/request-review': 'request-review',
-  '/checkout': 'checkout',
-  '/order-tracking': 'order-tracking',
+  '/login': 'login',
+  '/register': 'register',
 };
 
-export function getNavFromPath(pathname: string): NavItem {
+export function parseRoute(pathname: string): RouteInfo {
   let clean = (pathname || '/').replace(/\/$/, '') || '/';
   if (clean.startsWith('/customer')) {
     clean = clean.replace(/^\/customer/, '') || '/';
   }
-  return PATH_TO_NAV[clean] || 'dashboard';
+
+  // Home / Dashboard
+  if (clean === '/' || clean === '/home' || clean === '/dashboard') {
+    return { nav: 'dashboard', path: '/' };
+  }
+
+  // Login & Register
+  if (clean === '/login') {
+    return { nav: 'login', path: '/login' };
+  }
+  if (clean === '/register') {
+    return { nav: 'register', path: '/register' };
+  }
+
+  // Upload Prescription (specifically handling /pharmact/upload-prescription typo from requirements)
+  if (
+    clean === '/pharmact/upload-prescription' ||
+    clean === '/pharmacy/upload-prescription' ||
+    clean === '/pharmacies/upload-prescription' ||
+    clean === '/upload-prescription' ||
+    clean === '/upload-rx'
+  ) {
+    return { nav: 'upload-rx', path: '/pharmact/upload-prescription' };
+  }
+
+  // Pharmacy list
+  if (clean === '/pharmacy' || clean === '/pharmacies') {
+    return { nav: 'pharmacies', path: '/pharmacy' };
+  }
+
+  // Pharmacy Details: /pharmacy/:pharmacyId
+  const pharmacyMatch = clean.match(/^\/pharmac(?:y|ies)\/([^/]+)$/);
+  if (pharmacyMatch && pharmacyMatch[1] !== 'upload-prescription') {
+    return { nav: 'pharmacy-detail', path: clean, param: decodeURIComponent(pharmacyMatch[1]) };
+  }
+
+  // Medicines
+  if (clean === '/medicines' || clean === '/medicine') {
+    return { nav: 'medicines', path: '/medicines' };
+  }
+
+  // Cart / Request Review
+  if (clean === '/cart' || clean === '/request-review') {
+    return { nav: 'cart', path: '/cart' };
+  }
+
+  // Checkout
+  if (clean === '/checkout') {
+    return { nav: 'checkout', path: '/checkout' };
+  }
+
+  // Estimate Review
+  if (clean === '/estimate-review' || clean === '/estimate') {
+    return { nav: 'estimate-review', path: '/estimate-review' };
+  }
+
+  // Requests List
+  if (clean === '/requests' || clean === '/request') {
+    return { nav: 'requests', path: '/requests' };
+  }
+
+  // Request Details: /requests/:requestId
+  const reqMatch = clean.match(/^\/requests?\/([^/]+)$/);
+  if (reqMatch) {
+    return { nav: 'request-detail', path: clean, param: decodeURIComponent(reqMatch[1]) };
+  }
+
+  // Orders List
+  if (clean === '/orders' || clean === '/order') {
+    return { nav: 'orders', path: '/orders' };
+  }
+
+  // Order Tracking / Details: /orders/:orderId
+  const ordMatch = clean.match(/^\/orders?\/([^/]+)$/);
+  if (ordMatch) {
+    return { nav: 'order-tracking', path: clean, param: decodeURIComponent(ordMatch[1]) };
+  }
+
+  // Direct Order Tracking
+  if (clean === '/order-tracking' || clean === '/tracking') {
+    return { nav: 'order-tracking', path: '/order-tracking' };
+  }
+
+  // Profile
+  if (clean === '/profile') {
+    return { nav: 'profile', path: '/profile' };
+  }
+
+  // Addresses
+  if (clean === '/addresses' || clean === '/address') {
+    return { nav: 'addresses', path: '/addresses' };
+  }
+
+  // Payments
+  if (clean === '/payments' || clean === '/payment') {
+    return { nav: 'payments', path: '/payments' };
+  }
+
+  // Notifications
+  if (clean === '/notifications' || clean === '/notification') {
+    return { nav: 'notifications', path: '/notifications' };
+  }
+
+  // Help & Support
+  if (clean === '/help' || clean === '/support') {
+    return { nav: 'support', path: '/help' };
+  }
+
+  return { nav: 'dashboard', path: '/' };
 }
 
-export function getPathForNav(nav: NavItem): string {
-  const subPath = NAV_TO_PATH[nav] || '/dashboard';
+export function getNavFromPath(pathname: string): NavItem {
+  return parseRoute(pathname).nav;
+}
+
+export function getPathForNav(nav: NavItem, param?: string): string {
   const isCustomerBase = typeof window !== 'undefined' && window.location.pathname.startsWith('/customer');
-  return isCustomerBase ? `/customer${subPath}` : subPath;
+  const prefix = isCustomerBase ? '/customer' : '';
+
+  if (nav === 'pharmacy-detail') {
+    return `${prefix}/pharmacy/${param || 'seed-apollo'}`;
+  }
+  if (nav === 'request-detail') {
+    return `${prefix}/requests/${param || 'REQ-2026-088'}`;
+  }
+  if (nav === 'order-tracking' && param) {
+    return `${prefix}/orders/${param}`;
+  }
+
+  const map: Record<NavItem, string> = {
+    dashboard: '/',
+    pharmacies: '/pharmacy',
+    'pharmacy-detail': '/pharmacy',
+    medicines: '/medicines',
+    'upload-rx': '/pharmact/upload-prescription',
+    requests: '/requests',
+    'request-detail': '/requests',
+    orders: '/orders',
+    addresses: '/addresses',
+    payments: '/payments',
+    notifications: '/notifications',
+    support: '/help',
+    profile: '/profile',
+    'estimate-review': '/estimate-review',
+    'request-review': '/cart',
+    cart: '/cart',
+    checkout: '/checkout',
+    'order-tracking': '/order-tracking',
+    login: '/login',
+    register: '/register',
+  };
+
+  return `${prefix}${map[nav] || '/'}`;
 }
 
 export const SAMPLE_MEDICINES: Medicine[] = [
   // 1. Fever & Pain Relief
   {
-    id: 'med-dolo-650',
+    id: 'cmvihh52m00017ktgm6vfqca4',
     name: 'Dolo 650',
     strength: '650 mg',
     dosageForm: 'Tablet',
@@ -79,7 +237,7 @@ export const SAMPLE_MEDICINES: Medicine[] = [
     price: 30.5,
   },
   {
-    id: 'med-paracetamol-500',
+    id: 'cmvh46vle00007ka4ot6lfazg',
     name: 'Paracetamol',
     strength: '500 mg',
     dosageForm: 'Tablet',
@@ -90,7 +248,7 @@ export const SAMPLE_MEDICINES: Medicine[] = [
     price: 20,
   },
   {
-    id: 'med-ibuprofen-200',
+    id: 'cmvh46vp600097ka45snhbqv1',
     name: 'Ibuprofen',
     strength: '200 mg',
     dosageForm: 'Tablet',
@@ -100,21 +258,10 @@ export const SAMPLE_MEDICINES: Medicine[] = [
     requiresPrescription: false,
     price: 32.5,
   },
-  {
-    id: 'med-combiflam',
-    name: 'Combiflam',
-    strength: '400 mg / 325 mg',
-    dosageForm: 'Tablet',
-    category: 'Fever & Pain Relief',
-    genericName: 'Ibuprofen + Paracetamol',
-    packSize: 'Strip of 20',
-    requiresPrescription: false,
-    price: 45,
-  },
 
   // 2. Cold & Cough
   {
-    id: 'med-cetirizine-10',
+    id: 'cmvh46vnb00017ka4bhlzqlwo',
     name: 'Cetirizine',
     strength: '10 mg',
     dosageForm: 'Tablet',
@@ -125,7 +272,7 @@ export const SAMPLE_MEDICINES: Medicine[] = [
     price: 28,
   },
   {
-    id: 'med-benadryl-syrup',
+    id: 'cmvihh54s000d7ktgvfbf75np',
     name: 'Benadryl Cough Syrup',
     strength: '100 ml',
     dosageForm: 'Syrup',
@@ -136,7 +283,7 @@ export const SAMPLE_MEDICINES: Medicine[] = [
     price: 115,
   },
   {
-    id: 'med-saline-spray',
+    id: 'cmvh46vow00087ka4tuofnc9n',
     name: 'Saline nasal spray',
     strength: '0.65%',
     dosageForm: 'Nasal spray',
@@ -146,21 +293,10 @@ export const SAMPLE_MEDICINES: Medicine[] = [
     requiresPrescription: false,
     price: 75,
   },
-  {
-    id: 'med-ascoril-d',
-    name: 'Ascoril D Plus',
-    strength: '100 ml',
-    dosageForm: 'Syrup',
-    category: 'Cold & Cough',
-    genericName: 'Dextromethorphan + Chlorpheniramine',
-    packSize: 'Bottle of 100 ml',
-    requiresPrescription: false,
-    price: 128,
-  },
 
   // 3. Digestive Care
   {
-    id: 'med-pantoprazole-40',
+    id: 'cmvihh52t00047ktglf444pb2',
     name: 'Pantoprazole',
     strength: '40 mg',
     dosageForm: 'Tablet',
@@ -171,7 +307,7 @@ export const SAMPLE_MEDICINES: Medicine[] = [
     price: 85,
   },
   {
-    id: 'med-omeprazole-20',
+    id: 'cmvh46vo300057ka4l54ti863',
     name: 'Omeprazole',
     strength: '20 mg',
     dosageForm: 'Capsule',
@@ -182,7 +318,7 @@ export const SAMPLE_MEDICINES: Medicine[] = [
     price: 65,
   },
   {
-    id: 'med-digene-gel',
+    id: 'cmvihh54u000e7ktgxnr7p6tj',
     name: 'Digene Gel',
     strength: '200 ml',
     dosageForm: 'Antacid',
@@ -193,7 +329,7 @@ export const SAMPLE_MEDICINES: Medicine[] = [
     price: 140,
   },
   {
-    id: 'med-ors-sachet',
+    id: 'cmvh46vog00067ka43jmwd2y4',
     name: 'ORS',
     strength: '21 g',
     dosageForm: 'Powder sachet',
@@ -206,7 +342,7 @@ export const SAMPLE_MEDICINES: Medicine[] = [
 
   // 4. First Aid
   {
-    id: 'med-antiseptic-solution',
+    id: 'cmvjf7sue00067kis8tb4fjem',
     name: 'Antiseptic Solution',
     strength: '100 ml',
     dosageForm: 'Liquid',
@@ -217,7 +353,7 @@ export const SAMPLE_MEDICINES: Medicine[] = [
     price: 60,
   },
   {
-    id: 'med-adhesive-bandages',
+    id: 'cmvjf7sui00077kis11pn9uuc',
     name: 'Adhesive Bandages',
     strength: 'Standard',
     dosageForm: 'Strips',
@@ -227,21 +363,10 @@ export const SAMPLE_MEDICINES: Medicine[] = [
     requiresPrescription: false,
     price: 50,
   },
-  {
-    id: 'med-betadine-ointment',
-    name: 'Betadine 5% Ointment',
-    strength: '20 g',
-    dosageForm: 'Ointment',
-    category: 'First Aid',
-    genericName: 'Povidone Iodine',
-    packSize: 'Tube of 20 g',
-    requiresPrescription: false,
-    price: 72,
-  },
 
   // 5. Vitamins & Supplements
   {
-    id: 'med-vitamin-c',
+    id: 'cmvh46von00077ka47fjfid3x',
     name: 'Vitamin C',
     strength: '500 mg',
     dosageForm: 'Tablet',
@@ -252,7 +377,7 @@ export const SAMPLE_MEDICINES: Medicine[] = [
     price: 120,
   },
   {
-    id: 'med-vitamin-d3',
+    id: 'cmvjf7sum00097kisha9c5ho8',
     name: 'Vitamin D3',
     strength: '60000 IU',
     dosageForm: 'Capsule',
@@ -262,21 +387,10 @@ export const SAMPLE_MEDICINES: Medicine[] = [
     requiresPrescription: false,
     price: 95,
   },
-  {
-    id: 'med-zincovit',
-    name: 'Zincovit Multivitamin',
-    strength: 'Standard',
-    dosageForm: 'Tablet',
-    category: 'Vitamins & Supplements',
-    genericName: 'Multivitamins with Zinc',
-    packSize: 'Strip of 15',
-    requiresPrescription: false,
-    price: 105,
-  },
 
   // 6. Personal Care
   {
-    id: 'med-hand-sanitizer',
+    id: 'cmvjf7suo000a7kisoglg80ek',
     name: 'Hand Sanitizer',
     strength: '70% Alcohol',
     dosageForm: 'Gel',
@@ -287,33 +401,9 @@ export const SAMPLE_MEDICINES: Medicine[] = [
     price: 85,
   },
 
-  // 7. Cardiac Care
+  // 7. Prescription Medications
   {
-    id: 'med-amlodipine-5',
-    name: 'Amlodipine',
-    strength: '5 mg',
-    dosageForm: 'Tablet',
-    category: 'Cardiac Care',
-    genericName: 'Amlodipine Besylate',
-    packSize: 'Strip of 15',
-    requiresPrescription: true,
-    price: 48,
-  },
-  {
-    id: 'med-atorvastatin-10',
-    name: 'Atorvastatin',
-    strength: '10 mg',
-    dosageForm: 'Tablet',
-    category: 'Cardiac Care',
-    genericName: 'Atorvastatin Calcium',
-    packSize: 'Strip of 10',
-    requiresPrescription: true,
-    price: 92,
-  },
-
-  // 8. Other Medicines
-  {
-    id: 'med-amoxicillin-500',
+    id: 'cmvh46vni00027ka4xoyl7n0t',
     name: 'Amoxicillin',
     strength: '500 mg',
     dosageForm: 'Capsule',
@@ -324,7 +414,7 @@ export const SAMPLE_MEDICINES: Medicine[] = [
     price: 85,
   },
   {
-    id: 'med-azithromycin-500',
+    id: 'cmvh46vnp00037ka4jh4mkoc5',
     name: 'Azithromycin',
     strength: '500 mg',
     dosageForm: 'Tablet',
@@ -335,7 +425,7 @@ export const SAMPLE_MEDICINES: Medicine[] = [
     price: 110,
   },
   {
-    id: 'med-metformin-500',
+    id: 'cmvh46vnv00047ka460p45eek',
     name: 'Metformin',
     strength: '500 mg',
     dosageForm: 'Tablet',

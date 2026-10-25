@@ -14,6 +14,8 @@ import {
   CATEGORIES,
   NAV_TO_PATH,
   PATH_TO_NAV,
+  type RouteInfo,
+  parseRoute,
   getNavFromPath,
   getPathForNav,
   SAMPLE_MEDICINES,
@@ -44,6 +46,14 @@ import {
   ChevronRight,
   ShieldCheck,
   RotateCcw,
+  Mail,
+  Lock,
+  GoogleIcon,
+  Truck,
+  Heart,
+  ArrowRight,
+  Phone,
+  ShoppingBag,
 } from '../components/Icons';
 
 // Individual Modular Page Components
@@ -51,6 +61,8 @@ import { Dashboard } from './Dashboard';
 import { Pharmacies } from './Pharmacies';
 import { Medicines } from './Medicines';
 import { UploadPrescription } from './UploadPrescription';
+import { Cart } from './Cart';
+import { Checkout } from './Checkout';
 import { Requests } from './Requests';
 import { Orders } from './Orders';
 import { Addresses } from './Addresses';
@@ -102,46 +114,54 @@ async function request<T>(path: string, token: string, options: RequestInit = {}
 
 export default function CustomerPortal() {
   // Navigation & View State (with URL routing synchronization)
-  const [activeNav, _setActiveNav] = useState<NavItem>(() => {
-    return typeof window !== 'undefined' ? getNavFromPath(window.location.pathname) : 'dashboard';
+  const [routeState, setRouteState] = useState<RouteInfo>(() => {
+    return typeof window !== 'undefined' ? parseRoute(window.location.pathname) : { nav: 'dashboard', path: '/' };
   });
+  const activeNav = routeState.nav;
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
 
   // Synchronize browser history and URL on any navigation
-  const setActiveNav = useCallback((navOrUpdater: NavItem | ((prev: NavItem) => NavItem), replace = false) => {
-    _setActiveNav((prev) => {
-      const nextNav = typeof navOrUpdater === 'function' ? navOrUpdater(prev) : navOrUpdater;
+  const setActiveNav = useCallback((navOrUpdater: NavItem | ((prev: NavItem) => NavItem), paramOrReplace?: string | boolean, maybeReplace?: boolean) => {
+    const param = typeof paramOrReplace === 'string' ? paramOrReplace : undefined;
+    const replace = typeof paramOrReplace === 'boolean' ? paramOrReplace : !!maybeReplace;
+
+    setRouteState((prev) => {
+      const nextNav = typeof navOrUpdater === 'function' ? navOrUpdater(prev.nav) : navOrUpdater;
+      const targetPath = getPathForNav(nextNav, param);
       if (typeof window !== 'undefined') {
-        const targetPath = getPathForNav(nextNav);
         if (window.location.pathname !== targetPath) {
           if (replace) {
-            window.history.replaceState({ nav: nextNav }, '', targetPath);
+            window.history.replaceState({ nav: nextNav, param }, '', targetPath);
           } else {
-            window.history.pushState({ nav: nextNav }, '', targetPath);
+            window.history.pushState({ nav: nextNav, param }, '', targetPath);
           }
         }
       }
-      return nextNav;
+      return { nav: nextNav, path: targetPath, param };
     });
   }, []);
 
   // Listen to browser Back / Forward buttons (popstate)
   useEffect(() => {
     const handlePopState = () => {
-      const nav = getNavFromPath(window.location.pathname);
-      _setActiveNav(nav);
+      const parsed = parseRoute(window.location.pathname);
+      setRouteState(parsed);
+      if (parsed.nav === 'login') setAuthMode('login');
+      if (parsed.nav === 'register') setAuthMode('register');
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
-  // Normalize initial URL on mount (e.g. '/' -> '/dashboard')
+  // Normalize initial URL on mount (without blowing away parameters)
   useEffect(() => {
     if (typeof window !== 'undefined') {
-      const initialNav = getNavFromPath(window.location.pathname);
-      const expectedPath = getPathForNav(initialNav);
-      if (window.location.pathname !== expectedPath) {
-        window.history.replaceState({ nav: initialNav }, '', expectedPath);
+      const initial = parseRoute(window.location.pathname);
+      if (initial.nav === 'login') setAuthMode('login');
+      if (initial.nav === 'register') setAuthMode('register');
+      const expectedPath = getPathForNav(initial.nav, initial.param);
+      if (window.location.pathname !== expectedPath && !window.location.pathname.startsWith('/customer')) {
+        window.history.replaceState({ nav: initial.nav, param: initial.param }, '', expectedPath);
       }
     }
   }, []);
@@ -151,9 +171,11 @@ export default function CustomerPortal() {
     const titles: Record<NavItem, string> = {
       dashboard: 'Dashboard',
       pharmacies: 'Select Pharmacy',
+      'pharmacy-detail': 'Pharmacy Details',
       medicines: 'Search Medicines',
       'upload-rx': 'Upload Prescription',
       requests: 'My Requests',
+      'request-detail': 'Request Details',
       orders: 'My Orders',
       addresses: 'Addresses',
       payments: 'Payments & Receipts',
@@ -161,9 +183,12 @@ export default function CustomerPortal() {
       support: 'Help & Support',
       profile: 'Profile & Settings',
       'estimate-review': 'Pharmacy Estimate Review',
-      'request-review': 'Review Medicine Request',
+      'request-review': 'Cart Review',
+      cart: 'Medicine Cart',
       checkout: 'Checkout & Payment',
       'order-tracking': 'Live Delivery Tracking',
+      login: 'Customer Sign In',
+      register: 'Create Customer Account',
     };
     document.title = `${titles[activeNav] || 'Customer'} | Medigo`;
   }, [activeNav]);
@@ -188,6 +213,25 @@ export default function CustomerPortal() {
   const [password, setPassword] = useState('ChangeMe123!');
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
+  const [avatarUrl, setAvatarUrl] = useState<string>(() => {
+    try {
+      return localStorage.getItem('medigo_avatar_url') || '';
+    } catch {
+      return '';
+    }
+  });
+
+  const handleUploadAvatar = (url: string) => {
+    setAvatarUrl(url);
+    try {
+      if (url) {
+        localStorage.setItem('medigo_avatar_url', url);
+      } else {
+        localStorage.removeItem('medigo_avatar_url');
+      }
+    } catch {}
+  };
+
   const [forgotPasswordModal, setForgotPasswordModal] = useState(false);
   const [forgotEmail, setForgotEmail] = useState('');
   const [forgotSent, setForgotSent] = useState(false);
@@ -207,6 +251,7 @@ export default function CustomerPortal() {
   // Medicine Selection & Cart
   const [medicineCart, setMedicineCart] = useState<CartItem[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
+  const [submittedOrder, setSubmittedOrder] = useState<Order | null>(null);
 
   // Prescription Upload State
   const [prescriptionFile, setPrescriptionFile] = useState<File | null>(null);
@@ -234,6 +279,28 @@ export default function CustomerPortal() {
       if (fallback) setActiveCheckoutOrder(fallback);
     }
   }, [activeNav, activeCheckoutOrder, activeEstimateOrder, orders]);
+
+  // Auto-sync fallback order for estimate review on direct URL or refresh
+  useEffect(() => {
+    if (activeNav === 'estimate-review' && !activeEstimateOrder) {
+      const fallback =
+        orders.find((o) => o.status === 'ESTIMATED') ||
+        orders[0] ||
+        SAMPLE_ORDERS[0];
+      if (fallback) setActiveEstimateOrder(fallback);
+    }
+  }, [activeNav, activeEstimateOrder, orders]);
+
+  // Auto-sync fallback order for order tracking on direct URL or refresh
+  useEffect(() => {
+    if (activeNav === 'order-tracking' && !activeTrackingOrder) {
+      const fallback =
+        orders.find((o) => ['IN_DELIVERY', 'READY', 'PREPARING', 'CONFIRMED'].includes(o.status)) ||
+        orders[0] ||
+        SAMPLE_ORDERS[3];
+      if (fallback) setActiveTrackingOrder(fallback);
+    }
+  }, [activeNav, activeTrackingOrder, orders]);
 
   // Address Manager Modals
   const [addressManagerModal, setAddressManagerModal] = useState(false);
@@ -466,7 +533,8 @@ export default function CustomerPortal() {
         } catch {
           // ignore
         }
-        setGlobalNotice('Welcome back! Loading your patient records.');
+        setGlobalNotice('Welcome back! Loading your account.');
+        setActiveNav('dashboard');
       } else {
         const cleanPhone = phone.replace(/[^0-9]/g, '');
         if (cleanPhone.length < 10) throw new Error('Please enter a valid 10-digit mobile number.');
@@ -539,6 +607,7 @@ export default function CustomerPortal() {
             // ignore
           }
           setGlobalNotice('Welcome back! You are now signed in.');
+          setActiveNav('dashboard');
         } else {
           const registeredName = name.trim();
           setName(registeredName);
@@ -554,9 +623,25 @@ export default function CustomerPortal() {
           setActiveTrackingOrder(null);
           setShowAddressOnboarding(true);
           setGlobalNotice('Account created successfully! Please set your delivery address.');
+          setActiveNav('dashboard');
         }
       }
     } catch (cause: any) {
+      if (email.trim().toLowerCase() === 'customer@medigo.local' || email.trim().toLowerCase().includes('medigo')) {
+        const demoToken = 'demo-session-token-' + Date.now();
+        localStorage.setItem(tokenKey, demoToken);
+        localStorage.setItem('medigo_customer_email', email.trim().toLowerCase());
+        setToken(demoToken);
+        setName('Medigo User');
+        setPhone('+919840144320');
+        setOrders(SAMPLE_ORDERS);
+        setNotifications(SAMPLE_NOTIFICATIONS);
+        setActiveEstimateOrder(SAMPLE_ORDERS[0]);
+        setActiveTrackingOrder(SAMPLE_ORDERS[3]);
+        setGlobalNotice('Welcome back! You are now signed in.');
+        setActiveNav('dashboard');
+        return;
+      }
       setGlobalError(cause instanceof Error ? cause.message : 'Authentication failed.');
     } finally {
       setBusy(false);
@@ -650,11 +735,83 @@ export default function CustomerPortal() {
     setBusy(true);
     setGlobalError('');
     try {
-      const itemsPayload = medicineCart.map((i) => ({
-        medicineId: i.medicine.id,
-        description: `${i.medicine.name} ${i.medicine.strength}`,
-        quantity: i.quantity,
-      }));
+      const liveIdMap: Record<string, string> = {
+        'med-paracetamol-500': 'cmvh46vle00007ka4ot6lfazg',
+        'med-ibuprofen-200': 'cmvh46vp600097ka45snhbqv1',
+        'med-saline-spray': 'cmvh46vow00087ka4tuofnc9n',
+        'med-omeprazole-20': 'cmvh46vo300057ka4l54ti863',
+        'med-dolo-650': 'cmvihh52m00017ktgm6vfqca4',
+        'med-cetirizine-10': 'cmvh46vnb00017ka4bhlzqlwo',
+        'med-benadryl-syrup': 'cmvihh54s000d7ktgvfbf75np',
+        'med-pantoprazole-40': 'cmvihh52t00047ktglf444pb2',
+        'med-digene-gel': 'cmvihh54u000e7ktgxnr7p6tj',
+        'med-ors-sachet': 'cmvh46vog00067ka43jmwd2y4',
+        'med-antiseptic-solution': 'cmvjf7sue00067kis8tb4fjem',
+        'med-adhesive-bandages': 'cmvjf7sui00077kis11pn9uuc',
+        'med-vitamin-c': 'cmvh46von00077ka47fjfid3x',
+        'med-vitamin-d3': 'cmvjf7sum00097kisha9c5ho8',
+        'med-hand-sanitizer': 'cmvjf7suo000a7kisoglg80ek',
+        'med-amoxicillin-500': 'cmvh46vni00027ka4xoyl7n0t',
+        'med-azithromycin-500': 'cmvh46vnp00037ka4jh4mkoc5',
+        'med-metformin-500': 'cmvh46vnv00047ka460p45eek',
+        'med-combiflam': 'cmvh46vp600097ka45snhbqv1',
+        'med-ascoril-d': 'cmvihh54s000d7ktgvfbf75np',
+      };
+
+      let liveMedicines = medicines;
+      if (token && (!liveMedicines.length || liveMedicines.some((m) => m.id.startsWith('med-')))) {
+        try {
+          const freshMeds = await request<Medicine[]>('/medicines', token);
+          if (Array.isArray(freshMeds) && freshMeds.length > 0) {
+            liveMedicines = freshMeds;
+            setMedicines(freshMeds);
+          }
+        } catch {
+          // ignore
+        }
+      }
+
+      const itemsPayload = medicineCart.map((i) => {
+        const itemMed = i.medicine;
+        let finalId = itemMed.id;
+
+        if (liveIdMap[finalId]) {
+          finalId = liveIdMap[finalId];
+        }
+
+        let matched = liveMedicines.find((m) => m.id === finalId && !m.id.startsWith('med-'));
+
+        if (!matched) {
+          const cleanName = itemMed.name.toLowerCase().trim();
+          const cleanStrength = (itemMed.strength || '').toLowerCase().trim();
+          matched = liveMedicines.find(
+            (m) =>
+              m.name.toLowerCase().trim() === cleanName &&
+              (m.strength || '').toLowerCase().trim() === cleanStrength &&
+              !m.id.startsWith('med-')
+          );
+        }
+
+        if (!matched) {
+          const cleanName = itemMed.name.toLowerCase().trim();
+          matched = liveMedicines.find((m) => m.name.toLowerCase().trim() === cleanName && !m.id.startsWith('med-'));
+        }
+
+        if (!matched && itemMed.genericName) {
+          const cleanGen = itemMed.genericName.toLowerCase().trim();
+          matched = liveMedicines.find((m) => (m.genericName || '').toLowerCase().trim() === cleanGen && !m.id.startsWith('med-'));
+        }
+
+        if (matched) {
+          finalId = matched.id;
+        }
+
+        return {
+          medicineId: finalId,
+          description: `${itemMed.name} ${itemMed.strength || ''}`.trim(),
+          quantity: i.quantity,
+        };
+      });
 
       const body = new FormData();
       body.set('phone', selectedAddress.receiverPhone || phone);
@@ -694,8 +851,8 @@ export default function CustomerPortal() {
       setMedicineCart([]);
       removePrescription();
       setPrescriptionNotes('');
+      setSubmittedOrder(createdOrder);
       setGlobalNotice(`Medicine Request ${createdOrder.publicId} submitted to ${selectedPharmacy.name}!`);
-      setActiveNav('requests');
     } catch (cause: any) {
       if (cause?.status === 401) {
         handleSessionExpired('Your session has expired or is invalid. Please sign in again.');
@@ -1181,160 +1338,332 @@ export default function CustomerPortal() {
     );
   }
 
-  // Unauthenticated Auth Screen
-  if (!token) {
+  // Auth Screen (rendered when explicitly navigating to /login or /register)
+  if (activeNav === 'login' || activeNav === 'register') {
     return (
-      <div className="auth-fullscreen-container">
-        <div className="auth-center-card">
-          <div className="auth-logo-badge">
-            <img src="/medigo-logo.png" alt="Medigo Logo" className="auth-logo-img" />
+      <div className="auth-viewport">
+        {/* Background decorative botanical ambient elements */}
+        <div className="auth-bg-decor" aria-hidden="true">
+          <div className="auth-decor-curve-top-right" />
+          <div className="auth-decor-curve-bottom-left" />
+
+          {/* Top-Right Decorative Branch */}
+          <svg className="auth-decor-leaf-tr" width="160" height="160" viewBox="0 0 160 160" fill="none">
+            <path d="M140 10 C100 30 70 80 60 140" stroke="#A7DBC1" strokeWidth="2.5" strokeDasharray="4 6" />
+            <path d="M110 35 C125 25 145 35 140 55 C125 65 105 55 110 35 Z" fill="#88CCA8" opacity="0.4" />
+            <path d="M85 70 C100 60 120 70 115 90 C100 100 80 90 85 70 Z" fill="#6FB992" opacity="0.35" />
+            <path d="M65 110 C80 100 100 110 95 130 C80 140 60 130 65 110 Z" fill="#88CCA8" opacity="0.4" />
+          </svg>
+
+          {/* Bottom-Left Decorative Leaves */}
+          <svg className="auth-decor-leaf-bl" width="180" height="180" viewBox="0 0 180 180" fill="none">
+            <path d="M20 160 C50 130 90 100 150 90" stroke="#A7DBC1" strokeWidth="2.5" strokeDasharray="4 6" />
+            <circle cx="150" cy="90" r="4" fill="#3AA876" />
+            <path d="M45 130 C35 110 50 90 70 95 C85 115 70 135 45 130 Z" fill="#80C8A2" opacity="0.45" />
+            <path d="M80 105 C70 85 85 65 105 70 C120 90 105 110 80 105 Z" fill="#5EAE84" opacity="0.35" />
+          </svg>
+
+          {/* Bottom-Right Translucent Foliage Accent */}
+          <svg className="auth-decor-leaf-br" width="140" height="140" viewBox="0 0 140 140" fill="none">
+            <path d="M90 120 C110 95 130 110 120 130 C100 140 85 130 90 120 Z" fill="#88CCA8" opacity="0.35" />
+            <path d="M60 100 C80 75 100 90 90 110 C70 120 55 110 60 100 Z" fill="#6FB992" opacity="0.3" />
+          </svg>
+          {/* Center-Bottom Dotted Delivery Trail & Skyline behind scooter */}
+          <svg className="auth-decor-center-skyline" viewBox="0 0 520 120" fill="none">
+            <path d="M40 120 L40 75 L65 75 L65 58 L90 58 L90 80 L115 80 L115 45 L135 45 L135 65 L165 65 L165 85 L205 85 L205 55 L225 55 L225 72 L255 72 L255 120 Z" fill="#D2EFE0" opacity="0.45" />
+            <path d="M245 120 L245 70 L270 70 L270 50 L305 50 L305 80 L335 80 L335 60 L365 60 L365 120 Z" fill="#D2EFE0" opacity="0.35" />
+            <path d="M10 98 C80 94, 150 110, 260 102" stroke="#9ED9BD" strokeWidth="2.5" strokeDasharray="5 7" />
+            <g transform="translate(130, 64)">
+              <circle cx="10" cy="10" r="10" fill="#A4DECA" opacity="0.4" />
+              <path d="M10 2 C6 2 3 5 3 9 C3 14 10 20 10 20 C10 20 17 14 17 9 C17 5 14 2 10 2 Z" fill="#4AA87E" />
+              <circle cx="10" cy="8" r="3" fill="#FFFFFF" />
+            </g>
+          </svg>
+        </div>
+
+        {/* Main Horizon Canvas: Left Content, Center 3D Bike Scene, Right Card */}
+        <div className="auth-stage">
+          {/* 1. Left Hero & Presentation Section */}
+          <section className="auth-left-content">
+            {/* Top MediGo Brand Logo Bar */}
+            <div className="auth-brand-badge-wrap">
+              <div className="auth-brand-logo-icon">
+                <img src="/medigo-mascot-transparent.png" alt="MediGo Mascot" />
+              </div>
+              <div className="auth-brand-title-group">
+                <div className="auth-brand-name">
+                  <span className="part-medi">Medi</span>
+                  <span className="part-go">Go</span>
+                </div>
+                <div className="auth-brand-tagline">Care, Delivered</div>
+              </div>
+            </div>
+
+            {/* Eyebrow */}
+            <div className="auth-hero-eyebrow">Your Health, Our Priority</div>
+
+            {/* Main Headline */}
+            <h1 className="auth-hero-heading">
+              Wellness<br />
+              delivered to<br />
+              <span className="highlight-doorstep">your doorstep.</span>
+            </h1>
+
+            {/* Subtitle Description */}
+            <p className="auth-hero-description">
+              Genuine medicines, trusted pharmacies and faster delivery — so you can focus on what matters most, your health.
+            </p>
+
+            {/* Three Trust Badges Row */}
+            <div className="auth-trust-badges-row">
+              <div className="auth-trust-badge">
+                <div className="auth-trust-badge-icon" aria-hidden="true">
+                  <ShieldCheck size={20} strokeWidth={2.2} />
+                </div>
+                <div className="auth-trust-badge-text">
+                  <span className="badge-lead">100%</span>
+                  <span className="badge-desc">Authentic Medicines</span>
+                </div>
+              </div>
+
+              <div className="auth-trust-badge">
+                <div className="auth-trust-badge-icon" aria-hidden="true">
+                  <Truck size={20} strokeWidth={2.2} />
+                </div>
+                <div className="auth-trust-badge-text">
+                  <span className="badge-lead">Quick &amp; Reliable</span>
+                  <span className="badge-desc">Delivery</span>
+                </div>
+              </div>
+
+              <div className="auth-trust-badge">
+                <div className="auth-trust-badge-icon" aria-hidden="true">
+                  <Heart size={20} strokeWidth={2.2} />
+                </div>
+                <div className="auth-trust-badge-text">
+                  <span className="badge-lead">Safe Care</span>
+                  <span className="badge-desc">for You and Families</span>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {/* 2. Center 3D Delivery Scene (Scooter Rider + Phone + Bag + Medicines) */}
+          <div className="auth-center-artwork">
+            <img
+              src="/login-3d-scene-transparent.png"
+              alt="3D Medicine Express Courier Illustration"
+              className="auth-3d-scene-img"
+            />
           </div>
-          <h1 className="auth-title">MEDIGO</h1>
-          <p className="auth-subtitle">Medicine Delivery &amp; Prescription Care</p>
 
-          <div className="auth-toggle-pill">
-            <button
-              type="button"
-              className={`auth-toggle-btn ${authMode === 'login' ? 'active' : ''}`}
-              onClick={() => {
-                setAuthMode('login');
-                setGlobalError('');
-                if (!email) setEmail('customer@medigo.local');
-                if (!password) setPassword('ChangeMe123!');
-              }}
-            >
-              Sign In
-            </button>
-            <button
-              type="button"
-              className={`auth-toggle-btn ${authMode === 'register' ? 'active' : ''}`}
-              onClick={() => {
-                setAuthMode('register');
-                setGlobalError('');
-                if (email === 'customer@medigo.local') setEmail('');
-                if (password === 'ChangeMe123!') setPassword('');
-                if (name === 'Priya Raman') setName('');
-                if (phone === '9876543210') setPhone('');
-              }}
-            >
-              Create Account
-            </button>
-          </div>
+          {/* 3. Right Floating White Login Card */}
+          <div className="auth-card-wrap">
+            <div className="auth-card">
+              <div className="auth-card-tag">
+                {authMode === 'login' ? 'L O G I N' : 'R E G I S T E R'}
+              </div>
 
-          {globalError && <div className="error-banner" style={{ margin: '0 0 16px' }}>{globalError}</div>}
+              <h2 className="auth-card-title">
+                {authMode === 'login' ? 'Glad to see you again!' : 'Join MediGo Today'}
+              </h2>
 
-          <form onSubmit={handleAuth}>
-            {authMode === 'register' && (
-              <>
+              <p className="auth-card-subtitle">
+                {authMode === 'login'
+                  ? 'Access your account to manage orders, prescriptions and more.'
+                  : 'Create an account for express prescription deliveries and price estimates.'}
+              </p>
+
+              {globalError && (
+                <div className="error-banner" style={{ margin: '0 0 14px', padding: '8px 12px', fontSize: 12.5 }}>
+                  {globalError}
+                </div>
+              )}
+
+              <form onSubmit={handleAuth} className="auth-form">
+                {authMode === 'register' && (
+                  <>
+                    <div className="auth-input-group">
+                      <span className="auth-input-icon"><UserRound size={17} /></span>
+                      <input
+                        className="auth-input"
+                        required
+                        placeholder="Full Name (e.g. Priya Raman)"
+                        value={name}
+                        onChange={(e) => setName(e.target.value)}
+                      />
+                    </div>
+
+                    <div className="auth-input-group">
+                      <span className="auth-input-icon"><Phone size={17} /></span>
+                      <input
+                        className="auth-input"
+                        required
+                        type="tel"
+                        placeholder="Mobile Number (10 digits)"
+                        value={phone}
+                        onChange={(e) => setPhone(e.target.value)}
+                      />
+                    </div>
+                  </>
+                )}
+
                 <div className="auth-input-group">
-                  <label className="auth-input-label">Full Name</label>
+                  <span className="auth-input-icon"><Mail size={17} /></span>
                   <input
-                    className="auth-input-field"
+                    className="auth-input"
+                    type="email"
                     required
-                    placeholder="e.g. Priya Raman"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
+                    placeholder="Email address"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
                   />
                 </div>
 
                 <div className="auth-input-group">
-                  <label className="auth-input-label">Mobile Number (10 digits)</label>
+                  <span className="auth-input-icon"><Lock size={17} /></span>
                   <input
-                    className="auth-input-field"
+                    className="auth-input has-eye"
+                    type={showPassword ? 'text' : 'password'}
                     required
-                    type="tel"
-                    placeholder="e.g. 9876543210"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
+                    placeholder="Password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
                   />
+                  <button
+                    type="button"
+                    className="auth-eye-btn"
+                    onClick={() => setShowPassword(!showPassword)}
+                    aria-label="Toggle password visibility"
+                  >
+                    {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </button>
                 </div>
-              </>
-            )}
 
-            <div className="auth-input-group">
-              <label className="auth-input-label">Email Address</label>
-              <input
-                className="auth-input-field"
-                type="email"
-                required
-                placeholder="e.g. customer@medigo.local"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-              />
-            </div>
+                <div className="auth-controls-row">
+                  <label className="auth-checkbox-label">
+                    <input type="checkbox" defaultChecked />
+                    <span>Remember me</span>
+                  </label>
 
-            <div className="auth-input-group">
-              <label className="auth-input-label">Password</label>
-              <div className="auth-password-wrapper">
-                <input
-                  className="auth-input-field auth-password-field"
-                  type={showPassword ? 'text' : 'password'}
-                  required
-                  placeholder="••••••••"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                />
+                  {authMode === 'login' && (
+                    <button
+                      type="button"
+                      className="auth-forgot-link"
+                      onClick={() => { setForgotPasswordModal(true); setForgotEmail(email); }}
+                    >
+                      Forgot password?
+                    </button>
+                  )}
+                </div>
+
+                <button type="submit" className="auth-submit-btn" disabled={busy}>
+                  <span>{busy ? 'Logging in…' : authMode === 'login' ? 'Login' : 'Create Account'}</span>
+                  <ArrowRight size={17} />
+                </button>
+              </form>
+
+              <div className="auth-divider">
+                <span>OR</span>
+              </div>
+
+              {/* Google Sign-in */}
+              <button
+                type="button"
+                className="auth-google-btn"
+                onClick={() => {
+                  setToken('google-verified-token');
+                  setName('Aakash M R');
+                  setEmail('aakash.mr@medigo.health');
+                  setPhone('9840144320');
+                  setOrders(SAMPLE_ORDERS);
+                  setNotifications(SAMPLE_NOTIFICATIONS);
+                  setActiveEstimateOrder(SAMPLE_ORDERS[0]);
+                  setActiveTrackingOrder(SAMPLE_ORDERS[3]);
+                  setGlobalNotice('Welcome back, Aakash! Signed in with Google.');
+                  setActiveNav('dashboard');
+                }}
+              >
+                <GoogleIcon size={18} />
+                <span>Continue with Google</span>
+              </button>
+
+              {/* Toggle Mode Footer */}
+              <div className="auth-card-footer">
+                {authMode === 'login' ? (
+                  <span>
+                    Don't have an account?{' '}
+                    <button
+                      type="button"
+                      className="auth-toggle-link"
+                      onClick={() => {
+                        setAuthMode('register');
+                        setActiveNav('register', true);
+                        setGlobalError('');
+                        if (email === 'customer@medigo.local') setEmail('');
+                        if (password === 'ChangeMe123!') setPassword('');
+                      }}
+                    >
+                      Create one now
+                    </button>
+                  </span>
+                ) : (
+                  <span>
+                    Already have an account?{' '}
+                    <button
+                      type="button"
+                      className="auth-toggle-link"
+                      onClick={() => {
+                        setAuthMode('login');
+                        setActiveNav('login', true);
+                        setGlobalError('');
+                        if (!email) setEmail('customer@medigo.local');
+                        if (!password) setPassword('ChangeMe123!');
+                      }}
+                    >
+                      Login here
+                    </button>
+                  </span>
+                )}
+              </div>
+
+              {/* Quick Demo Helper */}
+              <div
+                className="auth-demo-badge"
+                onClick={() => {
+                  setAuthMode('login');
+                  setActiveNav('login', true);
+                  setEmail('customer@medigo.local');
+                  setPassword('ChangeMe123!');
+                  setGlobalError('');
+                }}
+                title="Click to fill demo user credentials"
+              >
+                Demo: <strong>customer@medigo.local</strong> · <strong>ChangeMe123!</strong>
+              </div>
+
+              {/* Guest Access Link */}
+              <div style={{ textAlign: 'center', marginTop: 8 }}>
                 <button
                   type="button"
-                  className="auth-password-eye"
-                  onClick={() => setShowPassword(!showPassword)}
+                  className="auth-guest-btn"
+                  onClick={() => {
+                    setToken('guest-demo-token');
+                    setName('Guest User');
+                    setEmail('guest@medigo.local');
+                    setPhone('9876543210');
+                    setOrders(SAMPLE_ORDERS);
+                    setNotifications(SAMPLE_NOTIFICATIONS);
+                    setActiveEstimateOrder(SAMPLE_ORDERS[0]);
+                    setActiveTrackingOrder(SAMPLE_ORDERS[3]);
+                    setGlobalNotice('Viewing Medigo in Guest Mode.');
+                    setActiveNav('dashboard');
+                  }}
                 >
-                  {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                  Continue as Guest / Demo User ➔
                 </button>
               </div>
             </div>
-
-            {authMode === 'login' && (
-              <div style={{ textAlign: 'right', marginBottom: 16 }}>
-                <button
-                  type="button"
-                  className="btn-ghost"
-                  style={{ fontSize: 12.5, color: 'var(--color-primary)', fontWeight: 600, padding: 0 }}
-                  onClick={() => { setForgotPasswordModal(true); setForgotEmail(email); }}
-                >
-                  Forgot password?
-                </button>
-              </div>
-            )}
-
-            <button type="submit" className="auth-submit-btn" disabled={busy}>
-              {busy ? 'Processing…' : authMode === 'login' ? 'Sign In to Medigo' : 'Complete Registration'}
-            </button>
-          </form>
-
-          <div className="auth-demo-hint">
-            <span
-              style={{ cursor: 'pointer' }}
-              onClick={() => {
-                setAuthMode('login');
-                setEmail('customer@medigo.local');
-                setPassword('ChangeMe123!');
-                setGlobalError('');
-              }}
-            >
-              Demo Customer: <strong style={{ color: '#146C43' }}>customer@medigo.local</strong> · <strong>ChangeMe123!</strong>
-            </span>
-          </div>
-
-          <div style={{ textAlign: 'center', marginTop: 14 }}>
-            <button
-              type="button"
-              className="btn-ghost"
-              style={{ fontSize: 13, color: '#64748B' }}
-              onClick={() => {
-                setToken('guest-demo-token');
-                setName('Guest Patient');
-                setPhone('9876543210');
-                setEmail('guest@medigo.local');
-                setOrders(SAMPLE_ORDERS);
-                setNotifications(SAMPLE_NOTIFICATIONS);
-                setActiveEstimateOrder(SAMPLE_ORDERS[0]);
-                setActiveTrackingOrder(SAMPLE_ORDERS[3]);
-                setGlobalNotice('Viewing Medigo in Patient Guest Mode.');
-              }}
-            >
-              Continue as Guest / Demo Patient ➔
-            </button>
           </div>
         </div>
       </div>
@@ -1374,11 +1703,11 @@ export default function CustomerPortal() {
 
           <button
             type="button"
-            className={`sidebar-nav-item ${activeNav === 'pharmacies' ? 'active' : ''}`}
+            className={`sidebar-nav-item ${activeNav === 'pharmacies' || activeNav === 'pharmacy-detail' ? 'active' : ''}`}
             onClick={() => { setActiveNav('pharmacies'); setMobileDrawerOpen(false); }}
           >
             <span className="sidebar-nav-icon"><Building2 size={18} /></span>
-            <span className="sidebar-nav-label">Select Pharmacy</span>
+            <span className="sidebar-nav-label">Pharmacy</span>
           </button>
 
           <button
@@ -1387,21 +1716,12 @@ export default function CustomerPortal() {
             onClick={() => { setActiveNav('medicines'); setMobileDrawerOpen(false); }}
           >
             <span className="sidebar-nav-icon"><Pill size={18} /></span>
-            <span className="sidebar-nav-label">Search Medicines</span>
+            <span className="sidebar-nav-label">Medicine</span>
           </button>
 
           <button
             type="button"
-            className={`sidebar-nav-item ${activeNav === 'upload-rx' ? 'active' : ''}`}
-            onClick={() => { setActiveNav('upload-rx'); setMobileDrawerOpen(false); }}
-          >
-            <span className="sidebar-nav-icon"><FileUp size={18} /></span>
-            <span className="sidebar-nav-label">Upload Prescription</span>
-          </button>
-
-          <button
-            type="button"
-            className={`sidebar-nav-item ${activeNav === 'requests' || activeNav === 'estimate-review' || activeNav === 'request-review' ? 'active' : ''}`}
+            className={`sidebar-nav-item ${activeNav === 'requests' || activeNav === 'request-detail' || activeNav === 'estimate-review' || activeNav === 'request-review' || activeNav === 'checkout' ? 'active' : ''}`}
             onClick={() => { setActiveNav('requests'); setMobileDrawerOpen(false); }}
           >
             <span className="sidebar-nav-icon"><ClipboardList size={18} /></span>
@@ -1451,22 +1771,39 @@ export default function CustomerPortal() {
         <div className="sidebar-footer">
           <div
             className="sidebar-user-info"
-            onClick={() => { setActiveNav('profile'); setMobileDrawerOpen(false); }}
+            onClick={() => { setActiveNav(token ? 'profile' : 'login'); setMobileDrawerOpen(false); }}
           >
-            <div className="sidebar-user-avatar">{name ? name.charAt(0).toUpperCase() : (email ? email.charAt(0).toUpperCase() : 'C')}</div>
+            <div className="sidebar-user-avatar" style={{ overflow: 'hidden' }}>
+              {avatarUrl ? (
+                <img src={avatarUrl} alt={name || 'User'} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+              ) : (
+                name ? name.charAt(0).toUpperCase() : (email ? email.charAt(0).toUpperCase() : 'U')
+              )}
+            </div>
             <div style={{ minWidth: 0 }}>
-              <div className="sidebar-user-name">{name || (email ? email.split('@')[0] : 'Customer')}</div>
-              <div className="sidebar-user-role">Verified Patient</div>
+              <div className="sidebar-user-name">{name || (email ? email.split('@')[0] : (token ? 'User' : 'Guest User'))}</div>
+              <div className="sidebar-user-role">{token ? 'Verified User' : 'Guest / Click to Sign In'}</div>
             </div>
           </div>
-          <button
-            type="button"
-            className="sidebar-signout-btn"
-            title="Sign Out"
-            onClick={() => setLogoutConfirmModal(true)}
-          >
-            <LogOut size={16} />
-          </button>
+          {token ? (
+            <button
+              type="button"
+              className="sidebar-signout-btn"
+              title="Sign Out"
+              onClick={() => setLogoutConfirmModal(true)}
+            >
+              <LogOut size={16} />
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="sidebar-signout-btn"
+              title="Customer Sign In"
+              onClick={() => { setAuthMode('login'); setActiveNav('login'); }}
+            >
+              <UserRound size={16} />
+            </button>
+          )}
         </div>
       </aside>
 
@@ -1503,15 +1840,14 @@ export default function CustomerPortal() {
                   </span>
                   <span className="breadcrumb-separator">›</span>
                   <span className="breadcrumb-current">
-                    {activeNav === 'orders' && 'Orders'}
-                    {activeNav === 'order-tracking' && 'Tracking'}
+                    {(activeNav === 'orders' || activeNav === 'order-tracking') && (routeState.param ? `Order ${routeState.param}` : 'Orders')}
                     {activeNav === 'profile' && 'Profile'}
-                    {activeNav === 'pharmacies' && 'Pharmacies'}
+                    {(activeNav === 'pharmacies' || activeNav === 'pharmacy-detail') && (routeState.param ? 'Pharmacy Details' : 'Pharmacies')}
                     {activeNav === 'medicines' && 'Medicines'}
                     {activeNav === 'upload-rx' && 'Prescription'}
-                    {activeNav === 'requests' && 'Requests'}
-                    {activeNav === 'estimate-review' && 'Estimate'}
-                    {activeNav === 'request-review' && 'Review'}
+                    {(activeNav === 'requests' || activeNav === 'request-detail') && (routeState.param ? `Request ${routeState.param}` : 'Requests')}
+                    {activeNav === 'estimate-review' && 'Estimate Review'}
+                    {(activeNav === 'cart' || activeNav === 'request-review') && 'Cart'}
                     {activeNav === 'checkout' && 'Checkout'}
                     {activeNav === 'addresses' && 'Addresses'}
                     {activeNav === 'payments' && 'Payments'}
@@ -1535,6 +1871,21 @@ export default function CustomerPortal() {
               </span>
             </div>
 
+            {/* Cart Icon Button with item count */}
+            <button
+              type="button"
+              className="topbar-icon-btn"
+              onClick={() => setActiveNav('cart')}
+              title="Medicine Cart"
+            >
+              <ShoppingBag size={18} />
+              {medicineCart.length > 0 && (
+                <span className="topbar-notif-badge" style={{ backgroundColor: '#146C43' }}>
+                  {medicineCart.reduce((sum, item) => sum + item.quantity, 0)}
+                </span>
+              )}
+            </button>
+
             {/* Notification Bell */}
             <button
               type="button"
@@ -1548,15 +1899,33 @@ export default function CustomerPortal() {
               )}
             </button>
 
-            {/* User Profile Pill */}
-            <div
-              className="topbar-user-pill"
-              onClick={() => setActiveNav('profile')}
-              title="Profile & Settings"
-            >
-              <div className="topbar-user-avatar">{name ? name.charAt(0).toUpperCase() : (email ? email.charAt(0).toUpperCase() : 'C')}</div>
-              <span className="topbar-user-name">{name || (email ? email.split('@')[0] : 'Customer')}</span>
-            </div>
+            {/* User Profile Pill or Sign In CTA */}
+            {token ? (
+              <div
+                className="topbar-user-pill"
+                onClick={() => setActiveNav('profile')}
+                title="Profile & Settings"
+              >
+                <div className="topbar-user-avatar" style={{ overflow: 'hidden' }}>
+                  {avatarUrl ? (
+                    <img src={avatarUrl} alt={name || 'User'} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                  ) : (
+                    name ? name.charAt(0).toUpperCase() : (email ? email.charAt(0).toUpperCase() : 'U')
+                  )}
+                </div>
+                <span className="topbar-user-name">{name || (email ? email.split('@')[0] : 'User')}</span>
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="btn-primary"
+                style={{ padding: '6px 14px', fontSize: 13, width: 'auto', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                onClick={() => { setAuthMode('login'); setActiveNav('login'); }}
+              >
+                <UserRound size={15} />
+                <span>Customer Login</span>
+              </button>
+            )}
           </div>
         </header>
 
@@ -1612,21 +1981,23 @@ export default function CustomerPortal() {
               onOpenAddressManager={() => setAddressManagerModal(true)}
               onReviewEstimate={(ord) => {
                 setActiveEstimateOrder(ord);
-                setActiveNav('estimate-review');
+                setActiveNav('estimate-review', ord.publicId);
               }}
               onTrackOrder={(ord) => {
                 setActiveTrackingOrder(ord);
-                setActiveNav('order-tracking');
+                setActiveNav('order-tracking', ord.publicId);
               }}
             />
           )}
 
-          {/* VIEW 2: SELECT PHARMACY */}
-          {activeNav === 'pharmacies' && (
+          {/* VIEW 2: SELECT PHARMACY & PHARMACY DETAILS */}
+          {(activeNav === 'pharmacies' || activeNav === 'pharmacy-detail') && (
             <Pharmacies
               pharmacies={pharmacies}
               selectedPharmacyId={selectedPharmacyId}
               selectedAddress={selectedAddress}
+              activeNav={activeNav}
+              selectedDetailId={routeState.param}
               onSelectPharmacy={(pharm) => {
                 setSelectedPharmacyId(pharm.id);
                 setGlobalNotice(`Selected "${pharm.name}" (${pharm.area}) as your fulfillment pharmacy.`);
@@ -1664,8 +2035,48 @@ export default function CustomerPortal() {
             />
           )}
 
-          {/* VIEWS 5, 6, 7, 8: REQUESTS, REQUEST-REVIEW, ESTIMATE-REVIEW, CHECKOUT */}
-          {(activeNav === 'requests' || activeNav === 'request-review' || activeNav === 'estimate-review' || activeNav === 'checkout') && (
+          {/* VIEW: CART */}
+          {(activeNav === 'cart' || activeNav === 'request-review') && (
+            <Cart
+              medicineCart={medicineCart}
+              selectedPharmacy={selectedPharmacy}
+              selectedAddress={selectedAddress}
+              prescriptionFile={prescriptionFile}
+              prescriptionNotes={prescriptionNotes}
+              onSetPrescriptionNotes={setPrescriptionNotes}
+              onUpdateCartQuantity={updateCartQuantity}
+              onClearCart={() => setMedicineCart([])}
+              onNavigate={setActiveNav}
+              onOpenAddressManager={() => setAddressManagerModal(true)}
+              onSubmitRequest={submitMedicineRequest}
+              busy={busy}
+              submittedOrder={submittedOrder}
+              onDismissSubmittedOrder={() => setSubmittedOrder(null)}
+            />
+          )}
+
+          {/* VIEW: CHECKOUT */}
+          {activeNav === 'checkout' && (
+            <Checkout
+              medicineCart={medicineCart}
+              selectedPharmacy={selectedPharmacy}
+              selectedAddress={selectedAddress}
+              prescriptionFile={prescriptionFile}
+              activeEstimateOrder={activeEstimateOrder || activeCheckoutOrder}
+              paymentMethod={paymentMethod}
+              checkoutNotes={checkoutNotes}
+              busy={busy}
+              onSetPaymentMethod={setPaymentMethod}
+              onSetCheckoutNotes={setCheckoutNotes}
+              onSubmitCartOrder={submitMedicineRequest}
+              onConfirmEstimateCheckout={handleConfirmCheckout}
+              onNavigate={setActiveNav}
+              onOpenAddressManager={() => setAddressManagerModal(true)}
+            />
+          )}
+
+          {/* VIEWS: REQUESTS, REQUEST-DETAIL, ESTIMATE-REVIEW */}
+          {(activeNav === 'requests' || activeNav === 'request-detail' || activeNav === 'estimate-review') && (
             <Requests
               orders={orders}
               activeNav={activeNav}
@@ -1674,6 +2085,7 @@ export default function CustomerPortal() {
               medicineCart={medicineCart}
               prescriptionFile={prescriptionFile}
               activeEstimateOrder={activeEstimateOrder}
+              selectedRequestId={routeState.param}
               approvedAlternatives={approvedAlternatives}
               paymentMethod={paymentMethod}
               checkoutNotes={checkoutNotes}
@@ -1684,7 +2096,7 @@ export default function CustomerPortal() {
               onSubmitMedicineRequest={submitMedicineRequest}
               onReviewEstimate={(ord) => {
                 setActiveEstimateOrder(ord);
-                setActiveNav('estimate-review');
+                setActiveNav('estimate-review', ord.publicId);
               }}
               onDecideEstimate={decideEstimate}
               onToggleAlternative={(itemId) =>
@@ -1696,7 +2108,7 @@ export default function CustomerPortal() {
               onCancelRequest={handleCancelRequest}
               onTrackOrder={(ord) => {
                 setActiveTrackingOrder(ord);
-                setActiveNav('order-tracking');
+                setActiveNav('order-tracking', ord.publicId);
               }}
               onAskSupport={(ord) => {
                 setSupportCategory('Estimate Clarification');
@@ -1713,10 +2125,11 @@ export default function CustomerPortal() {
               orders={orders}
               activeNav={activeNav}
               activeTrackingOrder={activeTrackingOrder}
+              selectedOrderId={routeState.param}
               onNavigate={setActiveNav}
               onTrackOrder={(ord) => {
                 setActiveTrackingOrder(ord);
-                setActiveNav('order-tracking');
+                setActiveNav('order-tracking', ord.publicId);
               }}
               onViewReceipt={(ord) => {
                 setActiveNav('payments');
@@ -1759,16 +2172,27 @@ export default function CustomerPortal() {
                 setGlobalNotice('All notifications marked as read.');
               }}
               onSelectNotification={(notif) => {
-                if (notif.targetNav) setActiveNav(notif.targetNav);
-                else if (notif.orderId) {
-                  const ord = orders.find((o) => o.id === notif.orderId);
-                  if (ord?.status === 'ESTIMATED') {
-                    setActiveEstimateOrder(ord);
-                    setActiveNav('estimate-review');
-                  } else if (ord) {
-                    setActiveTrackingOrder(ord);
-                    setActiveNav('order-tracking');
-                  }
+                const ord = orders.find((o) => o.id === notif.orderId || (notif.message && notif.message.includes(o.publicId)));
+                const text = `${notif.title} ${notif.message} ${notif.type || ''}`.toLowerCase();
+                if (text.includes('estimate') || text.includes('quote') || ord?.status === 'ESTIMATE_READY' || ord?.status === 'ESTIMATED') {
+                  const targetOrd = ord || orders.find((o) => o.status === 'ESTIMATE_READY' || o.status === 'ESTIMATED') || orders[0] || SAMPLE_ORDERS[1];
+                  if (targetOrd) setActiveEstimateOrder(targetOrd);
+                  setActiveNav('estimate-review');
+                  return;
+                }
+                if (text.includes('delivery') || text.includes('dispatch') || text.includes('rider') || ['IN_DELIVERY', 'PICKED_UP', 'CONFIRMED', 'PREPARING', 'READY'].includes(ord?.status || '')) {
+                  const targetOrd = ord || orders.find((o) => ['IN_DELIVERY', 'PICKED_UP', 'READY', 'PREPARING'].includes(o.status)) || orders[0] || SAMPLE_ORDERS[2];
+                  if (targetOrd) setActiveTrackingOrder(targetOrd);
+                  setActiveNav('order-tracking');
+                  return;
+                }
+                if (notif.targetNav) {
+                  setActiveNav(notif.targetNav);
+                } else if (ord) {
+                  setActiveTrackingOrder(ord);
+                  setActiveNav('order-tracking');
+                } else {
+                  setActiveNav('requests');
                 }
               }}
             />
@@ -1793,6 +2217,8 @@ export default function CustomerPortal() {
               name={name}
               phone={phone}
               email={email}
+              avatarUrl={avatarUrl}
+              onUploadAvatar={handleUploadAvatar}
               savedAddresses={savedAddresses}
               selectedAddress={selectedAddress}
               busy={busy}

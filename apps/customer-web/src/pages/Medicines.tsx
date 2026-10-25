@@ -115,7 +115,6 @@ export const Medicines: React.FC<MedicinesProps> = ({
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 16 }}>
           {filteredMedicines.map((med) => {
             const qty = getCartItemQuantity(med.id);
-            const displayPrice = med.price ? `₹${med.price}` : '₹35.00';
             return (
               <div key={med.id} className="medicine-card-modern">
                 <div>
@@ -141,11 +140,8 @@ export const Medicines: React.FC<MedicinesProps> = ({
                       Generic: {med.genericName}
                     </div>
                   )}
-                  <div style={{ fontSize: 16, fontWeight: 600, color: 'var(--color-primary)', margin: '8px 0 12px' }}>
-                    {displayPrice}{' '}
-                    <span style={{ fontSize: 11, color: 'var(--color-text-muted)', fontWeight: 500 }}>
-                      per {med.packSize || 'pack'}
-                    </span>
+                  <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', margin: '8px 0 12px', fontWeight: 500 }}>
+                    Pack size: <strong>{med.packSize || 'Standard pack'}</strong>
                   </div>
                 </div>
 
@@ -239,7 +235,7 @@ export const Medicines: React.FC<MedicinesProps> = ({
                 {cart.length} medicine{cart.length > 1 ? 's' : ''} in request draft
               </div>
               <div style={{ fontSize: 12.5, color: 'var(--color-text-secondary)' }}>
-                Estimated Total: <strong>₹{cartTotalAmount.toFixed(2)}</strong> (Fulfillment by {selectedPharmacy.name})
+                Fulfillment store: <strong>{selectedPharmacy.name}</strong> ({selectedPharmacy.area})
               </div>
             </div>
           </div>
@@ -256,9 +252,9 @@ export const Medicines: React.FC<MedicinesProps> = ({
               type="button"
               className="btn-primary"
               style={{ width: 'auto', padding: '8px 20px', fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 8 }}
-              onClick={() => onNavigate('request-review')}
+              onClick={() => onNavigate('cart')}
             >
-              <span>Review & Submit</span>
+              <span>View Cart &amp; Review</span>
               <ArrowRight size={14} />
             </button>
           </div>

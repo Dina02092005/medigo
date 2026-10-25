@@ -12,11 +12,13 @@ export interface ProfileProps {
   name: string;
   phone: string;
   email: string;
+  avatarUrl?: string;
   savedAddresses?: Address[];
   selectedAddress?: Address | null;
   busy?: boolean;
   onChangeName: (val: string) => void;
   onChangePhone: (val: string) => void;
+  onUploadAvatar?: (url: string) => void;
   onSaveProfile: () => void;
   onLogout: () => void;
   onOpenAddAddressModal: () => void;
@@ -29,11 +31,13 @@ export const Profile: React.FC<ProfileProps> = ({
   name,
   phone,
   email,
+  avatarUrl,
   savedAddresses = [],
   selectedAddress = null,
   busy = false,
   onChangeName,
   onChangePhone,
+  onUploadAvatar,
   onSaveProfile,
   onLogout,
   onOpenAddAddressModal,
@@ -41,11 +45,26 @@ export const Profile: React.FC<ProfileProps> = ({
   onSetDefaultAddress,
   onDeleteAddress,
 }) => {
+  const fileInputRef = React.useRef<HTMLInputElement>(null);
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file && onUploadAvatar) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === 'string') {
+          onUploadAvatar(reader.result);
+        }
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
   return (
-    <div style={{ maxWidth: 760, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 24 }}>
+    <div style={{ width: '100%', margin: 0, display: 'flex', flexDirection: 'column', gap: 24 }}>
       <div className="page-header-row" style={{ marginBottom: 0 }}>
         <div>
-          <h1 className="page-heading">Customer Profile &amp; Settings</h1>
+          <h1 className="page-heading">Profile &amp; Settings</h1>
           <p className="page-subheading">
             Manage your personal information, delivery addresses, and account security.
           </p>
@@ -54,26 +73,80 @@ export const Profile: React.FC<ProfileProps> = ({
 
       {/* 1. PERSONAL INFORMATION & CONTACT CREDENTIALS */}
       <div style={{ backgroundColor: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 14, padding: 24 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 16, marginBottom: 20 }}>
-          <div
-            style={{
-              width: 64,
-              height: 64,
-              borderRadius: '50%',
-              backgroundColor: 'var(--color-primary)',
-              color: '#fff',
-              fontSize: 26,
-              fontWeight: 600,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            {name ? name.charAt(0).toUpperCase() : 'C'}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 18, marginBottom: 20 }}>
+          <div style={{ position: 'relative' }}>
+            <div
+              style={{
+                width: 68,
+                height: 68,
+                borderRadius: '50%',
+                backgroundColor: 'var(--color-primary)',
+                color: '#fff',
+                fontSize: 26,
+                fontWeight: 600,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                overflow: 'hidden',
+                boxShadow: '0 2px 8px rgba(0,0,0,0.08)',
+                border: '2px solid #E5E7EB',
+              }}
+            >
+              {avatarUrl ? (
+                <img src={avatarUrl} alt={name || 'User'} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+              ) : (
+                name ? name.charAt(0).toUpperCase() : 'U'
+              )}
+            </div>
+
+            <input
+              type="file"
+              ref={fileInputRef}
+              accept="image/*"
+              style={{ display: 'none' }}
+              onChange={handleFileChange}
+            />
           </div>
+
           <div>
-            <h3 style={{ margin: 0, fontSize: 18, fontWeight: 600 }}>{name || 'Customer'}</h3>
-            <div style={{ fontSize: 13, color: 'var(--color-text-muted)' }}>Verified Medigo Patient Account</div>
+            <h3 style={{ margin: 0, fontSize: 18, fontWeight: 600 }}>{name || 'User'}</h3>
+            <div style={{ fontSize: 13, color: 'var(--color-text-muted)', marginBottom: 8 }}>Verified Medigo User Account</div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <button
+                type="button"
+                className="btn-secondary"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  fontSize: 12,
+                  padding: '5px 12px',
+                  height: 'auto',
+                  borderRadius: 6,
+                  cursor: 'pointer',
+                }}
+                onClick={() => fileInputRef.current?.click()}
+              >
+                <span>Change Photo</span>
+              </button>
+              {avatarUrl && (
+                <button
+                  type="button"
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    color: '#DC2626',
+                    fontSize: 12,
+                    cursor: 'pointer',
+                    padding: '0 4px',
+                    textDecoration: 'underline',
+                  }}
+                  onClick={() => onUploadAvatar && onUploadAvatar('')}
+                >
+                  Remove Photo
+                </button>
+              )}
+            </div>
           </div>
         </div>
 

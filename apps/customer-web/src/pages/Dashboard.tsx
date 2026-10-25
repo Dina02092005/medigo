@@ -21,6 +21,7 @@ import {
   AlertTriangle,
   RotateCcw,
 } from '../components/Icons';
+import { MedigoAnimatedMascot } from '../components/MedigoAnimatedMascot';
 
 export interface DashboardProps {
   name?: string;
@@ -94,7 +95,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
           </div>
         </div>
         <div className="dashboard-hero-mascot">
-          <img src="/medigo-mascot-transparent.png" alt="Medigo Express" className="hero-mascot-img" />
+          <MedigoAnimatedMascot className="hero-mascot-img" />
         </div>
       </div>
 

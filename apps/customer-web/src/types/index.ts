@@ -93,10 +93,79 @@ export type Order = {
   pharmacyAssignments?: Array<{ pharmacy: Pharmacy }>;
   deliveryAssignments?: DeliveryAssignment[];
   address?: Address;
+  decisions?: Array<{ id?: string; decision: string; estimateId: string }>;
   isSample?: boolean;
   clarificationRequired?: boolean;
   clarificationReason?: string;
 };
+
+export const REQUIRED_STATUSES = [
+  'Pending Pharmacy Review',
+  'Accepted by Pharmacy',
+  'Rejected by Pharmacy',
+  'Estimate Sent',
+  'Estimate Accepted',
+  'Estimate Rejected',
+  'Awaiting Payment',
+  'Payment Successful',
+  'Preparing Order',
+  'Out for Delivery',
+  'Delivered',
+  'Cancelled',
+] as const;
+
+export type RequiredStatus = typeof REQUIRED_STATUSES[number];
+
+export function formatRequiredStatus(
+  status: string,
+  paymentStatus?: string | null,
+  decision?: string | null,
+  notes?: string | null
+): RequiredStatus {
+  const normStatus = (status || '').toUpperCase().trim();
+  const normPayment = (paymentStatus || '').toUpperCase().trim();
+  const normDecision = (decision || '').toUpperCase().trim();
+  const normNotes = (notes || '').toLowerCase();
+
+  if (normStatus === 'NEW' || normStatus === 'ASSIGNED' || normStatus === 'PENDING PHARMACY REVIEW') {
+    return 'Pending Pharmacy Review';
+  }
+  if (normStatus === 'REVIEWING' || normStatus === 'ACCEPTED BY PHARMACY') {
+    return 'Accepted by Pharmacy';
+  }
+  if (
+    normStatus === 'UNAVAILABLE' ||
+    normStatus === 'REJECTED BY PHARMACY' ||
+    (normStatus === 'CANCELLED' && (normNotes.includes('pharmacy') || normNotes.includes('unavailable') || normNotes.includes('stock')))
+  ) {
+    return 'Rejected by Pharmacy';
+  }
+  if (normStatus === 'ESTIMATED' || normStatus === 'ESTIMATE SENT') {
+    return 'Estimate Sent';
+  }
+  if (normStatus === 'APPROVED' || normStatus === 'ESTIMATE ACCEPTED' || normStatus === 'AWAITING PAYMENT') {
+    if (normPayment === 'PAID') {
+      return 'Payment Successful';
+    }
+    return 'Awaiting Payment';
+  }
+  if (normStatus === 'CANCELLED') {
+    if (normDecision === 'CANCELLED' || normNotes.includes('estimate') || normNotes.includes('declined')) {
+      return 'Estimate Rejected';
+    }
+    return 'Cancelled';
+  }
+  if (normStatus === 'PREPARING' || normStatus === 'READY' || normStatus === 'PREPARING ORDER') {
+    return 'Preparing Order';
+  }
+  if (normStatus === 'IN_DELIVERY' || normStatus === 'OUT FOR DELIVERY') {
+    return 'Out for Delivery';
+  }
+  if (normStatus === 'DELIVERED') {
+    return 'Delivered';
+  }
+  return 'Pending Pharmacy Review';
+}
 
 export type CustomerNotification = {
   id: string;
@@ -114,9 +183,11 @@ export type CartItem = { medicine: Medicine; quantity: number };
 export type NavItem =
   | 'dashboard'
   | 'pharmacies'
+  | 'pharmacy-detail'
   | 'medicines'
   | 'upload-rx'
   | 'requests'
+  | 'request-detail'
   | 'orders'
   | 'addresses'
   | 'payments'
@@ -125,6 +196,10 @@ export type NavItem =
   | 'profile'
   | 'estimate-review'
   | 'request-review'
+  | 'cart'
   | 'checkout'
-  | 'order-tracking';
+  | 'order-tracking'
+  | 'login'
+  | 'register';
+
 

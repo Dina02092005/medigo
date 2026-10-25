@@ -10,14 +10,17 @@ import {
   Pill,
   FileUp,
   ArrowRight,
+  Phone,
 } from '../components/Icons';
 
 export interface PharmaciesProps {
   pharmacies: Pharmacy[];
   selectedPharmacyId: string;
   selectedAddress: Address | null;
+  activeNav?: NavItem;
+  selectedDetailId?: string;
   onSelectPharmacy: (pharmacy: Pharmacy) => void;
-  onNavigate: (nav: NavItem) => void;
+  onNavigate: (nav: NavItem, param?: string) => void;
   onOpenAddressManager: () => void;
 }
 
@@ -25,6 +28,8 @@ export const Pharmacies: React.FC<PharmaciesProps> = ({
   pharmacies,
   selectedPharmacyId,
   selectedAddress,
+  activeNav,
+  selectedDetailId,
   onSelectPharmacy,
   onNavigate,
   onOpenAddressManager,
@@ -51,6 +56,196 @@ export const Pharmacies: React.FC<PharmaciesProps> = ({
     });
   }, [pharmacies, searchQuery, areaFilter]);
 
+  // PHARMACY DETAILS VIEW FOR /pharmacy/:pharmacyId
+  if (activeNav === 'pharmacy-detail' || (selectedDetailId && activeNav !== 'pharmacies')) {
+    const detailPharm =
+      pharmacies.find((p) => p.id === selectedDetailId || p.id === selectedPharmacyId) ||
+      pharmacies[0] || {
+        id: 'seed-apollo',
+        name: 'Apollo Pharmacy',
+        area: 'Adyar',
+        licenseRef: 'DL-TN/2024/091',
+        operatingHours: '8:00 AM – 11:00 PM',
+        phone: '+91 44 2441 0022',
+        isOpen: true,
+      };
+
+    const isSelected = selectedPharmacyId === detailPharm.id;
+    const isExpress = selectedAddress && selectedAddress.area.toLowerCase() === detailPharm.area.toLowerCase();
+
+    return (
+      <div style={{ width: '100%', margin: 0 }}>
+        {/* Navigation Breadcrumb */}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20, flexWrap: 'wrap', gap: 10 }}>
+          <div style={{ fontSize: 13.5, color: 'var(--color-text-muted)' }}>
+            <span
+              style={{ cursor: 'pointer', color: 'var(--color-primary)', fontWeight: 600 }}
+              onClick={() => onNavigate('pharmacies')}
+            >
+              ← All Pharmacies
+            </span>{' '}
+            / <strong>{detailPharm.name}</strong>
+          </div>
+          <span className="status-badge status-CONFIRMED" style={{ fontSize: 12, padding: '4px 12px' }}>
+            ● Verified Partner Pharmacy
+          </span>
+        </div>
+
+        {/* Pharmacy Details Hero Banner */}
+        <div
+          style={{
+            background: '#ffffff',
+            border: '1px solid var(--color-border)',
+            borderRadius: 18,
+            padding: '28px 32px',
+            boxShadow: '0 2px 10px rgba(0,0,0,0.03)',
+            marginBottom: 24,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', flexWrap: 'wrap', gap: 20 }}>
+            <div style={{ display: 'flex', gap: 20, alignItems: 'center' }}>
+              <div
+                style={{
+                  width: 72,
+                  height: 72,
+                  borderRadius: 16,
+                  backgroundColor: 'var(--color-primary-light)',
+                  color: 'var(--color-primary)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0,
+                }}
+              >
+                <Building2 size={36} />
+              </div>
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                  <h1 style={{ margin: 0, fontSize: 24, fontWeight: 800, color: '#0f172a' }}>{detailPharm.name}</h1>
+                  {isSelected && (
+                    <span style={{ fontSize: 11, background: '#ecfdf5', color: '#047857', padding: '3px 10px', borderRadius: 12, fontWeight: 700 }}>
+                      ✓ Currently Selected
+                    </span>
+                  )}
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 6, flexWrap: 'wrap', fontSize: 13 }}>
+                  <span style={{ background: '#f0fdf4', color: '#166534', padding: '2px 8px', borderRadius: 6, fontWeight: 600 }}>
+                    <ShieldCheck size={13} style={{ verticalAlign: 'middle', marginRight: 4 }} />
+                    {detailPharm.licenseRef ? `License: ${detailPharm.licenseRef}` : 'State Licensed Retailer'}
+                  </span>
+                  <span style={{ color: 'var(--color-text-muted)' }}>·</span>
+                  <span style={{ color: 'var(--color-text-secondary)' }}>{detailPharm.area}, Chennai</span>
+                </div>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="btn-outline"
+                style={{ padding: '10px 18px', fontSize: 13.5 }}
+                onClick={() => onNavigate('pharmacies')}
+              >
+                ← Back to List
+              </button>
+              <button
+                type="button"
+                className="btn-primary"
+                style={{ width: 'auto', padding: '10px 22px', fontSize: 13.5 }}
+                onClick={() => onSelectPharmacy(detailPharm)}
+              >
+                {isSelected ? '✓ Confirmed as Selected' : 'Select as Fulfillment Pharmacy'}
+              </button>
+            </div>
+          </div>
+
+          <div className="section-divider" style={{ margin: '24px 0' }} />
+
+          {/* Quick Stats Grid */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 16 }}>
+            <div style={{ background: '#f8fafc', padding: '16px 20px', borderRadius: 12, border: '1px solid #e2e8f0' }}>
+              <div style={{ fontSize: 11.5, textTransform: 'uppercase', letterSpacing: 0.5, color: '#64748b', fontWeight: 700, marginBottom: 4 }}>
+                Operating Hours
+              </div>
+              <div style={{ fontSize: 15, fontWeight: 700, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 6 }}>
+                <Clock size={16} color="var(--color-primary)" />
+                <span>{detailPharm.operatingHours || '8:00 AM – 11:00 PM'}</span>
+              </div>
+            </div>
+
+            <div style={{ background: '#f8fafc', padding: '16px 20px', borderRadius: 12, border: '1px solid #e2e8f0' }}>
+              <div style={{ fontSize: 11.5, textTransform: 'uppercase', letterSpacing: 0.5, color: '#64748b', fontWeight: 700, marginBottom: 4 }}>
+                Delivery Speed
+              </div>
+              <div style={{ fontSize: 15, fontWeight: 700, color: isExpress ? '#15803d' : '#0f172a', display: 'flex', alignItems: 'center', gap: 6 }}>
+                <Truck size={16} color={isExpress ? '#15803d' : 'var(--color-primary)'} />
+                <span>{isExpress ? 'Express 30-min Delivery' : 'Standard 45–60 min Delivery'}</span>
+              </div>
+            </div>
+
+            <div style={{ background: '#f8fafc', padding: '16px 20px', borderRadius: 12, border: '1px solid #e2e8f0' }}>
+              <div style={{ fontSize: 11.5, textTransform: 'uppercase', letterSpacing: 0.5, color: '#64748b', fontWeight: 700, marginBottom: 4 }}>
+                Pharmacy Contact
+              </div>
+              <div style={{ fontSize: 15, fontWeight: 700, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 6 }}>
+                <Phone size={16} color="var(--color-primary)" />
+                <span>{detailPharm.phone || '+91 44 2441 0022'}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Pharmacy Capabilities & Order Action Cards */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 20 }}>
+          <div style={{ background: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 16, padding: 24 }}>
+            <h3 style={{ margin: '0 0 10px', fontSize: 16, fontWeight: 700, color: '#0f172a' }}>
+              Upload Prescription for {detailPharm.name}
+            </h3>
+            <p style={{ margin: '0 0 16px', fontSize: 13, color: 'var(--color-text-secondary)', lineHeight: 1.5 }}>
+              Have a doctor's prescription slip? Upload it directly for verification by the licensed pharmacist at this branch. They will prepare an itemized quote within minutes.
+            </p>
+            <button
+              type="button"
+              className="btn-primary"
+              style={{ width: '100%', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}
+              onClick={() => {
+                onSelectPharmacy(detailPharm);
+                onNavigate('upload-rx');
+              }}
+            >
+              <FileUp size={16} />
+              <span>Upload Prescription Now</span>
+              <ArrowRight size={14} />
+            </button>
+          </div>
+
+          <div style={{ background: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 16, padding: 24 }}>
+            <h3 style={{ margin: '0 0 10px', fontSize: 16, fontWeight: 700, color: '#0f172a' }}>
+              Browse Medicines Catalog
+            </h3>
+            <p style={{ margin: '0 0 16px', fontSize: 13, color: 'var(--color-text-secondary)', lineHeight: 1.5 }}>
+              Search available fever, cold, digestive, and first-aid medications to add directly to your order request for fulfillment by {detailPharm.name}.
+            </p>
+            <button
+              type="button"
+              className="btn-outline"
+              style={{ width: '100%', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8, borderColor: 'var(--color-primary)', color: 'var(--color-primary)' }}
+              onClick={() => {
+                onSelectPharmacy(detailPharm);
+                onNavigate('medicines');
+              }}
+            >
+              <Pill size={16} />
+              <span>Explore Medicine Catalog</span>
+              <ArrowRight size={14} />
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // DEFAULT PHARMACY LIST VIEW
   return (
     <div>
       <div className="page-header-row">
@@ -278,21 +473,35 @@ export const Pharmacies: React.FC<PharmaciesProps> = ({
                     </button>
                   </>
                 ) : (
-                  <button
-                    type="button"
-                    className="btn-outline"
-                    style={{
-                      width: '100%',
-                      padding: '9px 14px',
-                      fontSize: 13,
-                      fontWeight: 700,
-                      borderColor: 'var(--color-primary)',
-                      color: 'var(--color-primary)',
-                    }}
-                    onClick={() => onSelectPharmacy(pharm)}
-                  >
-                    Select This Pharmacy
-                  </button>
+                  <div style={{ display: 'flex', gap: 8, width: '100%' }}>
+                    <button
+                      type="button"
+                      className="btn-outline"
+                      style={{
+                        padding: '9px 12px',
+                        fontSize: 12.5,
+                        fontWeight: 600,
+                      }}
+                      onClick={() => onNavigate('pharmacy-detail', pharm.id)}
+                    >
+                      View Details
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-outline"
+                      style={{
+                        flex: 1,
+                        padding: '9px 14px',
+                        fontSize: 13,
+                        fontWeight: 700,
+                        borderColor: 'var(--color-primary)',
+                        color: 'var(--color-primary)',
+                      }}
+                      onClick={() => onSelectPharmacy(pharm)}
+                    >
+                      Select This Pharmacy
+                    </button>
+                  </div>
                 )}
               </div>
             </div>
