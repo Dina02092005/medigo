@@ -43,6 +43,12 @@ export const Medicines: React.FC<MedicinesProps> = ({
     return cart.find((i) => i.medicine.id === medId)?.quantity || 0;
   };
 
+  const cartTotalAmount = useMemo(() => {
+    return cart.reduce((sum, item) => {
+      const p = typeof item.medicine.price === 'number' ? item.medicine.price : Number(item.medicine.price || 40);
+      return sum + p * item.quantity;
+    }, 0);
+  }, [cart]);
 
   const filteredMedicines = useMemo(() => {
     return allAvailableMedicines.filter((med) => {
@@ -134,11 +140,9 @@ export const Medicines: React.FC<MedicinesProps> = ({
                       Generic: {med.genericName}
                     </div>
                   )}
-                  {med.packSize && (
-                    <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', margin: '8px 0 12px' }}>
-                      Packaging: <span style={{ fontWeight: 600, color: 'var(--color-text-primary)' }}>{med.packSize}</span>
-                    </div>
-                  )}
+                  <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', margin: '8px 0 12px', fontWeight: 500 }}>
+                    Pack size: <strong>{med.packSize || 'Standard pack'}</strong>
+                  </div>
                 </div>
 
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 10, paddingTop: 10, borderTop: '1px solid #f5f8f5' }}>
@@ -231,7 +235,7 @@ export const Medicines: React.FC<MedicinesProps> = ({
                 {cart.length} medicine{cart.length > 1 ? 's' : ''} in request draft
               </div>
               <div style={{ fontSize: 12.5, color: 'var(--color-text-secondary)' }}>
-                Fulfillment by <strong>{selectedPharmacy.name}</strong> · Prescription request draft
+                Fulfillment store: <strong>{selectedPharmacy.name}</strong> ({selectedPharmacy.area})
               </div>
             </div>
           </div>
@@ -248,9 +252,9 @@ export const Medicines: React.FC<MedicinesProps> = ({
               type="button"
               className="btn-primary"
               style={{ width: 'auto', padding: '8px 20px', fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 8 }}
-              onClick={() => onNavigate('request-review')}
+              onClick={() => onNavigate('cart')}
             >
-              <span>Review & Submit</span>
+              <span>View Cart &amp; Review</span>
               <ArrowRight size={14} />
             </button>
           </div>

@@ -75,6 +75,13 @@ model RegistrationApplication {
   identityDocumentRefEncrypted String?
   panNumberEncrypted           String?
   drivingLicenseRefEncrypted   String?
+  identityDocumentFileKey      String?
+  panDocumentFileKey           String?
+  drivingLicenseFileKey        String?
+  drivingLicenseVerifiedAt     DateTime?
+  drivingLicenseVerifiedBy     String?
+  documentsVerifiedAt          DateTime?
+  documentsVerifiedBy          String?
   ageConfirmed     Boolean            @default(false)
   vehicleType      String?
   status           RegistrationStatus @default(PENDING)
@@ -195,6 +202,13 @@ model DeliveryPartner {
   identityDocumentRefEncrypted String?
   panNumberEncrypted           String?
   drivingLicenseRefEncrypted   String?
+  identityDocumentFileKey      String?
+  panDocumentFileKey           String?
+  drivingLicenseFileKey        String?
+  drivingLicenseVerifiedAt     DateTime?
+  drivingLicenseVerifiedBy     String?
+  documentsVerifiedAt          DateTime?
+  documentsVerifiedBy          String?
   ageConfirmed                 Boolean                        @default(false)
   vehicleType                  String?
   profilePhotoKey              String?
@@ -554,8 +568,11 @@ model CustomerSupportMessage {
   category   String
   message    String
   status     String   @default("OPEN")
-  createdAt  DateTime @default(now())
-  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  feedback   String?
+  feedbackSentAt DateTime?
+  resolvedAt     DateTime?
+  createdAt      DateTime  @default(now())
+  customer       Customer  @relation(fields: [customerId], references: [id], onDelete: Cascade)
 
   @@index([customerId, createdAt])
 }

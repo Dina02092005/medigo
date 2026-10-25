@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import '../portals.css';
 
-type Session = { accessToken: string; user: { id: string; email: string; role: string } };
+type Session = { accessToken: string; user: { id: string; email: string; role: string; registrationRequired?: boolean; registration?: { name: string; phone: string } } };
 type VehicleType = 'CYCLE' | 'E_BIKE' | 'TWO_WHEELER';
 type RegistrationFields = {
   addressLine1: string;
@@ -16,6 +16,51 @@ type RegistrationFields = {
   drivingLicenseRef: string;
   ageConfirmed: boolean;
 };
+function RegistrationDocumentUpload({
+  title,
+  helper,
+  file,
+  error,
+  onChange,
+  capturePhoto = false,
+}: {
+  title: string;
+  helper: string;
+  file: File | null;
+  error: string;
+  onChange: (input: HTMLInputElement) => void;
+  capturePhoto?: boolean;
+}) {
+  const [previewUrl, setPreviewUrl] = useState('');
+  useEffect(() => {
+    if (!file || !file.type.startsWith('image/')) {
+      setPreviewUrl('');
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    setPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+
+  return <div className={`delivery-document-upload${file ? ' has-file' : ''}${error ? ' has-error' : ''}`}>
+    <label className="delivery-document-dropzone">
+      <input
+        type="file"
+        accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+        capture={capturePhoto ? 'environment' : undefined}
+        aria-label={title}
+        onChange={(event) => onChange(event.currentTarget)}
+      />
+      {previewUrl ? <img className="delivery-document-preview" src={previewUrl} alt={`${title} preview`} /> : <span className="delivery-document-icon" aria-hidden="true">{file?.type === 'application/pdf' ? 'PDF' : '↑'}</span>}
+      <span className="delivery-document-copy">
+        <strong>{file ? file.name : `Upload ${title.toLowerCase()}`}</strong>
+        <small>{file ? 'Tap to replace this file' : helper}</small>
+      </span>
+      <span className="delivery-document-action">{file ? 'Replace' : capturePhoto ? 'Add photo' : 'Choose file'}</span>
+    </label>
+    {error && <small className="delivery-field-error delivery-document-error">{error}</small>}
+  </div>;
+}
 type Order = {
   id: string;
   publicId: string;
@@ -47,6 +92,7 @@ type Profile = {
   profilePhotoUpdatedAt?: string | null;
   active: boolean;
   available: boolean;
+  registrationRequired?: boolean;
 };
 type DeliveryNotification = { id: string; type: string; title: string; message: string; readAt?: string | null; resourceType?: string | null; resourceId?: string | null; createdAt: string };
 type Tab = 'home' | 'deliveries' | 'history' | 'earnings' | 'support' | 'notifications' | 'profile';
@@ -74,10 +120,11 @@ type EarningsStatus = {
 const apiUrl = '/api';
 const deliveryBasePath = '/delivery/';
 const tabs: Tab[] = ['home', 'deliveries', 'history', 'earnings', 'support', 'notifications', 'profile'];
-type SidebarTab = 'home' | 'deliveries' | 'history' | 'earnings' | 'support';
-const sidebarTabs: SidebarTab[] = ['home', 'deliveries', 'history', 'earnings', 'support'];
+type SidebarTab = 'home' | 'deliveries' | 'history' | 'earnings' | 'support' | 'profile';
+const sidebarTabs: SidebarTab[] = ['home', 'deliveries', 'history', 'earnings', 'support', 'profile'];
 const mascotLogo = new URL('../assets/medigo-mascot.png', import.meta.url).href;
 const tokenKey = 'medigo-delivery-web-token';
+const registrationSetupKey = 'medigo-delivery-registration-setup';
 const text = (value: unknown, fallback = '—') => typeof value === 'string' && value.trim() ? value : fallback;
 const statusLabel = (status: unknown) => text(status, 'Unknown').replaceAll('_', ' ').toLowerCase().replace(/^./, (letter) => letter.toUpperCase());
 const dateTime = (value: unknown) => {
@@ -122,6 +169,8 @@ async function request<T>(path: string, token: string, options: RequestInit = {}
 export default function DeliveryPortal() {
   const [splashVisible, setSplashVisible] = useState(true);
   const [token, setToken] = useState(() => localStorage.getItem(tokenKey) || '');
+  const [registrationSetup, setRegistrationSetup] = useState(() => localStorage.getItem(registrationSetupKey) === 'true');
+  const [registrationSubmitted, setRegistrationSubmitted] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -131,11 +180,14 @@ export default function DeliveryPortal() {
     addressLine1: '', area: '', city: '', state: '', postalCode: '', vehicleType: '',
     panNumber: '', identityDocumentType: '', identityDocumentRef: '', drivingLicenseRef: '', ageConfirmed: false,
   });
+  const [registrationDocuments, setRegistrationDocuments] = useState<{ identity: File | null; pan: File | null; drivingLicense: File | null }>({
+    identity: null, pan: null, drivingLicense: null,
+  });
   const [registrationOtp, setRegistrationOtp] = useState('');
   const [registrationEmailSent, setRegistrationEmailSent] = useState('');
   const [emailVerificationToken, setEmailVerificationToken] = useState('');
   const [profileDraft, setProfileDraft] = useState({
-    name: '', phone: '', addressLine1: '', area: '', city: '', state: '', postalCode: '', vehicleType: 'CYCLE' as VehicleType,
+    name: '', phone: '', addressLine1: '', area: '', city: '', state: '', postalCode: '', vehicleType: 'E_BIKE' as VehicleType,
   });
   const [profilePhotoPreview, setProfilePhotoPreview] = useState('');
   const [selectedProfilePhoto, setSelectedProfilePhoto] = useState<File | null>(null);
@@ -175,7 +227,7 @@ export default function DeliveryPortal() {
       city: profile.city || '',
       state: profile.state || '',
       postalCode: profile.postalCode || '',
-      vehicleType: profile.vehicleType || 'CYCLE',
+      vehicleType: profile.vehicleType === 'CYCLE' ? 'CYCLE' : profile.vehicleType === 'TWO_WHEELER' ? 'TWO_WHEELER' : 'E_BIKE',
     });
   }, [profile]);
 
@@ -220,7 +272,10 @@ export default function DeliveryPortal() {
 
   useEffect(() => {
     const handleExpired = () => {
+      localStorage.removeItem(tokenKey);
+      localStorage.removeItem(registrationSetupKey);
       setToken('');
+      setRegistrationSetup(false);
       setError('Your session has expired. Please sign in again.');
     };
     window.addEventListener('medigo:session-expired', handleExpired);
@@ -229,27 +284,51 @@ export default function DeliveryPortal() {
 
   useEffect(() => {
     if (token) {
-      void load();
+      if (!registrationSetup) {
+        void load();
+        void loadNotifications();
+      }
       void request<Profile>('/delivery/profile', token).then(setProfile).catch((cause) => setError(cause.message));
-      void loadNotifications();
     }
-  }, [token]);
+  }, [token, registrationSetup]);
 
   useEffect(() => {
-    if (!token || tab !== 'notifications') return;
+    if (!registrationSetup || !profile?.registrationRequired) return;
+    setName(profile.name || '');
+    setPhone(profile.phone || '');
+    setRegistration((current) => ({
+      ...current,
+      addressLine1: profile.addressLine1 || '',
+      area: profile.area || '',
+      city: profile.city || '',
+      state: profile.state || '',
+      postalCode: profile.postalCode || '',
+      vehicleType: profile.vehicleType || '',
+    }));
+  }, [registrationSetup, profile?.id, profile?.registrationRequired, profile?.addressLine1, profile?.area, profile?.city, profile?.state, profile?.postalCode, profile?.vehicleType]);
+
+  useEffect(() => {
+    if (!registrationSetup) return;
+    setTab('profile');
+    setSelectedOrderId('');
+    window.history.replaceState(null, '', `${deliveryBasePath}profile`);
+  }, [registrationSetup]);
+
+  useEffect(() => {
+    if (!token || registrationSetup || tab !== 'notifications') return;
     const timer = window.setInterval(() => void loadNotifications(), 30_000);
     return () => window.clearInterval(timer);
-  }, [token, tab]);
+  }, [token, tab, registrationSetup]);
 
   useEffect(() => {
-    if (!token || !['home', 'deliveries'].includes(tab)) return;
+    if (!token || registrationSetup || !['home', 'deliveries'].includes(tab)) return;
     const timer = window.setInterval(() => void load(), 5_000);
     return () => window.clearInterval(timer);
-  }, [token, tab]);
+  }, [token, tab, registrationSetup]);
 
   useEffect(() => {
-    if (token && tab === 'support') void loadSupportTickets();
-  }, [token, tab]);
+    if (token && !registrationSetup && tab === 'support') void loadSupportTickets();
+  }, [token, tab, registrationSetup]);
 
   const loadEarnings = async () => {
     if (!token) return;
@@ -262,9 +341,9 @@ export default function DeliveryPortal() {
   };
 
   useEffect(() => {
-    if (!token || tab !== 'earnings') return;
+    if (!token || registrationSetup || tab !== 'earnings') return;
     void loadEarnings();
-  }, [token, tab]);
+  }, [token, tab, registrationSetup]);
 
   useEffect(() => {
     const restoreTabFromPath = () => {
@@ -279,12 +358,12 @@ export default function DeliveryPortal() {
     };
 
     window.addEventListener('popstate', restoreTabFromPath);
-    if (token && window.location.pathname === deliveryBasePath) {
+    if (token && !registrationSetup && window.location.pathname === deliveryBasePath) {
       window.history.replaceState(null, '', `${deliveryBasePath}home`);
       setTab('home');
     }
     return () => window.removeEventListener('popstate', restoreTabFromPath);
-  }, [token]);
+  }, [token, registrationSetup]);
 
   useEffect(() => {
     const update = () => setOnline(navigator.onLine);
@@ -386,6 +465,22 @@ export default function DeliveryPortal() {
   function changeRegistration<K extends keyof RegistrationFields>(field: K, value: RegistrationFields[K]) {
     setRegistration((current) => ({ ...current, [field]: value }));
   }
+  function chooseRegistrationDocument(field: keyof typeof registrationDocuments, input: HTMLInputElement) {
+    const file = input.files?.[0] || null;
+    if (file && !['application/pdf', 'image/jpeg', 'image/png'].includes(file.type)) {
+      setError('Documents must be a PDF, JPG, or PNG file.');
+      input.value = '';
+      return;
+    }
+    if (file && file.size > 5 * 1024 * 1024) {
+      setError('Each document must be 5 MB or smaller.');
+      input.value = '';
+      return;
+    }
+    setError('');
+    setRegistrationDocuments((current) => ({ ...current, [field]: file }));
+    if (file) setNotice(`${file.name} added. It will be securely submitted for admin review.`);
+  }
 
   async function sendRegistrationCode() {
     if (registrationErrors.email) {
@@ -423,7 +518,7 @@ export default function DeliveryPortal() {
         body: JSON.stringify({ email: registrationEmailSent, otp: registrationOtp }),
       });
       setEmailVerificationToken(result.verificationToken);
-      setNotice('Email verified. Complete the form to submit your application.');
+      setNotice('Email verified. Create your account, then complete your delivery details after signing in.');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not verify the code.');
     } finally {
@@ -438,21 +533,15 @@ export default function DeliveryPortal() {
     setError('');
     try {
       if (authMode === 'register') {
-        if (!emailVerificationToken || registrationEmailSent !== email.trim().toLowerCase()) {
-          throw new Error('Verify your email address before submitting your application.');
-        }
-        const application = await request<{ message?: string }>('/delivery/registration', '', {
+        if (!personalDetailsValid) throw new Error('Complete your personal details and verify your email before creating your account.');
+        const result = await request<{ message?: string }>('/delivery/registration', '', {
           method: 'POST',
           body: JSON.stringify({
             email: email.trim().toLowerCase(), password, name: name.trim(), phone: phone.trim(),
-            ...registration,
-            panNumber: registration.panNumber.trim().toUpperCase(),
-            identityDocumentRef: registration.identityDocumentRef.trim().toUpperCase(),
-            drivingLicenseRef: registration.drivingLicenseRef.trim().toUpperCase() || undefined,
             emailVerificationToken,
           }),
         });
-        setNotice(application.message || 'Application pending approval. We will notify you when it has been reviewed.');
+        setNotice(result.message || 'Your account is ready. Sign in to complete your delivery and identity details.');
         setAuthMode('login');
         setPassword('');
         setConfirmPassword('');
@@ -466,6 +555,19 @@ export default function DeliveryPortal() {
       });
       if (session.user.role !== 'DELIVERY') throw new Error('Use a delivery partner account to access this portal.');
       localStorage.setItem(tokenKey, session.accessToken);
+      if (session.user.registrationRequired) {
+        localStorage.setItem(registrationSetupKey, 'true');
+        setRegistrationSetup(true);
+        setTab('profile');
+        setName(session.user.registration?.name || '');
+        setPhone(session.user.registration?.phone || '');
+        setToken(session.accessToken);
+        setPassword('');
+        setNotice('');
+        return;
+      }
+      localStorage.removeItem(registrationSetupKey);
+      setRegistrationSetup(false);
       setToken(session.accessToken);
       setPassword('');
       setNotice('');
@@ -477,15 +579,58 @@ export default function DeliveryPortal() {
     }
   }
 
+  async function completeRegistration(event: FormEvent) {
+    event.preventDefault();
+    if (!token || busy) return;
+    if (!completionDetailsValid) {
+      setError('Complete all required details and upload all three documents before submitting.');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const documents = [
+        ['identity', registrationDocuments.identity],
+        ['pan', registrationDocuments.pan],
+        ['driving-license', registrationDocuments.drivingLicense],
+      ] as const;
+      for (const [documentType, file] of documents) {
+        if (!file) throw new Error('Upload the identity document, PAN card, and driving licence before submitting.');
+        const form = new FormData();
+        form.append('document', file);
+        await request(`/delivery/registration/documents/${documentType}`, token, { method: 'POST', body: form });
+      }
+      const result = await request<{ message?: string }>('/delivery/registration/complete', token, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          ...registration,
+          panNumber: registration.panNumber.trim().toUpperCase(),
+          identityDocumentRef: registration.identityDocumentRef.trim().toUpperCase(),
+          drivingLicenseRef: registration.drivingLicenseRef.trim().toUpperCase() || undefined,
+        }),
+      });
+      setRegistrationSubmitted(true);
+      setProfile((current) => current ? { ...current, registrationRequired: false } : current);
+      setNotice(result.message || 'Your application is complete and pending approval.');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not submit your delivery details.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function signOut() {
     try {
-      if (token) await request('/auth/logout', token, { method: 'POST', body: '{}' });
+      if (token && !registrationSetup) await request('/auth/logout', token, { method: 'POST', body: '{}' });
     } catch {
       // safe fallback
     } finally {
       stopTracking();
       localStorage.removeItem(tokenKey);
+      localStorage.removeItem(registrationSetupKey);
       setToken('');
+      setRegistrationSetup(false);
       setPassword('');
       setTab('home');
       setSelectedOrderId('');
@@ -797,11 +942,17 @@ export default function DeliveryPortal() {
     panNumber: /^[A-Z]{5}[0-9]{4}[A-Z]$/i.test(registration.panNumber.trim()) ? '' : 'Enter a valid PAN number.',
     identityDocumentType: registration.identityDocumentType ? '' : 'Choose an identity document type.',
     identityDocumentRef: /^[A-Z0-9/-]{5,24}$/i.test(registration.identityDocumentRef.trim()) ? '' : 'Enter a valid document number.',
-    drivingLicenseRef: registration.vehicleType === 'CYCLE' || (registration.vehicleType && /^[A-Z0-9-]{8,20}$/i.test(registration.drivingLicenseRef.trim())) ? '' : 'A valid driving-licence number is required for this vehicle.',
+    drivingLicenseRef: /^[A-Z0-9-]{8,20}$/i.test(registration.drivingLicenseRef.trim()) ? '' : 'Enter a valid driving-licence number.',
+    identityDocumentFile: registrationDocuments.identity ? '' : 'Upload a scan or clear photo of this identity document.',
+    panDocumentFile: registrationDocuments.pan ? '' : 'Upload a scan or clear photo of the PAN card.',
+    drivingLicenseFile: registrationDocuments.drivingLicense ? '' : 'Upload a scan or clear photo of the driving licence.',
     ageConfirmed: registration.ageConfirmed ? '' : 'Confirm that you are at least 18 years old.',
     verification: emailVerificationToken && registrationEmailSent === normalizedEmail ? '' : 'Verify your email address to submit.',
   };
-  const registrationValid = Object.values(registrationErrors).every((message) => !message);
+  const personalDetailsValid = ['name', 'phone', 'email', 'password', 'confirmPassword', 'verification']
+    .every((field) => !registrationErrors[field as keyof typeof registrationErrors]);
+  const completionDetailsValid = ['addressLine1', 'area', 'city', 'state', 'postalCode', 'vehicleType', 'panNumber', 'identityDocumentType', 'identityDocumentRef', 'drivingLicenseRef', 'identityDocumentFile', 'panDocumentFile', 'drivingLicenseFile', 'ageConfirmed']
+    .every((field) => !registrationErrors[field as keyof typeof registrationErrors]);
   const selectedOrder = useMemo(() => orders.find((order) => order.id === selectedOrderId) || null, [orders, selectedOrderId]);
   const activeOrders = useMemo(() => orders.filter((order) => ['READY', 'IN_DELIVERY'].includes(order.status)), [orders]);
   const visibleOrders = orders.filter((order) =>
@@ -814,6 +965,42 @@ export default function DeliveryPortal() {
   );
 
   if (splashVisible) return <main className="delivery-splash"><img src={mascotLogo} alt="MediGo" /><span className="delivery-splash-lines" /><strong>MEDIGO</strong><span>Your Health, Delivered with Care.</span><i /></main>;
+
+  const registrationSetupForm = token && registrationSetup && !registrationSubmitted && profile?.registrationRequired !== false ? (
+        <section className="delivery-profile-card delivery-profile-form delivery-setup-card">
+          <p className="medigo-card-tag">MEDIGO PORTAL</p>
+          <h2>Delivery and identity details</h2>
+          <p className="delivery-profile-note">Signed in as {profile?.name || 'delivery partner'} · {profile?.phone || profile?.email}. Complete the remaining details to submit your application for review.</p>
+          {error && <p className="delivery-error" role="alert">{error}</p>}
+          {notice && <p className="delivery-success" role="status">{notice}</p>}
+          <form onSubmit={(event) => void completeRegistration(event)}>
+            <div className="delivery-registration-grid">
+              <div className="delivery-registration-section delivery-registration-wide"><span>01</span><div><strong>Home address</strong><small>Your current address for account records</small></div></div>
+              <label className="delivery-registration-wide">Address line <span aria-hidden="true">*</span><input required autoComplete="street-address" value={registration.addressLine1} onChange={(event) => changeRegistration('addressLine1', event.target.value)} />{registration.addressLine1 && registrationErrors.addressLine1 && <small className="delivery-field-error">{registrationErrors.addressLine1}</small>}</label>
+              <label>Area <span aria-hidden="true">*</span><input required autoComplete="address-level3" value={registration.area} onChange={(event) => changeRegistration('area', event.target.value)} />{registration.area && registrationErrors.area && <small className="delivery-field-error">{registrationErrors.area}</small>}</label>
+              <label>City <span aria-hidden="true">*</span><input required autoComplete="address-level2" value={registration.city} onChange={(event) => changeRegistration('city', event.target.value)} />{registration.city && registrationErrors.city && <small className="delivery-field-error">{registrationErrors.city}</small>}</label>
+              <label>State <span aria-hidden="true">*</span><input required autoComplete="address-level1" value={registration.state} onChange={(event) => changeRegistration('state', event.target.value)} />{registration.state && registrationErrors.state && <small className="delivery-field-error">{registrationErrors.state}</small>}</label>
+              <label>6-digit PIN code <span aria-hidden="true">*</span><input required inputMode="numeric" autoComplete="postal-code" maxLength={6} value={registration.postalCode} onChange={(event) => changeRegistration('postalCode', event.target.value.replace(/\D/g, '').slice(0, 6))} aria-invalid={!!registration.postalCode && !!registrationErrors.postalCode} />{registration.postalCode && registrationErrors.postalCode && <small className="delivery-field-error">{registrationErrors.postalCode}</small>}</label>
+              <div className="delivery-registration-section delivery-registration-wide"><span>02</span><div><strong>Delivery and identity</strong><small>Vehicle eligibility and encrypted verification details</small></div></div>
+              <label>Vehicle type <span aria-hidden="true">*</span><select required value={registration.vehicleType} onChange={(event) => changeRegistration('vehicleType', event.target.value as VehicleType | '')}><option value="">Choose a vehicle</option><option value="E_BIKE">E-bike</option><option value="TWO_WHEELER">Two-wheeler</option></select>{registrationErrors.vehicleType && registration.vehicleType && <small className="delivery-field-error">{registrationErrors.vehicleType}</small>}</label>
+                <label>Driving-licence number <span aria-hidden="true">*</span><input required value={registration.drivingLicenseRef} onChange={(event) => changeRegistration('drivingLicenseRef', event.target.value.toUpperCase())} />{registration.drivingLicenseRef && registrationErrors.drivingLicenseRef && <small className="delivery-field-error">{registrationErrors.drivingLicenseRef}</small>}<small>Required for all delivery partners. An administrator will manually verify the licence before approval.</small></label>
+                <div className="delivery-registration-document delivery-registration-wide"><strong>Driving licence photo or scan <span aria-hidden="true">*</span></strong><RegistrationDocumentUpload title="Driving licence" helper="PDF, JPG or PNG · up to 5 MB" file={registrationDocuments.drivingLicense} error={registrationErrors.drivingLicenseFile} onChange={(input) => chooseRegistrationDocument('drivingLicense', input)} /></div>
+              <label>PAN number <span aria-hidden="true">*</span><input required autoCapitalize="characters" maxLength={10} value={registration.panNumber} onChange={(event) => changeRegistration('panNumber', event.target.value.toUpperCase())} />{registration.panNumber && registrationErrors.panNumber && <small className="delivery-field-error">{registrationErrors.panNumber}</small>}</label>
+                <div className="delivery-registration-document"><strong>PAN card photo or scan <span aria-hidden="true">*</span></strong><RegistrationDocumentUpload title="PAN card" helper="PDF, JPG or PNG · up to 5 MB" file={registrationDocuments.pan} error={registrationErrors.panDocumentFile} onChange={(input) => chooseRegistrationDocument('pan', input)} /></div>
+                <label>Identity document type <span aria-hidden="true">*</span><select required value={registration.identityDocumentType} onChange={(event) => {
+                  const value = event.target.value as RegistrationFields['identityDocumentType'];
+                  if (value !== registration.identityDocumentType) setRegistrationDocuments((current) => ({ ...current, identity: null }));
+                changeRegistration('identityDocumentType', value);
+                }}><option value="">Choose a document</option><option value="AADHAAR">Aadhaar</option><option value="VOTER_ID">Voter ID</option><option value="PASSPORT">Passport</option></select>{registration.identityDocumentType && registrationErrors.identityDocumentType && <small className="delivery-field-error">{registrationErrors.identityDocumentType}</small>}</label>
+              <label>Identity-document number <span aria-hidden="true">*</span><input required maxLength={24} value={registration.identityDocumentRef} onChange={(event) => changeRegistration('identityDocumentRef', event.target.value.toUpperCase())} />{registration.identityDocumentRef && registrationErrors.identityDocumentRef && <small className="delivery-field-error">{registrationErrors.identityDocumentRef}</small>}<small>Only authorized operations staff can review your encrypted identity details.</small></label>
+                <div className="delivery-registration-document delivery-registration-wide"><strong>{registration.identityDocumentType ? `${registration.identityDocumentType === 'AADHAAR' ? 'Aadhaar' : registration.identityDocumentType === 'VOTER_ID' ? 'Voter ID' : 'Passport'} photo or scan` : 'Identity document photo or scan'} <span aria-hidden="true">*</span></strong><RegistrationDocumentUpload title={registration.identityDocumentType ? `${registration.identityDocumentType === 'AADHAAR' ? 'Aadhaar' : registration.identityDocumentType === 'VOTER_ID' ? 'Voter ID' : 'Passport'} document` : 'identity document'} helper="Take a photo or choose a PDF, JPG or PNG · up to 5 MB" file={registrationDocuments.identity} error={registrationErrors.identityDocumentFile} capturePhoto onChange={(input) => chooseRegistrationDocument('identity', input)} /></div>
+              <label className="delivery-age-confirm delivery-registration-wide"><input type="checkbox" checked={registration.ageConfirmed} onChange={(event) => changeRegistration('ageConfirmed', event.target.checked)} /><span>I confirm that I am at least 18 years old. <strong>*</strong></span></label>
+            </div>
+            <button className="medigo-submit-button" type="submit" disabled={busy || !completionDetailsValid}>{busy ? 'SUBMITTING…' : 'SUBMIT FOR REVIEW'}</button>
+          </form>
+          <button className="medigo-switch-link" type="button" onClick={() => void signOut()}>Sign out</button>
+        </section>
+  ) : null;
 
   if (!token) {
     return (
@@ -868,7 +1055,7 @@ export default function DeliveryPortal() {
           </div>
         </section>
 
-        <section className="medigo-form-panel" aria-label="Sign in">
+        <section className={`medigo-form-panel${authMode === 'register' ? ' is-registration-panel' : ''}`} aria-label="Sign in">
           <div className={`medigo-floating-card${authMode === 'register' ? ' is-registration' : ''}`}>
             <p className="medigo-card-tag">MEDIGO PORTAL</p>
             <h2 className="medigo-card-heading">{authMode === 'login' ? 'Welcome back' : 'Partner registration'}</h2>
@@ -913,22 +1100,7 @@ export default function DeliveryPortal() {
                     <small className={`delivery-field-error delivery-password-error${confirmPassword && registrationErrors.confirmPassword ? ' is-visible' : ''}`} aria-live="polite">{confirmPassword && registrationErrors.confirmPassword ? registrationErrors.confirmPassword : '\u00a0'}</small>
                     <small className="delivery-password-hint">Re-enter your password to confirm.</small>
                   </label>
-                  <div className="delivery-registration-section delivery-registration-wide"><span>02</span><div><strong>Home address</strong><small>Your current address for account records</small></div></div>
-                  <label className="delivery-registration-wide">Address line <span aria-hidden="true">*</span><input required autoComplete="street-address" value={registration.addressLine1} onChange={(event) => changeRegistration('addressLine1', event.target.value)} />{registration.addressLine1 && registrationErrors.addressLine1 && <small className="delivery-field-error">{registrationErrors.addressLine1}</small>}</label>
-                  <label>Area <span aria-hidden="true">*</span><input required autoComplete="address-level3" value={registration.area} onChange={(event) => changeRegistration('area', event.target.value)} />{registration.area && registrationErrors.area && <small className="delivery-field-error">{registrationErrors.area}</small>}</label>
-                  <label>City <span aria-hidden="true">*</span><input required autoComplete="address-level2" value={registration.city} onChange={(event) => changeRegistration('city', event.target.value)} />{registration.city && registrationErrors.city && <small className="delivery-field-error">{registrationErrors.city}</small>}</label>
-                  <label>State <span aria-hidden="true">*</span><input required autoComplete="address-level1" value={registration.state} onChange={(event) => changeRegistration('state', event.target.value)} />{registration.state && registrationErrors.state && <small className="delivery-field-error">{registrationErrors.state}</small>}</label>
-                  <label>6-digit PIN code <span aria-hidden="true">*</span><input required inputMode="numeric" autoComplete="postal-code" maxLength={6} value={registration.postalCode} onChange={(event) => changeRegistration('postalCode', event.target.value.replace(/\D/g, '').slice(0, 6))} aria-invalid={!!registration.postalCode && !!registrationErrors.postalCode} />{registration.postalCode && registrationErrors.postalCode && <small className="delivery-field-error">{registrationErrors.postalCode}</small>}</label>
-                  <div className="delivery-registration-section delivery-registration-wide"><span>03</span><div><strong>Delivery and identity</strong><small>Vehicle eligibility and encrypted verification details</small></div></div>
-                  <label>Vehicle type <span aria-hidden="true">*</span><select required value={registration.vehicleType} onChange={(event) => changeRegistration('vehicleType', event.target.value as VehicleType | '')}><option value="">Choose a vehicle</option><option value="CYCLE">Cycle</option><option value="E_BIKE">E-bike</option><option value="TWO_WHEELER">Two-wheeler</option></select>{registrationErrors.vehicleType && registration.vehicleType && <small className="delivery-field-error">{registrationErrors.vehicleType}</small>}</label>
-                  {registration.vehicleType && registration.vehicleType !== 'CYCLE' && (
-                    <label>Driving-licence number <span aria-hidden="true">*</span><input required value={registration.drivingLicenseRef} onChange={(event) => changeRegistration('drivingLicenseRef', event.target.value.toUpperCase())} />{registration.drivingLicenseRef && registrationErrors.drivingLicenseRef && <small className="delivery-field-error">{registrationErrors.drivingLicenseRef}</small>}<small>Required for E-bike and Two-wheeler delivery.</small></label>
-                  )}
-                  <label>PAN number <span aria-hidden="true">*</span><input required autoCapitalize="characters" maxLength={10} value={registration.panNumber} onChange={(event) => changeRegistration('panNumber', event.target.value.toUpperCase())} />{registration.panNumber && registrationErrors.panNumber && <small className="delivery-field-error">{registrationErrors.panNumber}</small>}</label>
-                  <label>Identity document type <span aria-hidden="true">*</span><select required value={registration.identityDocumentType} onChange={(event) => changeRegistration('identityDocumentType', event.target.value as RegistrationFields['identityDocumentType'])}><option value="">Choose a document</option><option value="AADHAAR">Aadhaar</option><option value="VOTER_ID">Voter ID</option><option value="PASSPORT">Passport</option></select>{registration.identityDocumentType && registrationErrors.identityDocumentType && <small className="delivery-field-error">{registrationErrors.identityDocumentType}</small>}</label>
-                  <label className="delivery-registration-wide">Identity-document number <span aria-hidden="true">*</span><input required maxLength={24} value={registration.identityDocumentRef} onChange={(event) => changeRegistration('identityDocumentRef', event.target.value.toUpperCase())} />{registration.identityDocumentRef && registrationErrors.identityDocumentRef && <small className="delivery-field-error">{registrationErrors.identityDocumentRef}</small>}<small>Only authorized operations staff can review your encrypted identity details.</small></label>
-                  <label className="delivery-age-confirm delivery-registration-wide"><input type="checkbox" checked={registration.ageConfirmed} onChange={(event) => changeRegistration('ageConfirmed', event.target.checked)} /><span>I confirm that I am at least 18 years old. <strong>*</strong></span></label>
-                  {!emailVerificationToken && <small className="delivery-registration-wide">Verify your email and complete all required fields to enable submission.</small>}
+                  {!emailVerificationToken && <small className="delivery-registration-wide">Verify your email to create your account. You can complete your address, vehicle, and identity details after signing in.</small>}
                 </div>
               )}
               {authMode === 'login' && (
@@ -978,7 +1150,7 @@ export default function DeliveryPortal() {
               <button
                 className="medigo-submit-button"
                 type="submit"
-                disabled={busy || (authMode === 'register' ? !registrationValid : !email.trim() || !password)}
+                disabled={busy || (authMode === 'register' ? !personalDetailsValid : !email.trim() || !password)}
               >
                 {busy ? 'PROCESSING…' : authMode === 'login' ? 'SIGN IN' : 'SUBMIT REGISTRATION'}
               </button>
@@ -1044,8 +1216,9 @@ export default function DeliveryPortal() {
         <nav>
           {sidebarTabs.map((item) => (
             <button key={item} className={tab === item ? 'active' : ''} onClick={() => navigateTo(item)}>
-              <span>{({ home: '⌂', deliveries: '▣', history: '◷', earnings: '₹', support: '?' })[item]}</span>
-              {({ home: 'Home', deliveries: 'Deliveries', history: 'History', earnings: 'Earnings', support: 'Help & support' })[item]}
+              <span>{({ home: '⌂', deliveries: '▣', history: '◷', earnings: '₹', support: '?', profile: '●' })[item]}</span>
+              {({ home: 'Home', deliveries: 'Deliveries', history: 'History', earnings: 'Earnings', support: 'Help & support', profile: 'Profile' })[item]}
+              {registrationSetup && item !== 'profile' && <span className="delivery-nav-lock" aria-label="Locked">🔒</span>}
             </button>
           ))}
         </nav>
@@ -1060,7 +1233,7 @@ export default function DeliveryPortal() {
           <span>Delivery partner</span>
           <div className="delivery-top-actions">
             <span className={`delivery-connectivity ${online ? '' : 'is-offline'}`}>{online ? 'Connected' : 'Offline'}</span>
-            <button className={`delivery-notification-bell${tab === 'notifications' ? ' active' : ''}`} onClick={() => navigateTo('notifications')} aria-label={unreadNotifications > 0 ? `Notifications, ${unreadNotifications} unread` : 'Notifications'}>
+            <button className={`delivery-notification-bell${tab === 'notifications' ? ' active' : ''}`} onClick={() => navigateTo('notifications')} aria-label={unreadNotifications > 0 ? `Notifications, ${unreadNotifications} unread` : 'Notifications'} disabled={registrationSetup}>
               <svg viewBox="0 0 24 24" fill="none" width="20" height="20"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
               {unreadNotifications > 0 && <span className="delivery-notification-count">{unreadNotifications > 99 ? '99+' : unreadNotifications}</span>}
             </button>
@@ -1069,7 +1242,8 @@ export default function DeliveryPortal() {
             </button>
           </div>
         </header>
-        <div className="delivery-content">
+        <div className={`delivery-content${registrationSetup && tab !== 'profile' ? ' is-feature-locked' : ''}`}>
+          <div className="delivery-content-inner" inert={registrationSetup && tab !== 'profile'}>
           {error && <p className="delivery-error delivery-message" role="alert">{error}<button onClick={() => void load()}>Retry</button></p>}
           {notice && <p className="delivery-success delivery-message">{notice}</p>}
           {!online && <p className="delivery-offline-note">You’re offline. Showing the latest assignments loaded in this session. Actions need a connection.</p>}
@@ -1440,11 +1614,14 @@ export default function DeliveryPortal() {
               <div className="delivery-page-heading">
                 <div>
                   <span className="delivery-eyebrow">YOUR ACCOUNT</span>
-                  <h1>Profile</h1>
-                  <p>Manage your profile, contact details, and account settings.</p>
+                  <h1>{registrationSetup ? registrationSubmitted || profile?.registrationRequired === false ? 'Application submitted' : 'Complete your profile' : 'Profile'}</h1>
+                  <p>{registrationSetup ? registrationSubmitted || profile?.registrationRequired === false ? 'Your details are with our team for verification. Features unlock after approval.' : 'Submit the required details for verification. Other features unlock after approval.' : 'Manage your profile, contact details, and account settings.'}</p>
                 </div>
               </div>
-              <form className="delivery-profile-card delivery-profile-form" onSubmit={(event) => { event.preventDefault(); void saveProfile(); }}>
+              {registrationSetup ? (registrationSubmitted || profile?.registrationRequired === false ? <div className="delivery-profile-card delivery-registration-pending" role="status">
+                <span aria-hidden="true">✓</span>
+                <div><h2>Application submitted</h2><p>Your profile and documents are being reviewed by our team. You can stay signed in; all delivery features will unlock once your account is approved.</p></div>
+              </div> : registrationSetupForm) : <form className="delivery-profile-card delivery-profile-form" onSubmit={(event) => { event.preventDefault(); void saveProfile(); }}>
                 <div className="delivery-profile-heading">
                   <span className="delivery-avatar large">{profilePhotoPreview ? <img src={profilePhotoPreview} alt="" /> : initials(profile?.name)}</span>
                   <div>
@@ -1480,7 +1657,7 @@ export default function DeliveryPortal() {
                 <div className="delivery-profile-section">
                   <div className="delivery-profile-section-heading"><h2>Delivery details</h2><span>Partner identity</span></div>
                   <div className="delivery-profile-fields">
-                    <label>Vehicle type<select required value={profileDraft.vehicleType} onChange={(event) => setProfileDraft((draft) => ({ ...draft, vehicleType: event.target.value as VehicleType }))}><option value="CYCLE">Cycle</option><option value="E_BIKE">E-bike</option><option value="TWO_WHEELER">Two-wheeler</option></select></label>
+                    <label>Vehicle type<select required value={profileDraft.vehicleType} onChange={(event) => setProfileDraft((draft) => ({ ...draft, vehicleType: event.target.value as VehicleType }))}>{profileDraft.vehicleType === 'CYCLE' && <option value="CYCLE">Legacy cycle (choose a replacement)</option>}<option value="E_BIKE">E-bike</option><option value="TWO_WHEELER">Two-wheeler</option></select></label>
                     <label>Partner ID<input readOnly disabled value={profile?.id || ''} /></label>
                   </div>
                 </div>
@@ -1489,7 +1666,7 @@ export default function DeliveryPortal() {
                   <button className="delivery-secondary" type="button" onClick={() => void signOut()}>Sign out</button>
                 </div>
                 <p className="delivery-profile-note">Location is shared only for an active delivery after you start location sharing.</p>
-              </form>
+              </form>}
             </>
           )}
 
@@ -1636,12 +1813,23 @@ export default function DeliveryPortal() {
               </section>
             </div>
           )}
+          </div>
+          {registrationSetup && tab !== 'profile' && (
+            <div className="delivery-feature-lock" role="status" aria-label="Feature locked until profile approval">
+              <span className="delivery-feature-lock-icon" aria-hidden="true">🔒</span>
+              <strong>Feature locked</strong>
+              <p>Complete your profile and wait for verification to unlock delivery features.</p>
+              <button className="delivery-primary" onClick={() => navigateTo('profile')}>Go to profile</button>
+              <span className="delivery-feature-watermark" aria-hidden="true">🔒</span>
+            </div>
+          )}
         </div>
         <nav className="delivery-bottom-nav">
           {sidebarTabs.map((item) => (
             <button key={item} className={tab === item ? 'active' : ''} onClick={() => navigateTo(item)}>
-              <span>{({ home: '⌂', deliveries: '▣', history: '◷', earnings: '₹', support: '?' })[item]}</span>
-              {({ home: 'Home', deliveries: 'Deliveries', history: 'History', earnings: 'Earn', support: 'Help' })[item]}
+              <span>{({ home: '⌂', deliveries: '▣', history: '◷', earnings: '₹', support: '?', profile: '●' })[item]}</span>
+              {({ home: 'Home', deliveries: 'Deliveries', history: 'History', earnings: 'Earn', support: 'Help', profile: 'Profile' })[item]}
+              {registrationSetup && item !== 'profile' && <span className="delivery-nav-lock" aria-label="Locked">🔒</span>}
             </button>
           ))}
         </nav>

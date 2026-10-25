@@ -25,7 +25,7 @@ export const Help: React.FC<HelpProps> = ({
   onSubmitTicket,
 }) => {
   return (
-    <div style={{ maxWidth: 840, margin: '0 auto' }}>
+    <div style={{ width: '100%', margin: 0 }}>
       <div className="page-header-row">
         <div>
           <h1 className="page-heading">Patient Help & Support Center</h1>

@@ -2567,7 +2567,7 @@ export default function App() {
                   <ActivityIndicator color="#FFFFFF" size="small" />
                 ) : (
                   <>
-                    <Text style={styles.btnPrimarySolidText}>Submit Medicine Request</Text>
+                    <Text style={styles.btnPrimarySolidText}>Send Request to Pharmacy</Text>
                     <ArrowRight size={14} color="#FFFFFF" />
                   </>
                 )}
@@ -2860,7 +2860,7 @@ export default function App() {
                 onPress={() => decideEstimate(activeEstimateOrder.id, (activeEstimateOrder.estimates?.[0]?.id || 'est-v1'), 'APPROVED')}
               >
                 <Text style={styles.btnPrimarySolidText}>
-                  Accept Estimate & Continue (₹{(activeEstimateOrder.estimates?.[0]?.total || 125.50)})
+                  Accept Estimate &amp; Proceed to Payment (₹{(activeEstimateOrder.estimates?.[0]?.total || 125.50)})
                 </Text>
                 <ArrowRight size={14} color="#FFFFFF" />
               </Pressable>

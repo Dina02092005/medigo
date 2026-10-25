@@ -1,238 +1,268 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import type { CustomerNotification } from '../types';
 import {
   Bell,
   Check,
-  Trash2,
+  CheckCircle2,
   Clock,
-  ClipboardList,
-  Receipt,
-  Package,
-  Truck,
   ChevronRight,
+  ClipboardList,
+  FileText,
+  Truck,
+  AlertTriangle,
 } from '../components/Icons';
 
 export interface NotificationsProps {
   notifications: CustomerNotification[];
   onMarkAllRead: () => void;
-  onClearAll: () => void;
-  onDismissNotification?: (notifId: string) => void;
   onSelectNotification: (notif: CustomerNotification) => void;
-  onRestoreSampleNotifications?: () => void;
 }
 
 export const Notifications: React.FC<NotificationsProps> = ({
   notifications,
   onMarkAllRead,
-  onClearAll,
-  onDismissNotification,
   onSelectNotification,
-  onRestoreSampleNotifications,
 }) => {
-  const [filter, setFilter] = useState<'all' | 'unread'>('all');
+  const [activeFilter, setActiveFilter] = useState<'ALL' | 'UNREAD' | 'ESTIMATES' | 'DELIVERIES'>('ALL');
 
-  const unreadCount = notifications.filter((n) => !n.readAt).length;
+  const unreadCount = useMemo(() => {
+    return notifications.filter((n) => !n.readAt).length;
+  }, [notifications]);
 
-  const filteredNotifications = notifications.filter((n) => {
-    if (filter === 'unread') return !n.readAt;
-    return true;
-  });
+  const filteredNotifications = useMemo(() => {
+    return notifications.filter((notif) => {
+      if (activeFilter === 'UNREAD') return !notif.readAt;
+      if (activeFilter === 'ESTIMATES') {
+        const text = `${notif.title} ${notif.message} ${notif.type || ''}`.toLowerCase();
+        return text.includes('estimate') || text.includes('quote') || text.includes('approval');
+      }
+      if (activeFilter === 'DELIVERIES') {
+        const text = `${notif.title} ${notif.message} ${notif.type || ''}`.toLowerCase();
+        return text.includes('delivery') || text.includes('dispatch') || text.includes('rider') || text.includes('transit');
+      }
+      return true;
+    });
+  }, [notifications, activeFilter]);
 
-  // Helper to determine notification category tag and icon
-  const getNotificationDetails = (notif: CustomerNotification) => {
-    const text = (notif.title + ' ' + notif.message).toLowerCase();
-    if (text.includes('estimate') || text.includes('quote') || notif.type === 'estimate') {
+  const formatTimestamp = (dateStr: string) => {
+    try {
+      const date = new Date(dateStr);
+      const now = new Date();
+      const isToday =
+        date.getDate() === now.getDate() &&
+        date.getMonth() === now.getMonth() &&
+        date.getFullYear() === now.getFullYear();
+
+      const time = date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      if (isToday) return `Today, ${time}`;
+
+      const yesterday = new Date(now);
+      yesterday.setDate(yesterday.getDate() - 1);
+      const isYesterday =
+        date.getDate() === yesterday.getDate() &&
+        date.getMonth() === yesterday.getMonth() &&
+        date.getFullYear() === yesterday.getFullYear();
+
+      if (isYesterday) return `Yesterday, ${time}`;
+
+      return `${date.toLocaleDateString([], { month: 'short', day: 'numeric' })}, ${time}`;
+    } catch {
+      return '';
+    }
+  };
+
+  const getNotificationVisuals = (notif: CustomerNotification) => {
+    const text = `${notif.title} ${notif.message} ${notif.type || ''}`.toLowerCase();
+
+    if (text.includes('estimate') || text.includes('quote')) {
       return {
-        tag: 'Price Estimate',
-        iconType: 'estimate',
-        icon: <Receipt size={19} />,
-        actionText: 'Review Estimate',
+        icon: <FileText size={20} />,
+        iconClass: 'icon-amber',
+        tag: 'Estimate',
+        actionLabel: 'Review Estimate',
       };
     }
-    if (text.includes('deliver') || text.includes('dispatch') || text.includes('transit') || notif.type === 'delivery') {
+
+    if (text.includes('delivery') || text.includes('dispatch') || text.includes('rider') || text.includes('transit')) {
       return {
-        tag: 'Doorstep Delivery',
-        iconType: 'delivery',
-        icon: <Truck size={19} />,
-        actionText: 'Track Order',
+        icon: <Truck size={20} />,
+        iconClass: 'icon-blue',
+        tag: 'Delivery',
+        actionLabel: 'Track Delivery',
       };
     }
-    if (text.includes('prep') || text.includes('pack') || text.includes('medicines') || notif.type === 'order') {
+
+    if (text.includes('clarification') || text.includes('signature') || text.includes('doctor')) {
       return {
-        tag: 'Pharmacy Order',
-        iconType: 'order',
-        icon: <Package size={19} />,
-        actionText: 'View Order Details',
+        icon: <AlertTriangle size={20} />,
+        iconClass: 'icon-red',
+        tag: 'Prescription',
+        actionLabel: 'Review Notice',
       };
     }
+
+    if (text.includes('request') || text.includes('submitted')) {
+      return {
+        icon: <ClipboardList size={20} />,
+        iconClass: 'icon-green',
+        tag: 'Request',
+        actionLabel: 'View Request',
+      };
+    }
+
     return {
-      tag: 'Prescription Request',
-      iconType: 'request',
-      icon: <ClipboardList size={19} />,
-      actionText: 'View Request Details',
+      icon: <Bell size={20} />,
+      iconClass: 'icon-green',
+      tag: 'Update',
+      actionLabel: 'View Details',
     };
   };
 
-  const formatTime = (isoString: string) => {
-    try {
-      const date = new Date(isoString);
-      return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    } catch {
-      return 'Just now';
-    }
+  const extractOrderCode = (text: string) => {
+    const match = text.match(/\b([A-Z]{2,4}-\d{4}-[A-Z0-9]+)\b/);
+    return match ? match[1] : null;
   };
 
   return (
     <div className="notifications-container">
-      {/* Page Header with Dual Action Buttons */}
-      <div className="page-header-row" style={{ alignItems: 'flex-start' }}>
+      {/* Header Row */}
+      <div className="page-header-row">
         <div>
           <h1 className="page-heading">Notification Center</h1>
           <p className="page-subheading">
-            Official alerts on your medicine requests, verified pharmacist reviews, quotes, and doorstep delivery.
+            Updates on your medicine quote requests, pharmacist reviews, prescription notices, and driver dispatches.
           </p>
         </div>
-
-        {notifications.length > 0 && (
-          <div className="notifications-header-actions">
-            {unreadCount > 0 && (
-              <button
-                type="button"
-                className="btn-outline"
-                style={{ width: 'auto', fontSize: 12.5, display: 'inline-flex', alignItems: 'center', gap: 6, padding: '7px 14px' }}
-                onClick={onMarkAllRead}
-              >
-                <Check size={14} />
-                <span>Mark All Read</span>
-              </button>
-            )}
-
-            <button
-              type="button"
-              className="btn-clear-notifications"
-              onClick={onClearAll}
-              title="Clear all notifications"
-            >
-              <Trash2 size={14} />
-              <span>Clear Notifications</span>
-            </button>
-          </div>
+        {unreadCount > 0 && (
+          <button
+            type="button"
+            className="btn-outline"
+            style={{ width: 'auto', fontSize: 12.5, display: 'inline-flex', alignItems: 'center', gap: 6 }}
+            onClick={onMarkAllRead}
+          >
+            <Check size={13} />
+            <span>Mark All Read</span>
+          </button>
         )}
       </div>
 
       {/* Filter Tabs */}
       {notifications.length > 0 && (
-        <div className="notifications-filter-bar">
+        <div className="notifications-tabs">
           <button
             type="button"
-            className={`notifications-filter-btn ${filter === 'all' ? 'active' : ''}`}
-            onClick={() => setFilter('all')}
+            className={`notification-tab-btn ${activeFilter === 'ALL' ? 'active' : ''}`}
+            onClick={() => setActiveFilter('ALL')}
           >
-            All Updates ({notifications.length})
+            <span>All Updates</span>
+            <span className="notification-tab-badge">{notifications.length}</span>
           </button>
+
+          {unreadCount > 0 && (
+            <button
+              type="button"
+              className={`notification-tab-btn ${activeFilter === 'UNREAD' ? 'active' : ''}`}
+              onClick={() => setActiveFilter('UNREAD')}
+            >
+              <span>Unread</span>
+              <span className="notification-tab-badge">{unreadCount}</span>
+            </button>
+          )}
+
           <button
             type="button"
-            className={`notifications-filter-btn ${filter === 'unread' ? 'active' : ''}`}
-            onClick={() => setFilter('unread')}
+            className={`notification-tab-btn ${activeFilter === 'ESTIMATES' ? 'active' : ''}`}
+            onClick={() => setActiveFilter('ESTIMATES')}
           >
-            Unread ({unreadCount})
+            <span>Estimates &amp; Quotes</span>
+          </button>
+
+          <button
+            type="button"
+            className={`notification-tab-btn ${activeFilter === 'DELIVERIES' ? 'active' : ''}`}
+            onClick={() => setActiveFilter('DELIVERIES')}
+          >
+            <span>Deliveries</span>
           </button>
         </div>
       )}
 
-      {/* Notifications List */}
-      {filteredNotifications.length === 0 ? (
-        <div className="notification-empty-card">
-          <div className="notification-empty-icon">
-            <Bell size={26} />
+      {/* List or Empty State */}
+      {notifications.length === 0 ? (
+        <div className="notification-empty-state">
+          <div style={{ width: 56, height: 56, borderRadius: '50%', background: '#EBF5EE', color: '#146C43', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}>
+            <Bell size={28} />
           </div>
-          <h3 style={{ margin: '0 0 8px', fontSize: 17, fontWeight: 700, color: '#1e293b' }}>
-            {filter === 'unread' ? 'No Unread Notifications' : 'Notification Center Clean'}
-          </h3>
-          <p style={{ margin: '0 auto 18px', maxWidth: 460, fontSize: 13.5, color: '#64748b', lineHeight: 1.5 }}>
-            {filter === 'unread'
-              ? 'You have reviewed all current alerts. Switch back to "All Updates" to view notification history.'
-              : 'You have cleared all alerts. Real-time updates on prescription reviews, pharmacist estimates, and live deliveries will arrive here.'}
+          <h3 style={{ margin: '0 0 8px', fontSize: 18, fontWeight: 600, color: '#202824' }}>No Notifications Yet</h3>
+          <p style={{ margin: '0 auto', fontSize: 13.5, color: '#66716B', lineHeight: 1.5, maxWidth: 440 }}>
+            You will receive instant alerts here as your fulfilling pharmacy reviews prescriptions, prepares price estimates, and assigns express delivery partners.
           </p>
-          {onRestoreSampleNotifications && notifications.length === 0 && (
-            <button
-              type="button"
-              className="btn-outline"
-              style={{ width: 'auto', display: 'inline-flex', alignItems: 'center', gap: 6, margin: '0 auto', fontSize: 12.5 }}
-              onClick={onRestoreSampleNotifications}
-            >
-              <Bell size={14} />
-              <span>Reset Demo Notifications</span>
-            </button>
-          )}
+        </div>
+      ) : filteredNotifications.length === 0 ? (
+        <div className="notification-empty-state">
+          <div style={{ width: 56, height: 56, borderRadius: '50%', background: '#EBF5EE', color: '#146C43', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}>
+            <CheckCircle2 size={28} />
+          </div>
+          <h3 style={{ margin: '0 0 8px', fontSize: 18, fontWeight: 600, color: '#202824' }}>All Caught Up!</h3>
+          <p style={{ margin: '0 auto', fontSize: 13.5, color: '#66716B', lineHeight: 1.5, maxWidth: 440 }}>
+            No notifications in this filter category.
+          </p>
         </div>
       ) : (
-        <div className="notifications-list">
+        <div className="notification-list">
           {filteredNotifications.map((notif) => {
-            const { tag, iconType, icon, actionText } = getNotificationDetails(notif);
+            const { icon, iconClass, tag, actionLabel } = getNotificationVisuals(notif);
             const isUnread = !notif.readAt;
+            const orderCode = extractOrderCode(`${notif.message} ${notif.title}`);
 
             return (
               <div
                 key={notif.id}
-                className={`notification-formal-box ${isUnread ? 'unread' : ''}`}
+                className={`notification-card ${isUnread ? 'unread' : ''}`}
+                onClick={() => onSelectNotification(notif)}
+                role="button"
+                tabIndex={0}
               >
-                {/* Left Categorized Icon Badge */}
-                <div className={`notification-icon-wrap ${iconType}`}>
+                {/* Visual Icon Box */}
+                <div className={`notification-icon-box ${iconClass}`}>
                   {icon}
                 </div>
 
-                {/* Central Content */}
-                <div
-                  className="notification-content"
-                  onClick={() => onSelectNotification(notif)}
-                  style={{ cursor: 'pointer' }}
-                >
-                  <div className="notification-meta-row">
-                    <span className="notification-tag-pill">{tag}</span>
-                    <span className="notification-time">
-                      <Clock size={12} color="#64748b" />
-                      <span>{formatTime(notif.createdAt)}</span>
-                    </span>
+                {/* Content Body */}
+                <div className="notification-content">
+                  <div className="notification-header-row">
+                    <div className="notification-title-wrap">
+                      <span className="notification-tag">{tag}</span>
+                      {isUnread && (
+                        <span className="notification-new-badge">
+                          <span className="notification-new-dot" />
+                          New
+                        </span>
+                      )}
+                      <h3 className="notification-card-title">{notif.title}</h3>
+                    </div>
+                    <div className="notification-time">
+                      <Clock size={12} />
+                      <span>{formatTimestamp(notif.createdAt)}</span>
+                    </div>
                   </div>
-
-                  <h3 className="notification-title">
-                    <span>{notif.title}</span>
-                    {isUnread && <span className="notification-unread-dot" title="Unread notification" />}
-                  </h3>
 
                   <p className="notification-message">
                     {notif.message}
                   </p>
 
-                  <button
-                    type="button"
-                    className="notification-action-link"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onSelectNotification(notif);
-                    }}
-                  >
-                    <span>{actionText}</span>
-                    <ChevronRight size={13} />
-                  </button>
+                  <div className="notification-footer-meta">
+                    {orderCode ? (
+                      <span className="notification-ref-badge">Ref: {orderCode}</span>
+                    ) : (
+                      <span />
+                    )}
+                    <span className="notification-action-hint">
+                      <span>{actionLabel}</span>
+                      <ChevronRight size={13} />
+                    </span>
+                  </div>
                 </div>
-
-                {/* Individual Dismiss Button */}
-                {onDismissNotification && (
-                  <button
-                    type="button"
-                    className="notification-dismiss-btn"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onDismissNotification(notif.id);
-                    }}
-                    title="Dismiss notification"
-                    aria-label="Dismiss notification"
-                  >
-                    <Trash2 size={15} />
-                  </button>
-                )}
               </div>
             );
           })}
