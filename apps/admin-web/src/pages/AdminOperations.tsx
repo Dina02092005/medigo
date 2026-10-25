@@ -1,7 +1,8 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { formatOrderStatus, orderStatuses } from '../services/order-statuses';
 
 type Request = <T>(path: string, options?: RequestInit) => Promise<T>;
+type AdminNotification = { id: string; type: string; title: string; message: string; resourceType?: string | null; resourceId?: string | null; readAt?: string | null; createdAt: string };
 type DirectoryRecord = {
   id: string;
   name: string;
@@ -41,7 +42,34 @@ type Customer = {
   _count?: { orders: number };
 };
 type AuditEvent = { id: string; actorId: string | null; action: string; resourceType: string; resourceId: string | null; createdAt: string };
-type DeliverySupportTicket = { id: string; category: string; message: string; status: string; response?: string | null; createdAt: string; partner: { id: string; name: string; phone: string }; resourceId?: string | null };
+type DeliverySupportTicket = { id: string; category: string; message: string; status: string; response?: string | null; respondedAt?: string | null; resolvedAt?: string | null; updatedAt: string; createdAt: string; partner: { id: string; name: string; phone: string; user?: { email: string } | null }; resourceId?: string | null };
+type CustomerSupportQuery = { id: string; category: string; message: string; status: string; feedback?: string | null; feedbackSentAt?: string | null; resolvedAt?: string | null; createdAt: string; orderId?: string | null; customer: { id: string; name: string | null; phone: string; users?: Array<{ email: string }> } };
+type DeliveryEarningsDispute = {
+  id: string;
+  reason: string;
+  description: string;
+  status: string;
+  resolutionNotes?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  resolvedAt?: string | null;
+  partner: { id: string; name: string; phone: string };
+  earning?: { amount: string; order?: { publicId: string } } | null;
+  payout?: { payoutReference: string; amount: string; status: string } | null;
+};
+type DeliveryPartnerActivityRecord = {
+  id: string;
+  name: string;
+  phone: string;
+  contactEmail: string | null;
+  active: boolean;
+  available: boolean;
+  vehicleType: string | null;
+  area: string | null;
+  city: string | null;
+  user: { email: string; active: boolean } | null;
+  _count: { assignments: number; supportTickets: number };
+};
 type Metrics = {
   total: number;
   awaiting: number;
@@ -58,57 +86,462 @@ export default function AdminOperations({
   request,
   openOrder,
   navigate,
+  openNotification,
 }: {
   page: string;
   request: Request;
   openOrder: (id: string) => void;
   navigate: (page: string) => void;
+  openNotification: (notification: AdminNotification) => Promise<void>;
 }) {
-  if (page === 'Pharmacies' || page === 'Delivery partners' || page === 'Add pharmacy' || page === 'Add delivery partner') {
-    const directoryPage = page === 'Add pharmacy' ? 'Pharmacies' : page === 'Add delivery partner' ? 'Delivery partners' : page;
+  if (page === 'Notification history') return <NotificationHistory request={request} openNotification={openNotification} />;
+  if (page === 'Pharmacies' || page === 'Delivery partners') {
+    return <PartnerOperationsHome page={page} navigate={navigate} />;
+  }
+  if (page === 'Pharmacy table' || page === 'Delivery partner table' || page === 'Add pharmacy' || page === 'Add delivery partner') {
+    const directoryPage = page === 'Add pharmacy' ? 'Pharmacy table' : page === 'Add delivery partner' ? 'Delivery partner table' : page;
     return <NetworkDirectory key={page} page={directoryPage} isCreatePage={page.startsWith('Add ')} request={request} navigate={navigate} />;
   }
   if (page === 'Medicines') return <MedicineCatalog request={request} navigate={navigate} />;
   if (page === 'Add medicine') return <AddMedicinePage request={request} navigate={navigate} />;
   if (page === 'Customers') return <CustomerDirectory request={request} openOrder={openOrder} />;
+  if (page === 'Delivery partner activity') return <DeliveryPartnerActivity request={request} navigate={navigate} />;
+  if (page === 'Delivery disputes') return <DeliveryDisputes request={request} />;
   if (page === 'Reports') return <Reports request={request} />;
   if (page === 'Audit log') return <AuditLog request={request} />;
-  if (page === 'Delivery support') return <DeliverySupport request={request} />;
+  if (page === 'Support queries') return <SupportQueries request={request} />;
   return null;
 }
 
-function DeliverySupport({ request }: { request: Request }) {
-  const [tickets, setTickets] = useState<DeliverySupportTicket[]>([]);
+function NotificationHistory({ request, openNotification }: { request: Request; openNotification: (notification: AdminNotification) => Promise<void> }) {
+  const pageSize = 50;
+  const [page, setPage] = useState(1);
+  const [notifications, setNotifications] = useState<AdminNotification[]>([]);
+  const [total, setTotal] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setError('');
+    void request<{ data: AdminNotification[]; total: number }>(`/admin/notifications?page=${page}&limit=${pageSize}`)
+      .then((result) => {
+        if (!active) return;
+        setNotifications(result.data);
+        setTotal(result.total);
+      })
+      .catch((cause) => {
+        if (active) setError(cause instanceof Error ? cause.message : 'Could not load notification history');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => { active = false; };
+  }, [page, request]);
+
+  const pageCount = Math.max(1, Math.ceil(total / pageSize));
+  return <section className="workspace notification-history-page">
+    <header className="support-section-heading">
+      <span className="eyebrow">ADMIN NOTIFICATIONS</span>
+      <h2>Notification history</h2>
+      <p>Browse previous admin notifications and open the related record.</p>
+    </header>
+    {error && <p className="error" role="alert">{error}</p>}
+    {loading && <p className="muted" role="status">Loading notification history...</p>}
+    {!loading && !error && !notifications.length && <p className="muted empty">No notifications have been received yet.</p>}
+    {!!notifications.length && <div className="notification-history-list">
+      {notifications.map((notification) => <button
+        type="button"
+        className={`notification-history-entry${notification.readAt ? '' : ' unread'}`}
+        key={notification.id}
+        onClick={() => void openNotification(notification)}
+      >
+        <span className="notification-history-entry-heading">
+          <strong>{notification.title}</strong>
+          <span className={`notification-history-state${notification.readAt ? '' : ' unread'}`}>{notification.readAt ? 'Read' : 'Unread'}</span>
+        </span>
+        <span className="notification-history-message">{notification.message}</span>
+        <time>{new Date(notification.createdAt).toLocaleString()}</time>
+      </button>)}
+    </div>}
+    {!loading && total > pageSize && <nav className="admin-pagination" aria-label="Notification history pages">
+      <span className="muted">Page {page} of {pageCount} · {total} notifications</span>
+      <div className="actions">
+        <button type="button" disabled={page <= 1} onClick={() => setPage((current) => current - 1)}>Previous</button>
+        <button type="button" disabled={page >= pageCount} onClick={() => setPage((current) => current + 1)}>Next</button>
+      </div>
+    </nav>}
+  </section>;
+}
+
+function PartnerOperationsHome({ page, navigate }: { page: 'Pharmacies' | 'Delivery partners'; navigate: (page: string) => void }) {
+  const pharmacy = page === 'Pharmacies';
+  const accessPage = pharmacy ? 'Manage pharmacy access' : 'Manage delivery access';
+  const tablePage = pharmacy ? 'Pharmacy table' : 'Delivery partner table';
+  const entity = pharmacy ? 'pharmacy' : 'delivery partner';
+  return <section className="workspace">
+    <header className="support-section-heading">
+      <span className="eyebrow">{pharmacy ? 'PHARMACY OPERATIONS' : 'DELIVERY OPERATIONS'}</span>
+      <h2>{pharmacy ? 'Pharmacies' : 'Delivery partners'}</h2>
+      <p>Choose an operation to manage {pharmacy ? 'pharmacies' : 'delivery partners'}.</p>
+    </header>
+    <div className="admin-partner-operation-cards">
+      <button type="button" className="admin-partner-operation-card" onClick={() => navigate(accessPage)}>
+        <span className="admin-partner-operation-copy"><strong>Manage access</strong><small>Review and manage {entity} access requests.</small></span>
+        <span className="admin-partner-operation-action">Open access management <span aria-hidden="true">→</span></span>
+      </button>
+      <button type="button" className="admin-partner-operation-card" onClick={() => navigate(tablePage)}>
+        <span className="admin-partner-operation-copy"><strong>{pharmacy ? 'Pharmacy table' : 'Delivery partner table'}</strong><small>Browse, search, and update {entity} records.</small></span>
+        <span className="admin-partner-operation-action">Open {entity} table <span aria-hidden="true">→</span></span>
+      </button>
+    </div>
+  </section>;
+}
+
+function DeliveryPartnerActivity({ request, navigate }: { request: Request; navigate: (page: string) => void }) {
+  const params = new URLSearchParams(window.location.hash.split('?')[1] || '');
+  const partnerId = params.get('partnerId') || '';
+  const notificationType = params.get('notificationType') || '';
+  const occurredAt = params.get('occurredAt') || '';
+  const [partner, setPartner] = useState<DeliveryPartnerActivityRecord | null>(null);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    if (!partnerId) {
+      setError('The notification does not include a delivery partner reference.');
+      setLoading(false);
+      return;
+    }
+    void request<DeliveryPartnerActivityRecord>(`/admin/delivery-partners/${encodeURIComponent(partnerId)}/activity`)
+      .then(setPartner)
+      .catch((cause) => setError(cause instanceof Error ? cause.message : 'Could not load delivery partner activity'))
+      .finally(() => setLoading(false));
+  }, [partnerId, request]);
+
+  const eventLabel = notificationType === 'DELIVERY_PARTNER_SIGNED_OUT' ? 'Signed out' : 'Partner notification';
+  return <section className="workspace">
+    <button type="button" className="support-query-back" onClick={() => navigate('Delivery partners')}>← Back to delivery operations</button>
+    <header className="support-section-heading">
+      <span className="eyebrow">DELIVERY ACTIVITY</span>
+      <h2>{loading ? 'Loading delivery partner...' : partner?.name || 'Delivery partner activity'}</h2>
+      <p>{eventLabel}{occurredAt ? ` · ${new Date(occurredAt).toLocaleString()}` : ''}</p>
+    </header>
+    {error && <p className="error" role="alert">{error}</p>}
+    {loading && <p className="muted" role="status">Loading partner details...</p>}
+    {!loading && partner && <article className="support-ticket-card">
+      <header className="support-ticket-header">
+        <div><span className="support-ticket-kicker">PARTNER PROFILE</span><h2>{partner.name}</h2></div>
+        <span className={`support-ticket-status ${partner.active ? 'resolved' : 'open'}`}>{partner.active ? 'Active account' : 'Inactive account'}</span>
+      </header>
+      <div className="support-ticket-details">
+        <div><span>Phone</span><strong>{partner.phone}</strong></div>
+        <div><span>Partner ID</span><strong>{partner.id}</strong></div>
+        <div><span>Contact email</span><strong>{partner.contactEmail || partner.user?.email || 'Not provided'}</strong></div>
+        <div><span>Vehicle</span><strong>{partner.vehicleType || 'Not provided'}</strong></div>
+        <div><span>Area</span><strong>{[partner.area, partner.city].filter(Boolean).join(', ') || 'Not provided'}</strong></div>
+        <div><span>Login status</span><strong>{partner.user ? partner.user.active ? 'Enabled' : 'Disabled' : 'No login account'}</strong></div>
+        <div><span>Availability</span><strong>{partner.available ? 'Available' : 'Unavailable'}</strong></div>
+        <div><span>Assigned orders</span><strong>{partner._count.assignments}</strong></div>
+        <div><span>Support tickets</span><strong>{partner._count.supportTickets}</strong></div>
+      </div>
+    </article>}
+  </section>;
+}
+
+function SupportQueries({ request }: { request: Request }) {
+  const [customers, setCustomers] = useState<CustomerSupportQuery[]>([]);
+  const [partners, setPartners] = useState<DeliverySupportTicket[]>([]);
+  const [section, setSection] = useState<'customers' | 'partners' | null>(() => {
+    const params = new URLSearchParams(window.location.hash.split('?')[1] || '');
+    const selectedSection = params.get('section');
+    return selectedSection === 'customers' || selectedSection === 'partners' ? selectedSection : null;
+  });
+  const [queryId, setQueryId] = useState(() => new URLSearchParams(window.location.hash.split('?')[1] || '').get('queryId') || '');
+  const [statusGroup, setStatusGroup] = useState<'unresolved' | 'resolved'>(() => new URLSearchParams(window.location.hash.split('?')[1] || '').get('statusGroup') === 'resolved' ? 'resolved' : 'unresolved');
   const [responses, setResponses] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState('');
-  const load = async () => {
-    try { setTickets(await request<DeliverySupportTicket[]>('/admin/delivery-support')); setError(''); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not load support tickets'); }
+  const load = async (requestedQueryId = queryId) => {
+    setLoading(true);
+    try {
+      const queryParam = requestedQueryId ? `?id=${encodeURIComponent(requestedQueryId)}` : '';
+      const [customerQueries, partnerQueries] = await Promise.all([
+        request<CustomerSupportQuery[]>(`/admin/customer-support${queryParam}`),
+        request<DeliverySupportTicket[]>(`/admin/delivery-support${queryParam}`),
+      ]);
+      setCustomers(customerQueries);
+      setPartners(partnerQueries);
+      setError('');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not load support queries');
+    } finally {
+      setLoading(false);
+    }
   };
-  useEffect(() => { void load(); }, []);
+  async function updateCustomerQuery(query: CustomerSupportQuery, status: 'OPEN' | 'RESOLVED') {
+    setBusyId(query.id);
+    setError('');
+    try {
+      const feedback = responses[query.id]?.trim();
+      await request(`/admin/customer-support/${query.id}`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ status, ...(feedback ? { feedback } : {}) }),
+      });
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not update customer support query');
+    } finally {
+      setBusyId('');
+    }
+  }
   async function update(ticket: DeliverySupportTicket, status: 'IN_PROGRESS' | 'RESOLVED') {
-    setBusyId(ticket.id); setError('');
+    setBusyId(ticket.id);
+    setError('');
     try {
       const response = responses[ticket.id]?.trim();
-      await request(`/admin/delivery-support/${ticket.id}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ status, ...(response ? { response } : {}) }) });
+      await request(`/admin/delivery-support/${ticket.id}`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ status, ...(response ? { response } : {}) }),
+      });
       await load();
-    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not update support ticket'); }
-    finally { setBusyId(''); }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not update support ticket');
+    } finally {
+      setBusyId('');
+    }
   }
+  function openSection(nextSection: 'customers' | 'partners', nextStatusGroup: 'unresolved' | 'resolved' = 'unresolved') {
+    const hash = `#support-queries?section=${nextSection}&statusGroup=${nextStatusGroup}`;
+    window.history.pushState({ ...window.history.state, supportSection: nextSection }, '', hash);
+    setSection(nextSection);
+    setStatusGroup(nextStatusGroup);
+  }
+  function selectStatusGroup(nextStatusGroup: 'unresolved' | 'resolved') {
+    if (!section) return;
+    const hash = `#support-queries?section=${section}&statusGroup=${nextStatusGroup}`;
+    window.history.pushState({ ...window.history.state, supportSection: section }, '', hash);
+    setStatusGroup(nextStatusGroup);
+  }
+  function backToSections() {
+    if (window.history.state?.supportSection) {
+      window.history.back();
+      return;
+    }
+    window.history.replaceState(null, '', '#support-queries');
+    setSection(null);
+    setQueryId('');
+    setStatusGroup('unresolved');
+  }
+  function clearSelectedQuery() {
+    const hash = `#support-queries?section=${section}&statusGroup=${statusGroup}`;
+    window.history.replaceState(null, '', hash);
+    setQueryId('');
+    void load('');
+  }
+  useEffect(() => {
+    void load();
+    const restoreSectionFromLocation = () => {
+      const params = new URLSearchParams(window.location.hash.split('?')[1] || '');
+      const selectedSection = params.get('section');
+      const selectedQueryId = params.get('queryId') || '';
+      setSection(selectedSection === 'customers' || selectedSection === 'partners' ? selectedSection : null);
+      setQueryId(selectedQueryId);
+      setStatusGroup(params.get('statusGroup') === 'resolved' ? 'resolved' : 'unresolved');
+      void load(selectedQueryId);
+    };
+    window.addEventListener('popstate', restoreSectionFromLocation);
+    window.addEventListener('hashchange', restoreSectionFromLocation);
+    return () => {
+      window.removeEventListener('popstate', restoreSectionFromLocation);
+      window.removeEventListener('hashchange', restoreSectionFromLocation);
+    };
+  }, []);
+  const matchesStatusGroup = (status: string) => (status.toUpperCase() === 'RESOLVED') === (statusGroup === 'resolved');
+  const visibleCustomers = [...customers].filter((query) => (queryId ? query.id === queryId : matchesStatusGroup(query.status))).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  const visiblePartners = [...partners].filter((ticket) => (queryId ? ticket.id === queryId : matchesStatusGroup(ticket.status))).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   return <section className="workspace">
-    <header className="workspace-heading"><div><span className="eyebrow">DELIVERY OPERATIONS</span><h1>Delivery support</h1><p>Review delivery partner issues and send persistent responses.</p></div><button type="button" onClick={() => void load()}>Refresh</button></header>
     {error && <p className="error" role="alert">{error}</p>}
-    {tickets.length ? tickets.map((ticket) => <article className="panel" key={ticket.id}>
-      <div className="row-between"><div><h2>{ticket.category.replaceAll('_', ' ')}</h2><p>{ticket.partner.name} · {ticket.partner.phone} · {new Date(ticket.createdAt).toLocaleString()}</p></div><strong>{ticket.status.replaceAll('_', ' ')}</strong></div>
-      {ticket.resourceId && <p>Order reference: {ticket.resourceId}</p>}<p>{ticket.message}</p>{ticket.response && <p><strong>Previous response:</strong> {ticket.response}</p>}
-      {ticket.status !== 'RESOLVED' && <><label>Response<textarea value={responses[ticket.id] ?? ticket.response ?? ''} onChange={(event) => setResponses((current) => ({ ...current, [ticket.id]: event.target.value }))} maxLength={2000} /></label><div className="actions"><button disabled={busyId === ticket.id} onClick={() => void update(ticket, 'IN_PROGRESS')}>Save response</button><button className="primary" disabled={busyId === ticket.id} onClick={() => void update(ticket, 'RESOLVED')}>Resolve ticket</button></div></>}
-    </article>) : <div className="panel">No delivery support tickets.</div>}
+    {loading && <p className="muted" role="status">Loading support queries...</p>}
+    {!section && <div className="support-query-cards">
+      <button type="button" className="support-query-card" onClick={() => openSection('customers')} disabled={loading}>
+        <span className="support-query-card-copy"><strong>Customer queries</strong><small>Help & Support requests from customers</small></span>
+        <span className="support-query-card-count">{customers.length}</span>
+        <span className="support-query-card-action">View customer queries <span aria-hidden="true">→</span></span>
+      </button>
+      <button type="button" className="support-query-card" onClick={() => openSection('partners')} disabled={loading}>
+        <span className="support-query-card-copy"><strong>Delivery partner queries</strong><small>Support tickets raised by delivery partners</small></span>
+        <span className="support-query-card-count">{partners.length}</span>
+        <span className="support-query-card-action">View delivery partner queries <span aria-hidden="true">→</span></span>
+      </button>
+    </div>}
+    {section && <button type="button" className="support-query-back" onClick={queryId ? clearSelectedQuery : backToSections}>{queryId ? `← Back to ${section === 'customers' ? 'customer' : 'delivery partner'} queries` : '← Back to query types'}</button>}
+    {section && <header className="support-section-heading">
+      <span className="eyebrow">SUPPORT QUERIES</span>
+      <h2>{section === 'customers' ? 'Customer queries' : 'Delivery partner queries'}</h2>
+      <p>{section === 'customers' ? 'Requests submitted from the customer Help & Support page.' : 'Requests submitted by delivery partners, with response and resolution controls.'}</p>
+    </header>}
+    {section && !queryId && <div className="support-status-tabs" role="tablist" aria-label="Filter support queries by resolution status">
+      <button type="button" role="tab" aria-selected={statusGroup === 'unresolved'} className={statusGroup === 'unresolved' ? 'active' : ''} onClick={() => selectStatusGroup('unresolved')}>Unresolved <span>{(section === 'customers' ? customers : partners).filter((query) => query.status.toUpperCase() !== 'RESOLVED').length}</span></button>
+      <button type="button" role="tab" aria-selected={statusGroup === 'resolved'} className={statusGroup === 'resolved' ? 'active' : ''} onClick={() => selectStatusGroup('resolved')}>Resolved <span>{(section === 'customers' ? customers : partners).filter((query) => query.status.toUpperCase() === 'RESOLVED').length}</span></button>
+    </div>}
+    {!loading && section === 'customers' && (visibleCustomers.length ? <div className="support-ticket-list">{visibleCustomers.map((query) => <article className="support-ticket-card" key={query.id}>
+      <header className="support-ticket-header">
+        <div><span className="support-ticket-kicker">CUSTOMER QUERY</span><h2>{query.category.replaceAll('_', ' ')}</h2></div>
+        <span className={`support-ticket-status ${query.status.toLowerCase().replaceAll('_', '-')}`}>{query.status.replaceAll('_', ' ')}</span>
+      </header>
+      <div className="support-ticket-details">
+        <div><span>Customer</span><strong>{query.customer.name || 'Name not provided'}</strong></div>
+        <div><span>Phone</span><strong>{query.customer.phone}</strong></div>
+        <div><span>Submitted</span><strong>{new Date(query.createdAt).toLocaleString()}</strong></div>
+        <div><span>Order reference</span><strong>{query.orderId || 'Not linked to an order'}</strong></div>
+        <div><span>Query ID</span><strong>{query.id}</strong></div>
+        <div><span>Customer ID</span><strong>{query.customer.id}</strong></div>
+        {query.customer.users?.map((user) => <div key={user.email}><span>Email</span><strong>{user.email}</strong></div>)}
+      </div>
+      <div className="support-ticket-message"><span>Message</span><p>{query.message}</p></div>
+      {query.feedback && <div className="support-ticket-message previous-response"><span>Feedback sent{query.feedbackSentAt ? ` · ${new Date(query.feedbackSentAt).toLocaleString()}` : ''}</span><p>{query.feedback}</p></div>}
+      <div className="support-ticket-reply">
+        <label htmlFor={`customer-support-feedback-${query.id}`}>Feedback to customer</label>
+        <textarea id={`customer-support-feedback-${query.id}`} value={responses[query.id] ?? query.feedback ?? ''} onChange={(event) => setResponses((current) => ({ ...current, [query.id]: event.target.value }))} maxLength={500} placeholder="Write feedback for the customer..." />
+        <div className="actions">
+          <button disabled={busyId === query.id} onClick={() => void updateCustomerQuery(query, query.status === 'RESOLVED' ? 'RESOLVED' : 'OPEN')}>Save feedback</button>
+          {query.status === 'RESOLVED'
+            ? <button className="primary" disabled={busyId === query.id} onClick={() => void updateCustomerQuery(query, 'OPEN')}>Reopen query</button>
+            : <button className="primary" disabled={busyId === query.id} onClick={() => void updateCustomerQuery(query, 'RESOLVED')}>Resolve query</button>}
+        </div>
+      </div>
+    </article>)}</div> : <div className="panel">{queryId ? 'Customer support query not found.' : `No ${statusGroup} customer support queries.`}</div>)}
+    {!loading && section === 'partners' && (visiblePartners.length ? <div className="support-ticket-list">{visiblePartners.map((ticket) => <article className="support-ticket-card" key={ticket.id}>
+      <header className="support-ticket-header">
+        <div><span className="support-ticket-kicker">DELIVERY PARTNER QUERY</span><h2>{ticket.category.replaceAll('_', ' ')}</h2></div>
+        <span className={`support-ticket-status ${ticket.status.toLowerCase().replaceAll('_', '-')}`}>{ticket.status.replaceAll('_', ' ')}</span>
+      </header>
+      <div className="support-ticket-details">
+        <div><span>Delivery partner</span><strong>{ticket.partner.name || 'Name not provided'}</strong></div>
+        <div><span>Phone</span><strong>{ticket.partner.phone}</strong></div>
+        {ticket.partner.user?.email && <div><span>Email</span><strong>{ticket.partner.user.email}</strong></div>}
+        <div><span>Submitted</span><strong>{new Date(ticket.createdAt).toLocaleString()}</strong></div>
+        <div><span>Order reference</span><strong>{ticket.resourceId || 'Not linked to an order'}</strong></div>
+        <div><span>Query ID</span><strong>{ticket.id}</strong></div>
+        <div><span>Partner ID</span><strong>{ticket.partner.id}</strong></div>
+        {ticket.respondedAt && <div><span>Responded</span><strong>{new Date(ticket.respondedAt).toLocaleString()}</strong></div>}
+        {ticket.resolvedAt && <div><span>Resolved</span><strong>{new Date(ticket.resolvedAt).toLocaleString()}</strong></div>}
+        <div><span>Last updated</span><strong>{new Date(ticket.updatedAt).toLocaleString()}</strong></div>
+      </div>
+      <div className="support-ticket-message"><span>Message</span><p>{ticket.message}</p></div>
+      {ticket.response && <div className="support-ticket-message previous-response"><span>Previous response</span><p>{ticket.response}</p></div>}
+      {ticket.status !== 'RESOLVED' && <div className="support-ticket-reply">
+        <label htmlFor={`support-response-${ticket.id}`}>Your response</label>
+        <textarea id={`support-response-${ticket.id}`} value={responses[ticket.id] ?? ticket.response ?? ''} onChange={(event) => setResponses((current) => ({ ...current, [ticket.id]: event.target.value }))} maxLength={2000} placeholder="Write a response to the delivery partner..." />
+        <div className="actions"><button disabled={busyId === ticket.id} onClick={() => void update(ticket, 'IN_PROGRESS')}>Save response</button><button className="primary" disabled={busyId === ticket.id} onClick={() => void update(ticket, 'RESOLVED')}>Resolve ticket</button></div>
+      </div>}
+    </article>)}</div> : <div className="panel">{queryId ? 'Delivery partner support query not found.' : `No ${statusGroup} delivery partner support queries.`}</div>)}
+  </section>;
+}
+
+function DeliveryDisputes({ request }: { request: Request }) {
+  const [disputes, setDisputes] = useState<DeliveryEarningsDispute[]>([]);
+  const [selectedId, setSelectedId] = useState(() => new URLSearchParams(window.location.hash.split('?')[1] || '').get('disputeId') || '');
+  const [notes, setNotes] = useState<Record<string, string>>({});
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [busyId, setBusyId] = useState('');
+
+  async function load() {
+    setLoading(true);
+    try {
+      setDisputes(await request<DeliveryEarningsDispute[]>('/admin/earnings/disputes'));
+      setError('');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not load earnings disputes');
+    } finally {
+      setLoading(false);
+    }
+  }
+  function clearSelectedDispute() {
+    window.history.replaceState(null, '', '#delivery-disputes');
+    setSelectedId('');
+  }
+  async function update(dispute: DeliveryEarningsDispute, status: 'UNDER_REVIEW' | 'RESOLVED' | 'REJECTED') {
+    const resolutionNotes = notes[dispute.id]?.trim() || dispute.resolutionNotes?.trim() || '';
+    if (resolutionNotes.length < 3) {
+      setError('Enter resolution notes with at least 3 characters before updating this dispute.');
+      return;
+    }
+    setBusyId(dispute.id);
+    setError('');
+    try {
+      await request(`/admin/earnings/disputes/${dispute.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status, resolutionNotes }),
+      });
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not update earnings dispute');
+    } finally {
+      setBusyId('');
+    }
+  }
+  useEffect(() => {
+    void load();
+    const restoreSelectedDispute = () => {
+      setSelectedId(new URLSearchParams(window.location.hash.split('?')[1] || '').get('disputeId') || '');
+    };
+    window.addEventListener('popstate', restoreSelectedDispute);
+    window.addEventListener('hashchange', restoreSelectedDispute);
+    return () => {
+      window.removeEventListener('popstate', restoreSelectedDispute);
+      window.removeEventListener('hashchange', restoreSelectedDispute);
+    };
+  }, []);
+
+  const visibleDisputes = selectedId ? disputes.filter((dispute) => dispute.id === selectedId) : disputes;
+  return <section className="workspace">
+    <header className="support-section-heading">
+      <span className="eyebrow">DELIVERY OPERATIONS</span>
+      <h2>{selectedId ? 'Earnings dispute' : 'Delivery earnings disputes'}</h2>
+      <p>Review the partner's dispute and record its resolution.</p>
+    </header>
+    {selectedId && <button type="button" className="support-query-back" onClick={clearSelectedDispute}>← Back to delivery disputes</button>}
+    {error && <p className="error" role="alert">{error}</p>}
+    {loading && <p className="muted" role="status">Loading earnings disputes...</p>}
+    {!loading && visibleDisputes.map((dispute) => <article className="support-ticket-card" key={dispute.id}>
+      <header className="support-ticket-header">
+        <div><span className="support-ticket-kicker">EARNINGS DISPUTE · {dispute.reason.replaceAll('_', ' ')}</span><h2>{dispute.partner.name}</h2></div>
+        <span className={`support-ticket-status ${dispute.status.toLowerCase().replaceAll('_', '-')}`}>{dispute.status.replaceAll('_', ' ')}</span>
+      </header>
+      <div className="support-ticket-details">
+        <div><span>Partner phone</span><strong>{dispute.partner.phone}</strong></div>
+        <div><span>Partner ID</span><strong>{dispute.partner.id}</strong></div>
+        <div><span>Dispute ID</span><strong>{dispute.id}</strong></div>
+        <div><span>Submitted</span><strong>{new Date(dispute.createdAt).toLocaleString()}</strong></div>
+        {dispute.earning && <div><span>Disputed earning</span><strong>{dispute.earning.amount}{dispute.earning.order?.publicId ? ` · Order ${dispute.earning.order.publicId}` : ''}</strong></div>}
+        {dispute.payout && <div><span>Payout</span><strong>{dispute.payout.payoutReference} · {dispute.payout.amount} · {dispute.payout.status}</strong></div>}
+        {dispute.resolvedAt && <div><span>Resolved</span><strong>{new Date(dispute.resolvedAt).toLocaleString()}</strong></div>}
+      </div>
+      <div className="support-ticket-message"><span>Partner's description</span><p>{dispute.description}</p></div>
+      {dispute.status !== 'RESOLVED' && dispute.status !== 'REJECTED' ? <div className="support-ticket-reply">
+        <label htmlFor={`dispute-notes-${dispute.id}`}>Resolution notes</label>
+        <textarea id={`dispute-notes-${dispute.id}`} value={notes[dispute.id] ?? dispute.resolutionNotes ?? ''} onChange={(event) => setNotes((current) => ({ ...current, [dispute.id]: event.target.value }))} maxLength={2000} placeholder="Add notes before updating the dispute..." />
+        <div className="actions">
+          <button disabled={busyId === dispute.id} onClick={() => void update(dispute, 'UNDER_REVIEW')}>Mark under review</button>
+          <button disabled={busyId === dispute.id} onClick={() => void update(dispute, 'REJECTED')}>Reject</button>
+          <button className="primary" disabled={busyId === dispute.id} onClick={() => void update(dispute, 'RESOLVED')}>Resolve dispute</button>
+        </div>
+      </div> : dispute.resolutionNotes && <div className="support-ticket-message previous-response"><span>Resolution notes</span><p>{dispute.resolutionNotes}</p></div>}
+    </article>)}
+    {!loading && selectedId && visibleDisputes.length === 0 && <p className="panel">This earnings dispute could not be found.</p>}
+    {!loading && !selectedId && visibleDisputes.length === 0 && <p className="panel">No delivery earnings disputes.</p>}
   </section>;
 }
 
 function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: string; isCreatePage: boolean; request: Request; navigate: (page: string) => void }) {
-  const pharmacy = page === 'Pharmacies';
+  const pharmacy = page === 'Pharmacy table';
   const endpoint = pharmacy ? '/admin/pharmacies' : '/admin/delivery-partners';
   const [records, setRecords] = useState<DirectoryRecord[]>([]);
   const [query, setQuery] = useState('');
@@ -121,6 +554,7 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
   const [otpCode, setOtpCode] = useState('');
   const [currentEmail, setCurrentEmail] = useState('');
   const [emailVerification, setEmailVerification] = useState<{ email: string; token: string; sent: boolean }>({ email: '', token: '', sent: false });
+  const openedPartnerId = useRef('');
   const isNew = editor === 'new';
   const steps = pharmacy
     ? [
@@ -213,8 +647,17 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
     setBusy(true);
     setError('');
     try {
-      const suffix = !pharmacy && query.trim() ? `?q=${encodeURIComponent(query.trim())}` : '';
-      setRecords(await request<DirectoryRecord[]>(`${endpoint}${suffix}`));
+      const partnerId = new URLSearchParams(window.location.hash.split('?')[1] || '').get('partnerId') || '';
+      const search = query.trim() || (!pharmacy ? partnerId : '');
+      const suffix = !pharmacy && search ? `?q=${encodeURIComponent(search)}` : '';
+      const loadedRecords = await request<DirectoryRecord[]>(`${endpoint}${suffix}`);
+      setRecords(loadedRecords);
+      if (!pharmacy && partnerId && openedPartnerId.current !== partnerId) {
+        openedPartnerId.current = partnerId;
+        const partner = loadedRecords.find((record) => record.id === partnerId);
+        if (partner) openEditor(partner);
+        else setError('The delivery partner from this notification could not be found.');
+      }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : `Could not load ${page.toLowerCase()}`);
     } finally {
@@ -349,7 +792,6 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
       </header> : <div className="admin-toolbar">
     <input className={inputClass} aria-label={`Search ${page.toLowerCase()}`} placeholder="Search by name or phone" value={query} onChange={(event) => setQuery(event.target.value)} />
     <button className="primary" onClick={() => navigate(pharmacy ? 'Add pharmacy' : 'Add delivery partner')}>Add {pharmacy ? 'pharmacy' : 'partner'}</button>
-    <button onClick={() => void load()} disabled={busy}>Refresh</button>
       </div>}
       {error && <p className="error">{error}</p>}
       {editor && (
@@ -682,7 +1124,7 @@ function MedicineCatalog({ request, navigate }: { request: Request; navigate: (p
   }
 
   return <section className="panel admin-panel">
-    <div className="admin-toolbar"><input className={inputClass} aria-label="Search medicines" placeholder="Search name, strength, or form" value={query} onChange={(event) => setQuery(event.target.value)} /><button className="primary" onClick={() => navigate('Add medicine')}>Add medicine</button><button onClick={() => void load()}>Refresh</button></div>
+    <div className="admin-toolbar"><input className={inputClass} aria-label="Search medicines" placeholder="Search name, strength, or form" value={query} onChange={(event) => setQuery(event.target.value)} /><button className="primary" onClick={() => navigate('Add medicine')}>Add medicine</button></div>
     {error && <p className="error">{error}</p>}
     {editor && <form className="admin-editor" onSubmit={save}>
       <h3>Edit medicine</h3>
@@ -741,7 +1183,7 @@ function CustomerDirectory({ request, openOrder }: { request: Request; openOrder
       {(selected.orders || []).map((order) => <div className="list-row" key={order.id}><span>{order.publicId} · {order.status.replaceAll('_', ' ')} · {new Date(order.createdAt).toLocaleDateString()}</span><button className="text-button" onClick={() => openOrder(order.id)}>View order</button></div>)}
       {!selected.orders?.length && <p className="muted">No orders for this customer.</p>}
     </> : <>
-      <div className="admin-toolbar"><input className={inputClass} aria-label="Search customers" placeholder="Search name, phone, ID, or email" value={query} onChange={(event) => setQuery(event.target.value)} /><button onClick={() => void load()} disabled={busy}>Refresh</button></div>
+      <div className="admin-toolbar"><input className={inputClass} aria-label="Search customers" placeholder="Search name, phone, ID, or email" value={query} onChange={(event) => setQuery(event.target.value)} /></div>
       {error && <p className="error">{error}</p>}
       <div className="table-wrap"><table><thead><tr><th>Customer</th><th>Phone</th><th>Email</th><th>Orders</th><th></th></tr></thead><tbody>
         {customers.map((customer) => <tr key={customer.id}><td>{customer.name || 'Customer'}</td><td>{customer.phone}</td><td>{customer.users?.map((user) => user.email).join(', ') || '—'}</td><td>{customer._count?.orders ?? customer.orders?.length ?? 0}</td><td><button onClick={() => void showCustomer(customer.id)}>View</button></td></tr>)}
@@ -853,7 +1295,7 @@ function AuditLog({ request }: { request: Request }) {
   useEffect(() => { void load(); }, []);
 
   return <section className="panel admin-panel">
-    <div className="admin-toolbar"><p className="muted">Latest 100 recorded admin and order actions</p><button onClick={() => void load()} disabled={busy}>Refresh</button></div>
+    <div className="admin-toolbar"><p className="muted">Latest 100 recorded admin and order actions</p></div>
     {error && <p className="error">{error}</p>}
     <div className="table-wrap"><table><thead><tr><th>Action</th><th>Resource</th><th>Resource ID</th><th>Actor ID</th><th>Time</th></tr></thead><tbody>
       {events.map((event) => <tr key={event.id}><td>{event.action.replaceAll('_', ' ')}</td><td>{event.resourceType}</td><td>{event.resourceId || '—'}</td><td>{event.actorId || 'System'}</td><td>{new Date(event.createdAt).toLocaleString()}</td></tr>)}

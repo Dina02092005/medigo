@@ -271,6 +271,7 @@ class DeliveryAvailabilityDto { @IsBoolean() available:boolean }
 class ReturnReviewDto { @IsIn(['CLEARED_FOR_REDISPATCH','HOLD']) disposition:'CLEARED_FOR_REDISPATCH'|'HOLD'; @IsString() @MinLength(5) @MaxLength(500) note:string }
 class DeliverySupportDto { @IsIn(['DELIVERY_PROBLEM','PACKAGE_DAMAGED_OR_MISSING','VEHICLE_ISSUE','EARNINGS_DISCREPANCY','OTHER']) category:'DELIVERY_PROBLEM'|'PACKAGE_DAMAGED_OR_MISSING'|'VEHICLE_ISSUE'|'EARNINGS_DISCREPANCY'|'OTHER'; @IsString() @MinLength(5) @MaxLength(2000) message:string; @IsOptional() @IsString() orderId?:string }
 class ResolveDeliverySupportDto { @IsIn(['OPEN','IN_PROGRESS','RESOLVED']) status:'OPEN'|'IN_PROGRESS'|'RESOLVED'; @IsOptional() @IsString() @MaxLength(2000) response?:string }
+class UpdateCustomerSupportDto { @IsIn(['OPEN','RESOLVED']) status:'OPEN'|'RESOLVED'; @IsOptional() @IsString() @MaxLength(500) feedback?:string }
 type UploadedPrescription = { buffer:Buffer; originalname:string; mimetype:string; size:number };
 class UpdateCustomerDto { @IsOptional() @IsString() name?:string; @IsOptional() @IsString() phone?:string; @IsOptional() @IsEmail() email?:string; @IsOptional() @IsString() line1?:string; @IsOptional() @IsString() area?:string; @IsOptional() @IsString() city?:string; @IsOptional() @IsString() postalCode?:string; @IsOptional() @IsString() gender?:string; @IsOptional() @IsString() dateOfBirth?:string }
 export const transitions:Record<OrderStatus,OrderStatus[]>={NEW:['NEEDS_DETAILS','ASSIGNED','CANCELLED'],NEEDS_DETAILS:['NEW','CANCELLED'],ASSIGNED:['REVIEWING','ESTIMATED','CANCELLED','UNAVAILABLE'],REVIEWING:['ESTIMATED','UNAVAILABLE','CANCELLED'],ESTIMATED:['APPROVED','CANCELLED'],APPROVED:['PREPARING','CANCELLED'],PREPARING:['READY','CANCELLED'],READY:['IN_DELIVERY','CANCELLED'],IN_DELIVERY:['DELIVERED','FAILED_DELIVERY'],FAILED_DELIVERY:['READY','CANCELLED'],DELIVERED:[],CANCELLED:[],UNAVAILABLE:[]};
@@ -424,13 +425,17 @@ export class AppController {
    return {updated:true,message:'Admin password updated. Sign in with your new password.'};
   });
  }
- @Get('admin/notifications') @Roles('ADMIN') async adminNotifications(@Req() req:any){
+ @Get('admin/notifications') @Roles('ADMIN') async adminNotifications(@Req() req:any,@Query('page') page='1',@Query('limit') limit='50'){
   const recipientId=principal(req).sub;
-  const [data,unreadCount]=await Promise.all([
-   this.db.adminNotification.findMany({where:{recipientId},orderBy:{createdAt:'desc'},take:50}),
+  const take=Math.min(100,Math.max(1,Number(limit)||50));
+  const currentPage=Math.max(1,Number(page)||1);
+  const where={recipientId};
+  const [data,total,unreadCount]=await Promise.all([
+   this.db.adminNotification.findMany({where,orderBy:{createdAt:'desc'},skip:(currentPage-1)*take,take}),
+   this.db.adminNotification.count({where}),
    this.db.adminNotification.count({where:{recipientId,readAt:null}})
   ]);
-  return {data,unreadCount};
+  return {data,total,page:currentPage,limit:take,unreadCount};
  }
  @Patch('admin/notifications/:id/read') @Roles('ADMIN') async markAdminNotificationRead(@Param('id') id:string,@Req() req:any){
   const result=await this.db.adminNotification.updateMany({
@@ -465,7 +470,17 @@ export class AppController {
   return {signedOut:true};
  }
  @Get('admin/registrations') @Roles('ADMIN') async registrations(){
-  return this.db.registrationApplication.findMany({where:{status:'PENDING'},orderBy:{createdAt:'asc'},include:{user:{select:{email:true}}}});
+  const applications=await this.db.registrationApplication.findMany({where:{status:'PENDING'},orderBy:{createdAt:'asc'},include:{user:{select:{email:true}}}});
+  return applications.map(application=>{
+   const {identityDocumentRefEncrypted,panNumberEncrypted,drivingLicenseRefEncrypted,...record}=application;
+   if(application.role!=='DELIVERY')return record;
+   return {
+    ...record,
+    identityDocumentRef:this.onboardingData.decrypt(identityDocumentRefEncrypted),
+    panNumber:this.onboardingData.decrypt(panNumberEncrypted),
+    drivingLicenseRef:this.onboardingData.decrypt(drivingLicenseRefEncrypted)
+   };
+  });
  }
  @Post('admin/registrations/:id/:decision') @Roles('ADMIN') async reviewRegistration(@Param('id') id:string,@Param('decision') decision:string,@Req() req:any){
   if(decision!=='approve'&&decision!=='reject')throw new BadRequestException('Decision must be approve or reject');
@@ -891,8 +906,24 @@ export class AppController {
   await this.db.auditLog.create({data:{actorId:p.sub,action:'DELIVERY_SUPPORT_CREATE',resourceType:'DeliveryPartnerSupportTicket',resourceId:ticket.id}});
   return ticket;
  }
- @Get('admin/delivery-support') @Roles('ADMIN') async listDeliverySupportTickets(@Query('status') status?:string){
-  return this.db.deliveryPartnerSupportTicket.findMany({where:status?{status}:undefined,orderBy:{createdAt:'desc'},take:100,include:{partner:{select:{id:true,name:true,phone:true}}}});
+ @Get('admin/delivery-support') @Roles('ADMIN') async listDeliverySupportTickets(@Query('status') status?:string,@Query('id') id?:string){
+  return this.db.deliveryPartnerSupportTicket.findMany({where:{...(status?{status}:{}),...(id?{id}:{})},orderBy:{createdAt:'desc'},take:id?1:100,include:{partner:{select:{id:true,name:true,phone:true,user:{select:{email:true}}}}}});
+ }
+ @Get('admin/customer-support') @Roles('ADMIN') async listCustomerSupportQueries(@Query('id') id?:string){
+  return this.db.customerSupportMessage.findMany({where:id?{id}:undefined,orderBy:{createdAt:'desc'},take:id?1:100,include:{customer:{select:{id:true,name:true,phone:true,users:{select:{email:true}}}}}});
+ }
+ @Patch('admin/customer-support/:id') @Roles('ADMIN') async updateCustomerSupportQuery(@Param('id') id:string,@Body() dto:UpdateCustomerSupportDto,@Req() req:any){
+  const existing=await this.db.customerSupportMessage.findUnique({where:{id}});
+  if(!existing)throw new NotFoundException('Customer support query not found');
+  const feedback=dto.feedback?.trim();
+  const updated=await this.db.customerSupportMessage.update({where:{id},data:{
+   status:dto.status,
+   ...(feedback?{feedback,feedbackSentAt:new Date()}:{}),
+   resolvedAt:dto.status==='RESOLVED'?new Date():null
+  }});
+  await this.db.auditLog.create({data:{actorId:principal(req).sub,action:'CUSTOMER_SUPPORT_UPDATE',resourceType:'CustomerSupportMessage',resourceId:id,metadata:{status:dto.status,feedbackSent:!!feedback}}});
+  if(feedback)await this.db.customerNotification.create({data:{customerId:existing.customerId,type:'SUPPORT_RESPONSE',title:'Response to your support query',message:feedback}});
+  return updated;
  }
  @Patch('admin/delivery-support/:id') @Roles('ADMIN') async updateDeliverySupportTicket(@Param('id') id:string,@Body() dto:ResolveDeliverySupportDto,@Req() req:any){
   const existing=await this.db.deliveryPartnerSupportTicket.findUnique({where:{id}});
@@ -1216,7 +1247,31 @@ export class AppController {
   const p=principal(req),take=Math.min(100,Math.max(1,Number(limit)||25)),skip=(Math.max(1,Number(page)||1)-1)*take;
   const where:Prisma.OrderWhereInput={...(status?{status}:{}),...(p.role==='CUSTOMER'?{customerId:p.customerId||'__none__'}:{}),...(p.role==='PHARMACY'?{pharmacyAssignments:{some:{pharmacyId:p.pharmacyId||'__none__',active:true}}}:{}),...(p.role==='DELIVERY'?{deliveryAssignments:{some:{partnerId:p.deliveryPartnerId||'__none__',active:true}}}:{}),...(q?{OR:[{publicId:{contains:q,mode:'insensitive'}},{customer:{name:{contains:q,mode:'insensitive'}}}]}:{})};
   const [data,total]=await this.db.$transaction([this.db.order.findMany({where,skip,take,orderBy:{createdAt:'desc'},include:{customer:true,address:true,items:true,statusHistory:{orderBy:{createdAt:'desc'},take:10},pharmacyAssignments:{where:{active:true},include:{pharmacy:{select:{id:true,name:true,area:true,addressLine1:true,city:true,state:true,postalCode:true,active:true}}}},estimates:{orderBy:{version:'desc'},take:1,include:{items:true}},deliveryAssignments:{where:{active:true},include:{partner:{select:{id:true,name:true,phone:true,active:true,available:true}},locations:{orderBy:{recordedAt:'desc'},take:1}}},deliveryAttempts:{orderBy:{attemptNumber:'desc'},take:10}}}),this.db.order.count({where})]);const safeData=p.role==='DELIVERY'?data.map(o=>({...o,items:undefined,estimates:undefined,customerNotes:undefined,customer:o.customer?{name:o.customer.name,phone:o.customer.phone}:null})):(p.role==='CUSTOMER'?data.map(o=>({...o,handlingInstructions:undefined})):data);return {data:safeData,total,page:Number(page)||1,limit:take};}
-  @Get('orders/:id') @Roles('ADMIN','PHARMACY','DELIVERY','CUSTOMER') async getOrder(@Param('id') id:string,@Req() req:any){const p=principal(req),o=await this.db.order.findUnique({where:{id},include:{customer:true,address:true,items:true,files:{select:{id:true,originalName:true,mimeType:true,size:true,createdAt:true}},statusHistory:{orderBy:{createdAt:'desc'}},pharmacyAssignments:{where:{active:true},include:{pharmacy:{select:{id:true,name:true,area:true,addressLine1:true,city:true,state:true,postalCode:true,active:true}}}},estimates:{orderBy:{version:'desc'},include:{items:true}},deliveryAssignments:{where:{active:true},include:{partner:{select:{id:true,name:true,phone:true,active:true,available:true}},locations:{orderBy:{recordedAt:'desc'},take:5}}},deliveryAttempts:{orderBy:{attemptNumber:'desc'}}}});if(!o)throw new NotFoundException();await this.assertOrderAccess(o,p);if(p.role==='DELIVERY')return {...o,items:undefined,files:undefined,estimates:undefined,customerNotes:undefined,customer:o.customer?{name:o.customer.name,phone:o.customer.phone}:null};if(p.role==='CUSTOMER')return {...o,handlingInstructions:undefined};return o;}
+  @Get('orders/:id') @Roles('ADMIN','PHARMACY','DELIVERY','CUSTOMER') async getOrder(@Param('id') id:string,@Req() req:any){
+   const p=principal(req);
+   const o=await this.db.order.findUnique({where:{id},include:{
+    customer:true,
+    address:true,
+    items:true,
+    files:{select:{id:true,originalName:true,mimeType:true,size:true,createdAt:true}},
+    statusHistory:{orderBy:{createdAt:'desc'}},
+    pharmacyAssignments:{where:{active:true},include:{pharmacy:{select:{id:true,name:true,area:true,addressLine1:true,city:true,state:true,postalCode:true,active:true}}}},
+    estimates:{orderBy:{version:'desc'},include:{items:true}},
+    deliveryAssignments:{orderBy:{assignedAt:'desc'},include:{
+     partner:{select:{id:true,name:true,phone:true,active:true,available:true}},
+     locations:{orderBy:{recordedAt:'desc'},take:5}
+    }},
+    deliveryAttempts:{orderBy:{attemptNumber:'desc'}}
+   }});
+   if(!o)throw new NotFoundException();
+   await this.assertOrderAccess(o,p);
+   const visibleOrder=p.role==='ADMIN'&&o.status==='DELIVERED'
+    ?o
+    :{...o,deliveryAssignments:o.deliveryAssignments.filter(assignment=>assignment.active)};
+   if(p.role==='DELIVERY')return {...visibleOrder,items:undefined,files:undefined,estimates:undefined,customerNotes:undefined,customer:o.customer?{name:o.customer.name,phone:o.customer.phone}:null};
+   if(p.role==='CUSTOMER')return {...visibleOrder,handlingInstructions:undefined};
+   return visibleOrder;
+  }
  @Post('orders') @Roles('ADMIN') async createOrder(@Body() dto:CreateOrderDto,@Req() req:any){return this.db.$transaction(async tx=>{if(dto.idempotencyKey){const found=await tx.order.findUnique({where:{idempotencyKey:dto.idempotencyKey}});if(found)return found}const phone=dto.phone.replace(/[ ()-]/g,'');const customer=await tx.customer.upsert({where:{phone},create:{phone,name:dto.name},update:{name:dto.name}});const address=await tx.address.create({data:{customerId:customer.id,line1:dto.area,area:dto.area,city:'Chennai'}});const order=await tx.order.create({data:{publicId:'MG-'+randomBytes(4).toString('hex').toUpperCase(),customerId:customer.id,idempotencyKey:dto.idempotencyKey,addressId:address.id,items:{create:{description:'Prescription details required',quantity:1}},statusHistory:{create:{toStatus:'NEW',actorId:principal(req).sub,note:'Order intake'}}}});await tx.auditLog.create({data:{actorId:principal(req).sub,action:'ORDER_CREATE',resourceType:'Order',resourceId:order.id}});return order})}
  @Post('customer/orders') @Roles('CUSTOMER')
  @UseInterceptors(FileInterceptor('prescription',{
@@ -1630,6 +1685,14 @@ export class AppController {
   const avgDeliveryMinutes=withDuration?Math.round(totalMinutes/withDuration):26;
   const onTimeRate=withDuration?Math.round((onTimeCount/withDuration)*100):100;
   return {partner:{...this.deliveryPartnerForAdmin(partner),metrics:{totalAssigned,activeCount:activeAssignments.length,completedCount:completedAssignments.length,failedCount:failedAssignments.length,avgDeliveryMinutes,onTimeRate}}};
+ }
+ @Get('admin/delivery-partners/:id/activity') @Roles('ADMIN') async getDeliveryPartnerActivity(@Param('id') id:string){
+  const partner=await this.db.deliveryPartner.findUnique({
+   where:{id},
+   select:{id:true,name:true,phone:true,contactEmail:true,active:true,available:true,vehicleType:true,area:true,city:true,user:{select:{email:true,active:true}},_count:{select:{assignments:true,supportTickets:true}}},
+  });
+  if(!partner)throw new NotFoundException('Delivery partner not found');
+  return partner;
  }
  @Post('admin/delivery-partners') @Roles('ADMIN') async createPartner(@Body() dto:CreateDeliveryPartnerDto,@Req() req:any){
   if(!dto.ageConfirmed)throw new BadRequestException('Confirm that the delivery partner is at least 18 years old.');
