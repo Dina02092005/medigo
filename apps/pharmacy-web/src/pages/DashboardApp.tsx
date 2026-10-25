@@ -732,50 +732,6 @@ function DashboardApp({ application }: { application: Role }) {
                   <span className="pharmacy-subnav-label">Order List</span>
                   <span className="pharmacy-subnav-badge">{orderFilters.total || orders.length}</span>
                 </button>
-                <button
-                  type="button"
-                  className={`pharmacy-subnav-item ${page === 'Needs Review' ? 'active' : ''}`}
-                  onClick={() => navigateToPage('Needs Review')}
-                >
-                  <span className="pharmacy-subnav-indicator" aria-hidden="true" />
-                  <span className="pharmacy-subnav-label">Needs Review</span>
-                  <span className={`pharmacy-subnav-badge ${pharmacyReviewCount > 0 ? 'amber' : ''}`}>
-                    {pharmacyReviewCount}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  className={`pharmacy-subnav-item ${page === 'Order Approval' ? 'active' : ''}`}
-                  onClick={() => navigateToPage('Order Approval')}
-                >
-                  <span className="pharmacy-subnav-indicator" aria-hidden="true" />
-                  <span className="pharmacy-subnav-label">Order Approval</span>
-                  <span className={`pharmacy-subnav-badge ${pharmacyApprovedCount > 0 ? 'green' : ''}`}>
-                    {pharmacyApprovedCount}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  className={`pharmacy-subnav-item ${page === 'Order Picked Up' ? 'active' : ''}`}
-                  onClick={() => navigateToPage('Order Picked Up')}
-                >
-                  <span className="pharmacy-subnav-indicator" aria-hidden="true" />
-                  <span className="pharmacy-subnav-label">Order Picked Up</span>
-                  <span className={`pharmacy-subnav-badge ${pharmacyPickedUpCount > 0 ? 'teal' : ''}`}>
-                    {pharmacyPickedUpCount}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  className={`pharmacy-subnav-item ${page === 'Completed' ? 'active' : ''}`}
-                  onClick={() => navigateToPage('Completed')}
-                >
-                  <span className="pharmacy-subnav-indicator" aria-hidden="true" />
-                  <span className="pharmacy-subnav-label">Completed</span>
-                  <span className="pharmacy-subnav-badge">
-                    {pharmacyCompletedCount}
-                  </span>
-                </button>
               </div>
             )}
 
@@ -789,46 +745,6 @@ function DashboardApp({ application }: { application: Role }) {
                 >
                   <span>Order List</span>
                   <span className="pharmacy-subnav-badge">{orderFilters.total || orders.length}</span>
-                </button>
-                <button
-                  type="button"
-                  className={`pharmacy-flyout-item ${page === 'Needs Review' ? 'active' : ''}`}
-                  onClick={() => navigateToPage('Needs Review')}
-                >
-                  <span>Needs Review</span>
-                  <span className={`pharmacy-subnav-badge ${pharmacyReviewCount > 0 ? 'amber' : ''}`}>
-                    {pharmacyReviewCount}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  className={`pharmacy-flyout-item ${page === 'Order Approval' ? 'active' : ''}`}
-                  onClick={() => navigateToPage('Order Approval')}
-                >
-                  <span>Order Approval</span>
-                  <span className={`pharmacy-subnav-badge ${pharmacyApprovedCount > 0 ? 'green' : ''}`}>
-                    {pharmacyApprovedCount}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  className={`pharmacy-flyout-item ${page === 'Order Picked Up' ? 'active' : ''}`}
-                  onClick={() => navigateToPage('Order Picked Up')}
-                >
-                  <span>Order Picked Up</span>
-                  <span className={`pharmacy-subnav-badge ${pharmacyPickedUpCount > 0 ? 'teal' : ''}`}>
-                    {pharmacyPickedUpCount}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  className={`pharmacy-flyout-item ${page === 'Completed' ? 'active' : ''}`}
-                  onClick={() => navigateToPage('Completed')}
-                >
-                  <span>Completed</span>
-                  <span className="pharmacy-subnav-badge">
-                    {pharmacyCompletedCount}
-                  </span>
                 </button>
               </div>
             )}
@@ -1064,7 +980,7 @@ function PharmacyOrdersHome({ orders, total, onOpenList, onOpenApproval }: {
   </section>;
 }
 
-type StatusFilterCategory = 'ALL' | 'NEEDS_REVIEW' | 'ESTIMATED' | 'PREPARING' | 'READY' | 'IN_DELIVERY' | 'COMPLETED';
+type StatusFilterCategory = 'ALL' | 'NEEDS_REVIEW' | 'ESTIMATED' | 'PREPARING' | 'READY' | 'IN_DELIVERY' | 'COMPLETED' | 'CANCELLED';
 
 interface StatusCardConfig {
   id: StatusFilterCategory;
@@ -1096,6 +1012,7 @@ function PharmacyOrdersPage({ orders, total, openOrder, section = 'ALL' }: { ord
     { id: 'READY', label: 'Order Approved', color: 'green', icon: '✓' },
     { id: 'IN_DELIVERY', label: 'Order Picked Up', color: 'teal', icon: '↗' },
     { id: 'COMPLETED', label: 'Completed', color: 'slate', icon: '▣' },
+    { id: 'CANCELLED', label: 'Cancelled', color: 'red', icon: '×' },
   ];
 
   const sectionOrders = useMemo(() => {
@@ -1122,6 +1039,7 @@ function PharmacyOrdersPage({ orders, total, openOrder, section = 'ALL' }: { ord
     READY: orders.filter((o) => ['APPROVED', 'READY'].includes(o.status)).length,
     IN_DELIVERY: orders.filter((o) => o.status === 'IN_DELIVERY').length,
     COMPLETED: orders.filter((o) => ['DELIVERED', 'FAILED_DELIVERY'].includes(o.status)).length,
+    CANCELLED: orders.filter((o) => o.status === 'CANCELLED').length,
   };
 
   const visibleOrders = useMemo(() => {
@@ -1140,6 +1058,8 @@ function PharmacyOrdersPage({ orders, total, openOrder, section = 'ALL' }: { ord
           if (order.status !== 'IN_DELIVERY') return false;
         } else if (activeCategory === 'COMPLETED') {
           if (!['DELIVERED', 'FAILED_DELIVERY'].includes(order.status)) return false;
+        } else if (activeCategory === 'CANCELLED') {
+          if (order.status !== 'CANCELLED') return false;
         }
       }
 
