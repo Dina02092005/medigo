@@ -108,6 +108,49 @@ async function main() {
   
   // MG-DEMO007: Completed delivery by Vikram Sethi
   await ensureOrder('MG-DEMO007','DELIVERED',['Prescription intake','Prepared','Picked up by Vikram Sethi','Delivered successfully to customer door'],'Velachery, Chennai',rider3.id);
+  const deliveredDemoOrder = await db.order.findUnique({ where: { publicId: 'MG-DEMO007' }, select: { id: true } });
+  if (deliveredDemoOrder) {
+    await db.order.update({
+      where: { id: deliveredDemoOrder.id },
+      data: { paymentMethod: 'ONLINE', paymentStatus: 'PAID', paymentRef: null },
+    });
+    await db.orderItem.deleteMany({ where: { orderId: deliveredDemoOrder.id } });
+    await db.orderItem.createMany({
+      data: [
+        { orderId: deliveredDemoOrder.id, description: 'Paracetamol 500 mg', quantity: 2 },
+        { orderId: deliveredDemoOrder.id, description: 'Vitamin C 500 mg', quantity: 1 },
+      ],
+    });
+    const deliveredDemoEstimate = await db.estimate.findFirst({
+      where: { orderId: deliveredDemoOrder.id },
+      orderBy: { version: 'desc' },
+    });
+    const demoEstimateItems = [
+      { description: 'Paracetamol 500 mg', quantity: 2, unitPrice: new Prisma.Decimal('20.00'), lineTotal: new Prisma.Decimal('40.00') },
+      { description: 'Vitamin C 500 mg', quantity: 1, unitPrice: new Prisma.Decimal('120.00'), lineTotal: new Prisma.Decimal('120.00') },
+    ];
+    if (deliveredDemoEstimate) {
+      await db.estimate.update({
+        where: { id: deliveredDemoEstimate.id },
+        data: {
+          total: new Prisma.Decimal('160.00'),
+          items: {
+            deleteMany: {},
+            create: demoEstimateItems,
+          },
+        },
+      });
+    } else {
+      await db.estimate.create({
+        data: {
+          orderId: deliveredDemoOrder.id,
+          version: 1,
+          total: new Prisma.Decimal('160.00'),
+          items: { create: demoEstimateItems },
+        },
+      });
+    }
+  }
   
   // MG-DEMO008: Failed delivery case for issues section
   await ensureOrder('MG-DEMO008','FAILED_DELIVERY',['Intake created','Packed by pharmacy','Out for delivery','Customer phone unreachable at destination gate after 3 attempts'],'Thiruvanmiyur, Chennai',rider3.id);

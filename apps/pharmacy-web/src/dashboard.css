@@ -3365,14 +3365,16 @@ tbody tr:hover { background: #f8fafc; }
 }
 
 /* ==========================================================================
-   Pharmacy Single-Field Estimate Card
+   Pharmacy Order Estimate
    ========================================================================== */
 .pharmacy-single-estimate-card {
-  max-width: 520px;
+  width: 100%;
+  max-width: none;
+  box-sizing: border-box;
   margin: 12px 0 16px;
-  padding: 18px 20px;
+  padding: 22px;
   border: 1px solid var(--ph-border);
-  border-radius: var(--ph-radius-lg);
+  border-radius: 12px;
   background: var(--ph-surface);
   box-shadow: var(--ph-shadow-card);
   display: flex;
@@ -3380,44 +3382,42 @@ tbody tr:hover { background: #f8fafc; }
   gap: 16px;
 }
 
-.pharmacy-single-estimate-card:hover {
-  border-color: var(--ph-border-hover);
-}
-
 .estimate-header-block {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--ph-border);
 }
 
 .estimate-header-block h3 {
-  font-size: 13.5px;
+  font-size: 17px;
   font-weight: 700;
   color: var(--ph-text-primary);
   margin: 0;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.02em;
 }
 
 .estimate-sub-text {
-  font-size: 11.5px;
+  font-size: 13px;
   color: var(--ph-text-secondary);
   margin: 0;
-  line-height: 1.4;
+  line-height: 1.5;
 }
 
 /* Catalog medicines if customer added catalog items */
 .estimate-catalog-block {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 12px 14px;
-  background: var(--ph-surface-subtle);
+  gap: 10px;
+  padding: 14px 16px;
+  background: var(--ph-surface);
   border: 1px solid var(--ph-border);
-  border-radius: var(--ph-radius-md);
+  border-radius: 9px;
 }
 
 .estimate-section-label {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -3427,15 +3427,26 @@ tbody tr:hover { background: #f8fafc; }
 .estimate-catalog-items {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 0;
 }
 
 .estimate-catalog-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  font-size: 12px;
+  gap: 16px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--ph-border);
+  font-size: 13px;
+}
+
+.estimate-catalog-row:first-child {
+  padding-top: 4px;
+}
+
+.estimate-catalog-row:last-child {
+  padding-bottom: 4px;
+  border-bottom: 0;
 }
 
 .catalog-row-info {
@@ -3448,9 +3459,8 @@ tbody tr:hover { background: #f8fafc; }
 .catalog-item-name {
   font-weight: 600;
   color: var(--ph-text-primary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
 }
 
 .catalog-item-qty {
@@ -3458,10 +3468,21 @@ tbody tr:hover { background: #f8fafc; }
   color: var(--ph-text-muted);
 }
 
+.catalog-item-qty input {
+  width: 58px;
+  height: 32px;
+  margin-left: 5px;
+  border: 1px solid var(--ph-border);
+  border-radius: 7px;
+  padding: 4px 7px;
+  color: var(--ph-text-primary);
+  background: var(--ph-surface);
+}
+
 .catalog-row-price {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 10px;
   flex-shrink: 0;
 }
 
@@ -3472,45 +3493,36 @@ tbody tr:hover { background: #f8fafc; }
 }
 
 .catalog-row-price input {
-  width: 72px;
-  height: 28px;
+  width: 128px;
+  height: 36px;
   border: 1px solid var(--ph-border);
-  border-radius: 6px;
-  padding: 2px 6px;
-  font-size: 12px;
-  font-weight: 600;
+  border-radius: 7px;
+  padding: 5px 9px;
+  font-size: 13px;
+  font-weight: 500;
   text-align: right;
   color: var(--ph-text-primary);
   background: var(--ph-surface);
 }
 
 .catalog-row-price input:focus {
-  outline: 2px solid var(--ph-accent);
+  border-color: var(--ph-accent);
+  outline: 2px solid color-mix(in srgb, var(--ph-accent) 20%, transparent);
+}
+
+.catalog-row-price input::-webkit-inner-spin-button,
+.catalog-row-price input::-webkit-outer-spin-button {
+  margin: 0;
+  appearance: none;
 }
 
 .catalog-row-price strong {
-  min-width: 55px;
+  min-width: 88px;
   text-align: right;
-  font-size: 12px;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 700;
   color: var(--ph-text-primary);
   font-variant-numeric: tabular-nums;
-}
-
-/* Single Prescription Amount Input Box */
-.estimate-input-field-group {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.estimate-input-label {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--ph-text-primary);
-  display: block;
 }
 
 .estimate-input-subtext {
@@ -3519,71 +3531,138 @@ tbody tr:hover { background: #f8fafc; }
   display: block;
 }
 
-.estimate-price-input-wrapper {
-  display: flex;
-  align-items: center;
-  border: 1.5px solid var(--ph-border);
-  border-radius: 8px;
-  background: var(--ph-surface);
-  padding: 4px 12px;
-  transition: all 0.15s ease;
+.estimate-medicine-search {
+  position: relative;
+  width: min(100%, 440px);
 }
 
-.estimate-price-input-wrapper:focus-within {
-  border-color: var(--ph-accent);
-  box-shadow: 0 0 0 3px rgba(15, 23, 42, 0.08);
-}
-
-.pharmacy-shell.pharmacy-dark .estimate-price-input-wrapper:focus-within {
-  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.12);
-}
-
-.currency-symbol {
-  font-size: 18px;
-  font-weight: 600;
-  color: var(--ph-text-muted);
-  margin-right: 6px;
-  user-select: none;
-}
-
-.estimate-price-input-wrapper input {
+.estimate-medicine-search > input {
   width: 100%;
-  border: none !important;
-  outline: none !important;
-  background: transparent !important;
-  font-size: 18px;
-  font-weight: 700;
+  height: 36px;
+  box-sizing: border-box;
+  border: 1px solid var(--ph-border);
+  border-radius: 7px;
+  padding: 7px 10px;
+  font-size: 12px;
   color: var(--ph-text-primary);
-  padding: 6px 0;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.02em;
+  background: var(--ph-surface);
 }
 
-.estimate-price-input-wrapper input::placeholder {
+.estimate-medicine-search > input:focus {
+  border-color: var(--ph-accent);
+  outline: 2px solid color-mix(in srgb, var(--ph-accent) 20%, transparent);
+}
+
+.estimate-medicine-results {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 4px);
+  right: 0;
+  left: 0;
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid var(--ph-border);
+  border-radius: 7px;
+  background: var(--ph-surface);
+  box-shadow: 0 8px 18px rgba(15, 23, 42, 0.14);
+}
+
+.estimate-medicine-results button {
+  display: block;
+  width: 100%;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 5px;
+  color: var(--ph-text-primary);
+  text-align: left;
+  background: transparent;
+}
+
+.estimate-medicine-results button:hover,
+.estimate-medicine-results button:focus-visible {
+  background: var(--ph-surface-subtle);
+}
+
+.estimate-medicine-results .muted {
+  margin: 8px;
+  font-size: 12px;
+}
+
+.estimate-add-medicine {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  width: fit-content;
+  margin: 10px 0 2px;
+  padding: 7px 10px;
+  border: 1px dashed var(--ph-border-hover);
+  border-radius: 7px;
+  color: var(--ph-text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--ph-surface);
+}
+
+.estimate-add-medicine:hover,
+.estimate-add-medicine:focus-visible {
+  border-color: var(--ph-accent);
+  color: var(--ph-text-primary);
+  background: var(--ph-surface-subtle);
+}
+
+.estimate-add-medicine span {
+  color: var(--ph-accent);
+  font-size: 16px;
+  line-height: 1;
+}
+
+.estimate-prescription-subtotal {
+  display: flex;
+  justify-content: flex-end;
+  gap: 28px;
+  padding-top: 10px;
+  border-top: 1px solid var(--ph-border);
+  color: var(--ph-text-secondary);
+  font-size: 12px;
+}
+
+.estimate-prescription-subtotal strong {
+  color: var(--ph-text-primary);
+}
+
+.estimate-remove-medicine {
+  padding: 4px 6px;
+  border: 0;
   color: var(--ph-text-muted);
-  font-weight: 500;
+  font-size: 10px;
+  background: transparent;
+}
+
+.estimate-remove-medicine:hover {
+  color: #b42318;
 }
 
 /* Pharmacist Note field */
 .estimate-note-group {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 6px;
 }
 
 .estimate-note-label {
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--ph-text-secondary);
 }
 
 .estimate-note-group input {
   width: 100%;
-  height: 32px;
+  height: 38px;
   border: 1px solid var(--ph-border);
-  border-radius: 6px;
-  padding: 6px 10px;
-  font-size: 12px;
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 13px;
   color: var(--ph-text-primary);
   background: var(--ph-surface-subtle);
   transition: border-color 0.15s ease;
@@ -3602,8 +3681,10 @@ tbody tr:hover { background: #f8fafc; }
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding-top: 14px;
-  border-top: 1px solid var(--ph-border);
+  padding: 14px 16px;
+  border: 1px solid var(--ph-border);
+  border-radius: 9px;
+  background: var(--ph-surface-subtle);
 }
 
 .estimate-summary-amount {
@@ -3613,7 +3694,7 @@ tbody tr:hover { background: #f8fafc; }
 }
 
 .summary-label {
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -3621,7 +3702,7 @@ tbody tr:hover { background: #f8fafc; }
 }
 
 .summary-value {
-  font-size: 18px;
+  font-size: 22px;
   font-weight: 800;
   color: var(--ph-text-primary);
   font-variant-numeric: tabular-nums;
@@ -3629,8 +3710,9 @@ tbody tr:hover { background: #f8fafc; }
 }
 
 .estimate-submit-button {
-  padding: 8px 20px;
-  font-size: 12.5px;
+  min-height: 42px;
+  padding: 10px 24px;
+  font-size: 13px;
   font-weight: 600;
   border-radius: 7px;
   white-space: nowrap;
@@ -3639,7 +3721,7 @@ tbody tr:hover { background: #f8fafc; }
 }
 
 .estimate-submit-button:disabled {
-  opacity: 0.45;
+  opacity: 0.55;
   cursor: not-allowed;
   pointer-events: none;
 }
@@ -3753,5 +3835,46 @@ tbody tr:hover { background: #f8fafc; }
   }
   .pharmacy-order-status-cards {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .pharmacy-single-estimate-card {
+    padding: 16px;
+    gap: 14px;
+  }
+
+  .estimate-catalog-block {
+    padding: 12px;
+  }
+
+  .estimate-catalog-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .catalog-row-price {
+    width: 100%;
+    gap: 8px;
+  }
+
+  .catalog-row-price input {
+    width: auto;
+    min-width: 0;
+    flex: 1;
+  }
+
+  .catalog-row-price strong {
+    min-width: 72px;
+  }
+
+  .estimate-total-footer {
+    align-items: stretch;
+    flex-direction: column;
+    padding: 12px;
+  }
+
+  .estimate-submit-button {
+    width: 100%;
   }
 }

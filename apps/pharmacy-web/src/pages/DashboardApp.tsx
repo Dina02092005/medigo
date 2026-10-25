@@ -20,6 +20,7 @@ type Order = {
   deliveryAttempts?: Array<{ outcome: string; reason?: string | null; notes?: string | null; createdAt: string }>;
 };
 type Choice = { id: string; name: string; active?: boolean };
+type MedicineSearchResult = { id: string; name: string; strength: string; dosageForm: string };
 type Registration = { id: string; role: string; name: string; organizationName?: string; area?: string; phone?: string; email?: string; user?: { email: string } };
 type OrderFilters = { query: string; status: string; page: number; total: number };
 type AdminNotification = { id: string; type: string; title: string; message: string; resourceType?: string | null; resourceId?: string | null; readAt?: string | null; createdAt: string };
@@ -2167,7 +2168,7 @@ function OrdersPanel({
   </section>;
 }
 
-function PharmacyEstimateForm({ orderId, requestedItems, mutate }: { orderId: string; requestedItems: Array<{ description: string; quantity: number }>; mutate: (path: string, body: unknown, message: string) => Promise<void> }) {
+function PharmacyEstimateForm({ orderId, requestedItems, hasPrescription, mutate, onError }: { orderId: string; requestedItems: Array<{ description: string; quantity: number }>; hasPrescription: boolean; mutate: (path: string, body: unknown, message: string) => Promise<void>; onError: (message: string) => void }) {
   const catalogItems = useMemo(
     () => requestedItems.filter((i) => !i.description.toLowerCase().includes('prescription attached')),
     [requestedItems]
@@ -2179,15 +2180,64 @@ function PharmacyEstimateForm({ orderId, requestedItems, mutate }: { orderId: st
       rowId: `cat-${index}`,
     }))
   );
-  const [prescriptionAmount, setPrescriptionAmount] = useState('');
+  const [medicineSearch, setMedicineSearch] = useState('');
+  const [medicineResults, setMedicineResults] = useState<MedicineSearchResult[]>([]);
+  const [medicineSearchLoading, setMedicineSearchLoading] = useState(false);
+  const [prescriptionLines, setPrescriptionLines] = useState<Array<{ id: string; description: string; quantity: number; unitPrice: string }>>([]);
   const [pharmacistNote, setPharmacistNote] = useState('');
+  const medicineSearchRef = useRef<HTMLInputElement>(null);
+  const showPrescriptionMedicines = hasPrescription || catalogLines.length === 0;
+
+  useEffect(() => {
+    const query = medicineSearch.trim();
+    if (query.length < 2) {
+      setMedicineResults([]);
+      setMedicineSearchLoading(false);
+      return;
+    }
+
+    let active = true;
+    const timeout = window.setTimeout(() => {
+      setMedicineSearchLoading(true);
+      void request<MedicineSearchResult[]>(`/medicines?q=${encodeURIComponent(query)}`)
+        .then((results) => {
+          if (active) setMedicineResults(results);
+        })
+        .catch((cause) => {
+          if (active) onError(cause instanceof Error ? cause.message : 'Could not search medicines');
+        })
+        .finally(() => {
+          if (active) setMedicineSearchLoading(false);
+        });
+    }, 250);
+
+    return () => {
+      active = false;
+      window.clearTimeout(timeout);
+    };
+  }, [medicineSearch, onError]);
 
   const catalogTotal = catalogLines.reduce(
     (sum, item) => sum + item.quantity * (Number(item.unitPrice) || 0),
     0
   );
-  const prescriptionTotal = Number(prescriptionAmount) || 0;
-  const grandTotal = catalogTotal + prescriptionTotal;
+  const prescriptionTotal = prescriptionLines.reduce(
+    (sum, item) => sum + item.quantity * (Number(item.unitPrice) || 0),
+    0
+  );
+  const grandTotal = catalogTotal + (showPrescriptionMedicines ? prescriptionTotal : 0);
+
+  function addPrescriptionMedicine(medicine: MedicineSearchResult) {
+    const description = [medicine.name, medicine.strength, medicine.dosageForm].filter(Boolean).join(' ');
+    setPrescriptionLines((current) => {
+      const existing = current.find((line) => line.id === medicine.id);
+      return existing
+        ? current.map((line) => line.id === medicine.id ? { ...line, quantity: line.quantity + 1 } : line)
+        : [...current, { id: medicine.id, description, quantity: 1, unitPrice: '' }];
+    });
+    setMedicineSearch('');
+    setMedicineResults([]);
+  }
 
   return (
     <form
@@ -2202,12 +2252,14 @@ function PharmacyEstimateForm({ orderId, requestedItems, mutate }: { orderId: st
             unitPrice: Number(item.unitPrice) || 0,
           });
         }
-        if (prescriptionTotal > 0 || items.length === 0) {
-          items.push({
-            description: 'Prescription medicines',
-            quantity: 1,
-            unitPrice: prescriptionTotal,
-          });
+        if (showPrescriptionMedicines) {
+          for (const item of prescriptionLines) {
+            items.push({
+              description: item.description,
+              quantity: item.quantity,
+              unitPrice: Number(item.unitPrice) || 0,
+            });
+          }
         }
         void mutate(
           `/orders/${orderId}/estimate`,
@@ -2219,7 +2271,7 @@ function PharmacyEstimateForm({ orderId, requestedItems, mutate }: { orderId: st
       <div className="estimate-header-block">
         <h3>Submit Order Estimate</h3>
         <p className="estimate-sub-text">
-          Enter the total calculated amount for medicines in the attached prescription.
+          Add prices for the requested medicines and select prescribed medicines to build the estimate.
         </p>
       </div>
 
@@ -2258,26 +2310,114 @@ function PharmacyEstimateForm({ orderId, requestedItems, mutate }: { orderId: st
         </div>
       )}
 
-      <div className="estimate-input-field-group">
-        <label htmlFor="prescription-total-amount">
-          <span className="estimate-input-label">Prescription Total Amount</span>
-          <span className="estimate-input-subtext">Enter the total price for prescribed items</span>
-        </label>
-        <div className="estimate-price-input-wrapper">
-          <span className="currency-symbol">₹</span>
-          <input
-            id="prescription-total-amount"
-            type="number"
-            min="0.01"
-            step="0.01"
-            required
-            placeholder="0.00"
-            value={prescriptionAmount}
-            onChange={(event) => setPrescriptionAmount(event.target.value)}
-            autoFocus
-          />
+      {showPrescriptionMedicines && (
+        <div className="estimate-catalog-block">
+          <label className="estimate-section-label" htmlFor="prescription-medicine-search">
+            {hasPrescription ? 'Prescription Medicines' : 'Add Medicines'}
+          </label>
+          <div className="estimate-medicine-search">
+            <input
+              ref={medicineSearchRef}
+              id="prescription-medicine-search"
+              type="search"
+              role="combobox"
+              aria-autocomplete="list"
+              aria-expanded={medicineSearch.trim().length >= 2}
+              aria-controls="prescription-medicine-results"
+              placeholder="Search medicine name, strength, or form"
+              value={medicineSearch}
+              onChange={(event) => setMedicineSearch(event.target.value)}
+            />
+            {medicineSearch.trim().length >= 2 && (
+              <div className="estimate-medicine-results" id="prescription-medicine-results" role="listbox">
+                {medicineSearchLoading ? (
+                  <p className="muted">Searching medicines...</p>
+                ) : medicineResults.length ? (
+                  medicineResults.map((medicine) => (
+                    <button
+                      type="button"
+                      role="option"
+                      aria-selected="false"
+                      key={medicine.id}
+                      onClick={() => addPrescriptionMedicine(medicine)}
+                    >
+                      {[medicine.name, medicine.strength, medicine.dosageForm].filter(Boolean).join(' ')}
+                    </button>
+                  ))
+                ) : (
+                  <p className="muted">No medicines found.</p>
+                )}
+              </div>
+            )}
+          </div>
+          {prescriptionLines.length > 0 && (
+            <div className="estimate-catalog-items">
+              {prescriptionLines.map((item) => (
+                <div className="estimate-catalog-row" key={item.id}>
+                  <div className="catalog-row-info">
+                    <span className="catalog-item-name">{item.description}</span>
+                    <label className="catalog-item-qty">
+                      Qty
+                      <input
+                        type="number"
+                        min="1"
+                        step="1"
+                        required
+                        aria-label={`Quantity for ${item.description}`}
+                        value={item.quantity}
+                        onChange={(event) => setPrescriptionLines((current) =>
+                          current.map((line) => line.id === item.id
+                            ? { ...line, quantity: Math.max(1, Number(event.target.value) || 1) }
+                            : line)
+                        )}
+                      />
+                    </label>
+                  </div>
+                  <div className="catalog-row-price">
+                    <span className="currency-tag">₹</span>
+                    <input
+                      type="number"
+                      min="0.01"
+                      step="0.01"
+                      required
+                      placeholder="Rate"
+                      aria-label={`Rate for ${item.description}`}
+                      value={item.unitPrice}
+                      onChange={(event) => setPrescriptionLines((current) =>
+                        current.map((line) => line.id === item.id ? { ...line, unitPrice: event.target.value } : line)
+                      )}
+                    />
+                    <strong>₹{(item.quantity * (Number(item.unitPrice) || 0)).toFixed(2)}</strong>
+                    <button
+                      type="button"
+                      className="estimate-remove-medicine"
+                      aria-label={`Remove ${item.description}`}
+                      onClick={() => setPrescriptionLines((current) => current.filter((line) => line.id !== item.id))}
+                    >
+                      Remove
+                    </button>
+                  </div>
+                </div>
+              ))}
+              <button
+                type="button"
+                className="estimate-add-medicine"
+                aria-label="Add another medicine"
+                title="Add another medicine"
+                onClick={() => medicineSearchRef.current?.focus()}
+              >
+                <span aria-hidden="true">+</span>
+              </button>
+            </div>
+          )}
+          {prescriptionLines.length > 0 && (
+            <div className="estimate-prescription-subtotal">
+              <span>Prescription medicines amount</span>
+              <strong>₹{prescriptionTotal.toFixed(2)}</strong>
+            </div>
+          )}
         </div>
-      </div>
+      )}
 
       <div className="estimate-note-group">
         <label htmlFor="prescription-estimate-note">
@@ -2418,7 +2558,7 @@ function OrderDetails({ application, order, pharmacies, partners, mutate, back, 
       </div>
     ) : null}
 
-    {application === 'PHARMACY' && ['ASSIGNED', 'REVIEWING'].includes(order.status) && <PharmacyEstimateForm orderId={order.id} requestedItems={order.items || []} mutate={mutate} />}
+    {application === 'PHARMACY' && ['ASSIGNED', 'REVIEWING'].includes(order.status) && <PharmacyEstimateForm orderId={order.id} requestedItems={order.items || []} hasPrescription={Boolean(order.files?.length)} mutate={mutate} onError={onError} />}
 
     {order.estimates?.[0] && <div className="estimate-summary">
       <h3>Current estimate · v{order.estimates[0].version}</h3>
