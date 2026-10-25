@@ -26,6 +26,7 @@ type DirectoryRecord = {
   identityDocumentType?: string | null;
   identityDocumentRef?: string | null;
   drivingLicenseRef?: string | null;
+  drivingLicenseVerifiedAt?: string | null;
   ageConfirmed?: boolean;
   vehicleType?: string | null;
   active: boolean;
@@ -735,6 +736,7 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
           identityDocumentRef: value('identityDocumentRef'),
           panNumber: value('panNumber'),
           drivingLicenseRef: value('drivingLicenseRef') || undefined,
+          drivingLicenseVerified: values.get('drivingLicenseVerified') === 'on',
           ageConfirmed: values.get('ageConfirmed') === 'on',
           vehicleType: value('vehicleType'),
           ...(createLogin ? { email: loginEmail, password: loginPassword } : {}),
@@ -902,8 +904,15 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
               <section className="onboarding-step-panel" data-onboarding-step="3" hidden={formStep !== 3}>
                 <div className="onboarding-section-heading"><span>04</span><div><h4>Vehicle and eligibility</h4><p>Confirm the delivery vehicle and required licence.</p></div></div>
                 <div className="onboarding-fields">
-                  <label>Vehicle type<select className={inputClass} name="vehicleType" required defaultValue={editor === 'new' ? '' : editor.vehicleType || ''} onChange={(event) => { const license = event.currentTarget.form?.elements.namedItem('drivingLicenseRef'); if (license instanceof HTMLInputElement) license.required = event.currentTarget.value !== 'CYCLE'; }}><option value="" disabled>Select vehicle type</option><option value="TWO_WHEELER">Two-wheeler</option><option value="E_BIKE">E-bike</option><option value="CYCLE">Cycle</option></select></label>
-                  <label>Driving licence number <span className="onboarding-optional">Not needed for cycle</span><input className={inputClass} name="drivingLicenseRef" type="password" maxLength={20} autoComplete="off" required={editor === 'new' || editor.vehicleType !== 'CYCLE'} defaultValue={editor === 'new' ? '' : editor.drivingLicenseRef || ''} /></label>
+                  <label>Vehicle type<select className={inputClass} name="vehicleType" required defaultValue={editor === 'new' ? '' : editor.vehicleType || ''}><option value="" disabled>Select vehicle type</option>{editor !== 'new' && editor.vehicleType === 'CYCLE' && <option value="CYCLE">Legacy cycle (choose a replacement)</option>}<option value="TWO_WHEELER">Two-wheeler</option><option value="E_BIKE">E-bike</option></select></label>
+                  <label>Driving licence number<input className={inputClass} name="drivingLicenseRef" type="password" maxLength={20} autoComplete="off" required defaultValue={editor === 'new' ? '' : editor.drivingLicenseRef || ''} onChange={(event) => {
+                    const confirmation = event.currentTarget.form?.elements.namedItem('drivingLicenseVerified');
+                    if (editor !== 'new' && confirmation instanceof HTMLInputElement && event.currentTarget.value.toUpperCase() !== (editor.drivingLicenseRef || '').toUpperCase()) {
+                      confirmation.required = true;
+                      confirmation.checked = false;
+                    }
+                  }} /></label>
+                  <label className="onboarding-checkbox"><input name="drivingLicenseVerified" type="checkbox" required={isNew} defaultChecked={false} /><span>I have manually checked this licence against an official or authorized source.</span></label>
                   <label className="onboarding-checkbox"><input name="ageConfirmed" type="checkbox" required defaultChecked={editor !== 'new' && editor.ageConfirmed === true} /><span>Confirm that this delivery partner is at least 18 years old</span></label>
                 </div>
               </section>

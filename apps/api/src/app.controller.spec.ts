@@ -1,5 +1,6 @@
 import { AppController, transitions } from './app.controller';
 import { createHash } from 'crypto';
+import * as bcrypt from 'bcrypt';
 describe('order transition rules',()=>{
  it('allows only the estimate approval path to preparation',()=>{expect(transitions.ESTIMATED).toContain('APPROVED');expect(transitions.ESTIMATED).not.toContain('PREPARING');expect(transitions.APPROVED).toContain('PREPARING')});
  it('makes terminal order states non-transitionable',()=>{expect(transitions.DELIVERED).toHaveLength(0);expect(transitions.CANCELLED).toHaveLength(0);expect(transitions.UNAVAILABLE).toHaveLength(0)});
@@ -20,6 +21,49 @@ describe('order transition rules',()=>{
   const result=await controller.getOrder('order-1',{user:{role:'ADMIN',sub:'admin-1'}});
 
   expect(result.deliveryAssignments).toEqual([completedAssignment]);
+ });
+});
+
+describe('delivery registration setup profile',()=>{
+ it('returns only safe pending profile details for setup-token applicants',async()=>{
+  const application={
+   id:'application-1',name:'Mira Patel',phone:'+919876543210',addressLine1:'12 Lake Road',
+   area:'North Park',city:'Pune',state:'Maharashtra',postalCode:'411001',vehicleType:'CYCLE',
+   panNumberEncrypted:'encrypted-pan',identityDocumentRefEncrypted:'encrypted-id',
+   user:{email:'mira@example.test'}
+  };
+  const db:any={registrationApplication:{findFirst:jest.fn().mockResolvedValue(application)}};
+  const controller=new AppController(db,{} as any,{} as any,{} as any,{} as any,{} as any);
+
+  const result=await controller.deliveryProfile({user:{sub:'user-1',registrationSetup:true}});
+
+  expect(db.registrationApplication.findFirst).toHaveBeenCalledWith({
+   where:{userId:'user-1',role:'DELIVERY',status:'PENDING'},include:{user:{select:{email:true}}}
+  });
+  expect(result).toMatchObject({
+   id:'application-1',name:'Mira Patel',phone:'+919876543210',email:'mira@example.test',
+   addressLine1:'12 Lake Road',area:'North Park',city:'Pune',state:'Maharashtra',postalCode:'411001',
+   vehicleType:'CYCLE',active:false,available:false,registrationRequired:true
+  });
+  expect(result).not.toHaveProperty('panNumberEncrypted');
+ });
+ it('marks a complete pending application as submitted without exposing document data',async()=>{
+  const application={
+   id:'application-1',name:'Mira Patel',phone:'+919876543210',addressLine1:'12 Lake Road',
+   area:'North Park',city:'Pune',state:'Maharashtra',postalCode:'411001',vehicleType:'E_BIKE',
+   identityDocumentType:'AADHAAR',identityDocumentRefEncrypted:'encrypted-id',panNumberEncrypted:'encrypted-pan',
+   drivingLicenseRefEncrypted:'encrypted-license',identityDocumentFileKey:'identity-key',panDocumentFileKey:'pan-key',
+   drivingLicenseFileKey:'license-key',ageConfirmed:true,user:{email:'mira@example.test'}
+  };
+  const db:any={registrationApplication:{findFirst:jest.fn().mockResolvedValue(application)}};
+  const controller=new AppController(db,{} as any,{} as any,{} as any,{} as any,{} as any);
+
+  const result=await controller.deliveryProfile({user:{sub:'user-1',registrationSetup:true}});
+
+  expect(result).toMatchObject({active:false,registrationRequired:false});
+  expect(result).not.toHaveProperty('identityDocumentFileKey');
+  expect(result).not.toHaveProperty('drivingLicenseRefEncrypted');
+  expect(result).not.toHaveProperty('identityDocumentRefEncrypted');
  });
 });
 
@@ -96,6 +140,17 @@ describe('admin registration review details',()=>{
 
   const result=await controller.registrations();
 
+  const registrationQuery=db.registrationApplication.findMany.mock.calls[0][0];
+  expect(registrationQuery.where.status).toBe('PENDING');
+  expect(registrationQuery.where.OR).toEqual(expect.arrayContaining([
+   expect.objectContaining({role:{not:'DELIVERY'}}),
+   expect.objectContaining({
+    role:'DELIVERY',addressLine1:{not:null},area:{not:null},city:{not:null},state:{not:null},
+    postalCode:{not:null},identityDocumentRefEncrypted:{not:null},panNumberEncrypted:{not:null},
+    ageConfirmed:true,vehicleType:{in:['E_BIKE','TWO_WHEELER']},
+    identityDocumentFileKey:{not:null},panDocumentFileKey:{not:null},drivingLicenseFileKey:{not:null}
+   })
+  ]));
   expect(result[0]).toMatchObject({
    identityDocumentRef:'revealed-encrypted-id',
    panNumber:'revealed-encrypted-pan',
@@ -196,14 +251,118 @@ describe('delivery partner profile and availability',()=>{
    const controller=new AppController({} as any,{} as any,{} as any,{} as any,{} as any,{} as any);
    await expect(controller.signup({role:'DELIVERY'} as any)).rejects.toThrow('complete delivery registration form');
   });
-  it('requires a driving licence for E-bike and Two-wheeler applications only',async()=>{
+  it('allows an incomplete applicant to sign in only to continue registration',async()=>{
+   const registration={role:'DELIVERY',status:'PENDING',name:'Driver Name',phone:'+919876543210',addressLine1:null,area:null,city:null,state:null,postalCode:null,identityDocumentType:null,identityDocumentRefEncrypted:null,panNumberEncrypted:null,drivingLicenseRefEncrypted:null,ageConfirmed:false,vehicleType:null};
+   const user={id:'user-1',email:'driver@example.test',passwordHash:await bcrypt.hash('secret-password',4),role:'DELIVERY',active:false,pharmacyId:null,customerId:null,deliveryPartnerId:null,registration};
+   const db:any={user:{findUnique:jest.fn().mockResolvedValue(user)},auditLog:{create:jest.fn().mockResolvedValue({})}};
+   const jwt:any={signAsync:jest.fn().mockResolvedValue('registration-setup-token')};
+   const controller=new AppController(db,jwt,{} as any,{} as any,{} as any,{} as any);
+   await expect(controller.login({email:'driver@example.test',password:'secret-password'} as any)).resolves.toMatchObject({
+    accessToken:'registration-setup-token',user:{registrationRequired:true,registration:{name:'Driver Name',phone:'+919876543210'}}
+   });
+   expect(jwt.signAsync).toHaveBeenCalledWith(expect.objectContaining({registrationSetup:true,role:'DELIVERY'}),{expiresIn:'8h'});
+  });
+  it('keeps a completed pending applicant in the restricted setup session until admin approval',async()=>{
+   const registration={
+    role:'DELIVERY',status:'PENDING',name:'Driver Name',phone:'+919876543210',
+    addressLine1:'1 Main Road',area:'Adyar',city:'Chennai',state:'Tamil Nadu',postalCode:'600001',
+    identityDocumentType:'AADHAAR',identityDocumentRefEncrypted:'encrypted-id',panNumberEncrypted:'encrypted-pan',
+    drivingLicenseRefEncrypted:'encrypted-license',identityDocumentFileKey:'identity-key',panDocumentFileKey:'pan-key',
+    drivingLicenseFileKey:'license-key',ageConfirmed:true,vehicleType:'E_BIKE'
+   };
+   const user={id:'user-1',email:'driver@example.test',passwordHash:await bcrypt.hash('secret-password',4),role:'DELIVERY',active:false,pharmacyId:null,customerId:null,deliveryPartnerId:null,registration};
+   const db:any={user:{findUnique:jest.fn().mockResolvedValue(user)},auditLog:{create:jest.fn().mockResolvedValue({})}};
+   const jwt:any={signAsync:jest.fn().mockResolvedValue('registration-setup-token')};
+   const controller=new AppController(db,jwt,{} as any,{} as any,{} as any,{} as any);
+
+   await expect(controller.login({email:'driver@example.test',password:'secret-password'} as any)).resolves.toMatchObject({
+    accessToken:'registration-setup-token',user:{registrationRequired:true}
+   });
+   expect(jwt.signAsync).toHaveBeenCalledWith(expect.objectContaining({registrationSetup:true,role:'DELIVERY'}),{expiresIn:'8h'});
+  });
+  it('requires a driving licence for E-bike and Two-wheeler application completion',async()=>{
    const controller=new AppController({} as any,{} as any,{} as any,{} as any,{} as any,{} as any);
-   await expect(controller.registerDeliveryPartner({
-    email:'driver@example.test',password:'secure-pass-123',name:'Driver Name',phone:'+919876543210',
+   await expect(controller.completeDeliveryRegistration({
     addressLine1:'1 Main Road',area:'Adyar',city:'Chennai',state:'Tamil Nadu',postalCode:'600001',
     vehicleType:'E_BIKE',panNumber:'ABCDE1234F',identityDocumentType:'AADHAAR',identityDocumentRef:'123456789012',
     ageConfirmed:true,emailVerificationToken:'verified-email-token-123456'
-   } as any)).rejects.toThrow('A driving licence is required');
+   } as any,{user:{sub:'user-1'}})).rejects.toThrow('A driving licence is required');
+  });
+  it('requires all three document uploads before delivery application submission',async()=>{
+   const application={id:'application-1',userId:'user-1',role:'DELIVERY',status:'PENDING',identityDocumentFileKey:null,panDocumentFileKey:null,drivingLicenseFileKey:null};
+   const db:any={registrationApplication:{findFirst:jest.fn().mockResolvedValue(application)}};
+   const controller=new AppController(db,{} as any,{} as any,{} as any,{} as any,{} as any);
+   await expect(controller.completeDeliveryRegistration({
+    addressLine1:'1 Main Road',area:'Adyar',city:'Chennai',state:'Tamil Nadu',postalCode:'600001',
+    vehicleType:'TWO_WHEELER',panNumber:'ABCDE1234F',identityDocumentType:'AADHAAR',
+    identityDocumentRef:'123456789012',drivingLicenseRef:'DL-12345678',ageConfirmed:true
+   } as any,{user:{sub:'user-1'}})).rejects.toThrow('Upload your identity document, PAN card, and driving licence');
+  });
+  it('rejects Cycle as a newly completed delivery vehicle',async()=>{
+   const controller=new AppController({} as any,{} as any,{} as any,{} as any,{} as any,{} as any);
+   await expect(controller.completeDeliveryRegistration({
+    addressLine1:'1 Main Road',area:'Adyar',city:'Chennai',state:'Tamil Nadu',postalCode:'600001',
+    vehicleType:'CYCLE',panNumber:'ABCDE1234F',identityDocumentType:'AADHAAR',identityDocumentRef:'123456789012',
+    drivingLicenseRef:'DL-12345678',ageConfirmed:true
+   } as any,{user:{sub:'user-1'}})).rejects.toThrow('Cycle is no longer an available delivery vehicle.');
+  });
+  it('records the admin and timestamp when a pending licence is manually verified',async()=>{
+   const application={id:'application-1',role:'DELIVERY',status:'PENDING',vehicleType:'TWO_WHEELER',drivingLicenseRefEncrypted:'encrypted-license'};
+   const db:any={
+    registrationApplication:{findUnique:jest.fn().mockResolvedValue(application),updateMany:jest.fn().mockResolvedValue({count:1})},
+    auditLog:{create:jest.fn().mockResolvedValue({})}
+   };
+   const onboarding:any={decrypt:jest.fn().mockReturnValue('DL-12345678')};
+   const controller=new AppController(db,{} as any,{} as any,{} as any,onboarding,{} as any);
+   await expect(controller.verifyRegistrationLicense('application-1',{user:{sub:'admin-1'}})).resolves.toMatchObject({verified:true});
+   expect(db.registrationApplication.updateMany).toHaveBeenCalledWith({
+    where:{id:'application-1',status:'PENDING',role:'DELIVERY'},
+    data:expect.objectContaining({drivingLicenseVerifiedBy:'admin-1',drivingLicenseVerifiedAt:expect.any(Date)})
+   });
+   expect(db.auditLog.create).toHaveBeenCalledWith({data:expect.objectContaining({actorId:'admin-1',action:'DELIVERY_LICENSE_VERIFY'})});
+  });
+  it('verifies all three uploaded registration documents before approval',async()=>{
+   const application={
+    id:'application-1',role:'DELIVERY',status:'PENDING',
+    addressLine1:'1 Main Road',area:'Adyar',city:'Chennai',state:'Tamil Nadu',postalCode:'600001',
+    identityDocumentType:'AADHAAR',identityDocumentRefEncrypted:'encrypted-id',panNumberEncrypted:'encrypted-pan',
+    drivingLicenseRefEncrypted:'encrypted-license',vehicleType:'TWO_WHEELER',ageConfirmed:true,
+    identityDocumentFileKey:'identity-file-key',panDocumentFileKey:'pan-file-key',drivingLicenseFileKey:'license-file-key'
+   };
+   const storage:any={read:jest.fn().mockResolvedValue(Buffer.from('%PDF-1.4\\n%%EOF'))};
+   const db:any={
+    registrationApplication:{findUnique:jest.fn().mockResolvedValue(application),updateMany:jest.fn().mockResolvedValue({count:1})},
+    auditLog:{create:jest.fn().mockResolvedValue({})}
+   };
+   const controller=new AppController(db,{} as any,{} as any,storage,{} as any,{} as any);
+   await expect(controller.verifyRegistrationDocuments('application-1',{user:{sub:'admin-1'}})).resolves.toMatchObject({verified:true});
+   expect(storage.read).toHaveBeenCalledTimes(3);
+   expect(db.registrationApplication.updateMany).toHaveBeenCalledWith({
+    where:{id:'application-1',status:'PENDING',role:'DELIVERY',documentsVerifiedAt:null,identityDocumentFileKey:'identity-file-key',panDocumentFileKey:'pan-file-key',drivingLicenseFileKey:'license-file-key'},
+    data:expect.objectContaining({documentsVerifiedBy:'admin-1',drivingLicenseVerifiedBy:'admin-1'})
+   });
+  });
+  it('stores uploaded documents against only the signed-in applicant and resets prior review state',async()=>{
+   const application={id:'application-1',identityDocumentFileKey:'old-key'};
+   const tx:any={
+    registrationApplication:{updateMany:jest.fn().mockResolvedValue({count:1})},
+    auditLog:{create:jest.fn().mockResolvedValue({})}
+   };
+   const db:any={
+    registrationApplication:{findFirst:jest.fn().mockResolvedValue(application)},
+    $transaction:jest.fn((callback:any)=>callback(tx))
+   };
+   const storage:any={write:jest.fn().mockResolvedValue(undefined),remove:jest.fn().mockResolvedValue(undefined)};
+   const controller=new AppController(db,{} as any,{} as any,storage,{} as any,{} as any);
+   await expect(controller.uploadRegistrationDocument('identity',{
+    buffer:Buffer.from([0xff,0xd8,0xff]),originalname:'identity.jpg',mimetype:'image/jpeg',size:3
+   } as any,{user:{sub:'user-1'}})).resolves.toMatchObject({uploaded:true,documentType:'identity'});
+   expect(storage.write).toHaveBeenCalledWith(expect.stringMatching(/^[a-f0-9]{32}$/),Buffer.from([0xff,0xd8,0xff]));
+   expect(tx.registrationApplication.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+    where:{id:'application-1',userId:'user-1',status:'PENDING',documentsVerifiedAt:null,identityDocumentFileKey:'old-key'},
+    data:expect.objectContaining({identityDocumentFileKey:expect.stringMatching(/^[a-f0-9]{32}$/),documentsVerifiedAt:null,drivingLicenseVerifiedAt:null})
+   }));
+   expect(storage.remove).toHaveBeenCalledWith('old-key');
   });
   it('rejects local-only email domains before attempting OTP delivery',async()=>{
    const messaging={sendEmailOtp:jest.fn()};
@@ -221,12 +380,12 @@ describe('delivery partner profile and availability',()=>{
    await expect(controller.registerDeliveryPartner({
     email:'new-driver@example.test',password:'secure-pass-123',name:'Driver Name',phone:'9876543210',
     addressLine1:'1 Main Road',area:'Adyar',city:'Chennai',state:'Tamil Nadu',postalCode:'600001',
-    vehicleType:'CYCLE',panNumber:'ABCDE1234F',identityDocumentType:'AADHAAR',identityDocumentRef:'123456789012',
-    ageConfirmed:true,emailVerificationToken:'verified-email-token-123456'
+    vehicleType:'TWO_WHEELER',panNumber:'ABCDE1234F',identityDocumentType:'AADHAAR',identityDocumentRef:'123456789012',
+    drivingLicenseRef:'DL-12345678',ageConfirmed:true,emailVerificationToken:'verified-email-token-123456'
    } as any)).rejects.toThrow('already awaiting approval');
    expect(db.registrationApplication.findFirst).toHaveBeenCalledWith({where:{role:'DELIVERY',status:'PENDING',phone:'+919876543210'},select:{id:true}});
   });
-  it('stores every delivery registration field for the pending approval flow',async()=>{
+  it('creates a personal-details draft before collecting delivery details',async()=>{
    const tx:any={
     user:{create:jest.fn().mockResolvedValue({id:'user-1'})},
     registrationApplication:{create:jest.fn().mockResolvedValue({id:'application-1'})},
@@ -248,16 +407,32 @@ describe('delivery partner profile and availability',()=>{
     identityDocumentRef:'123456789012',drivingLicenseRef:'DL-12345678',ageConfirmed:true,
     emailVerificationToken:'verified-email-token-123456'
    } as any);
-   expect(result).toMatchObject({pendingApproval:true});
+   expect(result).toMatchObject({registered:true});
    expect(db.user.findUnique).toHaveBeenCalledWith({where:{email:'driver@example.test'},select:{id:true}});
    expect(messaging.consumeEmailVerification).toHaveBeenCalledWith('verified-email-token-123456','driver@example.test','PUBLIC_REGISTRATION',tx);
    expect(tx.registrationApplication.create).toHaveBeenCalledWith({data:expect.objectContaining({
-    userId:'user-1',role:'DELIVERY',name:'Driver Name',phone:'+919876543210',addressLine1:'1 Main Road',
-    area:'Adyar',city:'Chennai',state:'Tamil Nadu',postalCode:'600001',vehicleType:'TWO_WHEELER',
-    identityDocumentType:'AADHAAR',identityDocumentRefEncrypted:'encrypted:123456789012',
-    panNumberEncrypted:'encrypted:ABCDE1234F',drivingLicenseRefEncrypted:'encrypted:DL-12345678',ageConfirmed:true
+    userId:'user-1',role:'DELIVERY',name:'Driver Name',phone:'+919876543210'
    })});
+   expect(tx.registrationApplication.create.mock.calls[0][0].data).not.toHaveProperty('addressLine1');
    expect(tx.user.create.mock.calls[0][0].data).toMatchObject({email:'driver@example.test',role:'DELIVERY',active:false});
+  });
+  it('completes the signed-in applicant details and encrypts identity data',async()=>{
+   const application={id:'application-1',userId:'user-1',role:'DELIVERY',status:'PENDING',addressLine1:null,area:null,city:null,state:null,postalCode:null,identityDocumentType:null,identityDocumentRefEncrypted:null,panNumberEncrypted:null,drivingLicenseRefEncrypted:null,identityDocumentFileKey:'identity-file-key',panDocumentFileKey:'pan-file-key',drivingLicenseFileKey:'license-file-key',ageConfirmed:false,vehicleType:null};
+   const tx:any={registrationApplication:{updateMany:jest.fn().mockResolvedValue({count:1})},auditLog:{create:jest.fn().mockResolvedValue({})}};
+   const db:any={registrationApplication:{findFirst:jest.fn().mockResolvedValue(application)},$transaction:jest.fn((callback:any)=>callback(tx))};
+   const messaging:any={};
+   const onboarding:any={encrypt:jest.fn((value:string)=>`encrypted:${value}`)};
+   const controller=new AppController(db,{} as any,{} as any,{} as any,onboarding,messaging);
+   await expect(controller.completeDeliveryRegistration({
+    addressLine1:'1 Main Road',area:'Adyar',city:'Chennai',state:'Tamil Nadu',postalCode:'600001',
+    vehicleType:'TWO_WHEELER',panNumber:'abcde1234f',identityDocumentType:'AADHAAR',
+    identityDocumentRef:'123456789012',drivingLicenseRef:'DL-12345678',ageConfirmed:true
+   } as any,{user:{sub:'user-1'}})).resolves.toMatchObject({pendingApproval:true});
+   expect(tx.registrationApplication.updateMany).toHaveBeenCalledWith({where:{id:'application-1',userId:'user-1',status:'PENDING'},data:expect.objectContaining({
+    addressLine1:'1 Main Road',postalCode:'600001',vehicleType:'TWO_WHEELER',
+    identityDocumentRefEncrypted:'encrypted:123456789012',panNumberEncrypted:'encrypted:ABCDE1234F',
+    drivingLicenseRefEncrypted:'encrypted:DL-12345678',ageConfirmed:true
+   })});
   });
   it('prevents admins from creating a profile for an already-pending delivery application',async()=>{
    const db:any={
@@ -269,7 +444,7 @@ describe('delivery partner profile and availability',()=>{
     name:'Driver Name',phone:'9876543210',contactEmail:'driver@example.test',
     addressLine1:'1 Main Road',area:'Adyar',city:'Chennai',state:'Tamil Nadu',postalCode:'600001',
     identityDocumentType:'AADHAAR',identityDocumentRef:'123456789012',panNumber:'ABCDE1234F',
-    ageConfirmed:true,vehicleType:'CYCLE',emailVerificationToken:'verified-email-token-123456'
+    ageConfirmed:true,vehicleType:'TWO_WHEELER',drivingLicenseRef:'DL-12345678',drivingLicenseVerified:true,emailVerificationToken:'verified-email-token-123456'
    } as any,{user:{sub:'admin-1'}})).rejects.toThrow('pending delivery application');
    expect(db.registrationApplication.findFirst).toHaveBeenCalledWith({where:{
     role:'DELIVERY',status:'PENDING',
@@ -281,8 +456,12 @@ describe('delivery partner profile and availability',()=>{
     id:'application-1',userId:'user-1',role:'DELIVERY',name:'Driver Name',phone:'+919876543210',
     addressLine1:'1 Main Road',area:'Adyar',city:'Chennai',state:'Tamil Nadu',postalCode:'600001',
     vehicleType:'TWO_WHEELER',identityDocumentType:'AADHAAR',identityDocumentRefEncrypted:'encrypted:id',
-    panNumberEncrypted:'encrypted:pan',drivingLicenseRefEncrypted:'encrypted:licence',ageConfirmed:true,
-    status:'PENDING',user:{id:'user-1',email:'driver@example.test'}
+    panNumberEncrypted:'encrypted:pan',drivingLicenseRefEncrypted:'encrypted:licence',
+    identityDocumentFileKey:'identity-file-key',panDocumentFileKey:'pan-file-key',drivingLicenseFileKey:'license-file-key',
+    ageConfirmed:true,status:'PENDING',
+    drivingLicenseVerifiedAt:new Date('2026-01-01T00:00:00.000Z'),drivingLicenseVerifiedBy:'admin-1',
+    documentsVerifiedAt:new Date('2026-01-01T00:00:00.000Z'),documentsVerifiedBy:'admin-1',
+    user:{id:'user-1',email:'driver@example.test'}
    };
    const tx:any={
     registrationApplication:{updateMany:jest.fn().mockResolvedValue({count:1}),findUnique:jest.fn().mockResolvedValue(application)},
@@ -298,9 +477,33 @@ describe('delivery partner profile and availability',()=>{
     name:'Driver Name',phone:'+919876543210',contactEmail:'driver@example.test',
     addressLine1:'1 Main Road',area:'Adyar',city:'Chennai',state:'Tamil Nadu',postalCode:'600001',
     identityDocumentType:'AADHAAR',identityDocumentRefEncrypted:'encrypted:id',panNumberEncrypted:'encrypted:pan',
-    drivingLicenseRefEncrypted:'encrypted:licence',ageConfirmed:true,vehicleType:'TWO_WHEELER'
+    drivingLicenseRefEncrypted:'encrypted:licence',
+    identityDocumentFileKey:'identity-file-key',panDocumentFileKey:'pan-file-key',drivingLicenseFileKey:'license-file-key',
+    ageConfirmed:true,vehicleType:'TWO_WHEELER',
+    drivingLicenseVerifiedAt:application.drivingLicenseVerifiedAt,drivingLicenseVerifiedBy:'admin-1',
+    documentsVerifiedAt:application.documentsVerifiedAt,documentsVerifiedBy:'admin-1'
    }});
    expect(tx.user.update).toHaveBeenCalledWith({where:{id:'user-1'},data:{deliveryPartnerId:'partner-1',active:true}});
+  });
+  it('blocks approval until a delivery licence has been verified',async()=>{
+   const application={
+    id:'application-1',userId:'user-1',role:'DELIVERY',name:'Driver Name',phone:'+919876543210',
+    addressLine1:'1 Main Road',area:'Adyar',city:'Chennai',state:'Tamil Nadu',postalCode:'600001',
+    vehicleType:'TWO_WHEELER',identityDocumentType:'AADHAAR',identityDocumentRefEncrypted:'encrypted:id',
+    panNumberEncrypted:'encrypted:pan',drivingLicenseRefEncrypted:'encrypted:licence',
+    identityDocumentFileKey:'identity-file-key',panDocumentFileKey:'pan-file-key',drivingLicenseFileKey:'license-file-key',
+    ageConfirmed:true,status:'PENDING',drivingLicenseVerifiedAt:null,drivingLicenseVerifiedBy:null,documentsVerifiedAt:null,
+    user:{id:'user-1',email:'driver@example.test'}
+   };
+   const tx:any={
+    registrationApplication:{updateMany:jest.fn().mockResolvedValue({count:1})},
+    deliveryPartner:{create:jest.fn()},
+    auditLog:{create:jest.fn().mockResolvedValue({})}
+   };
+   const db:any={registrationApplication:{findUnique:jest.fn().mockResolvedValue(application)},$transaction:jest.fn((callback:any)=>callback(tx))};
+   const controller=new AppController(db,{} as any,{} as any,{} as any,{} as any,{} as any);
+   await expect(controller.reviewRegistration('application-1','approve',{user:{sub:'admin-1'}})).rejects.toThrow('Review and verify the applicant’s identity, PAN, and driving-licence documents before approval.');
+   expect(tx.deliveryPartner.create).not.toHaveBeenCalled();
   });
   it('updates only editable delivery profile fields and keeps email outside the update contract',async()=>{
    const current={id:'partner-1',phone:'+919876543210',drivingLicenseRefEncrypted:null,active:true};
