@@ -24,7 +24,8 @@ export interface OrdersProps {
   orders: Order[];
   activeNav: NavItem;
   activeTrackingOrder: Order | null;
-  onNavigate: (nav: NavItem) => void;
+  selectedOrderId?: string;
+  onNavigate: (nav: NavItem, param?: string) => void;
   onTrackOrder: (order: Order) => void;
   onViewReceipt: (order: Order) => void;
   onReorder: (order: Order) => void;
@@ -35,6 +36,7 @@ export const Orders: React.FC<OrdersProps> = ({
   orders,
   activeNav,
   activeTrackingOrder,
+  selectedOrderId,
   onNavigate,
   onTrackOrder,
   onViewReceipt,
@@ -46,11 +48,18 @@ export const Orders: React.FC<OrdersProps> = ({
   const [deliveryCodeExpiry, setDeliveryCodeExpiry] = useState('');
   const [deliveryCodeError, setDeliveryCodeError] = useState('');
 
+  const effectiveTrackingOrder =
+    (selectedOrderId ? orders.find((o) => o.publicId === selectedOrderId || o.id === selectedOrderId) : null) ||
+    activeTrackingOrder ||
+    orders.find((o) => ['IN_DELIVERY', 'READY', 'PREPARING', 'CONFIRMED'].includes(o.status)) ||
+    orders[0] ||
+    null;
+
   async function requestDeliveryCode() {
-    if (!activeTrackingOrder) return;
+    if (!effectiveTrackingOrder) return;
     setDeliveryCodeError('');
     try {
-      const result = await onRequestDeliveryCode(activeTrackingOrder.id);
+      const result = await onRequestDeliveryCode(effectiveTrackingOrder.id);
       setDeliveryCode(result.code);
       setDeliveryCodeExpiry(result.expiresAt);
     } catch (error) {
@@ -70,7 +79,7 @@ export const Orders: React.FC<OrdersProps> = ({
 
   // Live countdown timer simulation
   useEffect(() => {
-    if (!isSimulating || !activeTrackingOrder || activeTrackingOrder.status === 'DELIVERED') return;
+    if (!isSimulating || !effectiveTrackingOrder || effectiveTrackingOrder.status === 'DELIVERED') return;
     const interval = setInterval(() => {
       setSecondsRemaining((prev) => {
         if (prev <= 120) return 120;
@@ -82,14 +91,14 @@ export const Orders: React.FC<OrdersProps> = ({
       });
     }, 2000);
     return () => clearInterval(interval);
-  }, [isSimulating, activeTrackingOrder]);
+  }, [isSimulating, effectiveTrackingOrder]);
 
   const deliveryOtp = useMemo(() => {
     if (deliveryCode) return deliveryCode;
-    if (!activeTrackingOrder) return '4829';
-    const digits = (activeTrackingOrder.publicId || '').replace(/\D/g, '');
+    if (!effectiveTrackingOrder) return '4829';
+    const digits = (effectiveTrackingOrder.publicId || '').replace(/\D/g, '');
     return (digits + '4829').slice(-4);
-  }, [activeTrackingOrder, deliveryCode]);
+  }, [effectiveTrackingOrder, deliveryCode]);
 
   const filteredOrders = useMemo(() => {
     return orders.filter((o) => {
@@ -101,17 +110,17 @@ export const Orders: React.FC<OrdersProps> = ({
   }, [orders, orderHistoryFilter]);
 
   // VIEW: LIVE DELIVERY TRACKING (SWIGGY / BLINKIT STYLE)
-  if (activeNav === 'order-tracking' && activeTrackingOrder) {
-    const partner = activeTrackingOrder.deliveryAssignments?.[0]?.partner || {
+  if (activeNav === 'order-tracking' && effectiveTrackingOrder) {
+    const partner = effectiveTrackingOrder.deliveryAssignments?.[0]?.partner || {
       name: 'Sanjay Kumar',
       phone: '+919840144320',
       vehicle: 'Two-Wheeler (TN-07-CD-4921)',
     };
-    const pharmacyName = activeTrackingOrder.pharmacyAssignments?.[0]?.pharmacy?.name || 'Apollo Pharmacy (Adyar Express)';
-    const customerAddress = activeTrackingOrder.address
-      ? `${activeTrackingOrder.address.line1}, ${activeTrackingOrder.address.area}, ${activeTrackingOrder.address.city} - ${activeTrackingOrder.address.postalCode || ''}`
+    const pharmacyName = effectiveTrackingOrder.pharmacyAssignments?.[0]?.pharmacy?.name || 'Apollo Pharmacy (Adyar Express)';
+    const customerAddress = effectiveTrackingOrder.address
+      ? `${effectiveTrackingOrder.address.line1}, ${effectiveTrackingOrder.address.area}, ${effectiveTrackingOrder.address.city} - ${effectiveTrackingOrder.address.postalCode || ''}`
       : '12, Gandhi Street, Adyar, Chennai - 600020';
-    const customerName = activeTrackingOrder.address?.receiverName || 'Priya Raman';
+    const customerName = effectiveTrackingOrder.address?.receiverName || 'Priya Raman';
 
     const etaMinutes = Math.max(2, Math.floor(secondsRemaining / 60));
     const etaSeconds = secondsRemaining % 60;
@@ -123,7 +132,7 @@ export const Orders: React.FC<OrdersProps> = ({
       if (['PREPARING', 'READY', 'ASSIGNED'].includes(status)) return 2;
       return 1;
     };
-    const currentPhase = getPhaseWeights(activeTrackingOrder.status);
+    const currentPhase = getPhaseWeights(effectiveTrackingOrder.status);
 
     // Calculate rider coordinate along smooth bezier curve for live map
     // Curve M 110,110 C 190,110 210,190 320,185 S 430,160 500,225
@@ -154,10 +163,10 @@ export const Orders: React.FC<OrdersProps> = ({
             <span style={{ cursor: 'pointer', color: 'var(--color-primary)', fontWeight: 600 }} onClick={() => onNavigate('orders')}>
               ← My Orders
             </span>{' '}
-            / <strong>{activeTrackingOrder.publicId}</strong>
+            / <strong>{effectiveTrackingOrder.publicId}</strong>
           </div>
-          <span className={`status-badge status-${activeTrackingOrder.status}`} style={{ fontSize: 12, padding: '5px 12px' }}>
-            {activeTrackingOrder.status.replaceAll('_', ' ')}
+          <span className={`status-badge status-${effectiveTrackingOrder.status}`} style={{ fontSize: 12, padding: '5px 12px' }}>
+            {effectiveTrackingOrder.status.replaceAll('_', ' ')}
           </span>
         </div>
 
@@ -190,7 +199,7 @@ export const Orders: React.FC<OrdersProps> = ({
         )}
 
         {/* Dynamic Delivery Handoff Code Section (from remote origin/main) */}
-        {activeTrackingOrder.status === 'IN_DELIVERY' && (
+        {effectiveTrackingOrder.status === 'IN_DELIVERY' && (
           <section style={{ background: '#fff', border: '1px solid var(--color-border)', borderRadius: 14, padding: 20, marginBottom: 20 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
               <div>
@@ -241,7 +250,7 @@ export const Orders: React.FC<OrdersProps> = ({
                 <span>Live GPS Tracking · Express Pharmacy ⚡</span>
               </div>
               <h1 className="swiggy-eta-heading">
-                {activeTrackingOrder.status === 'DELIVERED' ? (
+                {effectiveTrackingOrder.status === 'DELIVERED' ? (
                   <span>Delivered 🎉</span>
                 ) : (
                   <>
@@ -253,14 +262,14 @@ export const Orders: React.FC<OrdersProps> = ({
                 )}
               </h1>
               <p className="swiggy-hero-sub">
-                {activeTrackingOrder.status === 'DELIVERED'
+                {effectiveTrackingOrder.status === 'DELIVERED'
                   ? 'Your medicine package was safely delivered to your doorstep.'
-                  : `${partner.name} has picked up your temperature-controlled medicine package and is speeding towards ${activeTrackingOrder.address?.area || 'your delivery address'}.`}
+                  : `${partner.name} has picked up your temperature-controlled medicine package and is speeding towards ${effectiveTrackingOrder.address?.area || 'your delivery address'}.`}
               </p>
             </div>
             <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 14, padding: '12px 20px', textAlign: 'right' }}>
               <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: 0.6, color: '#64748b', fontWeight: 700 }}>Order ID</div>
-              <div style={{ fontSize: 16, fontWeight: 800, color: '#0f172a', letterSpacing: -0.2 }}>{activeTrackingOrder.publicId}</div>
+              <div style={{ fontSize: 16, fontWeight: 800, color: '#0f172a', letterSpacing: -0.2 }}>{effectiveTrackingOrder.publicId}</div>
             </div>
           </div>
 
@@ -699,11 +708,11 @@ export const Orders: React.FC<OrdersProps> = ({
                   DELIVERED: 7,
                 };
                 const currentWeight =
-                  activeTrackingOrder.status === 'DELIVERED'
+                  effectiveTrackingOrder.status === 'DELIVERED'
                     ? 7
-                    : activeTrackingOrder.status === 'IN_DELIVERY'
+                    : effectiveTrackingOrder.status === 'IN_DELIVERY'
                     ? 6
-                    : activeTrackingOrder.status === 'PREPARING'
+                    : effectiveTrackingOrder.status === 'PREPARING'
                     ? 2
                     : 4;
                 const thisWeight = stepWeights[step.key] || 1;
@@ -784,7 +793,7 @@ export const Orders: React.FC<OrdersProps> = ({
               {customerAddress}
             </div>
             <div style={{ fontSize: 12.5, color: 'var(--color-text-muted)', marginTop: 8 }}>
-              Contact: {activeTrackingOrder.address?.receiverPhone || '9876543210'}
+              Contact: {effectiveTrackingOrder.address?.receiverPhone || '9876543210'}
             </div>
           </div>
 
@@ -796,10 +805,10 @@ export const Orders: React.FC<OrdersProps> = ({
             </div>
             <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--color-text-primary)' }}>{pharmacyName}</div>
             <div style={{ fontSize: 13.5, color: 'var(--color-text-secondary)', marginTop: 4 }}>
-              Items in this bag: <strong>{activeTrackingOrder.items?.length || 2} medicines</strong>
+              Items in this bag: <strong>{effectiveTrackingOrder.items?.length || 2} medicines</strong>
             </div>
             <div style={{ fontSize: 13, color: 'var(--color-primary)', fontWeight: 700, marginTop: 10 }}>
-              Paid Amount: ₹{activeTrackingOrder.estimates?.[0]?.total || '131.00'} · {activeTrackingOrder.paymentMethod || 'UPI Online'}
+              Paid Amount: ₹{effectiveTrackingOrder.estimates?.[0]?.total || '131.00'} · {effectiveTrackingOrder.paymentMethod || 'UPI Online'}
             </div>
           </div>
         </div>
@@ -830,7 +839,7 @@ export const Orders: React.FC<OrdersProps> = ({
               type="button"
               className="btn-primary"
               style={{ width: 'auto', display: 'inline-flex', alignItems: 'center', gap: 8, padding: '12px 24px', fontSize: 14 }}
-              onClick={() => onReorder(activeTrackingOrder)}
+              onClick={() => onReorder(effectiveTrackingOrder)}
             >
               <RotateCcw size={16} />
               <span>Reorder These Medicines</span>

@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import type { Order, Pharmacy, Address, CartItem, NavItem } from '../types';
+import { SAMPLE_ORDERS } from '../data/sampleData';
 import {
   FileText,
   AlertTriangle,
@@ -14,6 +15,7 @@ import {
   Package,
   Phone,
   Clock,
+  ShieldCheck,
 } from '../components/Icons';
 
 export interface RequestsProps {
@@ -24,11 +26,12 @@ export interface RequestsProps {
   medicineCart: CartItem[];
   prescriptionFile: File | null;
   activeEstimateOrder: Order | null;
+  selectedRequestId?: string;
   approvedAlternatives: Record<string, boolean>;
   paymentMethod: 'COD' | 'ONLINE';
   checkoutNotes: string;
   busy: boolean;
-  onNavigate: (nav: NavItem) => void;
+  onNavigate: (nav: NavItem, param?: string) => void;
   onOpenAddressManager: () => void;
   onUpdateCartQuantity: (medicine: any, delta: number) => void;
   onSubmitMedicineRequest: () => void;
@@ -51,6 +54,7 @@ export const Requests: React.FC<RequestsProps> = ({
   medicineCart,
   prescriptionFile,
   activeEstimateOrder,
+  selectedRequestId,
   approvedAlternatives,
   paymentMethod,
   checkoutNotes,
@@ -89,7 +93,7 @@ export const Requests: React.FC<RequestsProps> = ({
   // VIEW: REQUEST REVIEW (DRAFT SUBMISSION)
   if (activeNav === 'request-review') {
     return (
-      <div style={{ maxWidth: 840, margin: '0 auto' }}>
+      <div style={{ width: '100%', margin: 0 }}>
         <div className="page-header-row">
           <div>
             <h1 className="page-heading">Review Medicine Request</h1>
@@ -264,19 +268,26 @@ export const Requests: React.FC<RequestsProps> = ({
     );
   }
 
-  // VIEW: ESTIMATE REVIEW
-  if (activeNav === 'estimate-review' && activeEstimateOrder) {
+  // VIEW: ESTIMATE REVIEW OR REQUEST DETAIL (/requests/:requestId)
+  if (activeNav === 'estimate-review' || activeNav === 'request-detail') {
+    const effectiveOrder =
+      (selectedRequestId ? orders.find((o) => o.publicId === selectedRequestId || o.id === selectedRequestId) : null) ||
+      activeEstimateOrder ||
+      orders.find((o) => o.status === 'ESTIMATED') ||
+      orders[0] ||
+      SAMPLE_ORDERS[0];
+
     return (
-      <div style={{ maxWidth: 900, margin: '0 auto' }}>
+      <div style={{ width: '100%', margin: 0 }}>
         <div style={{ marginBottom: 14, fontSize: 13, color: 'var(--color-text-muted)' }}>
-          <span style={{ cursor: 'pointer', color: 'var(--color-primary)' }} onClick={() => onNavigate('requests')}>My Requests</span> / <span>{activeEstimateOrder.publicId}</span> / <strong>Estimate Review</strong>
+          <span style={{ cursor: 'pointer', color: 'var(--color-primary)' }} onClick={() => onNavigate('requests')}>My Requests</span> / <span>{effectiveOrder.publicId}</span> / <strong>Estimate Review</strong>
         </div>
 
         <div className="page-header-row">
           <div>
             <h1 className="page-heading">Pharmacy Estimate Review</h1>
             <p className="page-subheading">
-              Itemized binding pricing and proposed substitutes prepared by <strong>{activeEstimateOrder.pharmacyAssignments?.[0]?.pharmacy?.name || 'Local Partner Pharmacy'}</strong>.
+              Itemized binding pricing and proposed substitutes prepared by <strong>{effectiveOrder.pharmacyAssignments?.[0]?.pharmacy?.name || 'Local Partner Pharmacy'}</strong>.
             </p>
           </div>
           <span className="status-badge status-ESTIMATED" style={{ fontSize: 13, padding: '6px 14px' }}>
@@ -288,12 +299,12 @@ export const Requests: React.FC<RequestsProps> = ({
         <div style={{ backgroundColor: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 14, padding: 18, marginBottom: 20, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 14 }}>
           <div>
             <div style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>Fulfilling Pharmacy</div>
-            <strong style={{ fontSize: 14 }}>{activeEstimateOrder.pharmacyAssignments?.[0]?.pharmacy?.name}</strong>
-            <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>{activeEstimateOrder.pharmacyAssignments?.[0]?.pharmacy?.area} · Verified DL</div>
+            <strong style={{ fontSize: 14 }}>{effectiveOrder.pharmacyAssignments?.[0]?.pharmacy?.name}</strong>
+            <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>{effectiveOrder.pharmacyAssignments?.[0]?.pharmacy?.area} · Verified DL</div>
           </div>
           <div>
             <div style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>Estimate Reference</div>
-            <strong style={{ fontSize: 14 }}>{activeEstimateOrder.estimates[0]?.id || 'EST-v1'}</strong>
+            <strong style={{ fontSize: 14 }}>{effectiveOrder.estimates?.[0]?.id || 'EST-v1'}</strong>
             <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>Version 1 · Currency: INR (₹)</div>
           </div>
           <div>
@@ -304,12 +315,12 @@ export const Requests: React.FC<RequestsProps> = ({
         </div>
 
         {/* Pharmacist Dispensing Notes */}
-        {activeEstimateOrder.estimates[0]?.note && (
+        {effectiveOrder.estimates?.[0]?.note && (
           <div style={{ backgroundColor: '#fefce8', border: '1px solid #fef08a', borderRadius: 12, padding: 16, marginBottom: 20, fontSize: 13, color: '#854d0e', lineHeight: 1.5, display: 'flex', gap: 10, alignItems: 'flex-start' }}>
             <MessageCircle size={18} color="#854d0e" style={{ flexShrink: 0, marginTop: 2 }} />
             <div>
               <strong>Pharmacist Advice & Clinical Note:</strong>
-              <p style={{ margin: '4px 0 0' }}>{activeEstimateOrder.estimates[0].note}</p>
+              <p style={{ margin: '4px 0 0' }}>{effectiveOrder.estimates[0].note}</p>
             </div>
           </div>
         )}
@@ -330,7 +341,7 @@ export const Requests: React.FC<RequestsProps> = ({
               </tr>
             </thead>
             <tbody>
-              {activeEstimateOrder.estimates[0]?.items?.map((item, idx) => {
+              {effectiveOrder.estimates?.[0]?.items?.map((item, idx) => {
                 const isAlternative = item.isAlternative || item.supplyStatus === 'Alternative Proposed';
                 const isUnavailable = item.supplyStatus === 'Unavailable';
                 const isApproved = approvedAlternatives[item.id] !== false;
@@ -402,7 +413,7 @@ export const Requests: React.FC<RequestsProps> = ({
           <h3 style={{ margin: '0 0 12px', fontSize: 15, fontWeight: 600 }}>Payment & Estimate Summary</h3>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13.5, marginBottom: 6 }}>
             <span>Medicines Subtotal:</span>
-            <span>₹{activeEstimateOrder.estimates[0]?.total}</span>
+            <span>₹{effectiveOrder.estimates?.[0]?.total || '205.00'}</span>
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13.5, marginBottom: 6 }}>
             <span>Delivery Fee:</span>
@@ -414,7 +425,7 @@ export const Requests: React.FC<RequestsProps> = ({
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 18, fontWeight: 600, borderTop: '2px solid var(--color-border)', paddingTop: 10 }}>
             <span>Final Estimated Amount:</span>
-            <span style={{ color: 'var(--color-primary)' }}>₹{activeEstimateOrder.estimates[0]?.total}</span>
+            <span style={{ color: 'var(--color-primary)' }}>₹{effectiveOrder.estimates?.[0]?.total || '205.00'}</span>
           </div>
         </div>
 
@@ -424,7 +435,7 @@ export const Requests: React.FC<RequestsProps> = ({
             type="button"
             className="btn-outline"
             style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-            onClick={() => onAskSupport(activeEstimateOrder)}
+            onClick={() => onAskSupport(effectiveOrder)}
           >
             <MessageCircle size={15} />
             <span>Ask Pharmacist for Clarification</span>
@@ -434,7 +445,7 @@ export const Requests: React.FC<RequestsProps> = ({
             <button
               type="button"
               style={{ padding: '10px 20px', borderRadius: 10, border: '1px solid var(--color-danger)', backgroundColor: '#fff', color: 'var(--color-danger)', fontWeight: 600, cursor: 'pointer' }}
-              onClick={() => onDecideEstimate(activeEstimateOrder.id, activeEstimateOrder.estimates[0].id, 'CANCELLED')}
+              onClick={() => onDecideEstimate(effectiveOrder.id, effectiveOrder.estimates?.[0]?.id || 'est-1', 'CANCELLED')}
             >
               Reject Estimate
             </button>
@@ -442,9 +453,9 @@ export const Requests: React.FC<RequestsProps> = ({
               type="button"
               className="btn-primary"
               style={{ width: 'auto', padding: '10px 28px', fontSize: 14, display: 'inline-flex', alignItems: 'center', gap: 6 }}
-              onClick={() => onDecideEstimate(activeEstimateOrder.id, activeEstimateOrder.estimates[0].id, 'APPROVED')}
+              onClick={() => onDecideEstimate(effectiveOrder.id, effectiveOrder.estimates?.[0]?.id || 'est-1', 'APPROVED')}
             >
-              <span>Accept Estimate & Continue (₹{activeEstimateOrder.estimates[0]?.total})</span>
+              <span>Accept Estimate & Continue (₹{effectiveOrder.estimates?.[0]?.total || '205.00'})</span>
               <ArrowRight size={14} />
             </button>
           </div>
@@ -455,11 +466,19 @@ export const Requests: React.FC<RequestsProps> = ({
 
   // VIEW: CHECKOUT & PAYMENT
   if (activeNav === 'checkout') {
+    const effectiveOrder =
+      activeEstimateOrder ||
+      orders.find((o) => o.status === 'APPROVED' || o.status === 'ESTIMATED') ||
+      orders[0] ||
+      SAMPLE_ORDERS[0];
+
+    const checkoutTotal = effectiveOrder.estimates?.[0]?.total || '205.00';
+
     return (
-      <div style={{ maxWidth: 760, margin: '0 auto' }}>
+      <div style={{ width: '100%', margin: 0 }}>
         <div className="page-header-row">
           <div>
-            <h1 className="page-heading">Checkout & Payment</h1>
+            <h1 className="page-heading">Checkout &amp; Payment</h1>
             <p className="page-subheading">
               Review approved medications and select your preferred payment method to begin medicine packaging.
             </p>
@@ -467,107 +486,136 @@ export const Requests: React.FC<RequestsProps> = ({
         </div>
 
         <form onSubmit={onConfirmCheckout}>
-          {/* Approved Items Summary */}
-          <div style={{ backgroundColor: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 14, padding: 18, marginBottom: 18 }}>
-            <h3 style={{ margin: '0 0 12px', fontSize: 15, fontWeight: 600 }}>Approved Medicine Order Summary</h3>
-            <div style={{ fontSize: 13, background: '#f9fbf9', padding: 12, borderRadius: 10 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0' }}>
-                <span>Approved Prescription & Pharmacy Items</span>
-                <strong>{activeEstimateOrder ? `₹${activeEstimateOrder.estimates[0]?.total}` : '₹205.00'}</strong>
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 380px', gap: 24, alignItems: 'start' }}>
+            {/* Left Column: Delivery destination, payment method, special notes */}
+            <div>
+              {/* Delivery Address Review */}
+              <div style={{ backgroundColor: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 14, padding: 20, marginBottom: 18 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                  <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--color-primary)', letterSpacing: 0.5 }}>DELIVERY DESTINATION</span>
+                  <button
+                    type="button"
+                    style={{ background: 'none', border: 'none', color: 'var(--color-primary)', fontWeight: 700, fontSize: 12.5, cursor: 'pointer' }}
+                    onClick={onOpenAddressManager}
+                  >
+                    Change Address
+                  </button>
+                </div>
+                <strong style={{ fontSize: 15 }}>
+                  {selectedAddress?.label || 'Home'}
+                  {selectedAddress?.receiverName ? ` · ${selectedAddress.receiverName}` : ''}
+                </strong>
+                <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', display: 'flex', alignItems: 'center', gap: 6, marginTop: 4 }}>
+                  <span>{selectedAddress?.line1 || '12, Gandhi Street'}, {selectedAddress?.area || 'Adyar'}, {selectedAddress?.city || 'Chennai'} {selectedAddress?.postalCode || '600020'}</span>
+                  {selectedAddress?.receiverPhone && (
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                      <Phone size={12} /> {selectedAddress.receiverPhone}
+                    </span>
+                  )}
+                </div>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0', borderTop: '1px solid var(--color-border)', marginTop: 6, paddingTop: 6 }}>
-                <span>Delivery Fee:</span>
-                <strong style={{ color: 'var(--color-primary)' }}>FREE</strong>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0', fontSize: 16, fontWeight: 600, color: 'var(--color-primary)' }}>
-                <span>Total Payable:</span>
-                <span>{activeEstimateOrder ? `₹${activeEstimateOrder.estimates[0]?.total}` : '₹205.00'}</span>
-              </div>
-            </div>
-          </div>
 
-          {/* Delivery Address Review */}
-          <div style={{ backgroundColor: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 14, padding: 18, marginBottom: 18 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-              <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--color-primary)' }}>DELIVERY DESTINATION</span>
-            </div>
-            <strong style={{ fontSize: 14 }}>
-              {selectedAddress?.label}
-              {selectedAddress?.receiverName ? ` · ${selectedAddress.receiverName}` : ''}
-            </strong>
-            <div style={{ fontSize: 12.5, color: 'var(--color-text-secondary)', display: 'flex', alignItems: 'center', gap: 6, marginTop: 2 }}>
-              <span>{selectedAddress?.line1}, {selectedAddress?.area}, {selectedAddress?.city} {selectedAddress?.postalCode}</span>
-              {selectedAddress?.receiverPhone && (
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                  <Phone size={12} /> {selectedAddress.receiverPhone}
-                </span>
-              )}
-            </div>
-          </div>
-
-          {/* Payment Method Selection */}
-          <div style={{ backgroundColor: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 14, padding: 18, marginBottom: 20 }}>
-            <h3 style={{ margin: '0 0 12px', fontSize: 15, fontWeight: 600 }}>Select Payment Method</h3>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
-              <div
-                className={`payment-card ${paymentMethod === 'COD' ? 'selected' : ''}`}
-                onClick={() => onSetPaymentMethod('COD')}
-              >
-                <input type="radio" checked={paymentMethod === 'COD'} onChange={() => onSetPaymentMethod('COD')} />
-                <div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <Package size={16} color="var(--color-primary)" />
-                    <strong>Cash on Delivery (COD)</strong>
+              {/* Payment Method Selection */}
+              <div style={{ backgroundColor: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 14, padding: 20, marginBottom: 18 }}>
+                <h3 style={{ margin: '0 0 14px', fontSize: 15, fontWeight: 600 }}>Select Payment Method</h3>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+                  <div
+                    className={`payment-card ${paymentMethod === 'COD' ? 'selected' : ''}`}
+                    onClick={() => onSetPaymentMethod('COD')}
+                  >
+                    <input type="radio" checked={paymentMethod === 'COD'} onChange={() => onSetPaymentMethod('COD')} />
+                    <div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <Package size={16} color="var(--color-primary)" />
+                        <strong>Cash on Delivery (COD)</strong>
+                      </div>
+                      <div style={{ fontSize: 11.5, color: 'var(--color-text-secondary)', marginTop: 2 }}>
+                        Pay with cash or UPI QR code at your doorstep upon medicine handover.
+                      </div>
+                    </div>
                   </div>
-                  <div style={{ fontSize: 11.5, color: 'var(--color-text-secondary)', marginTop: 2 }}>
-                    Pay with cash or UPI QR code at your doorstep upon medicine handover.
+
+                  <div
+                    className={`payment-card ${paymentMethod === 'ONLINE' ? 'selected' : ''}`}
+                    onClick={() => onSetPaymentMethod('ONLINE')}
+                  >
+                    <input type="radio" checked={paymentMethod === 'ONLINE'} onChange={() => onSetPaymentMethod('ONLINE')} />
+                    <div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <CreditCard size={16} color="var(--color-primary)" />
+                        <strong>Online Payment (UPI / Cards)</strong>
+                      </div>
+                      <div style={{ fontSize: 11.5, color: 'var(--color-text-secondary)', marginTop: 2 }}>
+                        Instant checkout via Google Pay, PhonePe, Cards or NetBanking.
+                      </div>
+                    </div>
                   </div>
                 </div>
               </div>
 
-              <div
-                className={`payment-card ${paymentMethod === 'ONLINE' ? 'selected' : ''}`}
-                onClick={() => onSetPaymentMethod('ONLINE')}
-              >
-                <input type="radio" checked={paymentMethod === 'ONLINE'} onChange={() => onSetPaymentMethod('ONLINE')} />
-                <div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <CreditCard size={16} color="var(--color-primary)" />
-                    <strong>Online Payment (UPI / Cards)</strong>
+              {/* Special Delivery Instructions */}
+              <div style={{ backgroundColor: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 14, padding: 20 }}>
+                <label className="form-label" style={{ fontWeight: 600, marginBottom: 6 }}>Delivery Instructions (Optional)</label>
+                <input
+                  className="form-input"
+                  placeholder="e.g. Leave package with front desk security / Ring bell twice…"
+                  value={checkoutNotes}
+                  onChange={(e) => onSetCheckoutNotes(e.target.value)}
+                />
+              </div>
+            </div>
+
+            {/* Right Column: Order Summary & Confirmation Box (Sticky) */}
+            <div style={{ position: 'sticky', top: 20 }}>
+              <div style={{ backgroundColor: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 14, padding: 20, boxShadow: '0 2px 8px rgba(0,0,0,0.03)' }}>
+                <h3 style={{ margin: '0 0 14px', fontSize: 15, fontWeight: 600 }}>Approved Medicine Order Summary</h3>
+                <div style={{ fontSize: 13, background: '#f9fbf9', padding: 14, borderRadius: 10, marginBottom: 18 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0' }}>
+                    <span>Approved Pharmacy Items</span>
+                    <strong>₹{checkoutTotal}</strong>
                   </div>
-                  <div style={{ fontSize: 11.5, color: 'var(--color-text-secondary)', marginTop: 2 }}>
-                    Instant checkout via Google Pay, PhonePe, Cards or NetBanking.
+                  <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderTop: '1px solid var(--color-border)', marginTop: 6, paddingTop: 6 }}>
+                    <span>Express Delivery Fee</span>
+                    <strong style={{ color: 'var(--color-primary)' }}>FREE</strong>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', fontSize: 17, fontWeight: 700, color: 'var(--color-primary)', borderTop: '2px solid var(--color-border)', marginTop: 8 }}>
+                    <span>Total Payable:</span>
+                    <span>₹{checkoutTotal}</span>
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  className="btn-primary"
+                  disabled={busy}
+                  onClick={(e) => onConfirmCheckout(e)}
+                  style={{ width: '100%', padding: '13px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, fontSize: 14.5, cursor: busy ? 'not-allowed' : 'pointer' }}
+                >
+                  <span>{busy ? 'Confirming Order…' : `Pay & Confirm Order (₹${checkoutTotal})`}</span>
+                  <ArrowRight size={15} />
+                </button>
+
+                <button
+                  type="button"
+                  className="btn-outline"
+                  onClick={() => onNavigate('requests')}
+                  style={{ width: '100%', marginTop: 10, padding: '10px', fontSize: 13 }}
+                >
+                  Cancel
+                </button>
+
+                <div style={{ marginTop: 16, paddingTop: 14, borderTop: '1px dashed #E2E8F0', display: 'flex', flexDirection: 'column', gap: 8, fontSize: 11.5, color: '#64748B' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <ShieldCheck size={14} color="#146C43" />
+                    <span>State Licensed Pharmacy Dispensing</span>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <Package size={14} color="#146C43" />
+                    <span>Tamper-Proof Medicine Safety Seal</span>
                   </div>
                 </div>
               </div>
             </div>
-          </div>
-
-          {/* Special Delivery Instructions */}
-          <div className="form-group" style={{ marginBottom: 24 }}>
-            <label className="form-label">Delivery Instructions (Optional)</label>
-            <input
-              className="form-input"
-              placeholder="e.g. Leave package with front desk security / Ring bell twice…"
-              value={checkoutNotes}
-              onChange={(e) => onSetCheckoutNotes(e.target.value)}
-            />
-          </div>
-
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <button type="button" className="btn-outline" onClick={() => onNavigate('requests')}>
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className="btn-primary"
-              disabled={busy}
-              onClick={(e) => onConfirmCheckout(e)}
-              style={{ width: 'auto', padding: '12px 32px', display: 'inline-flex', alignItems: 'center', gap: 8, cursor: busy ? 'not-allowed' : 'pointer' }}
-            >
-              <span>{busy ? 'Confirming Order…' : `Pay & Confirm Order (₹${activeEstimateOrder?.estimates?.[0]?.total || '205.00'})`}</span>
-              <ArrowRight size={14} />
-            </button>
           </div>
         </form>
       </div>

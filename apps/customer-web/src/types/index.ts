@@ -114,9 +114,11 @@ export type CartItem = { medicine: Medicine; quantity: number };
 export type NavItem =
   | 'dashboard'
   | 'pharmacies'
+  | 'pharmacy-detail'
   | 'medicines'
   | 'upload-rx'
   | 'requests'
+  | 'request-detail'
   | 'orders'
   | 'addresses'
   | 'payments'
@@ -125,6 +127,9 @@ export type NavItem =
   | 'profile'
   | 'estimate-review'
   | 'request-review'
+  | 'cart'
   | 'checkout'
-  | 'order-tracking';
+  | 'order-tracking'
+  | 'login'
+  | 'register';
 

@@ -31,7 +31,7 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
   onNavigate,
 }) => {
   return (
-    <div style={{ maxWidth: 720, margin: '0 auto' }}>
+    <div style={{ width: '100%', margin: 0 }}>
       <div className="page-header-row">
         <div>
           <h1 className="page-heading">Upload Doctor's Prescription</h1>
