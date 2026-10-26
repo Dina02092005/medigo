@@ -66,6 +66,7 @@ import {
   Navigation,
   Trash2,
   Camera,
+  Mail,
 } from './components/Icons';
 
 const mascotLogo = require('../assets/medigo-mascot.png');
@@ -142,13 +143,18 @@ export type Estimate = {
 export type DeliveryLocation = { latitude: number; longitude: number; recordedAt: string };
 export type DeliveryPartner = { id: string; name: string; phone: string; vehicle?: string };
 export type DeliveryAssignment = { partner: DeliveryPartner; locations?: DeliveryLocation[]; status?: string };
-export type OrderItem = { id?: string; description: string; quantity: number; availability?: string };
+export type OrderItem = { id?: string; description: string; quantity: number; prescribedQuantity?: number; availability?: string };
 
 export type Order = {
   id: string;
   publicId: string;
   status: string;
   createdAt: string;
+  prescriptionIssueDate?: string;
+  prescriptionExpiryDate?: string;
+  issueDateUnconfirmed?: boolean;
+  prescriptionVerificationStatus?: string;
+  rejectionReason?: string;
   customerNotes?: string;
   paymentMethod?: string;
   paymentStatus?: string;
@@ -164,6 +170,70 @@ export type Order = {
   clarificationRequired?: boolean;
   clarificationReason?: string;
 };
+
+export function formatRequiredStatus(
+  status: string,
+  verificationStatus?: string | null,
+  paymentStatus?: string | null
+): { label: string; tone: 'blue' | 'amber' | 'emerald' | 'rose' | 'gray' | 'purple' } {
+  if (status === 'REJECTED' || verificationStatus === 'REJECTED') {
+    return { label: 'Rejected', tone: 'rose' };
+  }
+  if (status === 'EXPIRED') {
+    return { label: 'Expired', tone: 'rose' };
+  }
+  if (verificationStatus === 'VERIFICATION_REQUIRED' || status === 'NEEDS_DETAILS') {
+    return { label: 'Verification Required', tone: 'amber' };
+  }
+  if (status === 'NEW') {
+    return { label: 'Prescription Uploaded', tone: 'blue' };
+  }
+  if (status === 'ASSIGNED') {
+    return { label: 'Awaiting Pharmacy Review', tone: 'amber' };
+  }
+  if (status === 'REVIEWING') {
+    return { label: 'Pharmacy Reviewing', tone: 'blue' };
+  }
+  if (status === 'ESTIMATED') {
+    return { label: 'Estimate Ready', tone: 'emerald' };
+  }
+  if (status === 'AWAITING_CONFIRMATION') {
+    return { label: 'Awaiting Customer Confirmation', tone: 'amber' };
+  }
+  if (status === 'APPROVED') {
+    if (paymentStatus === 'PAID') {
+      return { label: 'Paid', tone: 'emerald' };
+    }
+    return { label: 'Payment Pending', tone: 'purple' };
+  }
+  if (status === 'PAID') {
+    return { label: 'Paid', tone: 'emerald' };
+  }
+  if (status === 'PREPARING' || status === 'READY') {
+    return { label: 'Confirmed', tone: 'emerald' };
+  }
+  if (status === 'IN_DELIVERY' || status === 'DELIVERED') {
+    return { label: status === 'DELIVERED' ? 'Delivered' : 'In Delivery', tone: 'emerald' };
+  }
+  return { label: status.replaceAll('_', ' '), tone: 'gray' };
+}
+
+export function calculatePrescriptionExpiry(issueDateStr: string): string {
+  if (!issueDateStr) return '';
+  const d = new Date(issueDateStr);
+  if (isNaN(d.getTime())) return '';
+  d.setMonth(d.getMonth() + 3);
+  return d.toISOString().split('T')[0];
+}
+
+export function isPrescriptionExpiredDate(issueDateStr: string): boolean {
+  if (!issueDateStr) return false;
+  const d = new Date(issueDateStr);
+  if (isNaN(d.getTime())) return false;
+  d.setMonth(d.getMonth() + 3);
+  d.setHours(23, 59, 59, 999);
+  return new Date().getTime() > d.getTime();
+}
 
 export type CustomerNotification = {
   id: string;
@@ -195,7 +265,7 @@ export type NavItem =
 
 export type User = { id: string; role: string; email: string; name?: string; phone?: string };
 export type Upload = { uri: string; name: string; mimeType: string; size?: number };
-export type SelectedMedicineItem = { medicine: Medicine; quantity: number };
+export type SelectedMedicineItem = { medicine: Medicine; quantity: number; prescribedQuantity?: number };
 
 export const CATEGORIES = [
   'All',
@@ -348,6 +418,9 @@ export const SAMPLE_ORDERS: Order[] = [
     publicId: 'MG-DEMO004',
     status: 'ESTIMATED',
     createdAt: '2026-10-22T22:13:00.000Z',
+    prescriptionIssueDate: '2026-10-15',
+    prescriptionExpiryDate: '2027-01-15',
+    prescriptionVerificationStatus: 'VERIFIED',
     customerNotes: 'Please verify antibiotic dosage with doctor slip.',
     isSample: true,
     pharmacyAssignments: [{ pharmacy: SAMPLE_PHARMACIES[0] }],
@@ -766,13 +839,17 @@ async function api<T>(path: string, token: string, options: RequestInit = {}): P
   if (token) headers.set('authorization', `Bearer ${token}`);
   if (!(options.body instanceof FormData)) headers.set('content-type', 'application/json');
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 3500);
+  const timeoutMs = path.includes('/auth/') ? 30000 : 15000;
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   let response: Response;
   try {
     response = await fetch(`${apiBase}${path}`, { ...options, headers, signal: controller.signal });
     clearTimeout(timer);
-  } catch (err) {
+  } catch (err: any) {
     clearTimeout(timer);
+    if (err?.name === 'AbortError' || String(err?.message || '').toLowerCase().includes('abort')) {
+      throw new Error('Connection timed out while sending request. Please check your network or try again.');
+    }
     throw err;
   }
   const body = await response.json().catch(() => ({}));
@@ -852,6 +929,9 @@ export default function App() {
   const [prescriptionFile, setPrescriptionFile] = useState<Upload | null>(null);
   const [prescriptionNotes, setPrescriptionNotes] = useState('');
   const [prescriptionError, setPrescriptionError] = useState('');
+  const [prescriptionIssueDate, setPrescriptionIssueDate] = useState('');
+  const [isIssueDateUnconfirmed, setIsIssueDateUnconfirmed] = useState(false);
+  const [prescriptionPreviewModal, setPrescriptionPreviewModal] = useState(false);
 
   // Active Flow Objects (Full-Page Workflow State matching web)
   const [activeEstimateOrder, setActiveEstimateOrder] = useState<Order | null>(SAMPLE_ORDERS[2]);
@@ -929,9 +1009,6 @@ export default function App() {
         void loadData(saved);
       }
     });
-    void safeStorage.getItem('medigo_customer_avatar').then((savedAvatar) => {
-      if (savedAvatar) setAvatarUrl(savedAvatar);
-    });
   }, []);
 
   async function loadData(authToken = token) {
@@ -944,10 +1021,24 @@ export default function App() {
         api<Pharmacy[]>('/pharmacies', authToken).catch(() => []),
         api<Address[]>('/customer/addresses', authToken).catch(() => []),
         api<{ data: CustomerNotification[]; unreadCount: number }>('/customer/notifications', authToken).catch(() => ({ data: [], unreadCount: 0 })),
-        api<{ customer: { id: string; name: string; phone: string; email?: string }; email?: string }>('/customer/profile', authToken).catch(() => null),
+        api<{ customer: { id: string; name: string; phone: string; email?: string; avatarUrl?: string | null }; id?: string; userId?: string; email?: string; avatarUrl?: string | null }>('/customer/profile', authToken).catch(() => null),
       ]);
 
       if (profileRes) {
+        const currentUid = profileRes.userId || profileRes.id || profileRes.customer?.id || user.id;
+        if (currentUid) {
+          setUser((prev) => ({ ...prev, id: currentUid }));
+        }
+        const photo = profileRes.avatarUrl || profileRes.customer?.avatarUrl || '';
+        setAvatarUrl(photo);
+        if (currentUid) {
+          if (photo) {
+            void safeStorage.setItem(`medigo_customer_avatar_${currentUid}`, photo);
+          } else {
+            void safeStorage.deleteItem(`medigo_customer_avatar_${currentUid}`);
+          }
+        }
+        void safeStorage.deleteItem('medigo_customer_avatar');
         if (profileRes.customer?.name) setName(profileRes.customer.name);
         if (profileRes.customer?.phone) setPhone(profileRes.customer.phone);
         const actualEmail = profileRes.email || profileRes.customer?.email;
@@ -1011,14 +1102,26 @@ export default function App() {
 
   // Authentication Handlers
   async function handleLoginSuccess(newToken: string, sessionUser: User, isNewAccount?: boolean) {
+    // Clear previous user's cached profile and avatar data first
+    setName('');
+    setPhone('');
+    setEmail('');
+    setAvatarUrl('');
+
     await safeStorage.setItem('medigo-token', newToken);
     setToken(newToken);
     setUser(sessionUser);
     if (sessionUser.name) setName(sessionUser.name);
     if (sessionUser.phone) setPhone(sessionUser.phone);
     if (sessionUser.email) setEmail(sessionUser.email);
-    await loadData(newToken);
+
     if (isNewAccount) {
+      // New account: MUST show blank/default avatar and wipe prior cache
+      setAvatarUrl('');
+      if (sessionUser.id) {
+        await safeStorage.deleteItem(`medigo_customer_avatar_${sessionUser.id}`);
+      }
+      await safeStorage.deleteItem('medigo_customer_avatar');
       const accName = sessionUser.name || name || 'Patient';
       const accPhone = sessionUser.phone || phone || '';
       setName(accName);
@@ -1039,16 +1142,26 @@ export default function App() {
       setActiveTrackingOrder(null);
       setShowAddressOnboarding(true);
       setSuccessNotice('Account created successfully! Please set your delivery address.');
+    } else {
+      // Existing user: check cached avatar for this user ID or from sessionUser
+      const cached = sessionUser.id ? await safeStorage.getItem(`medigo_customer_avatar_${sessionUser.id}`) : '';
+      const initialPhoto = (sessionUser as any).avatarUrl || cached || '';
+      setAvatarUrl(initialPhoto);
+      await loadData(newToken);
     }
   }
 
   async function handleSignOut() {
     await safeStorage.deleteItem('medigo-token');
+    await safeStorage.deleteItem('medigo_customer_avatar');
     setToken('');
     setUser({ id: '', role: '', email: '' });
     setName('');
     setPhone('');
     setEmail('');
+    setAvatarUrl('');
+    setOrders([]);
+    setNotifications([]);
     setLogoutConfirmModal(false);
     setMobileDrawerOpen(false);
     setActiveNav('dashboard');
@@ -1072,6 +1185,17 @@ export default function App() {
     return medicineCart.find((i) => i.medicine.id === medId)?.quantity || 0;
   }
 
+  function updateCartPrescribedQuantity(medId: string, delta: number) {
+    setMedicineCart((prev) =>
+      prev.map((i) => {
+        if (i.medicine.id !== medId) return i;
+        const current = i.prescribedQuantity ?? i.quantity;
+        const next = Math.max(1, current + delta);
+        return { ...i, prescribedQuantity: next };
+      })
+    );
+  }
+
   const cartTotalAmount = medicineCart.reduce((sum, item) => {
     const p = typeof item.medicine.price === 'number' ? item.medicine.price : Number(item.medicine.price || 0);
     return sum + p * item.quantity;
@@ -1081,10 +1205,10 @@ export default function App() {
   async function handlePrescriptionPick() {
     try {
       const result = await DocumentPicker.getDocumentAsync({
-        type: ['application/pdf', 'image/jpeg', 'image/png'],
+        type: ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'],
         copyToCacheDirectory: true,
       });
-      if (!result.canceled && result.assets[0]) {
+      if (!result.canceled && result.assets && result.assets[0]) {
         const file = result.assets[0];
         setPrescriptionError('');
         if (file.size && file.size > 10 * 1024 * 1024) {
@@ -1094,9 +1218,13 @@ export default function App() {
         setPrescriptionFile({
           uri: file.uri,
           name: file.name,
-          mimeType: file.mimeType || 'application/octet-stream',
+          mimeType: file.mimeType || (file.name.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'application/octet-stream'),
           size: file.size,
-        });
+          file: (file as any).file,
+        } as any);
+        if (!prescriptionIssueDate) {
+          setPrescriptionIssueDate(new Date().toISOString().split('T')[0]);
+        }
         setSuccessNotice(`Attached prescription: "${file.name}"`);
       }
     } catch {
@@ -1107,6 +1235,8 @@ export default function App() {
   function removePrescription() {
     setPrescriptionFile(null);
     setPrescriptionError('');
+    setPrescriptionIssueDate('');
+    setIsIssueDateUnconfirmed(false);
   }
 
   // Request Submission
@@ -1122,6 +1252,20 @@ export default function App() {
       return;
     }
 
+    if (prescriptionFile) {
+      if (!prescriptionIssueDate) {
+        setErrorNotice('Prescription issue date is required. Please enter the date printed or written on your prescription.');
+        Alert.alert('Issue Date Required', 'Prescription issue date is required. Please enter the date printed or written on your prescription.');
+        return;
+      }
+      if (isPrescriptionExpiredDate(prescriptionIssueDate)) {
+        const expiredMsg = 'This prescription has expired. Prescriptions older than 3 months cannot be uploaded. Please upload a valid prescription.';
+        setErrorNotice(expiredMsg);
+        Alert.alert('Prescription Expired', expiredMsg);
+        return;
+      }
+    }
+
     setBusy(true);
     setErrorNotice('');
     try {
@@ -1129,6 +1273,7 @@ export default function App() {
         medicineId: i.medicine.id,
         description: `${i.medicine.name} ${i.medicine.strength}`,
         quantity: i.quantity,
+        prescribedQuantity: i.prescribedQuantity ?? i.quantity,
       }));
 
       const body = new FormData();
@@ -1142,11 +1287,28 @@ export default function App() {
       body.append('items', JSON.stringify(itemsPayload));
       if (prescriptionNotes.trim()) body.append('notes', prescriptionNotes.trim());
       if (prescriptionFile) {
-        body.append('prescription', {
-          uri: prescriptionFile.uri,
-          name: prescriptionFile.name,
-          type: prescriptionFile.mimeType,
-        } as any);
+        if (Platform.OS === 'web' && (prescriptionFile as any).file instanceof File) {
+          body.append('prescription', (prescriptionFile as any).file);
+        } else if (Platform.OS === 'web' && prescriptionFile.uri) {
+          try {
+            const blob = await fetch(prescriptionFile.uri).then((r) => r.blob());
+            body.append('prescription', blob, prescriptionFile.name);
+          } catch {
+            body.append('prescription', {
+              uri: prescriptionFile.uri,
+              name: prescriptionFile.name,
+              type: prescriptionFile.mimeType,
+            } as any);
+          }
+        } else {
+          body.append('prescription', {
+            uri: prescriptionFile.uri,
+            name: prescriptionFile.name,
+            type: prescriptionFile.mimeType,
+          } as any);
+        }
+        body.append('prescriptionIssueDate', prescriptionIssueDate || new Date().toISOString().split('T')[0]);
+        body.append('isIssueDateUnconfirmed', String(isIssueDateUnconfirmed));
       }
 
       let createdOrder: Order;
@@ -1154,36 +1316,25 @@ export default function App() {
         createdOrder = {
           id: `req-${Date.now()}`,
           publicId: `REQ-2026-${Math.floor(100 + Math.random() * 900)}`,
-          status: 'REVIEWING',
+          status: isIssueDateUnconfirmed ? 'NEEDS_DETAILS' : 'ASSIGNED',
           createdAt: new Date().toISOString(),
+          prescriptionIssueDate: prescriptionIssueDate || undefined,
+          prescriptionExpiryDate: prescriptionIssueDate ? calculatePrescriptionExpiry(prescriptionIssueDate) : undefined,
+          issueDateUnconfirmed: isIssueDateUnconfirmed,
+          prescriptionVerificationStatus: isIssueDateUnconfirmed ? 'VERIFICATION_REQUIRED' : 'PENDING',
           customerNotes: prescriptionNotes,
           pharmacyAssignments: [{ pharmacy: selectedPharmacy }],
           address: activeAddress,
-          items: itemsPayload.map((it, idx) => ({ id: `it-${idx}`, description: it.description, quantity: it.quantity })),
+          items: itemsPayload.length > 0
+            ? itemsPayload.map((it, idx) => ({ id: `it-${idx}`, description: it.description, quantity: it.quantity, prescribedQuantity: it.prescribedQuantity }))
+            : [{ id: 'it-0', description: 'Prescription attached - awaiting pharmacist review', quantity: 1, prescribedQuantity: 1 }],
           files: prescriptionFile
             ? [{ id: 'f-new', originalName: prescriptionFile.name, mimeType: prescriptionFile.mimeType, size: prescriptionFile.size || 204800, createdAt: new Date().toISOString() }]
             : [],
           estimates: [],
         };
       } else {
-        try {
-          createdOrder = await api<Order>('/customer/orders', token, { method: 'POST', body });
-        } catch {
-          createdOrder = {
-            id: `req-${Date.now()}`,
-            publicId: `REQ-2026-${Math.floor(100 + Math.random() * 900)}`,
-            status: 'REVIEWING',
-            createdAt: new Date().toISOString(),
-            customerNotes: prescriptionNotes,
-            pharmacyAssignments: [{ pharmacy: selectedPharmacy }],
-            address: activeAddress,
-            items: itemsPayload.map((it, idx) => ({ id: `it-${idx}`, description: it.description, quantity: it.quantity })),
-            files: prescriptionFile
-              ? [{ id: 'f-new', originalName: prescriptionFile.name, mimeType: prescriptionFile.mimeType, size: prescriptionFile.size || 204800, createdAt: new Date().toISOString() }]
-              : [],
-            estimates: [],
-          };
-        }
+        createdOrder = await api<Order>('/customer/orders', token, { method: 'POST', body });
       }
 
       setOrders((prev) => [createdOrder, ...prev]);
@@ -1204,6 +1355,21 @@ export default function App() {
 
   // Estimate Decision
   async function decideEstimate(orderId: string, estimateId: string, decision: 'APPROVED' | 'CANCELLED') {
+    const targetOrder = orders.find((o) => o.id === orderId) || activeEstimateOrder;
+    if (decision === 'APPROVED') {
+      if (targetOrder?.prescriptionVerificationStatus === 'REJECTED' || targetOrder?.status === 'REJECTED') {
+        const reason = targetOrder?.rejectionReason || 'Uploaded prescription was rejected by pharmacy.';
+        setErrorNotice(`Prescription was rejected: ${reason}. Cannot approve estimate.`);
+        Alert.alert('Prescription Rejected', `Prescription was rejected by pharmacy: ${reason}. Cannot approve estimate.`);
+        return;
+      }
+      if (targetOrder?.prescriptionVerificationStatus === 'VERIFICATION_REQUIRED' || targetOrder?.status === 'NEEDS_DETAILS') {
+        setErrorNotice('Prescription requires pharmacy verification before estimate can be accepted.');
+        Alert.alert('Verification Required', 'Prescription requires pharmacy verification before estimate can be accepted.');
+        return;
+      }
+    }
+
     setBusy(true);
     setErrorNotice('');
     try {
@@ -1251,6 +1417,19 @@ export default function App() {
   // Checkout and Order Confirmation
   async function handleConfirmCheckout() {
     const orderToCheckout = activeCheckoutOrder || activeEstimateOrder || orders[0] || SAMPLE_ORDERS[2];
+
+    if (orderToCheckout.prescriptionVerificationStatus === 'REJECTED' || orderToCheckout.status === 'REJECTED') {
+      const reason = orderToCheckout.rejectionReason || 'Prescription rejected by pharmacy staff as an ordinary paper or invalid document.';
+      setErrorNotice(`Payment Blocked: ${reason}`);
+      Alert.alert('Payment Blocked', `This prescription was rejected by the pharmacy. Reason: ${reason}`);
+      return;
+    }
+    if (orderToCheckout.prescriptionVerificationStatus === 'VERIFICATION_REQUIRED' || orderToCheckout.status === 'NEEDS_DETAILS') {
+      setErrorNotice('Payment Blocked: Prescription requires pharmacy verification. Payment cannot proceed until verified.');
+      Alert.alert('Payment Blocked', 'Prescription requires pharmacy verification. Payment cannot proceed until verified.');
+      return;
+    }
+
     setBusy(true);
     setErrorNotice('');
     try {
@@ -1515,6 +1694,27 @@ export default function App() {
     }
   }
 
+  async function handleSaveProfileChanges() {
+    setBusy(true);
+    try {
+      if (token) {
+        await api('/customer/profile', token, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            name: name.trim(),
+            phone: phone.trim(),
+            avatarUrl: avatarUrl || '',
+          }),
+        });
+      }
+      setSuccessNotice('Profile details updated.');
+    } catch (cause: any) {
+      setErrorNotice(cause instanceof Error ? cause.message : 'Could not update profile changes.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function handlePickAvatarFromDevice() {
     try {
       const result = await DocumentPicker.getDocumentAsync({
@@ -1523,8 +1723,7 @@ export default function App() {
       });
       if (!result.canceled && result.assets?.[0]?.uri) {
         const newUri = result.assets[0].uri;
-        setAvatarUrl(newUri);
-        await safeStorage.setItem('medigo_customer_avatar', newUri);
+        await applyUserAvatar(newUri);
         setAvatarPickerModal(false);
         setSuccessNotice('Profile photo updated.');
       }
@@ -1533,16 +1732,35 @@ export default function App() {
     }
   }
 
+  async function applyUserAvatar(newUri: string) {
+    setAvatarUrl(newUri);
+    const uid = user.id;
+    if (uid) {
+      if (newUri) {
+        await safeStorage.setItem(`medigo_customer_avatar_${uid}`, newUri);
+      } else {
+        await safeStorage.deleteItem(`medigo_customer_avatar_${uid}`);
+      }
+    }
+    await safeStorage.deleteItem('medigo_customer_avatar');
+    if (token) {
+      try {
+        await api('/customer/profile', token, {
+          method: 'PATCH',
+          body: JSON.stringify({ avatarUrl: newUri || '' }),
+        });
+      } catch {}
+    }
+  }
+
   async function handleSelectAvatarPreset(uri: string) {
-    setAvatarUrl(uri);
-    await safeStorage.setItem('medigo_customer_avatar', uri);
+    await applyUserAvatar(uri);
     setAvatarPickerModal(false);
     setSuccessNotice('Profile photo updated.');
   }
 
   async function handleRemoveAvatar() {
-    setAvatarUrl('');
-    await safeStorage.deleteItem('medigo_customer_avatar');
+    await applyUserAvatar('');
     setAvatarPickerModal(false);
     setSuccessNotice('Profile photo reset to initial.');
   }
@@ -1994,9 +2212,14 @@ export default function App() {
                   <View key={ord.id} style={styles.recentOrderItem}>
                     <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                       <Text style={styles.recentOrderPublicId}>{ord.publicId}</Text>
-                      <View style={styles.statusBadge}>
-                        <Text style={styles.statusBadgeText}>{ord.status.replaceAll('_', ' ')}</Text>
-                      </View>
+                      {(() => {
+                        const statusInfo = formatRequiredStatus(ord.status, ord.prescriptionVerificationStatus, ord.paymentStatus);
+                        return (
+                          <View style={styles.statusBadge}>
+                            <Text style={styles.statusBadgeText}>{statusInfo.label.toUpperCase()}</Text>
+                          </View>
+                        );
+                      })()}
                     </View>
                     <Text style={styles.recentOrderSub}>
                       {ord.pharmacyAssignments?.[0]?.pharmacy?.name} · {formatOrderedDate(ord.createdAt)}
@@ -2369,11 +2592,38 @@ export default function App() {
               </Text>
             </View>
 
-            {/* Explanatory Notice */}
+            {/* Target Pharmacy Summary Card */}
+            <View style={styles.whiteCard}>
+              <View style={styles.cardHeaderRow}>
+                <Text style={styles.reviewSectionTag}>TARGET PHARMACY</Text>
+                <Pressable onPress={() => setActiveNav('pharmacies')}>
+                  <Text style={styles.linkText}>Change Pharmacy</Text>
+                </Pressable>
+              </View>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                <View style={styles.pharmacyIconBoxSelected}>
+                  <Building2 size={20} color="#146C43" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.pharmacyTitleName}>{selectedPharmacy.name}</Text>
+                  <Text style={styles.metaLineText}>{selectedPharmacy.area}, Chennai · Verified State Licensed Partner</Text>
+                </View>
+              </View>
+            </View>
+
+            {/* Regulatory Acceptance Notice - Requirement 2 */}
+            <View style={[styles.prescriptionNoticeBox, { backgroundColor: '#FEF3C7', borderColor: '#F59E0B' }]}>
+              <AlertTriangle size={18} color="#B45309" />
+              <Text style={[styles.prescriptionNoticeText, { color: '#92400E', fontWeight: '600' }]}>
+                Please upload a valid medical prescription issued by a qualified healthcare professional. Ordinary handwritten papers, personal notes, and unrelated documents are not accepted.
+              </Text>
+            </View>
+
+            {/* Verification Notice */}
             <View style={styles.prescriptionNoticeBox}>
               <ShieldCheck size={18} color="#166534" />
               <Text style={styles.prescriptionNoticeText}>
-                <Text style={{ fontWeight: '800' }}>Prescription Requirements:</Text> According to Indian Drugs and Cosmetics Act regulations, Schedule H and X medications require a valid registered medical practitioner prescription. The pharmacist will inspect batch strength and dosage before sending a binding price estimate.
+                <Text style={{ fontWeight: '800' }}>Manual Pharmacist Verification:</Text> No automated AI or OCR extracts details. The original document is transmitted directly to your selected pharmacy for manual verification of medicines, strengths, and statutory compliance.
               </Text>
             </View>
 
@@ -2404,15 +2654,141 @@ export default function App() {
                   <View style={{ flex: 1 }}>
                     <Text style={styles.attachmentFileName} numberOfLines={1}>{prescriptionFile.name}</Text>
                     <Text style={styles.attachmentFileSize}>
-                      {((prescriptionFile.size || 0) / 1024).toFixed(1)} KB · Ready for Pharmacist
+                      {((prescriptionFile.size || 0) / 1024).toFixed(1)} KB · Ready for Manual Pharmacist Review
                     </Text>
                   </View>
                 </View>
-                <Pressable onPress={removePrescription}>
-                  <Text style={styles.removeFileLink}>Remove</Text>
-                </Pressable>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                  <Pressable onPress={() => setPrescriptionPreviewModal(true)}>
+                    <Text style={{ color: '#146C43', fontWeight: '800', fontSize: 13 }}>Preview</Text>
+                  </Pressable>
+                  <Pressable onPress={handlePrescriptionPick}>
+                    <Text style={{ color: '#146C43', fontWeight: '800', fontSize: 13 }}>Replace</Text>
+                  </Pressable>
+                  <Pressable onPress={removePrescription}>
+                    <Text style={styles.removeFileLink}>Remove</Text>
+                  </Pressable>
+                </View>
               </View>
             )}
+
+            {/* Prescription Issue Date & 3-Month Expiry Section - Requirement 1 */}
+            <View style={styles.whiteCard}>
+              <Text style={{ fontSize: 14, fontWeight: '800', color: '#202824', marginBottom: 2 }}>
+                Prescription Issue Date (Written by Doctor) *
+              </Text>
+              <Text style={{ fontSize: 11.5, color: '#66716B', marginBottom: 8 }}>
+                Medigo requires the issue date from your doctor's slip. Prescriptions older than 3 months cannot be uploaded.
+              </Text>
+
+              <TextInput
+                style={styles.textInput}
+                placeholder="YYYY-MM-DD (e.g. 2026-10-15)"
+                placeholderTextColor="#8F9A94"
+                value={prescriptionIssueDate}
+                onChangeText={(val) => {
+                  setPrescriptionIssueDate(val.trim());
+                  setPrescriptionError('');
+                }}
+              />
+
+              {/* Quick Preset Buttons for convenient entry */}
+              <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
+                {[
+                  { label: 'Today', date: new Date().toISOString().split('T')[0] },
+                  {
+                    label: '1 Month Ago',
+                    date: (() => {
+                      const d = new Date();
+                      d.setMonth(d.getMonth() - 1);
+                      return d.toISOString().split('T')[0];
+                    })(),
+                  },
+                  {
+                    label: '2 Months Ago',
+                    date: (() => {
+                      const d = new Date();
+                      d.setMonth(d.getMonth() - 2);
+                      return d.toISOString().split('T')[0];
+                    })(),
+                  },
+                ].map((preset) => (
+                  <Pressable
+                    key={preset.label}
+                    style={{
+                      paddingVertical: 5,
+                      paddingHorizontal: 10,
+                      backgroundColor: '#F3F4F6',
+                      borderRadius: 6,
+                      borderWidth: 1,
+                      borderColor: '#E5E7EB',
+                    }}
+                    onPress={() => {
+                      setPrescriptionIssueDate(preset.date);
+                      setPrescriptionError('');
+                    }}
+                  >
+                    <Text style={{ fontSize: 11, fontWeight: '600', color: '#374151' }}>{preset.label}</Text>
+                  </Pressable>
+                ))}
+              </View>
+
+              {/* Clearly show Issue Date and 3-Month Expiry Date */}
+              {prescriptionIssueDate ? (
+                <View style={{ marginTop: 12, padding: 10, backgroundColor: '#F0FDF4', borderRadius: 8, borderWidth: 1, borderColor: '#BBF7D0' }}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 }}>
+                    <Text style={{ fontSize: 12, color: '#166534', fontWeight: '600' }}>Prescription Issue Date:</Text>
+                    <Text style={{ fontSize: 12, color: '#166534', fontWeight: '800' }}>{prescriptionIssueDate}</Text>
+                  </View>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                    <Text style={{ fontSize: 12, color: '#166534', fontWeight: '600' }}>Valid Until (3-Month Expiry):</Text>
+                    <Text style={{ fontSize: 12, color: '#166534', fontWeight: '800' }}>
+                      {calculatePrescriptionExpiry(prescriptionIssueDate)}
+                    </Text>
+                  </View>
+                </View>
+              ) : null}
+
+              {/* 3-Month Expiry Blocking Error - Exact Required Message */}
+              {prescriptionIssueDate && isPrescriptionExpiredDate(prescriptionIssueDate) ? (
+                <View style={[styles.errorNotice, { marginTop: 10, backgroundColor: '#FEF2F2', borderColor: '#FCA5A5' }]}>
+                  <AlertTriangle size={16} color="#DC2626" />
+                  <Text style={[styles.errorNoticeText, { color: '#B91C1C', flex: 1, fontWeight: '700' }]}>
+                    This prescription has expired. Prescriptions older than 3 months cannot be uploaded. Please upload a valid prescription.
+                  </Text>
+                </View>
+              ) : null}
+
+              {/* Missing or Unclear Issue Date Checkbox */}
+              <Pressable
+                style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginTop: 12 }}
+                onPress={() => setIsIssueDateUnconfirmed(!isIssueDateUnconfirmed)}
+              >
+                <View
+                  style={{
+                    width: 18,
+                    height: 18,
+                    borderRadius: 4,
+                    borderWidth: 1.5,
+                    borderColor: isIssueDateUnconfirmed ? '#146C43' : '#9CA3AF',
+                    backgroundColor: isIssueDateUnconfirmed ? '#146C43' : '#FFFFFF',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    marginTop: 2,
+                  }}
+                >
+                  {isIssueDateUnconfirmed && <Check size={12} color="#FFFFFF" />}
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontSize: 13, fontWeight: '700', color: '#1F2937' }}>
+                    Issue date is unclear or missing on document
+                  </Text>
+                  <Text style={{ fontSize: 11.5, color: '#6B7280', marginTop: 2 }}>
+                    If checked, your estimated date is recorded and flagged for pharmacy staff verification prior to estimate generation.
+                  </Text>
+                </View>
+              </Pressable>
+            </View>
 
             {/* Special Dispensing Notes */}
             <View style={{ gap: 6 }}>
@@ -2433,9 +2809,22 @@ export default function App() {
                 <Text style={styles.btnSecondaryText}>Cancel</Text>
               </Pressable>
               <Pressable
-                style={[styles.btnPrimarySolid, { flex: 2 }, !prescriptionFile && { opacity: 0.6 }]}
-                disabled={!prescriptionFile}
-                onPress={() => setActiveNav('request-review')}
+                style={[
+                  styles.btnPrimarySolid,
+                  { flex: 2 },
+                  (!prescriptionFile || !prescriptionIssueDate || isPrescriptionExpiredDate(prescriptionIssueDate)) && { opacity: 0.5 },
+                ]}
+                disabled={!prescriptionFile || !prescriptionIssueDate || isPrescriptionExpiredDate(prescriptionIssueDate)}
+                onPress={() => {
+                  if (isPrescriptionExpiredDate(prescriptionIssueDate)) {
+                    Alert.alert(
+                      'Prescription Expired',
+                      'This prescription has expired. Prescriptions older than 3 months cannot be uploaded. Please upload a valid prescription.'
+                    );
+                    return;
+                  }
+                  setActiveNav('request-review');
+                }}
               >
                 <Text style={styles.btnPrimarySolidText}>Proceed to Review →</Text>
               </Pressable>
@@ -2489,37 +2878,78 @@ export default function App() {
               <Text style={styles.metaLineText}>Phone: {(selectedAddress || savedAddresses[0] || DEFAULT_ADDRESSES[0])?.receiverPhone || phone || '9876543210'}</Text>
             </View>
 
-            {/* Requested Medications List */}
+            {/* Requested Medications List - Requirement 5 Prescribed vs Requested */}
             <View style={styles.whiteCard}>
               <View style={styles.cardHeaderRow}>
-                <Text style={styles.cardHeaderTitle}>Requested Medications</Text>
+                <Text style={styles.cardHeaderTitle}>Requested Medications & Quantities</Text>
                 <Pressable onPress={() => setActiveNav('medicines')}>
                   <Text style={styles.linkText}>+ Add More</Text>
                 </Pressable>
               </View>
 
               {medicineCart.length > 0 ? (
-                <View style={{ gap: 10 }}>
-                  {medicineCart.map((item) => (
-                    <View key={item.medicine.id} style={styles.requestReviewItemRow}>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.requestReviewItemName}>{item.medicine.name} ({item.medicine.strength})</Text>
-                        <Text style={styles.requestReviewItemSub}>{item.medicine.dosageForm}</Text>
+                <View style={{ gap: 12 }}>
+                  {medicineCart.map((item) => {
+                    const prescribed = item.prescribedQuantity ?? item.quantity;
+                    const isPartial = item.quantity < prescribed;
+
+                    return (
+                      <View key={item.medicine.id} style={[styles.requestReviewItemRow, { flexDirection: 'column', alignItems: 'stretch' }]}>
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                          <View style={{ flex: 1 }}>
+                            <Text style={styles.requestReviewItemName}>{item.medicine.name} ({item.medicine.strength})</Text>
+                            <Text style={styles.requestReviewItemSub}>{item.medicine.dosageForm} · {item.medicine.packSize || 'Pack'}</Text>
+                          </View>
+                          <Pressable onPress={() => updateCartQuantity(item.medicine, -item.quantity)}>
+                            <X size={16} color="#C53030" />
+                          </Pressable>
+                        </View>
+
+                        {/* Prescribed vs Requested Steppers */}
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8, paddingVertical: 6, paddingHorizontal: 10, backgroundColor: '#F9FAFB', borderRadius: 8 }}>
+                          <View>
+                            <Text style={{ fontSize: 11, color: '#6B7280' }}>Prescribed Qty:</Text>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 }}>
+                              <Pressable
+                                style={{ width: 22, height: 22, borderRadius: 4, backgroundColor: '#E5E7EB', alignItems: 'center', justifyContent: 'center' }}
+                                onPress={() => updateCartPrescribedQuantity(item.medicine.id, -1)}
+                              >
+                                <Text style={{ fontSize: 12, fontWeight: '700' }}>–</Text>
+                              </Pressable>
+                              <Text style={{ fontSize: 13, fontWeight: '800', color: '#1F2937' }}>{prescribed}</Text>
+                              <Pressable
+                                style={{ width: 22, height: 22, borderRadius: 4, backgroundColor: '#E5E7EB', alignItems: 'center', justifyContent: 'center' }}
+                                onPress={() => updateCartPrescribedQuantity(item.medicine.id, 1)}
+                              >
+                                <Text style={{ fontSize: 12, fontWeight: '700' }}>+</Text>
+                              </Pressable>
+                            </View>
+                          </View>
+
+                          <View>
+                            <Text style={{ fontSize: 11, color: '#6B7280', textAlign: 'right' }}>Requested Qty:</Text>
+                            <View style={[styles.qtyStepper, { marginTop: 2 }]}>
+                              <Pressable style={styles.qtyStepperBtn} onPress={() => updateCartQuantity(item.medicine, -1)}>
+                                <Text style={styles.qtyStepperBtnText}>–</Text>
+                              </Pressable>
+                              <Text style={styles.qtyStepperCount}>{item.quantity}</Text>
+                              <Pressable style={styles.qtyStepperBtn} onPress={() => updateCartQuantity(item.medicine, 1)}>
+                                <Text style={styles.qtyStepperBtnText}>+</Text>
+                              </Pressable>
+                            </View>
+                          </View>
+                        </View>
+
+                        {isPartial && (
+                          <View style={{ marginTop: 6, padding: 6, backgroundColor: '#EFF6FF', borderRadius: 6, borderWidth: 1, borderColor: '#BFDBFE' }}>
+                            <Text style={{ fontSize: 11, color: '#1D4ED8', fontWeight: '600' }}>
+                              Partial Quantity: Requesting {item.quantity} of {prescribed} prescribed. Flagged for pharmacy review.
+                            </Text>
+                          </View>
+                        )}
                       </View>
-                      <View style={styles.qtyStepper}>
-                        <Pressable style={styles.qtyStepperBtn} onPress={() => updateCartQuantity(item.medicine, -1)}>
-                          <Text style={styles.qtyStepperBtnText}>–</Text>
-                        </Pressable>
-                        <Text style={styles.qtyStepperCount}>{item.quantity}</Text>
-                        <Pressable style={styles.qtyStepperBtn} onPress={() => updateCartQuantity(item.medicine, 1)}>
-                          <Text style={styles.qtyStepperBtnText}>+</Text>
-                        </Pressable>
-                      </View>
-                      <Pressable onPress={() => updateCartQuantity(item.medicine, -item.quantity)}>
-                        <X size={16} color="#C53030" />
-                      </Pressable>
-                    </View>
-                  ))}
+                    );
+                  })}
                 </View>
               ) : (
                 <Text style={styles.emptyCartNotice}>
@@ -2528,21 +2958,80 @@ export default function App() {
               )}
             </View>
 
-            {/* Attached Prescription Card */}
-            {prescriptionFile && (
+            {/* Attached Prescription Card or Upload Prescription Prompt */}
+            {prescriptionFile ? (
               <View style={styles.whiteCard}>
                 <View style={styles.cardHeaderRow}>
                   <Text style={styles.reviewSectionTag}>ATTACHED PRESCRIPTION</Text>
-                  <Pressable onPress={() => setActiveNav('upload-rx')}>
-                    <Text style={styles.linkText}>Replace File</Text>
-                  </Pressable>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                    <Pressable onPress={handlePrescriptionPick}>
+                      <Text style={styles.linkText}>Replace File</Text>
+                    </Pressable>
+                    <Pressable onPress={removePrescription}>
+                      <Text style={styles.removeFileLink}>Remove</Text>
+                    </Pressable>
+                  </View>
                 </View>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                  <FileText size={22} color="#146C43" />
-                  <View>
-                    <Text style={styles.attachmentFileName}>{prescriptionFile.name}</Text>
-                    <Text style={styles.attachmentFileSize}>Pharmacist review verified</Text>
+                  <View style={styles.attachmentIconBox}>
+                    <FileText size={22} color="#146C43" />
                   </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.attachmentFileName} numberOfLines={1}>{prescriptionFile.name}</Text>
+                    <Text style={styles.attachmentFileSize}>
+                      {((prescriptionFile.size || 0) / 1024).toFixed(1)} KB · Issue Date: {prescriptionIssueDate || 'Today'}
+                    </Text>
+                    <Text style={[styles.metaLineText, { fontSize: 11 }]}>
+                      Expiry: {calculatePrescriptionExpiry(prescriptionIssueDate) || '3 months from issue'}
+                    </Text>
+                  </View>
+                  <Pressable
+                    style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6, backgroundColor: '#EBF5EE', borderWidth: 1, borderColor: '#A3D9B8' }}
+                    onPress={() => setPrescriptionPreviewModal(true)}
+                  >
+                    <Text style={{ color: '#146C43', fontWeight: '800', fontSize: 12 }}>Preview</Text>
+                  </Pressable>
+                </View>
+                {isIssueDateUnconfirmed && (
+                  <View style={{ marginTop: 8, padding: 6, backgroundColor: '#FEF3C7', borderRadius: 6 }}>
+                    <Text style={{ fontSize: 11, color: '#92400E', fontWeight: '700' }}>
+                      Flagged: Issue date unconfirmed. Requires pharmacy verification.
+                    </Text>
+                  </View>
+                )}
+                <View style={{ flexDirection: 'row', justifyContent: 'flex-end', marginTop: 8 }}>
+                  <Pressable onPress={() => setActiveNav('upload-rx')}>
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: '#146C43' }}>Edit Prescription Details →</Text>
+                  </Pressable>
+                </View>
+              </View>
+            ) : (
+              <View style={styles.dashedRxPromptCard}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                  <View style={styles.rxPromptIconBox}>
+                    <FileUp size={22} color="#166534" />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.rxPromptTitle}>Have a doctor's prescription slip?</Text>
+                    <Text style={styles.rxPromptSub}>
+                      Attaching your Rx helps the pharmacist fulfill restricted and Rx-required medications.
+                    </Text>
+                  </View>
+                </View>
+                <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
+                  <Pressable
+                    style={styles.btnSelectRxOutline}
+                    onPress={handlePrescriptionPick}
+                  >
+                    <FileUp size={14} color="#146C43" />
+                    <Text style={styles.btnSelectRxOutlineText}>Select PDF / Image</Text>
+                  </Pressable>
+                  <Pressable
+                    style={styles.btnSelectRxFull}
+                    onPress={() => setActiveNav('upload-rx')}
+                  >
+                    <Text style={styles.btnSelectRxFullText}>Upload Rx Screen →</Text>
+                  </Pressable>
                 </View>
               </View>
             )}
@@ -2583,12 +3072,20 @@ export default function App() {
           <View style={{ gap: 14 }}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
               <Text style={styles.pageHeading}>My Medicine Requests</Text>
-              <Pressable
-                style={styles.btnNewRequestTop}
-                onPress={() => setActiveNav('medicines')}
-              >
-                <Text style={styles.btnNewRequestTopText}>+ New Request</Text>
-              </Pressable>
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                <Pressable
+                  style={[styles.btnNewRequestTop, { backgroundColor: '#EBF5EE', borderWidth: 1, borderColor: '#146C43' }]}
+                  onPress={() => setActiveNav('upload-rx')}
+                >
+                  <Text style={[styles.btnNewRequestTopText, { color: '#146C43' }]}>Upload Rx</Text>
+                </Pressable>
+                <Pressable
+                  style={styles.btnNewRequestTop}
+                  onPress={() => setActiveNav('medicines')}
+                >
+                  <Text style={styles.btnNewRequestTopText}>+ New Request</Text>
+                </Pressable>
+              </View>
             </View>
             <Text style={styles.pageSubheading}>
               Track requests awaiting pharmacy review and estimates.
@@ -2637,15 +3134,76 @@ export default function App() {
                     >
                       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
                         <Text style={styles.requestCardPublicId}>{reqOrd.publicId}</Text>
-                        <View style={styles.statusBadgeCapsule}>
-                          <Text style={styles.statusBadgeCapsuleText}>
-                            {reqOrd.status === 'ESTIMATED' ? 'ESTIMATE READY' : reqOrd.status.replaceAll('_', ' ')}
-                          </Text>
-                        </View>
+                        {(() => {
+                          const statusInfo = formatRequiredStatus(
+                            reqOrd.status,
+                            reqOrd.prescriptionVerificationStatus,
+                            reqOrd.paymentStatus
+                          );
+                          const toneColors: Record<string, { bg: string; text: string }> = {
+                            rose: { bg: '#FEE2E2', text: '#991B1B' },
+                            amber: { bg: '#FEF3C7', text: '#92400E' },
+                            emerald: { bg: '#DCFCE7', text: '#166534' },
+                            blue: { bg: '#DBEAFE', text: '#1E40AF' },
+                            purple: { bg: '#F3E8FF', text: '#6B21A8' },
+                            gray: { bg: '#F3F4F6', text: '#4B5563' },
+                          };
+                          const colors = toneColors[statusInfo.tone] || toneColors.gray;
+                          return (
+                            <View style={[styles.statusBadgeCapsule, { backgroundColor: colors.bg }]}>
+                              <Text style={[styles.statusBadgeCapsuleText, { color: colors.text }]}>
+                                {statusInfo.label.toUpperCase()}
+                              </Text>
+                            </View>
+                          );
+                        })()}
                       </View>
                       <Text style={styles.requestCardSub}>
                         Fulfilling Pharmacy: <Text style={{ fontWeight: '700' }}>{reqOrd.pharmacyAssignments?.[0]?.pharmacy?.name || 'Apollo Pharmacy'}</Text> • Submitted: {formatSubmittedDate(reqOrd.createdAt)}
                       </Text>
+
+                      {/* Rejection Banner - Requirement 2 */}
+                      {(reqOrd.prescriptionVerificationStatus === 'REJECTED' || reqOrd.status === 'REJECTED') && (
+                        <View style={[styles.clarificationAlertBox, { backgroundColor: '#FEF2F2', borderColor: '#FCA5A5', marginTop: 8 }]}>
+                          <AlertTriangle size={16} color="#DC2626" />
+                          <View style={{ flex: 1 }}>
+                            <Text style={[styles.clarificationAlertText, { color: '#B91C1C', fontWeight: '800' }]}>
+                              Prescription Rejected by Pharmacy
+                            </Text>
+                            <Text style={{ fontSize: 12, color: '#7F1D1D', marginTop: 2 }}>
+                              Reason: {reqOrd.rejectionReason || 'Uploaded document was determined to be an ordinary paper, shopping list, or invalid prescription. Prescriptions must be issued by a registered medical practitioner.'}
+                            </Text>
+                            <Text style={{ fontSize: 11, color: '#991B1B', marginTop: 4, fontWeight: '700' }}>
+                              Payment and checkout are blocked.
+                            </Text>
+                          </View>
+                        </View>
+                      )}
+
+                      {/* Verification Required Banner - Requirement 2 */}
+                      {(reqOrd.prescriptionVerificationStatus === 'VERIFICATION_REQUIRED' || reqOrd.status === 'NEEDS_DETAILS') && (
+                        <View style={[styles.clarificationAlertBox, { backgroundColor: '#FEF3C7', borderColor: '#FCD34D', marginTop: 8 }]}>
+                          <AlertTriangle size={16} color="#D97706" />
+                          <View style={{ flex: 1 }}>
+                            <Text style={[styles.clarificationAlertText, { color: '#92400E', fontWeight: '800' }]}>
+                              Pharmacy Verification Required
+                            </Text>
+                            <Text style={{ fontSize: 12, color: '#78350F', marginTop: 2 }}>
+                              Pharmacist is manually inspecting prescription authenticity and doctor issue date before issuing estimate. Payment cannot proceed until verified.
+                            </Text>
+                          </View>
+                        </View>
+                      )}
+
+                      {/* Prescription Issue & Expiry Metadata */}
+                      {reqOrd.prescriptionIssueDate && (
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 }}>
+                          <Clock size={13} color="#6B7280" />
+                          <Text style={{ fontSize: 11.5, color: '#4B5563' }}>
+                            Issue Date: <Text style={{ fontWeight: '700' }}>{reqOrd.prescriptionIssueDate}</Text> · Expiry: <Text style={{ fontWeight: '700' }}>{reqOrd.prescriptionExpiryDate || calculatePrescriptionExpiry(reqOrd.prescriptionIssueDate)}</Text>
+                          </Text>
+                        </View>
+                      )}
 
                       {/* Clarification Callout if needed */}
                       {reqOrd.clarificationRequired && (
@@ -2657,7 +3215,7 @@ export default function App() {
                         </View>
                       )}
 
-                      {/* Item list box (Exact match to Screenshot 3: Green Pill Icon + Qty) */}
+                      {/* Item list box (Prescribed vs Requested) */}
                       <View style={styles.requestItemsBox}>
                         {reqOrd.items?.map((it, idx) => (
                           <View key={idx} style={styles.requestItemLine}>
@@ -2665,12 +3223,14 @@ export default function App() {
                               <Pill size={15} color="#059669" />
                               <Text style={styles.requestItemLineDesc}>{it.description}</Text>
                             </View>
-                            <Text style={styles.requestItemLineQty}>Qty: {it.quantity}</Text>
+                            <Text style={styles.requestItemLineQty}>
+                              Qty: {it.quantity}{it.prescribedQuantity && it.prescribedQuantity !== it.quantity ? ` (Prescribed: ${it.prescribedQuantity})` : ''}
+                            </Text>
                           </View>
                         ))}
                       </View>
 
-                      {isEstimated && (
+                      {isEstimated && reqOrd.prescriptionVerificationStatus !== 'REJECTED' && reqOrd.prescriptionVerificationStatus !== 'VERIFICATION_REQUIRED' && (
                         <Pressable
                           style={[styles.btnPrimarySolid, { marginBottom: 8 }]}
                           onPress={() => {
@@ -2891,7 +3451,12 @@ export default function App() {
         {/* =========================================================================
             VIEW 8: CHECKOUT & PAYMENT
             ========================================================================= */}
-        {activeNav === 'checkout' && (
+        {activeNav === 'checkout' && (() => {
+          const orderToCheck = activeCheckoutOrder || activeEstimateOrder || orders[0] || SAMPLE_ORDERS[2];
+          const isRejectedOrder = orderToCheck?.prescriptionVerificationStatus === 'REJECTED' || orderToCheck?.status === 'REJECTED';
+          const isVerificationRequiredOrder = orderToCheck?.prescriptionVerificationStatus === 'VERIFICATION_REQUIRED' || orderToCheck?.status === 'NEEDS_DETAILS';
+
+          return (
           <View style={{ gap: 14 }}>
             <View>
               <Text style={styles.pageHeading}>Checkout & Payment</Text>
@@ -2899,6 +3464,35 @@ export default function App() {
                 Review approved medications and select your preferred payment method to begin medicine packaging.
               </Text>
             </View>
+
+            {/* Rejection Payment Guard Banner */}
+            {isRejectedOrder && (
+              <View style={[styles.clarificationAlertBox, { backgroundColor: '#FEF2F2', borderColor: '#FCA5A5' }]}>
+                <AlertTriangle size={18} color="#DC2626" />
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontSize: 13, fontWeight: '800', color: '#B91C1C' }}>Payment Blocked — Prescription Rejected</Text>
+                  <Text style={{ fontSize: 12, color: '#7F1D1D', marginTop: 2 }}>
+                    Reason: {orderToCheck?.rejectionReason || 'The uploaded file is an ordinary handwritten paper or invalid prescription.'}
+                  </Text>
+                  <Text style={{ fontSize: 11, color: '#991B1B', marginTop: 4, fontWeight: '700' }}>
+                    Payment cannot proceed for rejected prescriptions.
+                  </Text>
+                </View>
+              </View>
+            )}
+
+            {/* Verification Required Payment Guard Banner */}
+            {isVerificationRequiredOrder && (
+              <View style={[styles.clarificationAlertBox, { backgroundColor: '#FEF3C7', borderColor: '#FCD34D' }]}>
+                <AlertTriangle size={18} color="#D97706" />
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontSize: 13, fontWeight: '800', color: '#92400E' }}>Payment Blocked — Verification Required</Text>
+                  <Text style={{ fontSize: 12, color: '#78350F', marginTop: 2 }}>
+                    Pharmacy staff must establish the authenticity of this prescription before payment can be processed.
+                  </Text>
+                </View>
+              </View>
+            )}
 
             {/* Approved Items Summary */}
             <View style={styles.whiteCard}>
@@ -2977,12 +3571,21 @@ export default function App() {
               <Pressable style={[styles.btnSecondary, { flex: 1 }]} onPress={() => setActiveNav('requests')}>
                 <Text style={styles.btnSecondaryText}>Cancel</Text>
               </Pressable>
-              <Pressable style={[styles.btnPrimarySolid, { flex: 2 }]} onPress={handleConfirmCheckout}>
+              <Pressable
+                style={[
+                  styles.btnPrimarySolid,
+                  { flex: 2 },
+                  (isRejectedOrder || isVerificationRequiredOrder) && { opacity: 0.5 },
+                ]}
+                disabled={isRejectedOrder || isVerificationRequiredOrder}
+                onPress={handleConfirmCheckout}
+              >
                 <Text style={styles.btnPrimarySolidText}>Pay & Confirm (₹205.00) →</Text>
               </Pressable>
             </View>
           </View>
-        )}
+          );
+        })()}
 
         {/* =========================================================================
             VIEW 9: LIVE DELIVERY TRACKING
@@ -3767,9 +4370,14 @@ export default function App() {
                     <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
                       <Text style={styles.requestCardPublicId}>{ord.publicId}</Text>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                        <View style={styles.statusBadgeCapsule}>
-                          <Text style={styles.statusBadgeCapsuleText}>{ord.status.replaceAll('_', ' ')}</Text>
-                        </View>
+                        {(() => {
+                          const statusInfo = formatRequiredStatus(ord.status, ord.prescriptionVerificationStatus, ord.paymentStatus);
+                          return (
+                            <View style={styles.statusBadgeCapsule}>
+                              <Text style={styles.statusBadgeCapsuleText}>{statusInfo.label.toUpperCase()}</Text>
+                            </View>
+                          );
+                        })()}
                         <View style={styles.badgeCashOnDelivery}>
                           <Text style={styles.textCashOnDelivery}>CASH ON DELIVERY</Text>
                         </View>
@@ -4169,7 +4777,7 @@ export default function App() {
 
                 <Pressable
                   style={styles.btnSaveProfile}
-                  onPress={() => setSuccessNotice('Profile details updated.')}
+                  onPress={handleSaveProfileChanges}
                 >
                   <Text style={styles.btnSaveProfileText}>Save Profile Changes</Text>
                 </Pressable>
@@ -4331,6 +4939,80 @@ export default function App() {
       {/* =========================================================================
           MODALS
           ========================================================================= */}
+
+      {/* Prescription Document Preview Modal */}
+      <Modal visible={prescriptionPreviewModal} animationType="slide" transparent>
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalSheet, { maxHeight: '90%' }]}>
+            <View style={styles.modalHeader}>
+              <View>
+                <Text style={styles.modalHeaderTitle}>Prescription Document Preview</Text>
+                <Text style={{ fontSize: 11.5, color: '#6B7280' }}>
+                  Document check prior to pharmacy transmission
+                </Text>
+              </View>
+              <Pressable onPress={() => setPrescriptionPreviewModal(false)}>
+                <X size={20} color="#202824" />
+              </Pressable>
+            </View>
+            <ScrollView style={{ padding: 16 }}>
+              {prescriptionFile && (
+                <View style={{ gap: 14, alignItems: 'center' }}>
+                  {prescriptionFile.mimeType.startsWith('image/') ? (
+                    <Image
+                      source={{ uri: prescriptionFile.uri }}
+                      style={{ width: '100%', height: 320, borderRadius: 10, backgroundColor: '#F3F4F6' }}
+                      resizeMode="contain"
+                    />
+                  ) : (
+                    <View
+                      style={{
+                        width: '100%',
+                        padding: 30,
+                        backgroundColor: '#F9FAFB',
+                        borderRadius: 10,
+                        borderWidth: 1,
+                        borderColor: '#E5E7EB',
+                        alignItems: 'center',
+                        gap: 12,
+                      }}
+                    >
+                      <FileText size={48} color="#146C43" />
+                      <Text style={{ fontSize: 14, fontWeight: '700', color: '#1F2937', textAlign: 'center' }}>
+                        {prescriptionFile.name}
+                      </Text>
+                      <Text style={{ fontSize: 12, color: '#6B7280' }}>
+                        Format: {prescriptionFile.mimeType} · {((prescriptionFile.size || 0) / 1024).toFixed(1)} KB
+                      </Text>
+                      <Text style={{ fontSize: 11.5, color: '#4B5563', textAlign: 'center', lineHeight: 16 }}>
+                        Original PDF documents are securely forwarded directly to your chosen licensed pharmacy for manual pharmacist verification.
+                      </Text>
+                    </View>
+                  )}
+
+                  <View style={{ width: '100%', padding: 12, backgroundColor: '#F0FDF4', borderRadius: 8, borderWidth: 1, borderColor: '#BBF7D0', gap: 6 }}>
+                    <Text style={{ fontSize: 12, fontWeight: '800', color: '#166534' }}>Document Checklist for Acceptance:</Text>
+                    <Text style={{ fontSize: 11.5, color: '#166534' }}>✓ Issued by a qualified, registered medical practitioner</Text>
+                    <Text style={{ fontSize: 11.5, color: '#166534' }}>✓ Shows doctor's clinic/hospital header and registration number</Text>
+                    <Text style={{ fontSize: 11.5, color: '#166534' }}>✓ Patient name and issue date are legible</Text>
+                    <Text style={{ fontSize: 11.5, color: '#166534' }}>✓ Issued within the statutory 3-month validity period</Text>
+                    <Text style={{ fontSize: 11.5, color: '#B91C1C', fontWeight: '700', marginTop: 4 }}>
+                      ✕ Note: Ordinary handwritten notes, personal lists, or shopping slips will be rejected by pharmacy staff.
+                    </Text>
+                  </View>
+
+                  <Pressable
+                    style={[styles.btnPrimarySolid, { width: '100%' }]}
+                    onPress={() => setPrescriptionPreviewModal(false)}
+                  >
+                    <Text style={styles.btnPrimarySolidText}>Close Preview</Text>
+                  </Pressable>
+                </View>
+              )}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
 
       {/* Address Switcher Modal */}
       <Modal visible={addressManagerModal} animationType="slide" transparent>
@@ -4714,51 +5396,124 @@ function SplashScreen({ onFinish }: { onFinish: () => void }) {
 
 function AuthScreen({ onLoginSuccess }: { onLoginSuccess: (token: string, user: User, isNewAccount?: boolean) => void }) {
   const [mode, setMode] = useState<'login' | 'register'>('login');
-  const [email, setEmail] = useState('customer@medigo.local');
-  const [password, setPassword] = useState('ChangeMe123!');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [name, setName] = useState('');
   const [phoneInput, setPhoneInput] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [registrationEmailSent, setRegistrationEmailSent] = useState('');
+  const [registrationOtp, setRegistrationOtp] = useState('');
+  const [emailVerificationToken, setEmailVerificationToken] = useState('');
+  const [showOtpSection, setShowOtpSection] = useState(false);
+  const [sendingCode, setSendingCode] = useState(false);
+  const [verifyingCode, setVerifyingCode] = useState(false);
+
+  const normalizedEmail = email.trim().toLowerCase();
+  const cleanPhone = phoneInput.replace(/[^0-9]/g, '');
+
+  const registrationErrors = {
+    name: name.trim().length >= 2 ? '' : 'Enter your full name.',
+    phone: cleanPhone.length >= 10 ? '' : 'Enter a valid 10-digit mobile number.',
+    email: !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)
+      ? 'Enter a valid email address.'
+      : /(?:^|\.)local$|^localhost$/i.test(normalizedEmail.split('@')[1] || '')
+        ? 'Use an inbox you can access, such as Gmail.'
+        : '',
+    password: password.length >= 8 ? '' : 'Use at least 8 characters.',
+    confirmPassword: confirmPassword && confirmPassword === password ? '' : 'Passwords must match.',
+    verification: emailVerificationToken ? '' : 'Verify your email address.',
+  };
+
+  const personalDetailsValid = ['name', 'phone', 'email', 'password', 'confirmPassword', 'verification'].every(
+    (field) => !registrationErrors[field as keyof typeof registrationErrors]
+  );
+
+  async function sendRegistrationCode() {
+    if (registrationErrors.email) {
+      setError(registrationErrors.email);
+      return;
+    }
+    setSendingCode(true);
+    setShowOtpSection(true);
+    setError('');
+    setNotice('');
+    try {
+      await api('/auth/email-verification/send', '', {
+        method: 'POST',
+        body: JSON.stringify({ email: normalizedEmail }),
+      });
+      setRegistrationEmailSent(normalizedEmail);
+      setEmailVerificationToken('');
+      setNotice(`Verification code sent to ${normalizedEmail}. Check your email inbox.`);
+    } catch (cause) {
+      // Keep section visible so user who already received the email can still enter and verify code
+      setRegistrationEmailSent(normalizedEmail);
+      setError(cause instanceof Error ? cause.message : 'Could not send verification code.');
+    } finally {
+      setSendingCode(false);
+    }
+  }
+
+  async function verifyRegistrationCode() {
+    if (!normalizedEmail || registrationErrors.email) {
+      setError('Please enter a valid email address first.');
+      return;
+    }
+    if (!registrationOtp || registrationOtp.trim().length !== 6) {
+      setError('Please enter the 6-digit verification code sent to your email.');
+      return;
+    }
+    setVerifyingCode(true);
+    setError('');
+    try {
+      const result = await api<{ verificationToken: string }>('/auth/email-verification/verify', '', {
+        method: 'POST',
+        body: JSON.stringify({ email: normalizedEmail, otp: registrationOtp.trim() }),
+      });
+      setEmailVerificationToken(result.verificationToken);
+      setRegistrationEmailSent(normalizedEmail);
+      setNotice('Email address verified successfully!');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not verify the code. Please check and try again.');
+    } finally {
+      setVerifyingCode(false);
+    }
+  }
 
   async function handleAuth() {
     setBusy(true);
     setError('');
+    setNotice('');
     try {
       if (mode === 'register') {
-        const cleanPhone = phoneInput.replace(/[^0-9]/g, '');
-        if (!name.trim()) {
-          setError('Please enter your full name.');
-          setBusy(false);
-          return;
-        }
-        if (cleanPhone.length < 10) {
-          setError('Please enter a valid 10-digit mobile number.');
-          setBusy(false);
-          return;
-        }
-        if (!email.trim() || !email.includes('@')) {
-          setError('Please enter a valid email address.');
-          setBusy(false);
-          return;
-        }
-        if (!password || password.length < 6) {
-          setError('Password must be at least 6 characters.');
+        if (!personalDetailsValid) {
+          if (registrationErrors.name) setError(registrationErrors.name);
+          else if (registrationErrors.phone) setError(registrationErrors.phone);
+          else if (registrationErrors.email) setError(registrationErrors.email);
+          else if (!emailVerificationToken) setError('Please verify your email address before creating your account.');
+          else if (registrationErrors.password) setError(registrationErrors.password);
+          else if (registrationErrors.confirmPassword) setError(registrationErrors.confirmPassword);
+          else setError('Please complete all required fields and verify your email.');
           setBusy(false);
           return;
         }
 
         const payload = {
-          email: email.trim().toLowerCase(),
+          email: normalizedEmail,
           password,
           name: name.trim(),
           phone: `+91${cleanPhone.slice(-10)}`,
           role: 'CUSTOMER',
+          emailVerificationToken,
         };
 
         try {
-          const signupRes = await api<{ accessToken?: string; user?: User; alreadyRegistered?: boolean }>('/auth/signup', '', {
+          const signupRes = await api<{ accessToken?: string; user?: User; alreadyRegistered?: boolean; message?: string }>('/auth/signup', '', {
             method: 'POST',
             body: JSON.stringify(payload),
           });
@@ -4770,7 +5525,7 @@ function AuthScreen({ onLoginSuccess }: { onLoginSuccess: (token: string, user: 
               role: 'CUSTOMER',
               name: signupRes.user?.name || name.trim(),
               phone: signupRes.user?.phone || `+91${cleanPhone.slice(-10)}`,
-              email: email.trim().toLowerCase(),
+              email: normalizedEmail,
             };
             onLoginSuccess(signupRes.accessToken, registeredUser, false);
             return;
@@ -4779,14 +5534,14 @@ function AuthScreen({ onLoginSuccess }: { onLoginSuccess: (token: string, user: 
           // Auto sign in right after registration
           const res = await api<{ accessToken: string; user: User }>('/auth/login', '', {
             method: 'POST',
-            body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
+            body: JSON.stringify({ email: normalizedEmail, password }),
           });
 
           const registeredUser: User = {
             ...res.user,
             name: name.trim(),
             phone: `+91${cleanPhone.slice(-10)}`,
-            email: email.trim().toLowerCase(),
+            email: normalizedEmail,
           };
 
           onLoginSuccess(res.accessToken, registeredUser, true);
@@ -4799,39 +5554,27 @@ function AuthScreen({ onLoginSuccess }: { onLoginSuccess: (token: string, user: 
             msg.toLowerCase().includes('registered') ||
             msg.toLowerCase().includes('duplicate')
           ) {
-            // Check if user already exists and can sign in with this password
             try {
               const res = await api<{ accessToken: string; user: User }>('/auth/login', '', {
                 method: 'POST',
-                body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
+                body: JSON.stringify({ email: normalizedEmail, password }),
               });
               const loggedInUser: User = {
                 ...res.user,
-                email: email.trim().toLowerCase(),
+                email: normalizedEmail,
                 name: name.trim() || res.user?.name,
                 phone: `+91${cleanPhone.slice(-10)}`,
               };
               onLoginSuccess(res.accessToken, loggedInUser, false);
               return;
             } catch {
-              // Duplicate registration with different password
               setMode('login');
               setError('An account with this email already exists. Please sign in with your password.');
               setBusy(false);
               return;
             }
           }
-
-          // Offline fallback login for demo resilience if network is unreachable
-          console.warn('API signup offline fallback:', apiErr.message);
-          const offlineUser: User = {
-            id: `cust-${Date.now()}`,
-            role: 'CUSTOMER',
-            email: email.trim().toLowerCase(),
-            name: name.trim(),
-            phone: `+91${cleanPhone.slice(-10)}`,
-          };
-          onLoginSuccess(`demo-customer-token-${Date.now()}`, offlineUser, true);
+          setError(msg || 'Registration failed.');
         }
       } else {
         // mode === 'login'
@@ -4844,10 +5587,10 @@ function AuthScreen({ onLoginSuccess }: { onLoginSuccess: (token: string, user: 
         try {
           const res = await api<{ accessToken: string; user: User }>('/auth/login', '', {
             method: 'POST',
-            body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
+            body: JSON.stringify({ email: normalizedEmail, password }),
           });
 
-          let loggedInUser: User = { ...res.user, email: email.trim().toLowerCase() };
+          let loggedInUser: User = { ...res.user, email: normalizedEmail };
           try {
             const prof = await api<{ customer: { name: string; phone: string } }>('/customer/profile', res.accessToken);
             if (prof?.customer) {
@@ -4860,21 +5603,8 @@ function AuthScreen({ onLoginSuccess }: { onLoginSuccess: (token: string, user: 
 
           onLoginSuccess(res.accessToken, loggedInUser, false);
         } catch (apiErr: any) {
-          if (apiErr.status === 401 || apiErr.status === 400) {
-            setError(apiErr.message || 'Invalid email or password.');
-            setBusy(false);
-            return;
-          }
-
-          // Offline fallback login for demo resilience
-          const fallbackUser: User = {
-            id: 'cust-demo-1',
-            role: 'CUSTOMER',
-            email: email.trim() || 'customer@medigo.local',
-            name: email.trim() === 'customer@medigo.local' ? 'Priya Raman' : (email.trim().split('@')[0] || 'Patient'),
-            phone: '9876543210',
-          };
-          onLoginSuccess('demo-customer-token', fallbackUser, false);
+          setError(apiErr.message || 'Invalid email or password.');
+          setBusy(false);
         }
       }
     } finally {
@@ -4899,8 +5629,9 @@ function AuthScreen({ onLoginSuccess }: { onLoginSuccess: (token: string, user: 
               onPress={() => {
                 setMode('login');
                 setError('');
-                if (!email) setEmail('customer@medigo.local');
-                if (!password) setPassword('ChangeMe123!');
+                setNotice('');
+                setPassword('');
+                setConfirmPassword('');
               }}
             >
               <Text style={[styles.authToggleText, mode === 'login' && styles.authToggleTextActive]}>Sign In</Text>
@@ -4910,8 +5641,10 @@ function AuthScreen({ onLoginSuccess }: { onLoginSuccess: (token: string, user: 
               onPress={() => {
                 setMode('register');
                 setError('');
-                if (email === 'customer@medigo.local') setEmail('');
-                if (password === 'ChangeMe123!') setPassword('');
+                setNotice('');
+                setEmail('');
+                setPassword('');
+                setConfirmPassword('');
               }}
             >
               <Text style={[styles.authToggleText, mode === 'register' && styles.authToggleTextActive]}>Create Account</Text>
@@ -4919,77 +5652,276 @@ function AuthScreen({ onLoginSuccess }: { onLoginSuccess: (token: string, user: 
           </View>
 
           {error ? <Text style={styles.errorText}>{error}</Text> : null}
-
-          {mode === 'register' && (
-            <View style={{ gap: 4, marginBottom: 12 }}>
-              <Text style={styles.fieldLabel}>Full Name</Text>
-              <TextInput style={styles.textInput} placeholder="e.g. Priya Raman" value={name} onChangeText={setName} />
+          {notice ? (
+            <View style={{ backgroundColor: '#E8F5ED', padding: 10, borderRadius: 8, borderWidth: 1, borderColor: '#A7F3D0' }}>
+              <Text style={{ fontSize: 12, color: '#146C43', fontWeight: '700' }}>{notice}</Text>
             </View>
-          )}
+          ) : null}
 
-          {mode === 'register' && (
-            <View style={{ gap: 4, marginBottom: 12 }}>
-              <Text style={styles.fieldLabel}>Mobile Number</Text>
-              <TextInput
-                style={styles.textInput}
-                keyboardType="phone-pad"
-                placeholder="e.g. 9876543210"
-                value={phoneInput}
-                onChangeText={setPhoneInput}
-              />
-            </View>
-          )}
+          {mode === 'register' ? (
+            <View style={{ gap: 10 }}>
+              {/* Personal Details Section Banner matching reference photo */}
+              <View style={styles.authRegBanner}>
+                <View style={styles.authRegBadge}>
+                  <Text style={styles.authRegBadgeText}>01</Text>
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.authRegBannerTitle}>Personal details</Text>
+                  <Text style={styles.authRegBannerSub}>Your name and contact information</Text>
+                </View>
+              </View>
 
-          <View style={{ gap: 4, marginBottom: 12 }}>
-            <Text style={styles.fieldLabel}>Email Address</Text>
-            <TextInput
-              style={styles.textInput}
-              autoCapitalize="none"
-              keyboardType="email-address"
-              placeholder="e.g. customer@medigo.local"
-              value={email}
-              onChangeText={setEmail}
-            />
-          </View>
+              <View style={{ gap: 4 }}>
+                <Text style={styles.fieldLabel}>Full name *</Text>
+                <TextInput
+                  style={styles.textInput}
+                  placeholder="Your full name"
+                  value={name}
+                  onChangeText={setName}
+                />
+                {name && registrationErrors.name ? (
+                  <Text style={{ fontSize: 10.5, color: '#DC2626' }}>{registrationErrors.name}</Text>
+                ) : null}
+              </View>
 
-          <View style={{ gap: 4, marginBottom: 16 }}>
-            <Text style={styles.fieldLabel}>Password</Text>
-            <View style={{ position: 'relative', justifyContent: 'center' }}>
-              <TextInput
-                style={[styles.textInput, { paddingRight: 44 }]}
-                secureTextEntry={!showPassword}
-                placeholder="••••••••"
-                value={password}
-                onChangeText={setPassword}
-              />
+              <View style={{ gap: 4 }}>
+                <Text style={styles.fieldLabel}>Mobile number *</Text>
+                <TextInput
+                  style={styles.textInput}
+                  keyboardType="phone-pad"
+                  placeholder="+91..."
+                  value={phoneInput}
+                  onChangeText={setPhoneInput}
+                />
+                {phoneInput && registrationErrors.phone ? (
+                  <Text style={{ fontSize: 10.5, color: '#DC2626' }}>{registrationErrors.phone}</Text>
+                ) : null}
+              </View>
+
+              <View style={{ gap: 4 }}>
+                <Text style={styles.fieldLabel}>Email address *</Text>
+                <TextInput
+                  style={styles.textInput}
+                  autoCapitalize="none"
+                  keyboardType="email-address"
+                  placeholder="you@example.com"
+                  value={email}
+                  onChangeText={(val) => {
+                    setEmail(val);
+                    setEmailVerificationToken('');
+                    setRegistrationEmailSent('');
+                    setRegistrationOtp('');
+                  }}
+                />
+                {email && registrationErrors.email ? (
+                  <Text style={{ fontSize: 10.5, color: '#DC2626' }}>{registrationErrors.email}</Text>
+                ) : null}
+                <Text style={styles.authHintText}>
+                  Use an inbox you can access. Local-only addresses such as @medigo.local cannot receive verification codes.
+                </Text>
+              </View>
+
+              {/* Dedicated Email Verification Section */}
+              {emailVerificationToken ? (
+                <View style={styles.authVerifyCardVerified}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <CheckCircle2 size={16} color="#146C43" />
+                    <Text style={{ fontSize: 13, fontWeight: '800', color: '#146C43' }}>Email Verified</Text>
+                  </View>
+                  <Text style={{ fontSize: 11, color: '#374151', marginTop: 2 }}>{normalizedEmail}</Text>
+                  <Text style={{ fontSize: 10.5, color: '#64748B', marginTop: 1 }}>
+                    Email confirmed. Set your password and complete registration.
+                  </Text>
+                </View>
+              ) : (
+                <View style={styles.authVerifyCard}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <Mail size={15} color="#155E42" />
+                      <Text style={styles.authVerifyTitle}>Email Verification Code *</Text>
+                    </View>
+                    {registrationEmailSent ? (
+                      <View style={styles.authVerifySentBadge}>
+                        <Text style={styles.authVerifySentBadgeText}>Code sent</Text>
+                      </View>
+                    ) : null}
+                  </View>
+
+                  <Text style={styles.authVerifyDesc}>
+                    Click &ldquo;Send code&rdquo; to receive a 6-digit OTP in your inbox, then enter it below.
+                  </Text>
+
+                  <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                    <Pressable
+                      style={[styles.authBtnSecondary, (sendingCode || busy || !!registrationErrors.email || !email.trim()) && { opacity: 0.5 }]}
+                      disabled={sendingCode || busy || !!registrationErrors.email || !email.trim()}
+                      onPress={() => void sendRegistrationCode()}
+                    >
+                      <Text style={styles.authBtnSecondaryText}>
+                        {sendingCode ? 'Sending code…' : registrationEmailSent ? 'Resend verification code' : 'Send verification code'}
+                      </Text>
+                    </Pressable>
+
+                    {!showOtpSection && !registrationEmailSent ? (
+                      <Pressable onPress={() => setShowOtpSection(true)} style={{ paddingVertical: 6 }}>
+                        <Text style={styles.authToggleCodeText}>Already have code? Enter</Text>
+                      </Pressable>
+                    ) : null}
+                  </View>
+
+                  {(showOtpSection || registrationEmailSent) ? (
+                    <View style={styles.authOtpInputWrap}>
+                      <Text style={styles.fieldLabel}>Enter 6-digit code *</Text>
+                      <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+                        <TextInput
+                          style={[styles.textInput, styles.authOtpInput, { flex: 1 }]}
+                          keyboardType="number-pad"
+                          maxLength={6}
+                          placeholder="123456"
+                          value={registrationOtp}
+                          onChangeText={(v) => setRegistrationOtp(v.replace(/\D/g, '').slice(0, 6))}
+                        />
+                        <Pressable
+                          style={[styles.authBtnVerify, (verifyingCode || busy || registrationOtp.trim().length !== 6) && { opacity: 0.5 }]}
+                          disabled={verifyingCode || busy || registrationOtp.trim().length !== 6}
+                          onPress={() => void verifyRegistrationCode()}
+                        >
+                          <Text style={styles.authBtnVerifyText}>
+                            {verifyingCode ? 'Verifying…' : 'Verify Code'}
+                          </Text>
+                        </Pressable>
+                      </View>
+                      <Text style={styles.authHintText}>
+                        Check your inbox (and spam/junk folder). Code expires in 5 minutes.
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
+              )}
+
+              <View style={{ gap: 4 }}>
+                <Text style={styles.fieldLabel}>Password *</Text>
+                <View style={{ position: 'relative', justifyContent: 'center' }}>
+                  <TextInput
+                    style={[styles.textInput, { paddingRight: 44 }]}
+                    secureTextEntry={!showPassword}
+                    placeholder="At least 8 characters"
+                    value={password}
+                    onChangeText={setPassword}
+                  />
+                  <Pressable
+                    style={{ position: 'absolute', right: 12, padding: 4 }}
+                    onPress={() => setShowPassword(!showPassword)}
+                  >
+                    {showPassword ? <EyeOff size={18} color="#8F9A94" /> : <Eye size={18} color="#8F9A94" />}
+                  </Pressable>
+                </View>
+                {password && registrationErrors.password ? (
+                  <Text style={{ fontSize: 10.5, color: '#DC2626' }}>{registrationErrors.password}</Text>
+                ) : (
+                  <Text style={styles.authHintText}>Use at least 8 characters.</Text>
+                )}
+              </View>
+
+              <View style={{ gap: 4 }}>
+                <Text style={styles.fieldLabel}>Confirm password *</Text>
+                <View style={{ position: 'relative', justifyContent: 'center' }}>
+                  <TextInput
+                    style={[styles.textInput, { paddingRight: 44 }]}
+                    secureTextEntry={!showConfirmPassword}
+                    placeholder="Re-enter your password"
+                    value={confirmPassword}
+                    onChangeText={setConfirmPassword}
+                  />
+                  <Pressable
+                    style={{ position: 'absolute', right: 12, padding: 4 }}
+                    onPress={() => setShowConfirmPassword(!showConfirmPassword)}
+                  >
+                    {showConfirmPassword ? <EyeOff size={18} color="#8F9A94" /> : <Eye size={18} color="#8F9A94" />}
+                  </Pressable>
+                </View>
+                {confirmPassword && registrationErrors.confirmPassword ? (
+                  <Text style={{ fontSize: 10.5, color: '#DC2626' }}>{registrationErrors.confirmPassword}</Text>
+                ) : (
+                  <Text style={styles.authHintText}>Re-enter your password to confirm.</Text>
+                )}
+              </View>
+
+              {!emailVerificationToken ? (
+                <Text style={styles.authHintText}>
+                  Verify your email to create your account. You can complete your address and delivery details after signing in.
+                </Text>
+              ) : null}
+
               <Pressable
-                style={{ position: 'absolute', right: 12, padding: 4 }}
-                onPress={() => setShowPassword(!showPassword)}
+                style={[styles.btnPrimarySolid, { marginTop: 6 }, (!personalDetailsValid || busy) && { opacity: 0.6 }]}
+                disabled={busy || !personalDetailsValid}
+                onPress={handleAuth}
               >
-                {showPassword ? <EyeOff size={18} color="#8F9A94" /> : <Eye size={18} color="#8F9A94" />}
+                <Text style={styles.btnPrimarySolidText}>
+                  {busy ? 'Creating account…' : 'SUBMIT REGISTRATION'}
+                </Text>
               </Pressable>
             </View>
+          ) : (
+            <View style={{ gap: 10 }}>
+              <View style={{ gap: 4 }}>
+                <Text style={styles.fieldLabel}>Email Address</Text>
+                <TextInput
+                  style={styles.textInput}
+                  autoCapitalize="none"
+                  keyboardType="email-address"
+                  placeholder="you@example.com"
+                  value={email}
+                  onChangeText={setEmail}
+                />
+              </View>
+
+              <View style={{ gap: 4 }}>
+                <Text style={styles.fieldLabel}>Password</Text>
+                <View style={{ position: 'relative', justifyContent: 'center' }}>
+                  <TextInput
+                    style={[styles.textInput, { paddingRight: 44 }]}
+                    secureTextEntry={!showPassword}
+                    placeholder="••••••••"
+                    value={password}
+                    onChangeText={setPassword}
+                  />
+                  <Pressable
+                    style={{ position: 'absolute', right: 12, padding: 4 }}
+                    onPress={() => setShowPassword(!showPassword)}
+                  >
+                    {showPassword ? <EyeOff size={18} color="#8F9A94" /> : <Eye size={18} color="#8F9A94" />}
+                  </Pressable>
+                </View>
+              </View>
+
+              <Pressable style={[styles.btnPrimarySolid, { marginTop: 4 }]} disabled={busy} onPress={handleAuth}>
+                <Text style={styles.btnPrimarySolidText}>
+                  {busy ? 'Signing in…' : 'Sign In to Medigo'}
+                </Text>
+              </Pressable>
+            </View>
+          )}
+
+          <View style={{ marginTop: 14, alignItems: 'center' }}>
+            <Pressable
+              onPress={() => {
+                setMode(mode === 'login' ? 'register' : 'login');
+                setError('');
+                setNotice('');
+                setPassword('');
+                setConfirmPassword('');
+              }}
+            >
+              <Text style={{ fontSize: 13, color: '#66716B' }}>
+                {mode === 'login' ? "Don't have an account? " : 'Already have an account? '}
+                <Text style={{ fontWeight: '700', color: '#146C43', textDecorationLine: 'underline' }}>
+                  {mode === 'login' ? 'Create one now' : 'Sign In here'}
+                </Text>
+              </Text>
+            </Pressable>
           </View>
-
-          <Pressable style={[styles.btnPrimarySolid, { marginTop: 4 }]} disabled={busy} onPress={handleAuth}>
-            <Text style={styles.btnPrimarySolidText}>
-              {busy ? 'Verifying…' : mode === 'login' ? 'Sign In to Medigo' : 'Complete Registration'}
-            </Text>
-          </Pressable>
-
-          <Pressable
-            style={{ marginTop: 16, alignItems: 'center' }}
-            onPress={() => {
-              setMode('login');
-              setEmail('customer@medigo.local');
-              setPassword('ChangeMe123!');
-              setError('');
-            }}
-          >
-            <Text style={{ fontSize: 12, color: '#66716B' }}>
-              Demo Customer: <Text style={{ fontWeight: '700', color: '#146C43' }}>customer@medigo.local</Text> · <Text style={{ fontWeight: '700' }}>ChangeMe123!</Text>
-            </Text>
-          </Pressable>
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -5858,6 +6790,88 @@ const styles = StyleSheet.create({
   authToggleBtnActive: { backgroundColor: '#FFFFFF' },
   authToggleText: { fontSize: 12.5, fontWeight: '700', color: '#66716B' },
   authToggleTextActive: { color: '#146C43' },
+  authRegBanner: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, backgroundColor: '#F8FAF9', borderRadius: 10, borderWidth: 1, borderColor: '#E2E8F0', marginBottom: 2 },
+  authRegBadge: { width: 28, height: 28, borderRadius: 14, backgroundColor: '#E8F5ED', alignItems: 'center', justifyContent: 'center' },
+  authRegBadgeText: { fontSize: 11, fontWeight: '800', color: '#146C43' },
+  authRegBannerTitle: { fontSize: 13, fontWeight: '800', color: '#182C28' },
+  authRegBannerSub: { fontSize: 10.5, color: '#64748B' },
+  authHintText: { fontSize: 10.5, color: '#64748B', lineHeight: 14 },
+  authSuccessText: { fontSize: 11.5, fontWeight: '700', color: '#146C43' },
+  authBtnSecondary: { height: 42, paddingHorizontal: 14, borderRadius: 8, backgroundColor: '#FFFFFF', borderWidth: 1.5, borderColor: '#D9E2DC', alignItems: 'center', justifyContent: 'center' },
+  authBtnSecondaryText: { fontSize: 12, fontWeight: '700', color: '#202824' },
+  authVerifyCard: {
+    backgroundColor: '#F8FAF9',
+    borderWidth: 1.5,
+    borderColor: '#D9E5DE',
+    borderRadius: 12,
+    padding: 12,
+    gap: 10,
+    marginTop: 4,
+  },
+  authVerifyCardVerified: {
+    backgroundColor: '#F0FDF4',
+    borderWidth: 1.5,
+    borderColor: '#86EFAC',
+    borderRadius: 12,
+    padding: 12,
+    gap: 4,
+    marginTop: 4,
+  },
+  authVerifyTitle: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#155E42',
+  },
+  authVerifySentBadge: {
+    backgroundColor: '#E8F5ED',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  authVerifySentBadgeText: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: '#155E42',
+  },
+  authVerifyDesc: {
+    fontSize: 11,
+    color: '#4B5563',
+    lineHeight: 15,
+  },
+  authToggleCodeText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#155E42',
+    textDecorationLine: 'underline',
+  },
+  authOtpInputWrap: {
+    gap: 6,
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: '#E2E8F0',
+    borderStyle: 'dashed',
+  },
+  authOtpInput: {
+    fontSize: 18,
+    fontWeight: '800',
+    letterSpacing: 4,
+    textAlign: 'center',
+    backgroundColor: '#FFFFFF',
+    color: '#155E42',
+  },
+  authBtnVerify: {
+    height: 42,
+    paddingHorizontal: 16,
+    borderRadius: 8,
+    backgroundColor: '#155E42',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  authBtnVerifyText: {
+    fontSize: 12.5,
+    fontWeight: '800',
+    color: '#FFFFFF',
+  },
   areaQuickPill: {
     paddingVertical: 6,
     paddingHorizontal: 12,
@@ -5965,5 +6979,64 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 3,
+  },
+  dashedRxPromptCard: {
+    backgroundColor: '#F0FDF4',
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: '#86EFAC',
+    borderRadius: 14,
+    padding: 16,
+  },
+  rxPromptIconBox: {
+    width: 42,
+    height: 42,
+    borderRadius: 10,
+    backgroundColor: '#DCFCE7',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  rxPromptTitle: {
+    fontSize: 13.5,
+    fontWeight: '800',
+    color: '#166534',
+  },
+  rxPromptSub: {
+    fontSize: 12,
+    color: '#4B6357',
+    marginTop: 2,
+    lineHeight: 16,
+  },
+  btnSelectRxOutline: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1.5,
+    borderColor: '#146C43',
+    borderRadius: 8,
+    paddingVertical: 9,
+    paddingHorizontal: 12,
+  },
+  btnSelectRxOutlineText: {
+    color: '#146C43',
+    fontSize: 12.5,
+    fontWeight: '800',
+  },
+  btnSelectRxFull: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#146C43',
+    borderRadius: 8,
+    paddingVertical: 9,
+    paddingHorizontal: 12,
+  },
+  btnSelectRxFullText: {
+    color: '#FFFFFF',
+    fontSize: 12.5,
+    fontWeight: '800',
   },
 });

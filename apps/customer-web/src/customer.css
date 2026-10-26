@@ -674,21 +674,341 @@ html, body, #root {
   border-color: #86EFAC;
 }
 
-/* Guest Link */
-.auth-guest-btn {
-  background: none;
-  border: none;
-  color: #1E7A52;
+.auth-card-wrap.is-registration {
+  max-width: 560px;
+}
+
+.auth-card.is-registration {
+  padding: 32px 30px 28px;
+}
+
+/* Registration Section Banner - Exact match to design */
+.cust-reg-section {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 14px;
+  border: 1px solid #E2E8F0;
+  border-radius: 12px;
+  background: #F8FAF9;
+  margin-bottom: 16px;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.cust-reg-section-badge {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: #E8F5ED;
+  color: #155E42;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+.cust-reg-section-text {
+  display: flex;
+  flex-direction: column;
+}
+
+.cust-reg-section-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #182C28;
+  line-height: 1.2;
+}
+
+.cust-reg-section-desc {
+  font-size: 11.5px;
+  color: #64748B;
+  margin-top: 2px;
+}
+
+/* Registration Form Grid */
+.cust-reg-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 13px 16px;
+  width: 100%;
+  box-sizing: border-box;
+  margin-bottom: 12px;
+}
+
+.cust-reg-wide {
+  grid-column: 1 / -1;
+}
+
+.cust-reg-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.cust-reg-label {
+  display: block;
+  font-size: 12px;
+  font-weight: 700;
+  color: #374151;
+  text-align: left;
+}
+
+.cust-reg-label span.req {
+  color: #155E42;
+}
+
+.cust-reg-input {
+  width: 100%;
+  height: 44px;
+  padding: 0 14px;
+  border: 1.5px solid #DCE6DF;
+  border-radius: 10px;
+  background-color: #FFFFFF !important;
+  font-size: 13.5px;
+  color: #1F2937;
+  outline: none;
+  box-sizing: border-box;
+  transition: all 0.2s ease;
+  font-family: inherit;
+}
+
+.cust-reg-input:focus {
+  border-color: #155E42;
+  box-shadow: 0 0 0 3px rgba(21, 94, 66, 0.12);
+}
+
+.cust-reg-input.is-invalid {
+  border-color: #EF4444;
+}
+
+.cust-reg-hint {
+  font-size: 11px;
+  color: #64748B;
+  line-height: 1.4;
+  text-align: left;
+}
+
+.cust-reg-error {
+  font-size: 11px;
+  color: #DC2626;
+  text-align: left;
+}
+
+.cust-reg-success {
+  font-size: 12px;
+  color: #155E42;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* OTP verification row */
+.cust-otp-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.cust-otp-input-wrap {
+  flex: 1;
+  min-width: 180px;
+}
+
+.cust-btn-secondary {
+  height: 44px;
+  padding: 0 18px;
+  border: 1.5px solid #DCE6DF;
+  border-radius: 10px;
+  background-color: #FFFFFF;
+  color: #1F2937;
+  font-size: 13px;
+  font-weight: 700;
   cursor: pointer;
-  padding: 6px 12px;
-  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
   transition: all 0.15s ease;
 }
 
-.auth-guest-btn:hover {
-  background-color: rgba(30, 122, 82, 0.08);
+.cust-btn-secondary:hover:not(:disabled) {
+  background-color: #F8FAF9;
+  border-color: #155E42;
+  color: #155E42;
+}
+
+.cust-btn-secondary:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* Dedicated Email Verification Card */
+.cust-verify-card {
+  border: 1.5px solid #D9E5DE;
+  background: #F8FAF9;
+  border-radius: 12px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  text-align: left;
+  box-sizing: border-box;
+  margin: 4px 0 8px;
+  transition: all 0.2s ease;
+}
+
+.cust-verify-card.is-verified {
+  background: #F0FDF4;
+  border-color: #86EFAC;
+}
+
+.cust-verify-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.cust-verify-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #155E42;
+}
+
+.cust-verify-badge-verified {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 20px;
+  background: #DCFCE7;
+  color: #146C43;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.cust-verify-sent-badge {
+  display: inline-block;
+  font-size: 11px;
+  color: #155E42;
+  background: #E8F5ED;
+  padding: 3px 10px;
+  border-radius: 6px;
+  font-weight: 700;
+}
+
+.cust-verify-desc {
+  font-size: 11.5px;
+  color: #4B5563;
+  margin: 0;
+  line-height: 1.45;
+}
+
+.cust-verify-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.cust-verify-toggle-btn {
+  background: none;
+  border: none;
+  color: #155E42;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 4px 0;
+  text-decoration: underline;
+  font-family: inherit;
+}
+
+.cust-verify-toggle-btn:hover {
+  color: #0d422e;
+}
+
+.cust-otp-input-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px dashed #D2DFD8;
+}
+
+.cust-otp-input {
+  font-size: 18px !important;
+  letter-spacing: 4px !important;
+  font-weight: 800 !important;
+  text-align: center !important;
+  color: #155E42 !important;
+}
+
+.cust-btn-verify {
+  height: 44px;
+  padding: 0 20px;
+  border: none;
+  border-radius: 10px;
+  background-color: #155E42;
+  color: #FFFFFF;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+
+.cust-btn-verify:hover:not(:disabled) {
+  background-color: #104933;
+}
+
+.cust-btn-verify:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* Password input with eye toggle */
+.cust-password-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.cust-password-field input {
+  padding-right: 50px;
+}
+
+.cust-password-toggle {
+  position: absolute;
+  right: 12px;
+  background: none;
+  border: none;
+  color: #155E42;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 4px;
+}
+
+.cust-password-toggle:hover {
+  text-decoration: underline;
+}
+
+@media (max-width: 600px) {
+  .cust-reg-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* =========================================================================

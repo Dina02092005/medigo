@@ -719,3 +719,23 @@ export function Camera({ size = 18, color = '#FFFFFF' }: IconProps) {
     </View>
   );
 }
+
+export function Mail({ size = 18, color = '#146C43' }: IconProps) {
+  const s = size;
+  return (
+    <View style={{ width: s, height: s * 0.75, borderWidth: 1.5, borderColor: color, borderRadius: 2, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
+      <View
+        style={{
+          width: s * 0.65,
+          height: s * 0.65,
+          borderWidth: 1.4,
+          borderColor: color,
+          borderTopWidth: 0,
+          borderLeftWidth: 0,
+          transform: [{ rotate: '45deg' }, { translateY: -s * 0.28 }],
+        }}
+      />
+    </View>
+  );
+}
+

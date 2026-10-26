@@ -88,11 +88,12 @@ export const Requests: React.FC<RequestsProps> = ({
         o.status,
         o.paymentStatus,
         o.decisions?.[0]?.decision,
-        o.statusHistory?.[0]?.note
+        o.statusHistory?.[0]?.note,
+        (o as any).prescriptionVerificationStatus
       );
-      if (requestFilter === 'PENDING') return displayStatus === 'Pending Pharmacy Review' || displayStatus === 'Accepted by Pharmacy';
-      if (requestFilter === 'ESTIMATED') return displayStatus === 'Estimate Sent';
-      if (requestFilter === 'AWAITING_PAYMENT') return displayStatus === 'Awaiting Payment' || displayStatus === 'Estimate Accepted';
+      if (requestFilter === 'PENDING') return ['Prescription Uploaded', 'Awaiting Pharmacy Review', 'Pharmacy Reviewing', 'Verification Required', 'Pending Pharmacy Review', 'Accepted by Pharmacy'].includes(displayStatus);
+      if (requestFilter === 'ESTIMATED') return ['Estimate Ready', 'Awaiting Customer Confirmation', 'Estimate Sent'].includes(displayStatus);
+      if (requestFilter === 'AWAITING_PAYMENT') return ['Payment Pending', 'Awaiting Payment', 'Estimate Accepted', 'Confirmed'].includes(displayStatus);
       if (requestFilter === 'PREPARING') return displayStatus === 'Preparing Order' || displayStatus === 'Payment Successful' || displayStatus === 'Out for Delivery';
       if (requestFilter === 'DELIVERED') return displayStatus === 'Delivered';
       if (requestFilter === 'CANCELLED') return displayStatus === 'Cancelled' || displayStatus === 'Estimate Rejected' || displayStatus === 'Rejected by Pharmacy';
@@ -292,7 +293,8 @@ export const Requests: React.FC<RequestsProps> = ({
       effectiveOrder.status,
       effectiveOrder.paymentStatus,
       effectiveOrder.decisions?.[0]?.decision,
-      effectiveOrder.statusHistory?.[0]?.note
+      effectiveOrder.statusHistory?.[0]?.note,
+      (effectiveOrder as any).prescriptionVerificationStatus
     );
 
     const pharmacy = effectiveOrder.pharmacyAssignments?.[0]?.pharmacy || selectedPharmacy;
@@ -324,16 +326,20 @@ export const Requests: React.FC<RequestsProps> = ({
         <div className="page-header-row">
           <div>
             <h1 className="page-heading">
-              {displayStatus === 'Estimate Sent' ? 'Pharmacy Quotation Review' : `Request Details · ${effectiveOrder.publicId}`}
+              {displayStatus === 'Estimate Ready' || displayStatus === 'Estimate Sent' ? 'Pharmacy Quotation Review' : `Request Details · ${effectiveOrder.publicId}`}
             </h1>
             <p className="page-subheading">
-              {displayStatus === 'Estimate Sent'
+              {displayStatus === 'Estimate Ready' || displayStatus === 'Estimate Sent'
                 ? `Itemized price estimate and confirmed quantities prepared by ${pharmacy.name}.`
-                : displayStatus === 'Pending Pharmacy Review'
+                : displayStatus === 'Prescription Uploaded'
+                ? `Prescription uploaded. Awaiting assignment and licensed pharmacist review.`
+                : displayStatus === 'Awaiting Pharmacy Review' || displayStatus === 'Pending Pharmacy Review'
                 ? `Your medicine request has been sent to ${pharmacy.name} for pharmacist review.`
-                : displayStatus === 'Accepted by Pharmacy'
+                : displayStatus === 'Pharmacy Reviewing' || displayStatus === 'Accepted by Pharmacy'
                 ? `${pharmacy.name} accepted your request and is verifying medicine availability.`
-                : displayStatus === 'Awaiting Payment'
+                : displayStatus === 'Verification Required'
+                ? `Pharmacy requires manual verification of prescription details before proceeding.`
+                : displayStatus === 'Payment Pending' || displayStatus === 'Awaiting Payment'
                 ? `Quotation accepted. Complete checkout to begin medicine packaging.`
                 : `Medicine request fulfillment status with ${pharmacy.name}.`}
             </p>
@@ -344,25 +350,99 @@ export const Requests: React.FC<RequestsProps> = ({
               fontSize: 13,
               padding: '6px 14px',
               backgroundColor:
-                displayStatus === 'Estimate Sent' ? '#fef3c7' :
-                displayStatus === 'Awaiting Payment' ? '#e0e7ff' :
-                displayStatus === 'Accepted by Pharmacy' ? '#dbeafe' :
-                displayStatus === 'Pending Pharmacy Review' ? '#fef3c7' :
-                displayStatus === 'Rejected by Pharmacy' || displayStatus === 'Estimate Rejected' ? '#fee2e2' : '#dcfce7',
+                displayStatus === 'Estimate Ready' || displayStatus === 'Estimate Sent' ? '#fef3c7' :
+                displayStatus === 'Payment Pending' || displayStatus === 'Awaiting Payment' ? '#e0e7ff' :
+                displayStatus === 'Pharmacy Reviewing' || displayStatus === 'Accepted by Pharmacy' ? '#dbeafe' :
+                displayStatus === 'Verification Required' ? '#fef3c7' :
+                displayStatus === 'Awaiting Pharmacy Review' || displayStatus === 'Pending Pharmacy Review' ? '#fef3c7' :
+                displayStatus === 'Rejected' || displayStatus === 'Rejected by Pharmacy' || displayStatus === 'Estimate Rejected' || displayStatus === 'Expired' ? '#fee2e2' : '#dcfce7',
               color:
-                displayStatus === 'Estimate Sent' ? '#92400e' :
-                displayStatus === 'Awaiting Payment' ? '#3730a3' :
-                displayStatus === 'Accepted by Pharmacy' ? '#1e40af' :
-                displayStatus === 'Pending Pharmacy Review' ? '#92400e' :
-                displayStatus === 'Rejected by Pharmacy' || displayStatus === 'Estimate Rejected' ? '#991b1b' : '#166534',
+                displayStatus === 'Estimate Ready' || displayStatus === 'Estimate Sent' ? '#92400e' :
+                displayStatus === 'Payment Pending' || displayStatus === 'Awaiting Payment' ? '#3730a3' :
+                displayStatus === 'Pharmacy Reviewing' || displayStatus === 'Accepted by Pharmacy' ? '#1e40af' :
+                displayStatus === 'Verification Required' ? '#b45309' :
+                displayStatus === 'Awaiting Pharmacy Review' || displayStatus === 'Pending Pharmacy Review' ? '#92400e' :
+                displayStatus === 'Rejected' || displayStatus === 'Rejected by Pharmacy' || displayStatus === 'Estimate Rejected' || displayStatus === 'Expired' ? '#991b1b' : '#166534',
             }}
           >
             {displayStatus}
           </span>
         </div>
 
+        {/* Prescription Issue & Expiry Date Overview Box */}
+        {(effectiveOrder as any).prescriptionIssueDate && (
+          <div style={{ backgroundColor: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 12, padding: '14px 18px', marginBottom: 20 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+              <div>
+                <span style={{ fontSize: 11, color: '#64748b', textTransform: 'uppercase', letterSpacing: 0.5, fontWeight: 700 }}>Prescription Issue Date</span>
+                <div style={{ fontSize: 14, fontWeight: 700, color: '#1e293b', marginTop: 2 }}>
+                  {new Date((effectiveOrder as any).prescriptionIssueDate).toLocaleDateString('en-IN', { dateStyle: 'medium' })}
+                </div>
+              </div>
+              {(effectiveOrder as any).prescriptionExpiryDate && (
+                <div>
+                  <span style={{ fontSize: 11, color: '#64748b', textTransform: 'uppercase', letterSpacing: 0.5, fontWeight: 700 }}>Prescription Validity</span>
+                  <div style={{ fontSize: 14, fontWeight: 700, color: '#16a34a', marginTop: 2 }}>
+                    Valid until {new Date((effectiveOrder as any).prescriptionExpiryDate).toLocaleDateString('en-IN', { dateStyle: 'medium' })} (3 months)
+                  </div>
+                </div>
+              )}
+            </div>
+            {(effectiveOrder as any).issueDateUnconfirmed && (
+              <div style={{ marginTop: 8, fontSize: 12, color: '#d97706', fontWeight: 600 }}>
+                ⚠️ Issue date was flagged as missing/unclear on upload — pharmacy verification in progress
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Verification Required Banner */}
+        {(displayStatus === 'Verification Required' || (effectiveOrder as any).prescriptionVerificationStatus === 'VERIFICATION_REQUIRED') && (
+          <div style={{ backgroundColor: '#fffbeb', border: '1px solid #fde68a', borderRadius: 14, padding: 18, marginBottom: 20, display: 'flex', gap: 14, alignItems: 'center' }}>
+            <div style={{ width: 44, height: 44, borderRadius: 10, backgroundColor: '#fef3c7', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#b45309', flexShrink: 0 }}>
+              <Clock size={22} />
+            </div>
+            <div>
+              <strong style={{ fontSize: 14.5, color: '#92400e' }}>Prescription Verification Required</strong>
+              <p style={{ margin: '3px 0 0', fontSize: 13, color: '#78350f', lineHeight: 1.45 }}>
+                Your prescription requires manual healthcare verification by licensed pharmacy staff before proceeding. {(effectiveOrder as any).rejectionReason ? `Pharmacist note: "${(effectiveOrder as any).rejectionReason}".` : 'Issue date, doctor details, or document clarity are being verified.'} Payment cannot be made until verification is complete.
+              </p>
+            </div>
+          </div>
+        )}
+
+        {/* Rejected Banner */}
+        {(displayStatus === 'Rejected' || displayStatus === 'Rejected by Pharmacy' || (effectiveOrder as any).prescriptionVerificationStatus === 'REJECTED') && (
+          <div style={{ backgroundColor: '#fef2f2', border: '1px solid #fecaca', borderRadius: 14, padding: 18, marginBottom: 20, display: 'flex', gap: 14, alignItems: 'center' }}>
+            <div style={{ width: 44, height: 44, borderRadius: 10, backgroundColor: '#fee2e2', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#b91c1c', flexShrink: 0 }}>
+              <X size={22} />
+            </div>
+            <div>
+              <strong style={{ fontSize: 14.5, color: '#991b1b' }}>Prescription / Request Rejected</strong>
+              <p style={{ margin: '3px 0 0', fontSize: 13, color: '#7f1d1d', lineHeight: 1.45 }}>
+                {(effectiveOrder as any).rejectionReason ? `Reason: "${(effectiveOrder as any).rejectionReason}".` : (effectiveOrder.statusHistory?.[0]?.note ? `Reason: "${effectiveOrder.statusHistory[0].note}".` : 'The document was determined not to be a valid medical prescription (e.g. ordinary handwritten note, shopping list, or expired prescription).')} Rejected prescriptions cannot proceed to payment.
+              </p>
+            </div>
+          </div>
+        )}
+
+        {/* Expired Banner */}
+        {displayStatus === 'Expired' && (
+          <div style={{ backgroundColor: '#fef2f2', border: '1px solid #fecaca', borderRadius: 14, padding: 18, marginBottom: 20, display: 'flex', gap: 14, alignItems: 'center' }}>
+            <div style={{ width: 44, height: 44, borderRadius: 10, backgroundColor: '#fee2e2', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#b91c1c', flexShrink: 0 }}>
+              <Clock size={22} />
+            </div>
+            <div>
+              <strong style={{ fontSize: 14.5, color: '#991b1b' }}>Prescription Expired</strong>
+              <p style={{ margin: '3px 0 0', fontSize: 13, color: '#7f1d1d', lineHeight: 1.45 }}>
+                This prescription has expired. Prescriptions older than 3 months cannot be uploaded or fulfilled. Please obtain a fresh prescription from your doctor.
+              </p>
+            </div>
+          </div>
+        )}
+
         {/* Informational Status Banner */}
-        {displayStatus === 'Pending Pharmacy Review' && (
+        {(displayStatus === 'Awaiting Pharmacy Review' || displayStatus === 'Pending Pharmacy Review') && (
           <div style={{ backgroundColor: '#fffbeb', border: '1px solid #fde68a', borderRadius: 14, padding: 18, marginBottom: 20, display: 'flex', gap: 14, alignItems: 'center' }}>
             <div style={{ width: 44, height: 44, borderRadius: 10, backgroundColor: '#fef3c7', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#b45309', flexShrink: 0 }}>
               <Clock size={22} />
@@ -376,7 +456,7 @@ export const Requests: React.FC<RequestsProps> = ({
           </div>
         )}
 
-        {displayStatus === 'Accepted by Pharmacy' && (
+        {(displayStatus === 'Pharmacy Reviewing' || displayStatus === 'Accepted by Pharmacy') && (
           <div style={{ backgroundColor: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 14, padding: 18, marginBottom: 20, display: 'flex', gap: 14, alignItems: 'center' }}>
             <div style={{ width: 44, height: 44, borderRadius: 10, backgroundColor: '#dbeafe', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#1d4ed8', flexShrink: 0 }}>
               <CheckCircle2 size={22} />
@@ -385,20 +465,6 @@ export const Requests: React.FC<RequestsProps> = ({
               <strong style={{ fontSize: 14.5, color: '#1e40af' }}>Request Accepted by Pharmacy</strong>
               <p style={{ margin: '3px 0 0', fontSize: 13, color: '#1e3a8a', lineHeight: 1.45 }}>
                 <strong>{pharmacy.name}</strong> accepted your request and is currently checking medicine batch availability and preparing your quotation.
-              </p>
-            </div>
-          </div>
-        )}
-
-        {displayStatus === 'Rejected by Pharmacy' && (
-          <div style={{ backgroundColor: '#fef2f2', border: '1px solid #fecaca', borderRadius: 14, padding: 18, marginBottom: 20, display: 'flex', gap: 14, alignItems: 'center' }}>
-            <div style={{ width: 44, height: 44, borderRadius: 10, backgroundColor: '#fee2e2', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#b91c1c', flexShrink: 0 }}>
-              <X size={22} />
-            </div>
-            <div>
-              <strong style={{ fontSize: 14.5, color: '#991b1b' }}>Request Rejected by Pharmacy</strong>
-              <p style={{ margin: '3px 0 0', fontSize: 13, color: '#7f1d1d', lineHeight: 1.45 }}>
-                The pharmacy was unable to fulfill your medicine request. {effectiveOrder.statusHistory?.[0]?.note ? `Reason: "${effectiveOrder.statusHistory[0].note}"` : 'Items may be currently out of stock.'}
               </p>
             </div>
           </div>
@@ -502,8 +568,8 @@ export const Requests: React.FC<RequestsProps> = ({
           </div>
         )}
 
-        {/* CASE A: Pharmacist Estimate is Ready ('Estimate Sent') */}
-        {displayStatus === 'Estimate Sent' && currentEstimate ? (
+        {/* CASE A: Pharmacist Estimate is Ready */}
+        {(displayStatus === 'Estimate Ready' || displayStatus === 'Estimate Sent' || effectiveOrder.status === 'ESTIMATED') && currentEstimate ? (
           <>
             {/* Pharmacist Dispensing Notes */}
             {currentEstimate.note && (
@@ -971,18 +1037,23 @@ export const Requests: React.FC<RequestsProps> = ({
               reqOrd.status,
               reqOrd.paymentStatus,
               reqOrd.decisions?.[0]?.decision,
-              reqOrd.statusHistory?.[0]?.note
+              reqOrd.statusHistory?.[0]?.note,
+              (reqOrd as any).prescriptionVerificationStatus
             );
+            const isEstimateReady =
+              cardDisplayStatus === 'Estimate Ready' ||
+              cardDisplayStatus === 'Estimate Sent' ||
+              reqOrd.status === 'ESTIMATED';
 
             return (
               <div
                 key={reqOrd.id}
                 style={{
                   backgroundColor: '#ffffff',
-                  border: cardDisplayStatus === 'Estimate Sent' ? '2px solid #f59e0b' : '1px solid var(--color-border)',
+                  border: isEstimateReady ? '2px solid #f59e0b' : '1px solid var(--color-border)',
                   borderRadius: 14,
                   padding: 20,
-                  boxShadow: cardDisplayStatus === 'Estimate Sent' ? '0 4px 14px rgba(245, 158, 11, 0.12)' : 'var(--shadow-sm)',
+                  boxShadow: isEstimateReady ? '0 4px 14px rgba(245, 158, 11, 0.12)' : 'var(--shadow-sm)',
                 }}
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12, marginBottom: 12 }}>
@@ -993,17 +1064,17 @@ export const Requests: React.FC<RequestsProps> = ({
                         className={`status-badge status-${reqOrd.status}`}
                         style={{
                           backgroundColor:
-                            cardDisplayStatus === 'Estimate Sent' ? '#fef3c7' :
-                            cardDisplayStatus === 'Awaiting Payment' ? '#e0e7ff' :
-                            cardDisplayStatus === 'Pending Pharmacy Review' ? '#fef3c7' :
-                            cardDisplayStatus === 'Accepted by Pharmacy' ? '#dbeafe' :
-                            cardDisplayStatus === 'Rejected by Pharmacy' || cardDisplayStatus === 'Estimate Rejected' ? '#fee2e2' : '#dcfce7',
+                            isEstimateReady ? '#fef3c7' :
+                            cardDisplayStatus === 'Awaiting Payment' || cardDisplayStatus === 'Payment Pending' ? '#e0e7ff' :
+                            cardDisplayStatus === 'Pending Pharmacy Review' || cardDisplayStatus === 'Awaiting Pharmacy Review' ? '#fef3c7' :
+                            cardDisplayStatus === 'Accepted by Pharmacy' || cardDisplayStatus === 'Pharmacy Reviewing' ? '#dbeafe' :
+                            cardDisplayStatus === 'Rejected by Pharmacy' || cardDisplayStatus === 'Estimate Rejected' || cardDisplayStatus === 'Rejected' ? '#fee2e2' : '#dcfce7',
                           color:
-                            cardDisplayStatus === 'Estimate Sent' ? '#92400e' :
-                            cardDisplayStatus === 'Awaiting Payment' ? '#3730a3' :
-                            cardDisplayStatus === 'Pending Pharmacy Review' ? '#92400e' :
-                            cardDisplayStatus === 'Accepted by Pharmacy' ? '#1e40af' :
-                            cardDisplayStatus === 'Rejected by Pharmacy' || cardDisplayStatus === 'Estimate Rejected' ? '#991b1b' : '#166534',
+                            isEstimateReady ? '#92400e' :
+                            cardDisplayStatus === 'Awaiting Payment' || cardDisplayStatus === 'Payment Pending' ? '#3730a3' :
+                            cardDisplayStatus === 'Pending Pharmacy Review' || cardDisplayStatus === 'Awaiting Pharmacy Review' ? '#92400e' :
+                            cardDisplayStatus === 'Accepted by Pharmacy' || cardDisplayStatus === 'Pharmacy Reviewing' ? '#1e40af' :
+                            cardDisplayStatus === 'Rejected by Pharmacy' || cardDisplayStatus === 'Estimate Rejected' || cardDisplayStatus === 'Rejected' ? '#991b1b' : '#166534',
                         }}
                       >
                         {cardDisplayStatus}
@@ -1049,7 +1120,7 @@ export const Requests: React.FC<RequestsProps> = ({
 
                 {/* Action Buttons */}
                 <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
-                  {cardDisplayStatus === 'Estimate Sent' ? (
+                  {isEstimateReady ? (
                     <button
                       type="button"
                       className="btn-primary"
@@ -1059,7 +1130,7 @@ export const Requests: React.FC<RequestsProps> = ({
                       <span>Review Quotation &amp; Decide</span>
                       <ArrowRight size={14} />
                     </button>
-                  ) : cardDisplayStatus === 'Awaiting Payment' ? (
+                  ) : cardDisplayStatus === 'Awaiting Payment' || cardDisplayStatus === 'Payment Pending' ? (
                     <button
                       type="button"
                       className="btn-primary"
@@ -1090,7 +1161,7 @@ export const Requests: React.FC<RequestsProps> = ({
                     </button>
                   )}
 
-                  {['Pending Pharmacy Review', 'Accepted by Pharmacy', 'Estimate Sent'].includes(cardDisplayStatus) && (
+                  {(['Pending Pharmacy Review', 'Awaiting Pharmacy Review', 'Pharmacy Reviewing', 'Accepted by Pharmacy', 'Estimate Ready', 'Estimate Sent'].includes(cardDisplayStatus) || isEstimateReady) && (
                     <button
                       type="button"
                       style={{ padding: '8px 14px', borderRadius: 8, border: '1px solid var(--color-danger)', background: '#fff', color: 'var(--color-danger)', fontWeight: 700, fontSize: 12.5, cursor: 'pointer' }}

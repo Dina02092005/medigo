@@ -7,6 +7,7 @@ import { PrismaService } from './prisma.service';
 
 export type VerificationPurpose = 'PUBLIC_REGISTRATION' | 'ADMIN_PROFILE' | 'ADMIN_PASSWORD_RESET';
 
+// MediGo Partner Messaging & SMTP Service
 type MessageResult = {
   email: 'sent' | 'failed';
   errors?: string[];
@@ -21,6 +22,16 @@ export class PartnerMessagingService {
     private readonly jwt: JwtService,
   ) {}
 
+  isSmtpConfigured(): boolean {
+    return Boolean(
+      process.env.SMTP_HOST?.trim() &&
+      process.env.SMTP_PORT?.trim() &&
+      process.env.SMTP_USER?.trim() &&
+      process.env.SMTP_PASSWORD?.trim() &&
+      process.env.SMTP_FROM?.trim()
+    );
+  }
+
   async sendEmailOtp(email: string, purpose: VerificationPurpose) {
     const normalizedEmail = email.trim().toLowerCase();
     const otp = randomInt(0, 1_000_000).toString().padStart(6, '0');
@@ -34,6 +45,21 @@ export class PartnerMessagingService {
       INSERT INTO "EmailVerification" ("id", "email", "purpose", "tokenHash", "expiresAt")
       VALUES (${randomUUID()}, ${normalizedEmail}, ${purpose}, ${this.hashOtp(otp)}, NOW() + INTERVAL '5 minutes')
     `);
+
+    if (!this.isSmtpConfigured()) {
+      if (process.env.NODE_ENV === 'production') {
+        await this.db.$executeRaw(Prisma.sql`
+          DELETE FROM "EmailVerification"
+          WHERE "email" = ${normalizedEmail}
+            AND "purpose" = ${purpose}
+            AND "tokenHash" = ${this.hashOtp(otp)}
+        `);
+        throw new ServiceUnavailableException('SMTP service is not configured');
+      }
+      this.logger.log(`[Development OTP] Verification code for ${normalizedEmail} (${purpose}): ${otp}`);
+      return;
+    }
+
     try {
       await this.createSmtpTransport().sendMail({
         from: this.required('SMTP_FROM'),
@@ -43,15 +69,24 @@ export class PartnerMessagingService {
         html: `<p>Your MediGo verification code is:</p><p style="font-size:28px;font-weight:bold;letter-spacing:6px">${otp}</p><p>This code expires in 5 minutes. If you did not request it, you can ignore this email.</p>`,
       });
     } catch (error) {
+      const failure = error as { code?: unknown; responseCode?: unknown };
+      const code = typeof failure?.code === 'string' ? failure.code : 'UNKNOWN';
+      const responseCode = typeof failure?.responseCode === 'number' ? failure.responseCode : undefined;
+      const errorMsg = error instanceof Error ? error.message : String(error);
+
+      if (process.env.NODE_ENV !== 'production') {
+        this.logger.warn(
+          `[Development Fallback] SMTP delivery failed (${errorMsg}). Verification code for ${normalizedEmail} (${purpose}): ${otp}`,
+        );
+        return;
+      }
+
       await this.db.$executeRaw(Prisma.sql`
         DELETE FROM "EmailVerification"
         WHERE "email" = ${normalizedEmail}
           AND "purpose" = ${purpose}
           AND "tokenHash" = ${this.hashOtp(otp)}
       `);
-      const failure = error as { code?: unknown; responseCode?: unknown };
-      const code = typeof failure?.code === 'string' ? failure.code : 'UNKNOWN';
-      const responseCode = typeof failure?.responseCode === 'number' ? failure.responseCode : undefined;
       this.logger.error(`Email OTP delivery failed (code=${code}, responseCode=${responseCode ?? 'none'})`);
       if (code === 'EAUTH' || responseCode === 535) {
         throw new ServiceUnavailableException('Email delivery authentication failed. Please contact support.');
@@ -162,6 +197,13 @@ export class PartnerMessagingService {
   }
 
   private async sendApprovalEmail(input: { name: string; role: string; email: string }) {
+    if (!this.isSmtpConfigured()) {
+      if (process.env.NODE_ENV !== 'production') {
+        this.logger.log(`[Development Notice] SMTP not configured. Skipped sending approval email to ${input.email}`);
+        return;
+      }
+      throw new ServiceUnavailableException('SMTP service is not configured');
+    }
     const role = input.role === 'PHARMACY' ? 'pharmacy' : 'delivery partner';
     const portalUrl = process.env.PUBLIC_BASE_URL || '';
     await this.createSmtpTransport().sendMail({

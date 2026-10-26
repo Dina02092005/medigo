@@ -83,15 +83,28 @@ async function request<T>(path: string, token: string, options: RequestInit = {}
   if (token) headers.set('authorization', `Bearer ${token}`);
   if (!(options.body instanceof FormData)) headers.set('content-type', 'application/json');
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 4000);
+  const timeoutMs = path.includes('/auth/') ? 30000 : 15000;
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetch(`${apiUrl}${path}`, { ...options, headers, signal: controller.signal });
     clearTimeout(timeoutId);
     const body = await response.json().catch(() => ({}));
+    if (response.status === 429) {
+      throw new Error(path === '/auth/login'
+        ? 'Too many sign-in attempts. Please wait a minute before trying again.'
+        : 'Too many requests. Please wait before trying again.');
+    }
     if (!response.ok) {
-      const error: any = new Error(Array.isArray(body.message) ? body.message.join(', ') : body.message || 'Request failed');
+      const rawMessage = Array.isArray(body.message) ? body.message.join(', ') : body.message || 'Request failed';
+      // Detect delivery-partner guard messages leaking to customer app — treat as stale/wrong token
+      const isDeliveryGuardError = typeof rawMessage === 'string' && (
+        rawMessage.toLowerCase().includes('delivery partner') ||
+        rawMessage.toLowerCase().includes('registration') ||
+        rawMessage.toLowerCase().includes('complete your delivery')
+      );
+      const error: any = new Error(isDeliveryGuardError ? 'Your session has expired. Please sign in again.' : rawMessage);
       error.status = response.status;
-      if (response.status === 401 && token) {
+      if ((response.status === 401 || (response.status === 403 && isDeliveryGuardError)) && token) {
         try {
           localStorage.removeItem(tokenKey);
           window.dispatchEvent(new CustomEvent('medigo:session-expired', { detail: { message: error.message } }));
@@ -102,8 +115,11 @@ async function request<T>(path: string, token: string, options: RequestInit = {}
       throw error;
     }
     return body as T;
-  } catch (err) {
+  } catch (err: any) {
     clearTimeout(timeoutId);
+    if (err?.name === 'AbortError' || String(err?.message || '').toLowerCase().includes('abort')) {
+      throw new Error('Connection timed out while sending request. Please check your network or try again.');
+    }
     throw err;
   }
 }
@@ -209,13 +225,36 @@ export default function CustomerPortal() {
 
   const [token, setToken] = useState(() => localStorage.getItem(tokenKey) || '');
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
-  const [email, setEmail] = useState(() => localStorage.getItem('medigo_customer_email') || 'customer@medigo.local');
-  const [password, setPassword] = useState('ChangeMe123!');
+  const [email, setEmail] = useState(() => {
+    const saved = localStorage.getItem('medigo_customer_email');
+    return saved && !saved.includes('medigo.local') ? saved : '';
+  });
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [registrationEmailSent, setRegistrationEmailSent] = useState('');
+  const [registrationOtp, setRegistrationOtp] = useState('');
+  const [emailVerificationToken, setEmailVerificationToken] = useState('');
+  const [showOtpSection, setShowOtpSection] = useState(false);
+  const [sendingCode, setSendingCode] = useState(false);
+  const [verifyingCode, setVerifyingCode] = useState(false);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
+  const [userId, setUserId] = useState<string>(() => {
+    try {
+      return localStorage.getItem('medigo_customer_user_id') || '';
+    } catch {
+      return '';
+    }
+  });
+
   const [avatarUrl, setAvatarUrl] = useState<string>(() => {
     try {
-      return localStorage.getItem('medigo_avatar_url') || '';
+      const savedUid = localStorage.getItem('medigo_customer_user_id');
+      if (savedUid) {
+        return localStorage.getItem(`medigo_avatar_${savedUid}`) || '';
+      }
+      return '';
     } catch {
       return '';
     }
@@ -224,12 +263,23 @@ export default function CustomerPortal() {
   const handleUploadAvatar = (url: string) => {
     setAvatarUrl(url);
     try {
-      if (url) {
-        localStorage.setItem('medigo_avatar_url', url);
-      } else {
-        localStorage.removeItem('medigo_avatar_url');
+      const currentUid = userId || localStorage.getItem('medigo_customer_user_id') || '';
+      if (currentUid) {
+        if (url) {
+          localStorage.setItem(`medigo_avatar_${currentUid}`, url);
+        } else {
+          localStorage.removeItem(`medigo_avatar_${currentUid}`);
+        }
       }
+      localStorage.removeItem('medigo_avatar_url');
     } catch {}
+
+    if (token) {
+      void request('/customer/profile', token, {
+        method: 'PATCH',
+        body: JSON.stringify({ avatarUrl: url || '' }),
+      }).catch(() => {});
+    }
   };
 
   const [forgotPasswordModal, setForgotPasswordModal] = useState(false);
@@ -258,6 +308,8 @@ export default function CustomerPortal() {
   const [prescriptionPreviewUrl, setPrescriptionPreviewUrl] = useState<string>('');
   const [prescriptionError, setPrescriptionError] = useState('');
   const [prescriptionNotes, setPrescriptionNotes] = useState('');
+  const [prescriptionIssueDate, setPrescriptionIssueDate] = useState<string>('');
+  const [isIssueDateUnconfirmed, setIsIssueDateUnconfirmed] = useState<boolean>(false);
 
   // Active Flow Objects (Full-Page Workflow State)
   const [activeEstimateOrder, setActiveEstimateOrder] = useState<Order | null>(null);
@@ -336,11 +388,19 @@ export default function CustomerPortal() {
   const handleSessionExpired = useCallback((customMsg?: string) => {
     localStorage.removeItem(tokenKey);
     localStorage.removeItem('medigo_customer_email');
+    localStorage.removeItem('medigo_customer_user_id');
+    localStorage.removeItem('medigo_avatar_url');
     setToken('');
+    setUserId('');
+    setAvatarUrl('');
     setName('');
     setPhone('');
-    setEmail('customer@medigo.local');
-    setPassword('ChangeMe123!');
+    setEmail('');
+    setPassword('');
+    setConfirmPassword('');
+    setEmailVerificationToken('');
+    setRegistrationEmailSent('');
+    setRegistrationOtp('');
     setOrders(SAMPLE_ORDERS);
     setNotifications(SAMPLE_NOTIFICATIONS);
     setGlobalError(customMsg || 'Your session has expired or is invalid. Please sign in again.');
@@ -400,13 +460,30 @@ export default function CustomerPortal() {
       if (token) {
         try {
           const profileRes = await request<{
-            customer: { id: string; name: string; phone: string; email?: string };
+            customer: { id: string; name: string; phone: string; email?: string; avatarUrl?: string | null };
+            userId?: string;
+            id?: string;
             email?: string;
+            avatarUrl?: string | null;
             addresses?: Address[];
             address?: Address | null;
           }>('/customer/profile', token);
 
           if (profileRes) {
+            const currentUid = profileRes.userId || profileRes.id || '';
+            if (currentUid) {
+              setUserId(currentUid);
+              localStorage.setItem('medigo_customer_user_id', currentUid);
+            }
+            const photo = profileRes.avatarUrl || profileRes.customer?.avatarUrl || '';
+            setAvatarUrl(photo);
+            if (currentUid) {
+              if (photo) {
+                localStorage.setItem(`medigo_avatar_${currentUid}`, photo);
+              } else {
+                localStorage.removeItem(`medigo_avatar_${currentUid}`);
+              }
+            }
             const actualEmail = profileRes.email || profileRes.customer?.email;
             if (actualEmail) {
               setEmail(actualEmail);
@@ -493,7 +570,7 @@ export default function CustomerPortal() {
         setSelectedAddress(fallbackAddr);
       }
     } catch (cause: any) {
-      if (cause?.status === 401) {
+      if (cause?.status === 401 || cause?.status === 403) {
         handleSessionExpired('Your session has expired. Please sign in again.');
       }
     } finally {
@@ -513,26 +590,132 @@ export default function CustomerPortal() {
     );
   }, [pharmacies, selectedAddress?.area]);
 
+  const normalizedEmail = email.trim().toLowerCase();
+  const registrationErrors = useMemo(() => {
+    const cleanPhone = phone.replace(/\D/g, '');
+    return {
+      name: name.trim().length >= 2 ? '' : 'Enter your full name.',
+      phone: cleanPhone.length >= 10 ? '' : 'Enter a valid 10-digit mobile number.',
+      email: !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)
+        ? 'Enter a valid email address.'
+        : /(?:^|\.)local$|^localhost$/i.test(normalizedEmail.split('@')[1] || '')
+          ? 'This address cannot receive email. Use a real inbox such as Gmail or Outlook.'
+          : '',
+      password: password.length >= 8 && password.length <= 72 ? '' : 'Use 8 to 72 characters.',
+      confirmPassword: confirmPassword && confirmPassword === password ? '' : 'Passwords must match.',
+      verification: emailVerificationToken ? '' : 'Verify your email address to continue.',
+    };
+  }, [name, phone, normalizedEmail, password, confirmPassword, emailVerificationToken]);
+
+  const personalDetailsValid = useMemo(() => {
+    return ['name', 'phone', 'email', 'password', 'confirmPassword', 'verification'].every(
+      (field) => !registrationErrors[field as keyof typeof registrationErrors]
+    );
+  }, [registrationErrors]);
+
+  async function sendRegistrationCode() {
+    if (registrationErrors.email) {
+      setGlobalError(registrationErrors.email);
+      return;
+    }
+    setSendingCode(true);
+    setShowOtpSection(true);
+    setGlobalError('');
+    setGlobalNotice('');
+    try {
+      await request('/auth/email-verification/send', '', {
+        method: 'POST',
+        body: JSON.stringify({ email: normalizedEmail }),
+      });
+      setRegistrationEmailSent(normalizedEmail);
+      setEmailVerificationToken('');
+      setGlobalNotice(`Verification code sent to ${normalizedEmail}. Check your email inbox.`);
+    } catch (cause) {
+      // Keep section visible so user who already received the email can still enter and verify the code
+      setRegistrationEmailSent(normalizedEmail);
+      setGlobalError(cause instanceof Error ? cause.message : 'Could not send verification code.');
+    } finally {
+      setSendingCode(false);
+    }
+  }
+
+  async function verifyRegistrationCode() {
+    if (!normalizedEmail || registrationErrors.email) {
+      setGlobalError('Please enter a valid email address first.');
+      return;
+    }
+    if (!registrationOtp || registrationOtp.trim().length !== 6) {
+      setGlobalError('Please enter the 6-digit verification code sent to your email.');
+      return;
+    }
+    setVerifyingCode(true);
+    setGlobalError('');
+    try {
+      const result = await request<{ verificationToken: string }>('/auth/email-verification/verify', '', {
+        method: 'POST',
+        body: JSON.stringify({ email: normalizedEmail, otp: registrationOtp.trim() }),
+      });
+      setEmailVerificationToken(result.verificationToken);
+      setRegistrationEmailSent(normalizedEmail);
+      setGlobalNotice('Email verified successfully! You can now complete your registration.');
+    } catch (cause) {
+      setGlobalError(cause instanceof Error ? cause.message : 'Could not verify the code. Please check and try again.');
+    } finally {
+      setVerifyingCode(false);
+    }
+  }
+
   // Auth Handling
   async function handleAuth(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
     setGlobalError('');
+    setGlobalNotice('');
+
     try {
       if (authMode === 'login') {
+        if (!email.trim() || !password) {
+          throw new Error('Please enter your email and password.');
+        }
         const session = await request<Session>('/auth/login', '', {
           method: 'POST',
-          body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
+          body: JSON.stringify({ email: normalizedEmail, password }),
         });
         if (session.user.role !== 'CUSTOMER') throw new Error('Please sign in with a Customer account.');
-        const userEmail = session.user.email || email.trim().toLowerCase();
+        const userEmail = session.user.email || normalizedEmail;
+        const sessionUid = session.user.id || '';
+
+        // Clear previous user's cached profile data
+        setName('');
+        setPhone('');
+        setAvatarUrl('');
+
         localStorage.setItem(tokenKey, session.accessToken);
         localStorage.setItem('medigo_customer_email', userEmail);
+        if (sessionUid) {
+          setUserId(sessionUid);
+          localStorage.setItem('medigo_customer_user_id', sessionUid);
+        }
         setToken(session.accessToken);
         setEmail(userEmail);
+
+        const initialPhoto = (session.user as any).avatarUrl || (sessionUid ? localStorage.getItem(`medigo_avatar_${sessionUid}`) : '') || '';
+        setAvatarUrl(initialPhoto);
+
         try {
-          const prof = await request<{ customer: { name: string; phone: string; email?: string }; email?: string }>('/customer/profile', session.accessToken);
+          const prof = await request<{ customer: { name: string; phone: string; email?: string; avatarUrl?: string | null }; userId?: string; id?: string; avatarUrl?: string | null; email?: string }>('/customer/profile', session.accessToken);
           if (prof) {
+            const profUid = prof.userId || prof.id || sessionUid;
+            if (profUid) {
+              setUserId(profUid);
+              localStorage.setItem('medigo_customer_user_id', profUid);
+            }
+            const profAvatar = prof.avatarUrl || prof.customer?.avatarUrl || '';
+            setAvatarUrl(profAvatar);
+            if (profUid) {
+              if (profAvatar) localStorage.setItem(`medigo_avatar_${profUid}`, profAvatar);
+              else localStorage.removeItem(`medigo_avatar_${profUid}`);
+            }
             if (prof.customer?.name) setName(prof.customer.name);
             if (prof.customer?.phone) setPhone(prof.customer.phone);
             const actualEmail = prof.email || prof.customer?.email;
@@ -547,8 +730,17 @@ export default function CustomerPortal() {
         setGlobalNotice('Welcome back! Loading your account.');
         setActiveNav('dashboard');
       } else {
+        // authMode === 'register'
+        if (!personalDetailsValid) {
+          if (registrationErrors.name) throw new Error(registrationErrors.name);
+          if (registrationErrors.phone) throw new Error(registrationErrors.phone);
+          if (registrationErrors.email) throw new Error(registrationErrors.email);
+          if (!emailVerificationToken) throw new Error('Please verify your email address before creating your account.');
+          if (registrationErrors.password) throw new Error(registrationErrors.password);
+          if (registrationErrors.confirmPassword) throw new Error(registrationErrors.confirmPassword);
+          throw new Error('Please complete all required fields and verify your email.');
+        }
         const cleanPhone = phone.replace(/[^0-9]/g, '');
-        if (cleanPhone.length < 10) throw new Error('Please enter a valid 10-digit mobile number.');
         const normalizedPhone = `+91${cleanPhone.slice(-10)}`;
         
         let sessionToken = '';
@@ -556,14 +748,15 @@ export default function CustomerPortal() {
         let isExistingAccount = false;
 
         try {
-          const signupRes = await request<{ accessToken?: string; user?: Session['user']; alreadyRegistered?: boolean }>('/auth/signup', '', {
+          const signupRes = await request<{ accessToken?: string; user?: Session['user']; alreadyRegistered?: boolean; message?: string }>('/auth/signup', '', {
             method: 'POST',
             body: JSON.stringify({
               name: name.trim(),
-              email: email.trim().toLowerCase(),
+              email: normalizedEmail,
               password,
               phone: normalizedPhone,
               role: 'CUSTOMER',
+              emailVerificationToken,
             }),
           });
           if (signupRes?.accessToken) {
@@ -574,17 +767,15 @@ export default function CustomerPortal() {
         } catch (signupErr: any) {
           const errMsg = signupErr instanceof Error ? signupErr.message : String(signupErr || '');
           if (errMsg.toLowerCase().includes('already exists') || errMsg.toLowerCase().includes('duplicate') || errMsg.toLowerCase().includes('registered')) {
-            // Attempt login with the provided credentials
             try {
               const session = await request<Session>('/auth/login', '', {
                 method: 'POST',
-                body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
+                body: JSON.stringify({ email: normalizedEmail, password }),
               });
               sessionToken = session.accessToken;
               sessionUser = session.user;
               isExistingAccount = true;
             } catch {
-              // Genuinely a duplicate registration with non-matching password
               setAuthMode('login');
               throw new Error('An account with this email already exists. Please sign in with your password.');
             }
@@ -594,32 +785,61 @@ export default function CustomerPortal() {
         }
 
         if (!sessionToken) {
-          // Auto sign-in right after registration
           const session = await request<Session>('/auth/login', '', {
             method: 'POST',
-            body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
+            body: JSON.stringify({ email: normalizedEmail, password }),
           });
           sessionToken = session.accessToken;
           sessionUser = session.user;
         }
 
-        const userEmail = sessionUser?.email || email.trim().toLowerCase();
+        const userEmail = sessionUser?.email || normalizedEmail;
         localStorage.setItem(tokenKey, sessionToken);
         localStorage.setItem('medigo_customer_email', userEmail);
         setToken(sessionToken);
         setEmail(userEmail);
 
         if (isExistingAccount) {
+          setName('');
+          setPhone('');
+          setAvatarUrl('');
+          const sessionUid = sessionUser?.id || '';
+          if (sessionUid) {
+            setUserId(sessionUid);
+            localStorage.setItem('medigo_customer_user_id', sessionUid);
+          }
           try {
-            const prof = await request<{ customer: { name: string; phone: string; email?: string }; email?: string }>('/customer/profile', sessionToken);
-            if (prof?.customer?.name) setName(prof.customer.name);
-            if (prof?.customer?.phone) setPhone(prof.customer.phone);
+            const prof = await request<{ customer: { name: string; phone: string; email?: string; avatarUrl?: string | null }; userId?: string; id?: string; avatarUrl?: string | null; email?: string }>('/customer/profile', sessionToken);
+            if (prof) {
+              const profUid = prof.userId || prof.id || sessionUid;
+              if (profUid) {
+                setUserId(profUid);
+                localStorage.setItem('medigo_customer_user_id', profUid);
+              }
+              const profAvatar = prof.avatarUrl || prof.customer?.avatarUrl || '';
+              setAvatarUrl(profAvatar);
+              if (profUid) {
+                if (profAvatar) localStorage.setItem(`medigo_avatar_${profUid}`, profAvatar);
+                else localStorage.removeItem(`medigo_avatar_${profUid}`);
+              }
+              if (prof.customer?.name) setName(prof.customer.name);
+              if (prof.customer?.phone) setPhone(prof.customer.phone);
+            }
           } catch {
             // ignore
           }
           setGlobalNotice('Welcome back! You are now signed in.');
           setActiveNav('dashboard');
         } else {
+          // New account: MUST show blank/default avatar and clear previous user's data
+          setAvatarUrl('');
+          const newUid = sessionUser?.id || '';
+          if (newUid) {
+            setUserId(newUid);
+            localStorage.setItem('medigo_customer_user_id', newUid);
+            localStorage.removeItem(`medigo_avatar_${newUid}`);
+          }
+          localStorage.removeItem('medigo_avatar_url');
           const registeredName = name.trim();
           setName(registeredName);
           setPhone(normalizedPhone);
@@ -633,26 +853,11 @@ export default function CustomerPortal() {
           setActiveEstimateOrder(null);
           setActiveTrackingOrder(null);
           setShowAddressOnboarding(true);
-          setGlobalNotice('Account created successfully! Please set your delivery address.');
+          setGlobalNotice('Account created successfully! Welcome to MediGo.');
           setActiveNav('dashboard');
         }
       }
     } catch (cause: any) {
-      if (email.trim().toLowerCase() === 'customer@medigo.local' || email.trim().toLowerCase().includes('medigo')) {
-        const demoToken = 'demo-session-token-' + Date.now();
-        localStorage.setItem(tokenKey, demoToken);
-        localStorage.setItem('medigo_customer_email', email.trim().toLowerCase());
-        setToken(demoToken);
-        setName('Medigo User');
-        setPhone('+919840144320');
-        setOrders(SAMPLE_ORDERS);
-        setNotifications(SAMPLE_NOTIFICATIONS);
-        setActiveEstimateOrder(SAMPLE_ORDERS[0]);
-        setActiveTrackingOrder(SAMPLE_ORDERS[3]);
-        setGlobalNotice('Welcome back! You are now signed in.');
-        setActiveNav('dashboard');
-        return;
-      }
       setGlobalError(cause instanceof Error ? cause.message : 'Authentication failed.');
     } finally {
       setBusy(false);
@@ -662,11 +867,19 @@ export default function CustomerPortal() {
   function handleSignOut() {
     localStorage.removeItem(tokenKey);
     localStorage.removeItem('medigo_customer_email');
+    localStorage.removeItem('medigo_customer_user_id');
+    localStorage.removeItem('medigo_avatar_url');
     setToken('');
+    setUserId('');
+    setAvatarUrl('');
     setName('');
     setPhone('');
-    setEmail('customer@medigo.local');
-    setPassword('ChangeMe123!');
+    setEmail('');
+    setPassword('');
+    setConfirmPassword('');
+    setRegistrationOtp('');
+    setRegistrationEmailSent('');
+    setEmailVerificationToken('');
     setGlobalNotice('');
     setGlobalError('');
     setOrders(SAMPLE_ORDERS);
@@ -697,6 +910,16 @@ export default function CustomerPortal() {
     });
   }
 
+  function updateCartPrescribedQuantity(medicine: Medicine, prescribedQty: number) {
+    setMedicineCart((prev) =>
+      prev.map((i) =>
+        i.medicine.id === medicine.id
+          ? { ...i, prescribedQuantity: Math.max(1, prescribedQty) }
+          : i
+      )
+    );
+  }
+
   // Prescription Handling
   function handleFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
     setPrescriptionError('');
@@ -725,6 +948,8 @@ export default function CustomerPortal() {
     setPrescriptionFile(null);
     setPrescriptionPreviewUrl('');
     setPrescriptionError('');
+    setPrescriptionIssueDate('');
+    setIsIssueDateUnconfirmed(false);
   }
 
   // Request Submission
@@ -732,6 +957,34 @@ export default function CustomerPortal() {
     if (!medicineCart.length && !prescriptionFile) {
       setGlobalError('Please select at least one medicine or attach a prescription document.');
       return;
+    }
+    if (prescriptionFile) {
+      if (!prescriptionIssueDate.trim()) {
+        setPrescriptionError('Prescription issue date is required. Please provide the date issued by the healthcare professional.');
+        setActiveNav('upload-rx');
+        return;
+      }
+      const issue = new Date(prescriptionIssueDate.trim());
+      if (isNaN(issue.getTime())) {
+        setPrescriptionError('Invalid prescription issue date format.');
+        setActiveNav('upload-rx');
+        return;
+      }
+      const now = new Date();
+      if (issue.getTime() > now.getTime() + 24 * 3600 * 1000) {
+        setPrescriptionError('Prescription issue date cannot be in the future.');
+        setActiveNav('upload-rx');
+        return;
+      }
+      const exp = new Date(issue);
+      exp.setMonth(exp.getMonth() + 3);
+      const todayStart = new Date();
+      todayStart.setHours(0, 0, 0, 0);
+      if (exp.getTime() < todayStart.getTime()) {
+        setPrescriptionError('This prescription has expired. Prescriptions older than 3 months cannot be uploaded. Please upload a valid prescription.');
+        setActiveNav('upload-rx');
+        return;
+      }
     }
     if (!selectedAddress) {
       setGlobalError('Please specify a delivery address.');
@@ -821,6 +1074,7 @@ export default function CustomerPortal() {
           medicineId: finalId,
           description: `${itemMed.name} ${itemMed.strength || ''}`.trim(),
           quantity: i.quantity,
+          prescribedQuantity: i.prescribedQuantity || i.quantity,
         };
       });
 
@@ -834,7 +1088,11 @@ export default function CustomerPortal() {
       body.set('pharmacyId', selectedPharmacy.id);
       body.set('items', JSON.stringify(itemsPayload));
       if (prescriptionNotes.trim()) body.set('notes', prescriptionNotes.trim());
-      if (prescriptionFile) body.set('prescription', prescriptionFile);
+      if (prescriptionFile) {
+        body.set('prescription', prescriptionFile);
+        body.set('prescriptionIssueDate', prescriptionIssueDate);
+        if (isIssueDateUnconfirmed) body.set('isIssueDateUnconfirmed', 'true');
+      }
 
       let createdOrder: Order;
       try {
@@ -865,7 +1123,7 @@ export default function CustomerPortal() {
       setSubmittedOrder(createdOrder);
       setGlobalNotice(`Medicine Request ${createdOrder.publicId} submitted to ${selectedPharmacy.name}!`);
     } catch (cause: any) {
-      if (cause?.status === 401) {
+      if (cause?.status === 401 || cause?.status === 403) {
         handleSessionExpired('Your session has expired or is invalid. Please sign in again.');
       } else {
         setGlobalError(cause instanceof Error ? cause.message : 'Could not submit request.');
@@ -1236,7 +1494,7 @@ export default function CustomerPortal() {
       setAddressFormModal(false);
       setGlobalNotice(`Saved delivery address "${addrLabel}".`);
     } catch (cause: any) {
-      if (cause?.status === 401) {
+      if (cause?.status === 401 || cause?.status === 403) {
         handleSessionExpired('Your session has expired. Please sign in again.');
       } else {
         setGlobalError('Could not save address.');
@@ -1258,7 +1516,7 @@ export default function CustomerPortal() {
       setSelectedAddress(addr);
       setGlobalNotice(`"${addr.label || 'Address'}" set as default delivery address.`);
     } catch (cause: any) {
-      if (cause?.status === 401) {
+      if (cause?.status === 401 || cause?.status === 403) {
         handleSessionExpired();
       } else {
         setGlobalError('Could not set default address.');
@@ -1285,7 +1543,7 @@ export default function CustomerPortal() {
       }
       setGlobalNotice('Delivery address removed.');
     } catch (cause: any) {
-      if (cause?.status === 401) {
+      if (cause?.status === 401 || cause?.status === 403) {
         handleSessionExpired();
       } else {
         setGlobalError('Could not delete address.');
@@ -1310,12 +1568,13 @@ export default function CustomerPortal() {
           body: JSON.stringify({
             name: name.trim(),
             ...(normalizedPhone ? { phone: normalizedPhone } : {}),
+            avatarUrl: avatarUrl || '',
           }),
         });
       }
       setGlobalNotice('Profile details saved successfully!');
     } catch (cause: any) {
-      if (cause?.status === 401) {
+      if (cause?.status === 401 || cause?.status === 403) {
         handleSessionExpired();
       } else {
         setGlobalError(cause instanceof Error ? cause.message : 'Could not save profile changes.');
@@ -1468,21 +1727,21 @@ export default function CustomerPortal() {
             />
           </div>
 
-          {/* 3. Right Floating White Login Card */}
-          <div className="auth-card-wrap">
-            <div className="auth-card">
+          {/* 3. Right Floating White Login/Register Card */}
+          <div className={`auth-card-wrap${authMode === 'register' ? ' is-registration' : ''}`}>
+            <div className={`auth-card${authMode === 'register' ? ' is-registration' : ''}`}>
               <div className="auth-card-tag">
                 {authMode === 'login' ? 'L O G I N' : 'R E G I S T E R'}
               </div>
 
               <h2 className="auth-card-title">
-                {authMode === 'login' ? 'Glad to see you again!' : 'Join MediGo Today'}
+                {authMode === 'login' ? 'Glad to see you again!' : 'Create an Account'}
               </h2>
 
               <p className="auth-card-subtitle">
                 {authMode === 'login'
                   ? 'Access your account to manage orders, prescriptions and more.'
-                  : 'Create an account for express prescription deliveries and price estimates.'}
+                  : 'Register to order essential medicines safely in your city.'}
               </p>
 
               {globalError && (
@@ -1491,87 +1750,292 @@ export default function CustomerPortal() {
                 </div>
               )}
 
+              {globalNotice && (
+                <div className="success-banner" style={{ margin: '0 0 14px', padding: '8px 12px', fontSize: 12.5, backgroundColor: '#E8F5ED', color: '#155E42', borderRadius: 8, border: '1px solid #A7F3D0' }}>
+                  {globalNotice}
+                </div>
+              )}
+
               <form onSubmit={handleAuth} className="auth-form">
-                {authMode === 'register' && (
+                {authMode === 'register' ? (
+                  <>
+                    <div className="cust-reg-section cust-reg-wide">
+                      <span className="cust-reg-section-badge">01</span>
+                      <div className="cust-reg-section-text">
+                        <span className="cust-reg-section-title">Personal details</span>
+                        <span className="cust-reg-section-desc">Your name and contact information</span>
+                      </div>
+                    </div>
+
+                    <div className="cust-reg-grid">
+                      <div className="cust-reg-field">
+                        <label className="cust-reg-label">Full name <span className="req">*</span></label>
+                        <input
+                          className={`cust-reg-input${name && registrationErrors.name ? ' is-invalid' : ''}`}
+                          required
+                          autoComplete="name"
+                          placeholder="Your full name"
+                          value={name}
+                          onChange={(e) => setName(e.target.value)}
+                        />
+                        {name && registrationErrors.name && (
+                          <span className="cust-reg-error">{registrationErrors.name}</span>
+                        )}
+                      </div>
+
+                      <div className="cust-reg-field">
+                        <label className="cust-reg-label">Mobile number <span className="req">*</span></label>
+                        <input
+                          className={`cust-reg-input${phone && registrationErrors.phone ? ' is-invalid' : ''}`}
+                          required
+                          type="tel"
+                          autoComplete="tel"
+                          placeholder="+91..."
+                          value={phone}
+                          onChange={(e) => setPhone(e.target.value)}
+                        />
+                        {phone && registrationErrors.phone && (
+                          <span className="cust-reg-error">{registrationErrors.phone}</span>
+                        )}
+                      </div>
+
+                      <div className="cust-reg-field cust-reg-wide">
+                        <label className="cust-reg-label">Email address <span className="req">*</span></label>
+                        <input
+                          className={`cust-reg-input${email && registrationErrors.email ? ' is-invalid' : ''}`}
+                          type="email"
+                          autoComplete="email"
+                          required
+                          placeholder="you@example.com"
+                          value={email}
+                          onChange={(e) => {
+                            setEmail(e.target.value);
+                            setEmailVerificationToken('');
+                            setRegistrationEmailSent('');
+                            setRegistrationOtp('');
+                          }}
+                        />
+                        {email && registrationErrors.email && (
+                          <span className="cust-reg-error">{registrationErrors.email}</span>
+                        )}
+                        <span className="cust-reg-hint">
+                          Use an inbox you can access. Local-only addresses such as @medigo.local cannot receive verification codes.
+                        </span>
+                      </div>
+
+                      {/* Dedicated Email Verification Section */}
+                      <div className="cust-reg-field cust-reg-wide">
+                        {emailVerificationToken ? (
+                          <div className="cust-verify-card is-verified">
+                            <div className="cust-verify-header">
+                              <div className="cust-verify-badge-verified">
+                                <CheckCircle2 size={16} />
+                                <span>Email Verified</span>
+                              </div>
+                              <span className="cust-verify-sent-badge">{normalizedEmail}</span>
+                            </div>
+                            <p className="cust-verify-desc">
+                              Your email address has been verified successfully. You can now set your password and complete your registration.
+                            </p>
+                          </div>
+                        ) : (
+                          <div className="cust-verify-card">
+                            <div className="cust-verify-header">
+                              <span className="cust-verify-title">
+                                <Mail size={15} />
+                                Email Verification Code <span className="req">*</span>
+                              </span>
+                              {registrationEmailSent && (
+                                <span className="cust-verify-sent-badge">Code sent to {registrationEmailSent}</span>
+                              )}
+                            </div>
+
+                            <p className="cust-verify-desc">
+                              We send a 6-digit verification code to your email address to ensure your account security.
+                            </p>
+
+                            <div className="cust-verify-actions">
+                              <button
+                                type="button"
+                                className="cust-btn-secondary"
+                                disabled={sendingCode || busy || !!registrationErrors.email || !email.trim()}
+                                onClick={() => void sendRegistrationCode()}
+                              >
+                                {sendingCode ? 'Sending code…' : registrationEmailSent ? 'Resend verification code' : 'Send verification code'}
+                              </button>
+
+                              {!showOtpSection && !registrationEmailSent && (
+                                <button
+                                  type="button"
+                                  className="cust-verify-toggle-btn"
+                                  onClick={() => setShowOtpSection(true)}
+                                >
+                                  Already have a code? Enter it here
+                                </button>
+                              )}
+                            </div>
+
+                            {(showOtpSection || registrationEmailSent) && (
+                              <div className="cust-otp-input-section">
+                                <div className="cust-otp-row">
+                                  <div className="cust-otp-input-wrap">
+                                    <label className="cust-reg-label">Enter 6-digit verification code <span className="req">*</span></label>
+                                    <input
+                                      className="cust-reg-input cust-otp-input"
+                                      inputMode="numeric"
+                                      autoComplete="one-time-code"
+                                      maxLength={6}
+                                      placeholder="123456"
+                                      value={registrationOtp}
+                                      onChange={(e) => setRegistrationOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                                    />
+                                  </div>
+                                  <button
+                                    type="button"
+                                    className="cust-btn-verify"
+                                    disabled={verifyingCode || busy || registrationOtp.trim().length !== 6}
+                                    onClick={() => void verifyRegistrationCode()}
+                                  >
+                                    {verifyingCode ? 'Verifying…' : 'Verify Code'}
+                                  </button>
+                                </div>
+                                <span className="cust-reg-hint">
+                                  Enter the 6-digit OTP code received in your inbox (and spam/junk folder). Valid for 5 minutes.
+                                </span>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="cust-reg-field">
+                        <label className="cust-reg-label">Password <span className="req">*</span></label>
+                        <div className="cust-password-field">
+                          <input
+                            className={`cust-reg-input${password && registrationErrors.password ? ' is-invalid' : ''}`}
+                            type={showPassword ? 'text' : 'password'}
+                            autoComplete="new-password"
+                            required
+                            minLength={8}
+                            maxLength={72}
+                            placeholder="••••••••"
+                            value={password}
+                            onChange={(e) => setPassword(e.target.value)}
+                          />
+                          <button
+                            type="button"
+                            className="cust-password-toggle"
+                            onClick={() => setShowPassword(!showPassword)}
+                          >
+                            {showPassword ? 'Hide' : 'Show'}
+                          </button>
+                        </div>
+                        {password && registrationErrors.password && (
+                          <span className="cust-reg-error">{registrationErrors.password}</span>
+                        )}
+                        <span className="cust-reg-hint">Use at least 8 characters.</span>
+                      </div>
+
+                      <div className="cust-reg-field">
+                        <label className="cust-reg-label">Confirm password <span className="req">*</span></label>
+                        <div className="cust-password-field">
+                          <input
+                            className={`cust-reg-input${confirmPassword && registrationErrors.confirmPassword ? ' is-invalid' : ''}`}
+                            type={showConfirmPassword ? 'text' : 'password'}
+                            autoComplete="new-password"
+                            required
+                            placeholder="••••••••"
+                            value={confirmPassword}
+                            onChange={(e) => setConfirmPassword(e.target.value)}
+                          />
+                          <button
+                            type="button"
+                            className="cust-password-toggle"
+                            onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                          >
+                            {showConfirmPassword ? 'Hide' : 'Show'}
+                          </button>
+                        </div>
+                        {confirmPassword && registrationErrors.confirmPassword && (
+                          <span className="cust-reg-error">{registrationErrors.confirmPassword}</span>
+                        )}
+                        <span className="cust-reg-hint">Re-enter your password to confirm.</span>
+                      </div>
+
+                      {!emailVerificationToken && (
+                        <div className="cust-reg-wide">
+                          <span className="cust-reg-hint">
+                            Verify your email to create your account. You can complete your address and delivery details after signing in.
+                          </span>
+                        </div>
+                      )}
+                    </div>
+
+                    <button
+                      type="submit"
+                      className="auth-submit-btn"
+                      disabled={busy || !personalDetailsValid}
+                      style={{ marginTop: 8 }}
+                    >
+                      <span>{busy ? 'Creating account…' : 'SUBMIT REGISTRATION'}</span>
+                      <ArrowRight size={17} />
+                    </button>
+                  </>
+                ) : (
                   <>
                     <div className="auth-input-group">
-                      <span className="auth-input-icon"><UserRound size={17} /></span>
+                      <span className="auth-input-icon"><Mail size={17} /></span>
                       <input
                         className="auth-input"
+                        type="email"
                         required
-                        placeholder="Full Name (e.g. Priya Raman)"
-                        value={name}
-                        onChange={(e) => setName(e.target.value)}
+                        placeholder="Email address"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
                       />
                     </div>
 
                     <div className="auth-input-group">
-                      <span className="auth-input-icon"><Phone size={17} /></span>
+                      <span className="auth-input-icon"><Lock size={17} /></span>
                       <input
-                        className="auth-input"
+                        className="auth-input has-eye"
+                        type={showPassword ? 'text' : 'password'}
                         required
-                        type="tel"
-                        placeholder="Mobile Number (10 digits)"
-                        value={phone}
-                        onChange={(e) => setPhone(e.target.value)}
+                        placeholder="Password"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
                       />
+                      <button
+                        type="button"
+                        className="auth-eye-btn"
+                        onClick={() => setShowPassword(!showPassword)}
+                        aria-label="Toggle password visibility"
+                      >
+                        {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                      </button>
                     </div>
+
+                    <div className="auth-controls-row">
+                      <label className="auth-checkbox-label">
+                        <input type="checkbox" defaultChecked />
+                        <span>Remember me</span>
+                      </label>
+
+                      <button
+                        type="button"
+                        className="auth-forgot-link"
+                        onClick={() => { setForgotPasswordModal(true); setForgotEmail(email); }}
+                      >
+                        Forgot password?
+                      </button>
+                    </div>
+
+                    <button type="submit" className="auth-submit-btn" disabled={busy}>
+                      <span>{busy ? 'Logging in…' : 'Login'}</span>
+                      <ArrowRight size={17} />
+                    </button>
                   </>
                 )}
-
-                <div className="auth-input-group">
-                  <span className="auth-input-icon"><Mail size={17} /></span>
-                  <input
-                    className="auth-input"
-                    type="email"
-                    required
-                    placeholder="Email address"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                  />
-                </div>
-
-                <div className="auth-input-group">
-                  <span className="auth-input-icon"><Lock size={17} /></span>
-                  <input
-                    className="auth-input has-eye"
-                    type={showPassword ? 'text' : 'password'}
-                    required
-                    placeholder="Password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                  />
-                  <button
-                    type="button"
-                    className="auth-eye-btn"
-                    onClick={() => setShowPassword(!showPassword)}
-                    aria-label="Toggle password visibility"
-                  >
-                    {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-                  </button>
-                </div>
-
-                <div className="auth-controls-row">
-                  <label className="auth-checkbox-label">
-                    <input type="checkbox" defaultChecked />
-                    <span>Remember me</span>
-                  </label>
-
-                  {authMode === 'login' && (
-                    <button
-                      type="button"
-                      className="auth-forgot-link"
-                      onClick={() => { setForgotPasswordModal(true); setForgotEmail(email); }}
-                    >
-                      Forgot password?
-                    </button>
-                  )}
-                </div>
-
-                <button type="submit" className="auth-submit-btn" disabled={busy}>
-                  <span>{busy ? 'Logging in…' : authMode === 'login' ? 'Login' : 'Create Account'}</span>
-                  <ArrowRight size={17} />
-                </button>
               </form>
 
               <div className="auth-divider">
@@ -1611,8 +2075,10 @@ export default function CustomerPortal() {
                         setAuthMode('register');
                         setActiveNav('register', true);
                         setGlobalError('');
-                        if (email === 'customer@medigo.local') setEmail('');
-                        if (password === 'ChangeMe123!') setPassword('');
+                        setGlobalNotice('');
+                        setEmail('');
+                        setPassword('');
+                        setConfirmPassword('');
                       }}
                     >
                       Create one now
@@ -1628,51 +2094,15 @@ export default function CustomerPortal() {
                         setAuthMode('login');
                         setActiveNav('login', true);
                         setGlobalError('');
-                        if (!email) setEmail('customer@medigo.local');
-                        if (!password) setPassword('ChangeMe123!');
+                        setGlobalNotice('');
+                        setPassword('');
+                        setConfirmPassword('');
                       }}
                     >
                       Login here
                     </button>
                   </span>
                 )}
-              </div>
-
-              {/* Quick Demo Helper */}
-              <div
-                className="auth-demo-badge"
-                onClick={() => {
-                  setAuthMode('login');
-                  setActiveNav('login', true);
-                  setEmail('customer@medigo.local');
-                  setPassword('ChangeMe123!');
-                  setGlobalError('');
-                }}
-                title="Click to fill demo user credentials"
-              >
-                Demo: <strong>customer@medigo.local</strong> · <strong>ChangeMe123!</strong>
-              </div>
-
-              {/* Guest Access Link */}
-              <div style={{ textAlign: 'center', marginTop: 8 }}>
-                <button
-                  type="button"
-                  className="auth-guest-btn"
-                  onClick={() => {
-                    setToken('guest-demo-token');
-                    setName('Guest User');
-                    setEmail('guest@medigo.local');
-                    setPhone('9876543210');
-                    setOrders(SAMPLE_ORDERS);
-                    setNotifications(SAMPLE_NOTIFICATIONS);
-                    setActiveEstimateOrder(SAMPLE_ORDERS[0]);
-                    setActiveTrackingOrder(SAMPLE_ORDERS[3]);
-                    setGlobalNotice('Viewing Medigo in Guest Mode.');
-                    setActiveNav('dashboard');
-                  }}
-                >
-                  Continue as Guest / Demo User ➔
-                </button>
               </div>
             </div>
           </div>
@@ -2039,9 +2469,13 @@ export default function CustomerPortal() {
               prescriptionPreviewUrl={prescriptionPreviewUrl}
               prescriptionNotes={prescriptionNotes}
               prescriptionError={prescriptionError}
+              prescriptionIssueDate={prescriptionIssueDate}
+              isIssueDateUnconfirmed={isIssueDateUnconfirmed}
               onFileSelect={handleFileSelect}
               onRemoveFile={removePrescription}
               onChangeNotes={setPrescriptionNotes}
+              onChangeIssueDate={setPrescriptionIssueDate}
+              onChangeUnconfirmed={setIsIssueDateUnconfirmed}
               onNavigate={setActiveNav}
             />
           )}
@@ -2056,6 +2490,7 @@ export default function CustomerPortal() {
               prescriptionNotes={prescriptionNotes}
               onSetPrescriptionNotes={setPrescriptionNotes}
               onUpdateCartQuantity={updateCartQuantity}
+              onUpdatePrescribedQuantity={updateCartPrescribedQuantity}
               onClearCart={() => setMedicineCart([])}
               onNavigate={setActiveNav}
               onOpenAddressManager={() => setAddressManagerModal(true)}
