@@ -727,6 +727,11 @@ export class AppController {
        drivingLicenseVerifiedAt:application.drivingLicenseVerifiedAt,drivingLicenseVerifiedBy:application.drivingLicenseVerifiedBy,
        documentsVerifiedAt:application.documentsVerifiedAt,documentsVerifiedBy:application.documentsVerifiedBy
       }});
+      await tx.deliveryPartnerNotification.create({data:{
+       partnerId:partner.id,type:'REGISTRATION_APPROVED',title:'Delivery partner verification approved',
+       message:'Your delivery partner verification has been approved. Sign in again to access delivery features.',
+       resourceType:'RegistrationApplication',resourceId:id
+      }});
       relation={deliveryPartnerId:partner.id};
      }else throw new BadRequestException('Unsupported registration role');
      await tx.user.update({where:{id:application.userId},data:{...relation,active:true}});
@@ -742,6 +747,13 @@ export class AppController {
     });
     return {...reviewed,notificationDelivery};
    }
+   if(!approved&&application.role==='DELIVERY'){
+    const notificationDelivery=await this.partnerMessaging.sendRegistrationRejected({
+     name:application.name,
+     email:application.user.email
+    });
+    return {...reviewed,notificationDelivery};
+   }
    return reviewed;
   }catch(error){
    if((error as any)?.code==='P2025')throw new BadRequestException('Registration application has already been reviewed');
@@ -751,13 +763,14 @@ export class AppController {
  }
  @RegistrationSetup() @Get('delivery/profile') @Roles('DELIVERY') async deliveryProfile(@Req() req:any){
   if(principal(req).registrationSetup){
-   const application=await this.db.registrationApplication.findFirst({where:{userId:principal(req).sub,role:Role.DELIVERY,status:'PENDING'},include:{user:{select:{email:true}}}});
-   if(!application)throw new NotFoundException('Pending delivery registration was not found.');
+   const application=await this.db.registrationApplication.findFirst({where:{userId:principal(req).sub,role:Role.DELIVERY},include:{user:{select:{email:true}}}});
+   if(!application)throw new NotFoundException('Delivery registration was not found.');
    return {
     id:application.id,name:application.name,phone:application.phone,email:application.user.email,
     addressLine1:application.addressLine1,area:application.area,city:application.city,state:application.state,
     postalCode:application.postalCode,vehicleType:application.vehicleType,profilePhotoUrl:null,profilePhotoUpdatedAt:null,
-    active:false,available:false,registrationRequired:!hasCompleteDeliveryRegistration(application)
+    active:false,available:false,registrationStatus:application.status,reviewedAt:application.reviewedAt,
+    registrationRequired:application.status==='PENDING'&&!hasCompleteDeliveryRegistration(application)
    };
   }
   const partnerId=principal(req).deliveryPartnerId;
@@ -1174,11 +1187,48 @@ export class AppController {
   });
  }
  @Post('delivery/orders/:id/accept') @Roles('DELIVERY') async acceptDelivery(@Param('id') id:string,@Req() req:any){
-  const partnerId=principal(req).deliveryPartnerId;
-  const result=await this.db.deliveryAssignment.updateMany({where:{orderId:id,partnerId,active:true,status:'ASSIGNED',order:{status:'READY'}},data:{status:'ACCEPTED'}});
-  if(!result.count)throw new BadRequestException('This delivery is no longer available to accept');
-  await this.db.auditLog.create({data:{actorId:principal(req).sub,action:'DELIVERY_ACCEPT',resourceType:'Order',resourceId:id}});
-  return {accepted:true};
+  const p=principal(req),partnerId=p.deliveryPartnerId;
+  if(!partnerId)throw new NotFoundException('Delivery partner profile not found');
+  return this.db.$transaction(async tx=>{
+   await tx.$queryRaw`SELECT "id" FROM "Order" WHERE "id" = ${id} FOR UPDATE`;
+   await tx.$queryRaw`SELECT "id" FROM "DeliveryPartner" WHERE "id" = ${partnerId} FOR UPDATE`;
+   const order=await tx.order.findUnique({where:{id},include:{address:true,deliveryAssignments:{where:{active:true}}}});
+   if(!order)throw new NotFoundException('Order not found');
+   if(order.status!=='READY')throw new BadRequestException('Only ready orders can be accepted');
+   const area=order.address?.area.trim();
+   if(!area)throw new BadRequestException('This order does not have a delivery area available');
+   const partner=await tx.deliveryPartner.findFirst({
+    where:{id:partnerId,active:true,available:true,area:{equals:area,mode:'insensitive'},user:{is:{active:true}}},
+    select:{id:true}
+   });
+   if(!partner)throw new BadRequestException('Your delivery partner account must be active, online, and registered in this delivery area to accept the order');
+   const busyAssignment=await tx.deliveryAssignment.findFirst({
+    where:{
+     partnerId,orderId:{not:id},active:true,
+     status:{in:['ASSIGNED','ACCEPTED','ARRIVED_AT_PHARMACY','PICKED_UP']},
+     order:{status:{in:['READY','IN_DELIVERY']}}
+    },
+    select:{id:true}
+   });
+   if(busyAssignment)throw new BadRequestException('Complete your current delivery before accepting another order');
+   const activeAssignment=order.deliveryAssignments[0];
+   if(activeAssignment){
+    if(activeAssignment.partnerId!==partnerId||activeAssignment.status!=='ASSIGNED'){
+     throw new BadRequestException('This delivery is no longer available to accept');
+    }
+    const result=await tx.deliveryAssignment.updateMany({
+     where:{id:activeAssignment.id,partnerId,active:true,status:'ASSIGNED',order:{status:'READY'}},
+     data:{status:'ACCEPTED'}
+    });
+    if(!result.count)throw new BadRequestException('This delivery is no longer available to accept');
+   }else{
+    await tx.deliveryAssignment.create({
+     data:{orderId:id,partnerId,status:'ACCEPTED'}
+    });
+   }
+   await tx.auditLog.create({data:{actorId:p.sub,action:'DELIVERY_ACCEPT',resourceType:'Order',resourceId:id}});
+   return {accepted:true};
+  });
  }
  @Post('delivery/orders/:id/arrive') @Roles('DELIVERY') async arriveAtPharmacy(@Param('id') id:string,@Req() req:any){
   const p=principal(req);
@@ -1474,8 +1524,44 @@ export class AppController {
  }
  @Get('orders') @Roles('ADMIN','PHARMACY','DELIVERY','CUSTOMER') async listOrders(@Req() req:any,@Query('page') page='1',@Query('limit') limit='25',@Query('status') status?:OrderStatus,@Query('q') q=''){
   const p=principal(req),take=Math.min(100,Math.max(1,Number(limit)||25)),skip=(Math.max(1,Number(page)||1)-1)*take;
-  const where:Prisma.OrderWhereInput={...(status?{status}:{}),...(p.role==='CUSTOMER'?{customerId:p.customerId||'__none__'}:{}),...(p.role==='PHARMACY'?{pharmacyAssignments:{some:{pharmacyId:p.pharmacyId||'__none__',active:true}}}:{}),...(p.role==='DELIVERY'?{deliveryAssignments:{some:{partnerId:p.deliveryPartnerId||'__none__',active:true}}}:{}),...(q?{OR:[{publicId:{contains:q,mode:'insensitive'}},{customer:{name:{contains:q,mode:'insensitive'}}}]}:{})};
-  const [data,total]=await this.db.$transaction([this.db.order.findMany({where,skip,take,orderBy:{createdAt:'desc'},include:{customer:true,address:true,items:true,statusHistory:{orderBy:{createdAt:'desc'},take:10},pharmacyAssignments:{where:{active:true},include:{pharmacy:{select:{id:true,name:true,area:true,addressLine1:true,city:true,state:true,postalCode:true,active:true}}}},estimates:{orderBy:{version:'desc'},take:1,include:{items:true}},deliveryAssignments:{where:{active:true},include:{partner:{select:{id:true,name:true,phone:true,active:true,available:true}},locations:{orderBy:{recordedAt:'desc'},take:1}}},deliveryAttempts:{orderBy:{attemptNumber:'desc'},take:10}}}),this.db.order.count({where})]);const safeData=p.role==='DELIVERY'?data.map(o=>({...o,items:undefined,estimates:undefined,customerNotes:undefined,customer:o.customer?{name:o.customer.name,phone:o.customer.phone}:null})):(p.role==='CUSTOMER'?data.map(o=>({...o,handlingInstructions:undefined})):data);return {data:safeData,total,page:Number(page)||1,limit:take};}
+  const deliveryArea=p.role==='DELIVERY'
+   ?(await this.db.deliveryPartner.findUnique({where:{id:p.deliveryPartnerId||'__none__'},select:{area:true}}))?.area?.trim()
+   :undefined;
+  const filters:Prisma.OrderWhereInput[]=[];
+  if(status)filters.push({status});
+  if(p.role==='CUSTOMER')filters.push({customerId:p.customerId||'__none__'});
+  if(p.role==='PHARMACY')filters.push({pharmacyAssignments:{some:{pharmacyId:p.pharmacyId||'__none__',active:true}}});
+  if(p.role==='DELIVERY')filters.push({OR:[
+   {deliveryAssignments:{some:{partnerId:p.deliveryPartnerId||'__none__',active:true}}},
+   {status:'READY',deliveryAssignments:{none:{active:true}},address:{is:{area:{equals:deliveryArea||'__no_delivery_area__',mode:'insensitive'}}}}
+  ]});
+  if(q)filters.push({OR:[{publicId:{contains:q,mode:'insensitive'}},{customer:{name:{contains:q,mode:'insensitive'}}}]});
+  const where:Prisma.OrderWhereInput=filters.length?{AND:filters}:{};
+  const [data,total]=await this.db.$transaction([
+   this.db.order.findMany({
+    where,skip,take,orderBy:{createdAt:'desc'},
+    include:{
+     customer:true,address:true,items:true,
+     statusHistory:{orderBy:{createdAt:'desc'},take:10},
+     pharmacyAssignments:{where:{active:true},include:{pharmacy:{select:{id:true,name:true,area:true,addressLine1:true,city:true,state:true,postalCode:true,active:true}}}},
+     estimates:{orderBy:{version:'desc'},take:1,include:{items:true}},
+     deliveryAssignments:{where:{active:true},include:{partner:{select:{id:true,name:true,phone:true,active:true,available:true}},locations:{orderBy:{recordedAt:'desc'},take:1}}},
+     deliveryAttempts:{orderBy:{attemptNumber:'desc'},take:10}
+    }
+   }),
+   this.db.order.count({where})
+  ]);
+  const safeData=p.role==='DELIVERY'
+   ?data.map(o=>{
+    const assignedToPartner=o.deliveryAssignments?.some(assignment=>assignment.partnerId===p.deliveryPartnerId)??false;
+    return {
+     ...o,items:undefined,estimates:undefined,customerNotes:undefined,
+     customer:o.customer?{name:o.customer.name,...(assignedToPartner?{phone:o.customer.phone}:{})}:null
+    };
+   })
+   :(p.role==='CUSTOMER'?data.map(o=>({...o,handlingInstructions:undefined})):data);
+  return {data:safeData,total,page:Number(page)||1,limit:take};
+ }
   @Get('orders/:id') @Roles('ADMIN','PHARMACY','DELIVERY','CUSTOMER') async getOrder(@Param('id') id:string,@Req() req:any){
    const p=principal(req);
    const o=await this.db.order.findUnique({where:{id},include:{
@@ -1632,14 +1718,14 @@ export class AppController {
    if(!currentEstimate)throw new BadRequestException('No estimate found for this order');
    const paymentStatus=dto.paymentMethod==='ONLINE'?'PAID':'COD_PENDING';
    const paymentRef=dto.paymentRef||(dto.paymentMethod==='ONLINE'?`PAY-${randomBytes(6).toString('hex').toUpperCase()}`:null);
-   const updated=await tx.order.update({where:{id},data:{
+   await tx.order.update({where:{id},data:{
     paymentMethod:dto.paymentMethod,
     paymentStatus,
     paymentRef,
     customerNotes:dto.note?(o.customerNotes?`${o.customerNotes} | Checkout Note: ${dto.note}`:`Checkout Note: ${dto.note}`):o.customerNotes
    }});
-   await this.move(tx,o,'PREPARING',p.sub,`Customer checked out via ${dto.paymentMethod}${paymentRef?` (Ref: ${paymentRef})`:''}`);
-   return {success:true,order:updated,paymentStatus,paymentRef};
+   const preparingOrder=await this.move(tx,o,'PREPARING',p.sub,`Customer checked out via ${dto.paymentMethod}${paymentRef?` (Ref: ${paymentRef})`:''}`);
+   return {success:true,order:preparingOrder,paymentStatus,paymentRef};
   });
  }
  @Post('orders/:id/cancel') @Roles('CUSTOMER') async cancelCustomerOrder(@Param('id') id:string,@Body() dto:CustomerOrderCancelDto,@Req() req:any){
