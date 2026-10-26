@@ -65,13 +65,22 @@ describe('JWT session authorization', () => {
     await expect(guard.canActivate(context())).rejects.toBeInstanceOf(ForbiddenException);
   });
 
-  it('rejects applicant setup tokens when the application is no longer pending', async () => {
+  it('allows approved applicants to read setup-marked status routes with their existing token', async () => {
     const jwt = { verifyAsync: async () => ({ sub: 'user-1', role: 'DELIVERY', registrationSetup: true }) } as any;
-    const db = { user: { findUnique: async () => ({ active: false, role: 'DELIVERY', registration: { role: 'DELIVERY', status: 'APPROVED' } }) } } as any;
+    const db = { user: { findUnique: async () => ({ active: true, role: 'DELIVERY', registration: { role: 'DELIVERY', status: 'APPROVED' } }) } } as any;
     const setupReflector = { getAllAndOverride: (key: string) => key === 'registrationSetup' } as any;
     const guard = new JwtGuard(jwt, setupReflector, db);
 
-    await expect(guard.canActivate(context())).rejects.toBeInstanceOf(UnauthorizedException);
+    await expect(guard.canActivate(context())).resolves.toBe(true);
+  });
+
+  it('allows rejected applicants to read setup-marked status routes with their existing token', async () => {
+    const jwt = { verifyAsync: async () => ({ sub: 'user-1', role: 'DELIVERY', registrationSetup: true }) } as any;
+    const db = { user: { findUnique: async () => ({ active: false, role: 'DELIVERY', registration: { role: 'DELIVERY', status: 'REJECTED' } }) } } as any;
+    const setupReflector = { getAllAndOverride: (key: string) => key === 'registrationSetup' } as any;
+    const guard = new JwtGuard(jwt, setupReflector, db);
+
+    await expect(guard.canActivate(context())).resolves.toBe(true);
   });
 
   it('does not allow a regular delivery session to call the registration-completion route', async () => {

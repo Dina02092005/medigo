@@ -120,7 +120,6 @@ function DashboardApp({ application }: { application: Role }) {
     return accessToken && user ? { accessToken, user: JSON.parse(user) } : null;
   });
   const [page, setPage] = useState(() => pageFromLocation(application));
-  const [ordersDropdownOpen, setOrdersDropdownOpen] = useState(() => ['Orders', ...pharmacyOrderSubPages].includes(pageFromLocation(application)));
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [pharmacyDarkMode, setPharmacyDarkMode] = useState(() => localStorage.getItem('medigo-pharmacy-theme') === 'dark');
@@ -186,12 +185,6 @@ function DashboardApp({ application }: { application: Role }) {
   const updateOrderFilters = useCallback((filters: Partial<OrderFilters>) => {
     setOrderFilters((current) => ({ ...current, ...filters }));
   }, []);
-
-  useEffect(() => {
-    if (['Orders', ...pharmacyOrderSubPages].includes(page)) {
-      setOrdersDropdownOpen(true);
-    }
-  }, [page]);
 
   function navigateToPage(nextPage: string) {
     setPage(nextPage);
@@ -683,77 +676,21 @@ function DashboardApp({ application }: { application: Role }) {
             <span className="pharmacy-nav-label">Dashboard</span>
           </button>
 
-          <div className="pharmacy-nav-group">
-            <button
-              type="button"
-              className={`nav pharmacy-nav-parent ${['Orders', ...pharmacyOrderSubPages].includes(page) ? 'active-parent' : ''}`}
-              aria-expanded={ordersDropdownOpen}
-              aria-label="Orders dropdown"
-              data-tooltip={sidebarCollapsed ? 'Orders' : undefined}
-              onClick={() => {
-                if (!ordersDropdownOpen) {
-                  setOrdersDropdownOpen(true);
-                  if (!pharmacyOrderSubPages.includes(page)) {
-                    navigateToPage('Order List');
-                  }
-                } else if (['Orders', ...pharmacyOrderSubPages].includes(page)) {
-                  setOrdersDropdownOpen(false);
-                } else {
-                  navigateToPage('Order List');
-                }
-              }}
-            >
-              <span className="pharmacy-nav-icon" aria-hidden="true">{pharmacyNavIcon('Orders')}</span>
-              <span className="pharmacy-nav-label">Orders</span>
-              {pharmacyReviewCount > 0 && !sidebarCollapsed && (
-                <span className="pharmacy-nav-pill amber" title={`${pharmacyReviewCount} needing review`}>
-                  {pharmacyReviewCount}
-                </span>
-              )}
-              {!sidebarCollapsed && (
-                <span
-                  className={`pharmacy-nav-chevron ${ordersDropdownOpen ? 'open' : ''}`}
-                  aria-hidden="true"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setOrdersDropdownOpen((prev) => !prev);
-                  }}
-                >
-                  <svg viewBox="0 0 20 20" fill="currentColor" width="14" height="14">
-                    <path fillRule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clipRule="evenodd" />
-                  </svg>
-                </span>
-              )}
-            </button>
-
-            {ordersDropdownOpen && !sidebarCollapsed && (
-              <div className="pharmacy-nav-subitems" role="menu" aria-label="Orders submenu">
-                <button
-                  type="button"
-                  className={`pharmacy-subnav-item ${(page === 'Order List' || page === 'Orders') ? 'active' : ''}`}
-                  onClick={() => navigateToPage('Order List')}
-                >
-                  <span className="pharmacy-subnav-indicator" aria-hidden="true" />
-                  <span className="pharmacy-subnav-label">Order List</span>
-                  <span className="pharmacy-subnav-badge">{orderFilters.total || orders.length}</span>
-                </button>
-              </div>
+          <button
+            type="button"
+            className={`nav ${['Orders', ...pharmacyOrderSubPages].includes(page) ? 'active' : ''}`}
+            aria-label="Orders"
+            data-tooltip={sidebarCollapsed ? 'Orders' : undefined}
+            onClick={() => navigateToPage('Order List')}
+          >
+            <span className="pharmacy-nav-icon" aria-hidden="true">{pharmacyNavIcon('Orders')}</span>
+            <span className="pharmacy-nav-label">Orders</span>
+            {pharmacyReviewCount > 0 && !sidebarCollapsed && (
+              <span className="pharmacy-nav-pill amber" title={`${pharmacyReviewCount} needing review`}>
+                {pharmacyReviewCount}
+              </span>
             )}
-
-            {sidebarCollapsed && (
-              <div className="pharmacy-collapsed-flyout">
-                <div className="pharmacy-flyout-title">Orders</div>
-                <button
-                  type="button"
-                  className={`pharmacy-flyout-item ${(page === 'Order List' || page === 'Orders') ? 'active' : ''}`}
-                  onClick={() => navigateToPage('Order List')}
-                >
-                  <span>Order List</span>
-                  <span className="pharmacy-subnav-badge">{orderFilters.total || orders.length}</span>
-                </button>
-              </div>
-            )}
-          </div>
+          </button>
 
           {['Reports & Analytics', 'Settings & User Roles'].map((item) => (
             <button
@@ -1451,7 +1388,7 @@ function PharmacyDashboard({ orders, total, openOrder, onViewAll, onNavigate }: 
     {/* Quick Action Shortcuts */}
     <div className="pharmacy-quick-bar" aria-label="Operational shortcuts">
       <button type="button" className="pharmacy-quick-tile" onClick={() => onNavigate ? onNavigate('Order Approval') : onViewAll()}>
-        <span className="quick-tile-icon" aria-hidden="true">📋</span>
+        <span className="quick-tile-icon" aria-hidden="true">▤</span>
         <div className="quick-tile-text">
           <strong>Approval Queue</strong>
           <small>{awaiting} needing review</small>
@@ -1459,14 +1396,14 @@ function PharmacyDashboard({ orders, total, openOrder, onViewAll, onNavigate }: 
         {awaiting > 0 && <span className="quick-tile-badge amber">{awaiting}</span>}
       </button>
       <button type="button" className="pharmacy-quick-tile" onClick={onViewAll}>
-        <span className="quick-tile-icon" aria-hidden="true">📦</span>
+        <span className="quick-tile-icon" aria-hidden="true">▣</span>
         <div className="quick-tile-text">
           <strong>All Orders</strong>
           <small>{total || orders.length} assigned</small>
         </div>
       </button>
       <button type="button" className="pharmacy-quick-tile" onClick={() => onNavigate ? onNavigate('Reports & Analytics') : onViewAll()}>
-        <span className="quick-tile-icon" aria-hidden="true">📈</span>
+        <span className="quick-tile-icon" aria-hidden="true">↗</span>
         <div className="quick-tile-text">
           <strong>Analytics & Reports</strong>
           <small>{fulfillmentRate}% fulfillment</small>
@@ -1479,7 +1416,7 @@ function PharmacyDashboard({ orders, total, openOrder, onViewAll, onNavigate }: 
       <article className="pharmacy-kpi-card">
         <div className="kpi-header">
           <span>Active Orders</span>
-          <span className="kpi-icon blue">📦</span>
+          <span className="kpi-icon blue">▣</span>
         </div>
         <strong>{filteredOrders.length || orders.length}</strong>
         <div className="kpi-footer">
@@ -1491,7 +1428,7 @@ function PharmacyDashboard({ orders, total, openOrder, onViewAll, onNavigate }: 
       <article className={`pharmacy-kpi-card ${awaiting > 0 ? 'highlight-amber' : ''}`}>
         <div className="kpi-header">
           <span>Needs Estimate</span>
-          <span className="kpi-icon amber">⏳</span>
+          <span className="kpi-icon amber">◷</span>
         </div>
         <strong>{awaiting}</strong>
         <div className="kpi-footer">
@@ -1519,7 +1456,7 @@ function PharmacyDashboard({ orders, total, openOrder, onViewAll, onNavigate }: 
       <article className="pharmacy-kpi-card">
         <div className="kpi-header">
           <span>Fulfillment Rate</span>
-          <span className="kpi-icon slate">🎯</span>
+          <span className="kpi-icon slate">◎</span>
         </div>
         <strong>{fulfillmentRate}%</strong>
         <div className="kpi-footer">
@@ -2633,7 +2570,7 @@ function OrderDetails({ application, order, pharmacies, partners, mutate, back, 
                 <img className="prescription-thumbnail" src={prescriptionThumbnails[file.id]} alt="" />
               </button>
             ) : (
-              <div className="prescription-placeholder-icon" aria-hidden="true">📄</div>
+              <div className="prescription-placeholder-icon" aria-hidden="true">▤</div>
             )}
             <div className="prescription-file-details">
               <span className="prescription-file-name" title={file.originalName}>{file.originalName}</span>

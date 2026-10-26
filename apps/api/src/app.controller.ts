@@ -71,8 +71,8 @@ class CompleteDeliveryRegistrationDto {
  @IsIn(['E_BIKE','TWO_WHEELER']) vehicleType:'E_BIKE'|'TWO_WHEELER';
  @IsString() @Matches(/^[A-Z]{5}[0-9]{4}[A-Z]$/i) panNumber:string;
  @IsIn(['AADHAAR','VOTER_ID','PASSPORT']) identityDocumentType:'AADHAAR'|'VOTER_ID'|'PASSPORT';
- @IsString() @Matches(/^[A-Z0-9/-]{5,24}$/i) identityDocumentRef:string;
- @IsString() @Matches(/^[A-Z0-9-]{8,20}$/i) drivingLicenseRef:string;
+ @IsString() @Matches(/^[A-Z0-9/ -]{5,24}$/i) identityDocumentRef:string;
+ @IsString() @Matches(/^[A-Z0-9 -]{8,24}$/i) drivingLicenseRef:string;
  @IsBoolean() ageConfirmed:boolean;
 }
 class UpdateDeliveryProfileDto {
@@ -99,9 +99,9 @@ class CreateDeliveryPartnerDto {
  @IsString() @MinLength(2) @MaxLength(100) state:string;
  @IsString() @Matches(/^\d{6}$/) postalCode:string;
  @IsIn(['AADHAAR','VOTER_ID','PASSPORT']) identityDocumentType:'AADHAAR'|'VOTER_ID'|'PASSPORT';
- @IsString() @Matches(/^[A-Z0-9/-]{5,24}$/i) identityDocumentRef:string;
+ @IsString() @Matches(/^[A-Z0-9/ -]{5,24}$/i) identityDocumentRef:string;
  @IsString() @Matches(/^[A-Z]{5}[0-9]{4}[A-Z]$/i) panNumber:string;
- @IsString() @Matches(/^[A-Z0-9-]{8,20}$/i) drivingLicenseRef:string;
+ @IsString() @Matches(/^[A-Z0-9 -]{8,24}$/i) drivingLicenseRef:string;
  @IsBoolean() ageConfirmed:boolean;
  @IsIn(['E_BIKE','TWO_WHEELER']) vehicleType:'E_BIKE'|'TWO_WHEELER';
  @IsBoolean() drivingLicenseVerified:boolean;
@@ -120,9 +120,9 @@ class UpdateDeliveryPartnerDto {
  @IsOptional() @IsString() @MinLength(2) @MaxLength(100) state?:string;
  @IsOptional() @IsString() @Matches(/^\d{6}$/) postalCode?:string;
  @IsOptional() @IsIn(['AADHAAR','VOTER_ID','PASSPORT']) identityDocumentType?:'AADHAAR'|'VOTER_ID'|'PASSPORT';
- @IsOptional() @IsString() @Matches(/^[A-Z0-9/-]{5,24}$/i) identityDocumentRef?:string;
+ @IsOptional() @IsString() @Matches(/^[A-Z0-9/ -]{5,24}$/i) identityDocumentRef?:string;
  @IsOptional() @IsString() @Matches(/^[A-Z]{5}[0-9]{4}[A-Z]$/i) panNumber?:string;
- @IsOptional() @IsString() @Matches(/^[A-Z0-9-]{8,20}$/i) drivingLicenseRef?:string;
+ @IsOptional() @IsString() @Matches(/^[A-Z0-9 -]{8,24}$/i) drivingLicenseRef?:string;
  @IsOptional() @IsBoolean() ageConfirmed?:boolean;
  @IsOptional() @IsIn(['CYCLE','E_BIKE','TWO_WHEELER']) vehicleType?:'CYCLE'|'E_BIKE'|'TWO_WHEELER';
  @IsOptional() @IsEmail() email?:string;
@@ -174,8 +174,8 @@ class UpdatePharmacyDto {
  @IsOptional() @IsString() @Matches(/^([01]\d|2[0-3]):[0-5]\d$/) closingTime?:string;
  @IsOptional() @IsBoolean() active?:boolean;
 }
-class MedicineDto { @IsString() @MinLength(2) @MaxLength(160) name:string; @IsString() @MinLength(1) @MaxLength(60) strength:string; @IsString() @MinLength(2) @MaxLength(80) dosageForm:string; @IsOptional() @IsBoolean() active?:boolean }
-class UpdateMedicineDto { @IsOptional() @IsString() @MinLength(2) @MaxLength(160) name?:string; @IsOptional() @IsString() @MinLength(1) @MaxLength(60) strength?:string; @IsOptional() @IsString() @MinLength(2) @MaxLength(80) dosageForm?:string; @IsOptional() @IsBoolean() active?:boolean }
+class MedicineDto { @IsString() @MinLength(2) @MaxLength(160) name:string; @IsString() @MinLength(1) @MaxLength(60) strength:string; @IsString() @MinLength(2) @MaxLength(80) dosageForm:string; @IsOptional() @IsString() @MaxLength(100) category?:string; @IsOptional() @IsString() @MaxLength(160) genericName?:string; @IsOptional() @IsString() @MaxLength(100) packSize?:string; @IsOptional() @IsBoolean() requiresPrescription?:boolean; @IsOptional() @IsBoolean() active?:boolean }
+class UpdateMedicineDto { @IsOptional() @IsString() @MinLength(2) @MaxLength(160) name?:string; @IsOptional() @IsString() @MinLength(1) @MaxLength(60) strength?:string; @IsOptional() @IsString() @MinLength(2) @MaxLength(80) dosageForm?:string; @IsOptional() @IsString() @MaxLength(100) category?:string; @IsOptional() @IsString() @MaxLength(160) genericName?:string; @IsOptional() @IsString() @MaxLength(100) packSize?:string; @IsOptional() @IsBoolean() requiresPrescription?:boolean; @IsOptional() @IsBoolean() active?:boolean }
 class StatusDto {
  @IsEnum(OrderStatus) status:OrderStatus;
  @IsOptional() @IsString() @MaxLength(500) note?:string;
@@ -302,6 +302,17 @@ function normalizePartnerPhone(phone:string){
  if(normalized.length<8||normalized.length>15)throw new BadRequestException('Enter a valid phone number with country code');
  return '+'+normalized;
 }
+function validIdentityDocumentNumber(type:string,reference:string){
+ const value=reference.trim().toUpperCase().replace(/[\s-]/g,'');
+ if(type==='AADHAAR')return /^[2-9]\d{11}$/.test(value);
+ if(type==='VOTER_ID')return /^[A-Z]{3}\d{7}$/.test(value);
+ if(type==='PASSPORT')return /^[A-Z]\d{7}$/.test(value);
+ return false;
+}
+function validDrivingLicenseNumber(reference:string){
+ const value=reference.trim().toUpperCase().replace(/[\s-]/g,'');
+ return /^[A-Z]{2}\d{2}(?:\d{4})?\d{6,11}$/.test(value);
+}
 function hasCompleteDeliveryRegistration(application:{
  addressLine1:string|null;area:string|null;city:string|null;state:string|null;postalCode:string|null;
  identityDocumentType:string|null;identityDocumentRefEncrypted:string|null;panNumberEncrypted:string|null;
@@ -346,9 +357,9 @@ export class AppController {
   const {panNumberEncrypted,...record}=pharmacy;
   return {...record,panNumber:this.onboardingData.decrypt(panNumberEncrypted)};
  }
- private deliveryPartnerForAdmin<T extends {identityDocumentRefEncrypted:string|null;panNumberEncrypted:string|null;drivingLicenseRefEncrypted:string|null}>(partner:T){
-  const {identityDocumentRefEncrypted,panNumberEncrypted,drivingLicenseRefEncrypted,...record}=partner;
-  return {...record,identityDocumentRef:this.onboardingData.decrypt(identityDocumentRefEncrypted),panNumber:this.onboardingData.decrypt(panNumberEncrypted),drivingLicenseRef:this.onboardingData.decrypt(drivingLicenseRefEncrypted)};
+ private deliveryPartnerForAdmin<T extends {identityDocumentRefEncrypted:string|null;panNumberEncrypted:string|null;drivingLicenseRefEncrypted:string|null;identityDocumentFileKey?:string|null;panDocumentFileKey?:string|null;drivingLicenseFileKey?:string|null}>(partner:T){
+  const {identityDocumentRefEncrypted,panNumberEncrypted,drivingLicenseRefEncrypted,identityDocumentFileKey,panDocumentFileKey,drivingLicenseFileKey,...record}=partner;
+  return {...record,identityDocumentRef:this.onboardingData.decrypt(identityDocumentRefEncrypted),panNumber:this.onboardingData.decrypt(panNumberEncrypted),drivingLicenseRef:this.onboardingData.decrypt(drivingLicenseRefEncrypted),hasIdentityDocumentUpload:Boolean(identityDocumentFileKey),hasPanDocumentUpload:Boolean(panDocumentFileKey),hasDrivingLicenseUpload:Boolean(drivingLicenseFileKey)};
  }
  private assertEmailCanReceiveMessages(email:string){
   const domain=email.trim().toLowerCase().split('@')[1]||'';
@@ -359,10 +370,14 @@ export class AppController {
  @Public() @Get('health') health(){return {status:'ok',service:'medigo-api',time:new Date().toISOString()}}
  @Public() @Throttle({default:{limit:3,ttl:300000}}) @Post('auth/email-verification/send') async sendRegistrationOtp(@Body() dto:EmailOtpDto){
   this.assertEmailCanReceiveMessages(dto.email);
+  const email=dto.email.trim().toLowerCase();
+  if(await this.db.user.findUnique({where:{email},select:{id:true}}))throw new BadRequestException('An account with this email already exists. Sign in instead.');
   await this.partnerMessaging.sendEmailOtp(dto.email,'PUBLIC_REGISTRATION');
   return {sent:true,message:'Verification code sent by email'};
  }
  @Public() @Throttle({default:{limit:5,ttl:300000}}) @Post('auth/email-verification/verify') async verifyRegistrationOtp(@Body() dto:VerifyEmailOtpDto){
+  const email=dto.email.trim().toLowerCase();
+  if(await this.db.user.findUnique({where:{email},select:{id:true}}))throw new BadRequestException('An account with this email already exists. Sign in instead.');
   return {verificationToken:await this.partnerMessaging.verifyEmailOtp(dto.email,dto.otp,'PUBLIC_REGISTRATION')};
  }
  @Public() @Throttle({default:{limit:5,ttl:60000}}) @Post('delivery/registration') async registerDeliveryPartner(@Body() dto:CreateDeliveryRegistrationDto){
@@ -393,6 +408,8 @@ export class AppController {
   if(!dto.ageConfirmed)throw new BadRequestException('Confirm that you are at least 18 years old.');
   if(!['E_BIKE','TWO_WHEELER'].includes(dto.vehicleType))throw new BadRequestException('Cycle is no longer an available delivery vehicle.');
   if(!dto.drivingLicenseRef)throw new BadRequestException('A driving licence is required for delivery.');
+  if(!validIdentityDocumentNumber(dto.identityDocumentType,dto.identityDocumentRef))throw new BadRequestException('Enter an identity-document number in the correct format for the selected document type.');
+  if(!validDrivingLicenseNumber(dto.drivingLicenseRef))throw new BadRequestException('Enter a driving-licence number with a valid state code, RTO code, and licence number.');
   const userId=principal(req).sub;
   const application=await this.db.registrationApplication.findFirst({where:{userId,role:Role.DELIVERY,status:'PENDING'}});
   if(!application)throw new NotFoundException('Pending delivery registration was not found.');
@@ -404,9 +421,9 @@ export class AppController {
    const updated=await tx.registrationApplication.updateMany({where:{id:application.id,userId,status:'PENDING'},data:{
     addressLine1:dto.addressLine1.trim(),area:dto.area.trim(),city:dto.city.trim(),state:dto.state.trim(),postalCode:dto.postalCode,
     vehicleType:dto.vehicleType,identityDocumentType:dto.identityDocumentType,
-    identityDocumentRefEncrypted:this.onboardingData.encrypt(dto.identityDocumentRef.toUpperCase()),
+    identityDocumentRefEncrypted:this.onboardingData.encrypt(dto.identityDocumentRef.trim().toUpperCase().replace(/[\s-]/g,'')),
     panNumberEncrypted:this.onboardingData.encrypt(dto.panNumber.toUpperCase()),
-    drivingLicenseRefEncrypted:this.onboardingData.encrypt(dto.drivingLicenseRef.toUpperCase()),
+    drivingLicenseRefEncrypted:this.onboardingData.encrypt(dto.drivingLicenseRef.trim().toUpperCase().replace(/[\s-]/g,'')),
     drivingLicenseVerifiedAt:null,drivingLicenseVerifiedBy:null,
     ageConfirmed:dto.ageConfirmed
    }});
@@ -465,10 +482,14 @@ export class AppController {
  }
  @Roles('ADMIN') @Throttle({default:{limit:3,ttl:300000}}) @Post('admin/email-verification/send') async sendAdminProfileOtp(@Body() dto:EmailOtpDto){
   this.assertEmailCanReceiveMessages(dto.email);
+  const email=dto.email.trim().toLowerCase();
+  if(await this.db.user.findUnique({where:{email},select:{id:true}}))throw new BadRequestException('An account with this email already exists. Use a different contact email or manage the existing account.');
   await this.partnerMessaging.sendEmailOtp(dto.email,'ADMIN_PROFILE');
   return {sent:true,message:'Verification code sent by email'};
  }
  @Roles('ADMIN') @Throttle({default:{limit:5,ttl:300000}}) @Post('admin/email-verification/verify') async verifyAdminProfileOtp(@Body() dto:VerifyEmailOtpDto){
+  const email=dto.email.trim().toLowerCase();
+  if(await this.db.user.findUnique({where:{email},select:{id:true}}))throw new BadRequestException('An account with this email already exists. Use a different contact email or manage the existing account.');
   return {verificationToken:await this.partnerMessaging.verifyEmailOtp(dto.email,dto.otp,'ADMIN_PROFILE')};
  }
  @Public() @Throttle({default:{limit:30,ttl:60000}}) @Post('auth/signup') async signup(@Body() dto:SignupDto){
@@ -646,6 +667,12 @@ export class AppController {
   if(!application||application.role!==Role.DELIVERY)throw new NotFoundException('Delivery registration application not found.');
   if(application.status!=='PENDING')throw new BadRequestException('Only pending delivery applications can have documents verified.');
   if(!hasCompleteDeliveryRegistration(application))throw new BadRequestException('The applicant must complete all required details and upload all three documents before verification.');
+  const identityReference=this.onboardingData.decrypt(application.identityDocumentRefEncrypted);
+  const panNumber=this.onboardingData.decrypt(application.panNumberEncrypted);
+  const licenseNumber=this.onboardingData.decrypt(application.drivingLicenseRefEncrypted);
+  if(!validIdentityDocumentNumber(application.identityDocumentType||'',identityReference||''))throw new BadRequestException('The identity-document number does not match the selected document format.');
+  if(!/^[A-Z]{5}[0-9]{4}[A-Z]$/i.test(panNumber||''))throw new BadRequestException('The PAN number is not in the correct format.');
+  if(!validDrivingLicenseNumber(licenseNumber||''))throw new BadRequestException('The driving-licence number is not in the correct format.');
   const files=[application.identityDocumentFileKey,application.panDocumentFileKey,application.drivingLicenseFileKey];
   if(files.some(key=>!key))throw new BadRequestException('The applicant must upload the identity document, PAN card, and driving licence before verification.');
   for(const key of files){
@@ -666,7 +693,7 @@ export class AppController {
   if(!application||application.role!==Role.DELIVERY)throw new NotFoundException('Delivery registration application not found.');
   if(application.status!=='PENDING')throw new BadRequestException('Only pending delivery applications can have a licence verified.');
   const licenseNumber=this.onboardingData.decrypt(application.drivingLicenseRefEncrypted);
-  if(!['E_BIKE','TWO_WHEELER'].includes(application.vehicleType||'')||!licenseNumber||! /^[A-Z0-9-]{8,20}$/i.test(licenseNumber)){
+  if(!['E_BIKE','TWO_WHEELER'].includes(application.vehicleType||'')||!licenseNumber||!validDrivingLicenseNumber(licenseNumber)){
    throw new BadRequestException('A valid driving-licence number is required before verification.');
   }
   const verifiedAt=new Date();
@@ -708,6 +735,11 @@ export class AppController {
        drivingLicenseVerifiedAt:application.drivingLicenseVerifiedAt,drivingLicenseVerifiedBy:application.drivingLicenseVerifiedBy,
        documentsVerifiedAt:application.documentsVerifiedAt,documentsVerifiedBy:application.documentsVerifiedBy
       }});
+      await tx.deliveryPartnerNotification.create({data:{
+       partnerId:partner.id,type:'REGISTRATION_APPROVED',title:'Delivery partner verification approved',
+       message:'Your delivery partner verification has been approved. Sign in again to access delivery features.',
+       resourceType:'RegistrationApplication',resourceId:id
+      }});
       relation={deliveryPartnerId:partner.id};
      }else throw new BadRequestException('Unsupported registration role');
      await tx.user.update({where:{id:application.userId},data:{...relation,active:true}});
@@ -723,6 +755,13 @@ export class AppController {
     });
     return {...reviewed,notificationDelivery};
    }
+   if(!approved&&application.role==='DELIVERY'){
+    const notificationDelivery=await this.partnerMessaging.sendRegistrationRejected({
+     name:application.name,
+     email:application.user.email
+    });
+    return {...reviewed,notificationDelivery};
+   }
    return reviewed;
   }catch(error){
    if((error as any)?.code==='P2025')throw new BadRequestException('Registration application has already been reviewed');
@@ -732,13 +771,14 @@ export class AppController {
  }
  @RegistrationSetup() @Get('delivery/profile') @Roles('DELIVERY') async deliveryProfile(@Req() req:any){
   if(principal(req).registrationSetup){
-   const application=await this.db.registrationApplication.findFirst({where:{userId:principal(req).sub,role:Role.DELIVERY,status:'PENDING'},include:{user:{select:{email:true}}}});
-   if(!application)throw new NotFoundException('Pending delivery registration was not found.');
+   const application=await this.db.registrationApplication.findFirst({where:{userId:principal(req).sub,role:Role.DELIVERY},include:{user:{select:{email:true}}}});
+   if(!application)throw new NotFoundException('Delivery registration was not found.');
    return {
     id:application.id,name:application.name,phone:application.phone,email:application.user.email,
     addressLine1:application.addressLine1,area:application.area,city:application.city,state:application.state,
     postalCode:application.postalCode,vehicleType:application.vehicleType,profilePhotoUrl:null,profilePhotoUpdatedAt:null,
-    active:false,available:false,registrationRequired:!hasCompleteDeliveryRegistration(application)
+    active:false,available:false,registrationStatus:application.status,reviewedAt:application.reviewedAt,
+    registrationRequired:application.status==='PENDING'&&!hasCompleteDeliveryRegistration(application)
    };
   }
   const partnerId=principal(req).deliveryPartnerId;
@@ -1155,11 +1195,48 @@ export class AppController {
   });
  }
  @Post('delivery/orders/:id/accept') @Roles('DELIVERY') async acceptDelivery(@Param('id') id:string,@Req() req:any){
-  const partnerId=principal(req).deliveryPartnerId;
-  const result=await this.db.deliveryAssignment.updateMany({where:{orderId:id,partnerId,active:true,status:'ASSIGNED',order:{status:'READY'}},data:{status:'ACCEPTED'}});
-  if(!result.count)throw new BadRequestException('This delivery is no longer available to accept');
-  await this.db.auditLog.create({data:{actorId:principal(req).sub,action:'DELIVERY_ACCEPT',resourceType:'Order',resourceId:id}});
-  return {accepted:true};
+  const p=principal(req),partnerId=p.deliveryPartnerId;
+  if(!partnerId)throw new NotFoundException('Delivery partner profile not found');
+  return this.db.$transaction(async tx=>{
+   await tx.$queryRaw`SELECT "id" FROM "Order" WHERE "id" = ${id} FOR UPDATE`;
+   await tx.$queryRaw`SELECT "id" FROM "DeliveryPartner" WHERE "id" = ${partnerId} FOR UPDATE`;
+   const order=await tx.order.findUnique({where:{id},include:{address:true,deliveryAssignments:{where:{active:true}}}});
+   if(!order)throw new NotFoundException('Order not found');
+   if(order.status!=='READY')throw new BadRequestException('Only ready orders can be accepted');
+   const area=order.address?.area.trim();
+   if(!area)throw new BadRequestException('This order does not have a delivery area available');
+   const partner=await tx.deliveryPartner.findFirst({
+    where:{id:partnerId,active:true,available:true,area:{equals:area,mode:'insensitive'},user:{is:{active:true}}},
+    select:{id:true}
+   });
+   if(!partner)throw new BadRequestException('Your delivery partner account must be active, online, and registered in this delivery area to accept the order');
+   const busyAssignment=await tx.deliveryAssignment.findFirst({
+    where:{
+     partnerId,orderId:{not:id},active:true,
+     status:{in:['ASSIGNED','ACCEPTED','ARRIVED_AT_PHARMACY','PICKED_UP']},
+     order:{status:{in:['READY','IN_DELIVERY']}}
+    },
+    select:{id:true}
+   });
+   if(busyAssignment)throw new BadRequestException('Complete your current delivery before accepting another order');
+   const activeAssignment=order.deliveryAssignments[0];
+   if(activeAssignment){
+    if(activeAssignment.partnerId!==partnerId||activeAssignment.status!=='ASSIGNED'){
+     throw new BadRequestException('This delivery is no longer available to accept');
+    }
+    const result=await tx.deliveryAssignment.updateMany({
+     where:{id:activeAssignment.id,partnerId,active:true,status:'ASSIGNED',order:{status:'READY'}},
+     data:{status:'ACCEPTED'}
+    });
+    if(!result.count)throw new BadRequestException('This delivery is no longer available to accept');
+   }else{
+    await tx.deliveryAssignment.create({
+     data:{orderId:id,partnerId,status:'ACCEPTED'}
+    });
+   }
+   await tx.auditLog.create({data:{actorId:p.sub,action:'DELIVERY_ACCEPT',resourceType:'Order',resourceId:id}});
+   return {accepted:true};
+  });
  }
  @Post('delivery/orders/:id/arrive') @Roles('DELIVERY') async arriveAtPharmacy(@Param('id') id:string,@Req() req:any){
   const p=principal(req);
@@ -1473,8 +1550,44 @@ export class AppController {
  }
  @Get('orders') @Roles('ADMIN','PHARMACY','DELIVERY','CUSTOMER') async listOrders(@Req() req:any,@Query('page') page='1',@Query('limit') limit='25',@Query('status') status?:OrderStatus,@Query('q') q=''){
   const p=principal(req),take=Math.min(100,Math.max(1,Number(limit)||25)),skip=(Math.max(1,Number(page)||1)-1)*take;
-  const where:Prisma.OrderWhereInput={...(status?{status}:{}),...(p.role==='CUSTOMER'?{customerId:p.customerId||'__none__'}:{}),...(p.role==='PHARMACY'?{pharmacyAssignments:{some:{pharmacyId:p.pharmacyId||'__none__',active:true}}}:{}),...(p.role==='DELIVERY'?{deliveryAssignments:{some:{partnerId:p.deliveryPartnerId||'__none__',active:true}}}:{}),...(q?{OR:[{publicId:{contains:q,mode:'insensitive'}},{customer:{name:{contains:q,mode:'insensitive'}}}]}:{})};
-  const [data,total]=await this.db.$transaction([this.db.order.findMany({where,skip,take,orderBy:{createdAt:'desc'},include:{customer:true,address:true,items:true,statusHistory:{orderBy:{createdAt:'desc'},take:10},pharmacyAssignments:{where:{active:true},include:{pharmacy:{select:{id:true,name:true,area:true,addressLine1:true,city:true,state:true,postalCode:true,active:true}}}},estimates:{orderBy:{version:'desc'},take:1,include:{items:true}},deliveryAssignments:{where:{active:true},include:{partner:{select:{id:true,name:true,phone:true,active:true,available:true}},locations:{orderBy:{recordedAt:'desc'},take:1}}},deliveryAttempts:{orderBy:{attemptNumber:'desc'},take:10}}}),this.db.order.count({where})]);const safeData=p.role==='DELIVERY'?data.map(o=>({...o,items:undefined,estimates:undefined,customerNotes:undefined,customer:o.customer?{name:o.customer.name,phone:o.customer.phone}:null})):(p.role==='CUSTOMER'?data.map(o=>({...o,handlingInstructions:undefined})):data);return {data:safeData,total,page:Number(page)||1,limit:take};}
+  const deliveryArea=p.role==='DELIVERY'
+   ?(await this.db.deliveryPartner.findUnique({where:{id:p.deliveryPartnerId||'__none__'},select:{area:true}}))?.area?.trim()
+   :undefined;
+  const filters:Prisma.OrderWhereInput[]=[];
+  if(status)filters.push({status});
+  if(p.role==='CUSTOMER')filters.push({customerId:p.customerId||'__none__'});
+  if(p.role==='PHARMACY')filters.push({pharmacyAssignments:{some:{pharmacyId:p.pharmacyId||'__none__',active:true}}});
+  if(p.role==='DELIVERY')filters.push({OR:[
+   {deliveryAssignments:{some:{partnerId:p.deliveryPartnerId||'__none__',active:true}}},
+   {status:'READY',deliveryAssignments:{none:{active:true}},address:{is:{area:{equals:deliveryArea||'__no_delivery_area__',mode:'insensitive'}}}}
+  ]});
+  if(q)filters.push({OR:[{publicId:{contains:q,mode:'insensitive'}},{customer:{name:{contains:q,mode:'insensitive'}}}]});
+  const where:Prisma.OrderWhereInput=filters.length?{AND:filters}:{};
+  const [data,total]=await this.db.$transaction([
+   this.db.order.findMany({
+    where,skip,take,orderBy:{createdAt:'desc'},
+    include:{
+     customer:true,address:true,items:true,
+     statusHistory:{orderBy:{createdAt:'desc'},take:10},
+     pharmacyAssignments:{where:{active:true},include:{pharmacy:{select:{id:true,name:true,area:true,addressLine1:true,city:true,state:true,postalCode:true,active:true}}}},
+     estimates:{orderBy:{version:'desc'},take:1,include:{items:true}},
+     deliveryAssignments:{where:{active:true},include:{partner:{select:{id:true,name:true,phone:true,active:true,available:true}},locations:{orderBy:{recordedAt:'desc'},take:1}}},
+     deliveryAttempts:{orderBy:{attemptNumber:'desc'},take:10}
+    }
+   }),
+   this.db.order.count({where})
+  ]);
+  const safeData=p.role==='DELIVERY'
+   ?data.map(o=>{
+    const assignedToPartner=o.deliveryAssignments?.some(assignment=>assignment.partnerId===p.deliveryPartnerId)??false;
+    return {
+     ...o,items:undefined,estimates:undefined,customerNotes:undefined,
+     customer:o.customer?{name:o.customer.name,...(assignedToPartner?{phone:o.customer.phone}:{})}:null
+    };
+   })
+   :(p.role==='CUSTOMER'?data.map(o=>({...o,handlingInstructions:undefined})):data);
+  return {data:safeData,total,page:Number(page)||1,limit:take};
+ }
   @Get('orders/:id') @Roles('ADMIN','PHARMACY','DELIVERY','CUSTOMER') async getOrder(@Param('id') id:string,@Req() req:any){
    const p=principal(req);
    const o=await this.db.order.findUnique({where:{id},include:{
@@ -1666,14 +1779,14 @@ export class AppController {
    if(!currentEstimate)throw new BadRequestException('No estimate found for this order');
    const paymentStatus=dto.paymentMethod==='ONLINE'?'PAID':'COD_PENDING';
    const paymentRef=dto.paymentRef||(dto.paymentMethod==='ONLINE'?`PAY-${randomBytes(6).toString('hex').toUpperCase()}`:null);
-   const updated=await tx.order.update({where:{id},data:{
+   await tx.order.update({where:{id},data:{
     paymentMethod:dto.paymentMethod,
     paymentStatus,
     paymentRef,
     customerNotes:dto.note?(o.customerNotes?`${o.customerNotes} | Checkout Note: ${dto.note}`:`Checkout Note: ${dto.note}`):o.customerNotes
    }});
-   await this.move(tx,o,'PREPARING',p.sub,`Customer checked out via ${dto.paymentMethod}${paymentRef?` (Ref: ${paymentRef})`:''}`);
-   return {success:true,order:updated,paymentStatus,paymentRef};
+   const preparingOrder=await this.move(tx,o,'PREPARING',p.sub,`Customer checked out via ${dto.paymentMethod}${paymentRef?` (Ref: ${paymentRef})`:''}`);
+   return {success:true,order:preparingOrder,paymentStatus,paymentRef};
   });
  }
  @Post('orders/:id/cancel') @Roles('CUSTOMER') async cancelCustomerOrder(@Param('id') id:string,@Body() dto:CustomerOrderCancelDto,@Req() req:any){
@@ -1875,14 +1988,14 @@ export class AppController {
  }
  @Post('admin/medicines') @Roles('ADMIN') async createMedicine(@Body() dto:MedicineDto,@Req() req:any){
   try{
-   const medicine=await this.db.medicine.create({data:{name:dto.name.trim(),strength:dto.strength.trim(),dosageForm:dto.dosageForm.trim(),active:dto.active??true}});
+   const medicine=await this.db.medicine.create({data:{name:dto.name.trim(),strength:dto.strength.trim(),dosageForm:dto.dosageForm.trim(),category:dto.category?.trim()||'Other Medicines',genericName:dto.genericName?.trim()||null,packSize:dto.packSize?.trim()||'Standard pack',requiresPrescription:dto.requiresPrescription??false,active:dto.active??true}});
    await this.db.auditLog.create({data:{actorId:principal(req).sub,action:'MEDICINE_CREATE',resourceType:'Medicine',resourceId:medicine.id}});
    return medicine;
   }catch(error){if((error as any)?.code==='P2002')throw new BadRequestException('This medicine, strength, and form already exist');throw error}
  }
  @Patch('admin/medicines/:id') @Roles('ADMIN') async updateMedicine(@Param('id') id:string,@Body() dto:UpdateMedicineDto,@Req() req:any){
   try{
-   const medicine=await this.db.medicine.update({where:{id},data:{...(dto.name!==undefined?{name:dto.name.trim()}:{}),...(dto.strength!==undefined?{strength:dto.strength.trim()}:{}),...(dto.dosageForm!==undefined?{dosageForm:dto.dosageForm.trim()}:{}),...(dto.active!==undefined?{active:dto.active}:{})}});
+   const medicine=await this.db.medicine.update({where:{id},data:{...(dto.name!==undefined?{name:dto.name.trim()}:{}),...(dto.strength!==undefined?{strength:dto.strength.trim()}:{}),...(dto.dosageForm!==undefined?{dosageForm:dto.dosageForm.trim()}:{}),...(dto.category!==undefined?{category:dto.category.trim()||'Other Medicines'}:{}),...(dto.genericName!==undefined?{genericName:dto.genericName.trim()||null}:{}),...(dto.packSize!==undefined?{packSize:dto.packSize.trim()||'Standard pack'}:{}),...(dto.requiresPrescription!==undefined?{requiresPrescription:dto.requiresPrescription}:{}),...(dto.active!==undefined?{active:dto.active}:{})}});
    await this.db.auditLog.create({data:{actorId:principal(req).sub,action:'MEDICINE_UPDATE',resourceType:'Medicine',resourceId:id,metadata:{updatedFields:Object.keys(dto)}}});
    return medicine;
   }catch(error){if((error as any)?.code==='P2002')throw new BadRequestException('This medicine, strength, and form already exist');if((error as any)?.code==='P2025')throw new NotFoundException('Medicine not found');throw error}
@@ -1949,6 +2062,15 @@ export class AppController {
   const where:Prisma.DeliveryPartnerWhereInput=q?{OR:[{name:{contains:q,mode:'insensitive'}},{phone:{contains:q}},{id:{contains:q,mode:'insensitive'}}]}:{};
   return (await this.db.deliveryPartner.findMany({where,orderBy:{name:'asc'},include:{user:{select:{id:true,email:true,active:true,role:true}},assignments:{where:{active:true},include:{order:{select:{id:true,publicId:true,status:true,createdAt:true,updatedAt:true,customer:{select:{name:true,phone:true}},address:true}}}},_count:{select:{assignments:true}}}})).map(partner=>this.deliveryPartnerForAdmin(partner));
  }
+ @Get('admin/delivery-partners/phone-availability') @Roles('ADMIN') async deliveryPartnerPhoneAvailability(@Query('phone') phone=''){
+  const normalizedPhone=normalizePartnerPhone(phone);
+  const [partner,application]=await Promise.all([
+   this.db.deliveryPartner.findUnique({where:{phone:normalizedPhone},select:{id:true}}),
+   this.db.registrationApplication.findFirst({where:{role:Role.DELIVERY,status:'PENDING',phone:normalizedPhone},select:{id:true}})
+  ]);
+  const available=!partner&&!application;
+  return {available,message:available?undefined:'This mobile number is already registered or has a pending delivery application.'};
+ }
  @Get('admin/delivery-partners/:id') @Roles('ADMIN') async getPartner(@Param('id') id:string){
   const partner=await this.db.deliveryPartner.findUnique({where:{id},include:{user:{select:{id:true,email:true,active:true,role:true}},assignments:{orderBy:{assignedAt:'desc'},include:{order:{include:{customer:true,address:true,pharmacyAssignments:{where:{active:true},include:{pharmacy:true}},statusHistory:{orderBy:{createdAt:'desc'},take:5}}}}}}});
   if(!partner)throw new NotFoundException('Delivery partner not found');
@@ -1981,6 +2103,8 @@ export class AppController {
   if(!dto.ageConfirmed)throw new BadRequestException('Confirm that the delivery partner is at least 18 years old.');
   if(!['E_BIKE','TWO_WHEELER'].includes(dto.vehicleType))throw new BadRequestException('Cycle is no longer an available delivery vehicle.');
   if(!dto.drivingLicenseRef)throw new BadRequestException('A driving licence is required for delivery.');
+  if(!validIdentityDocumentNumber(dto.identityDocumentType,dto.identityDocumentRef))throw new BadRequestException('Enter an identity-document number in the correct format for the selected document type.');
+  if(!validDrivingLicenseNumber(dto.drivingLicenseRef))throw new BadRequestException('Enter a driving-licence number with a valid state code, RTO code, and licence number.');
   if(!dto.drivingLicenseVerified)throw new BadRequestException('Confirm that the driving licence has been manually checked before creating this partner.');
   if(Boolean(dto.email)!==Boolean(dto.password))throw new BadRequestException('Provide both a login email and initial password to create a delivery-partner account.');
   const cleanPhone=normalizePartnerPhone(dto.phone);
@@ -1997,8 +2121,8 @@ export class AppController {
     const record=await tx.deliveryPartner.create({data:{
      name:dto.name.trim(),phone:cleanPhone,contactEmail:dto.contactEmail.toLowerCase().trim(),
      addressLine1:dto.addressLine1.trim(),area:dto.area.trim(),city:dto.city.trim(),state:dto.state.trim(),postalCode:dto.postalCode.trim(),
-     identityDocumentType:dto.identityDocumentType,identityDocumentRefEncrypted:this.onboardingData.encrypt(dto.identityDocumentRef.toUpperCase()),
-     panNumberEncrypted:this.onboardingData.encrypt(dto.panNumber.toUpperCase()),drivingLicenseRefEncrypted:this.onboardingData.encrypt(dto.drivingLicenseRef.toUpperCase()),
+     identityDocumentType:dto.identityDocumentType,identityDocumentRefEncrypted:this.onboardingData.encrypt(dto.identityDocumentRef.trim().toUpperCase().replace(/[\s-]/g,'')),
+     panNumberEncrypted:this.onboardingData.encrypt(dto.panNumber.toUpperCase()),drivingLicenseRefEncrypted:this.onboardingData.encrypt(dto.drivingLicenseRef.trim().toUpperCase().replace(/[\s-]/g,'')),
      drivingLicenseVerifiedAt:new Date(),drivingLicenseVerifiedBy:principal(req).sub,
      ageConfirmed:dto.ageConfirmed,vehicleType:dto.vehicleType,active:true
     }});
@@ -2018,11 +2142,59 @@ export class AppController {
    return {...this.deliveryPartnerForAdmin(partner),notificationDelivery};
   }catch(error){if((error as any)?.code==='P2002')throw new BadRequestException('A delivery partner or user with these details already exists.');throw error}
  }
+ @Post('admin/delivery-partners/:id/documents/:documentType') @Roles('ADMIN')
+ @UseInterceptors(FileInterceptor('document',{limits:{fileSize:5*1024*1024},fileFilter:(_req,file,callback)=>{
+  if(['application/pdf','image/jpeg','image/png'].includes(file.mimetype))callback(null,true);
+  else callback(new BadRequestException('Documents must be a PDF, JPG, or PNG file.'),false);
+ }}))
+ async uploadDeliveryPartnerDocument(@Param('id') id:string,@Param('documentType') documentType:string,@UploadedFile() file:UploadedPrescription|undefined,@Req() req:any){
+  if(!Object.prototype.hasOwnProperty.call(registrationDocumentFields,documentType))throw new BadRequestException('Choose a supported registration document type.');
+  if(!file||!file.size)throw new BadRequestException('Choose a non-empty document file (maximum 5 MB).');
+  const actualMime=registrationDocumentMime(file.buffer);
+  if(!actualMime||actualMime!==file.mimetype)throw new BadRequestException('Document content does not match a supported PDF, JPG, or PNG file.');
+  const partner=await this.db.deliveryPartner.findUnique({where:{id},select:{id:true,identityDocumentFileKey:true,panDocumentFileKey:true,drivingLicenseFileKey:true}});
+  if(!partner)throw new NotFoundException('Delivery partner not found.');
+  const field=registrationDocumentFields[documentType as RegistrationDocumentType];
+  const previousKey=partner[field];
+  const documentKey=randomBytes(16).toString('hex');
+  await this.prescriptionStorage.write(documentKey,file.buffer);
+  try{
+   await this.db.$transaction(async tx=>{
+    const updated=await tx.deliveryPartner.updateMany({where:{id,[field]:previousKey},data:{[field]:documentKey,documentsVerifiedAt:null,documentsVerifiedBy:null}});
+    if(!updated.count)throw new BadRequestException('The partner profile changed before the document could be saved.');
+    await tx.auditLog.create({data:{actorId:principal(req).sub,action:'DELIVERY_PARTNER_DOCUMENT_UPLOAD',resourceType:'DeliveryPartner',resourceId:id,metadata:{documentType}}});
+   });
+  }catch(error){
+   try{await this.prescriptionStorage.remove(documentKey);}catch(cleanupError){this.logger.error('Unable to remove an unreferenced delivery-partner document',cleanupError);}
+   throw error;
+  }
+  if(previousKey)await this.prescriptionStorage.remove(previousKey);
+  return {uploaded:true,documentType};
+ }
+ @Get('admin/delivery-partners/:id/documents/:documentType') @Roles('ADMIN') @Header('Cache-Control','private, no-store')
+ async getDeliveryPartnerDocument(@Param('id') id:string,@Param('documentType') documentType:string){
+  if(!Object.prototype.hasOwnProperty.call(registrationDocumentFields,documentType))throw new BadRequestException('Choose a supported registration document type.');
+  const partner=await this.db.deliveryPartner.findUnique({where:{id},select:{identityDocumentFileKey:true,panDocumentFileKey:true,drivingLicenseFileKey:true}});
+  if(!partner)throw new NotFoundException('Delivery partner not found.');
+  const key=partner[registrationDocumentFields[documentType as RegistrationDocumentType]];
+  if(!key)throw new NotFoundException('The requested document has not been uploaded.');
+  const contents=await this.prescriptionStorage.read(key);
+  if(!contents)throw new NotFoundException('Uploaded document content is unavailable.');
+  const mimeType=registrationDocumentMime(contents);
+  if(!mimeType)throw new BadRequestException('Stored registration document is invalid.');
+  return new StreamableFile(contents,{type:mimeType,disposition:'inline'});
+ }
  @Patch('admin/delivery-partners/:id') @Roles('ADMIN') async updatePartner(@Param('id') id:string,@Body() dto:UpdateDeliveryPartnerDto,@Req() req:any){
   if(Object.values(dto).some(value=>value===null))throw new BadRequestException('Profile fields cannot be null');
   if(dto.ageConfirmed===false)throw new BadRequestException('A delivery partner must be at least 18 years old.');
   const partner=await this.db.deliveryPartner.findUnique({where:{id},include:{user:true}});
   if(!partner)throw new NotFoundException('Delivery partner not found');
+  if(dto.identityDocumentRef!==undefined||dto.identityDocumentType!==undefined){
+   const type=dto.identityDocumentType||partner.identityDocumentType||'';
+   const reference=dto.identityDocumentRef??this.onboardingData.decrypt(partner.identityDocumentRefEncrypted);
+   if(!validIdentityDocumentNumber(type,reference))throw new BadRequestException('Enter an identity-document number in the correct format for the selected document type.');
+  }
+  if(dto.drivingLicenseRef!==undefined&&!validDrivingLicenseNumber(dto.drivingLicenseRef))throw new BadRequestException('Enter a driving-licence number with a valid state code, RTO code, and licence number.');
   if(dto.vehicleType==='CYCLE'&&partner.vehicleType!=='CYCLE')throw new BadRequestException('Cycle is no longer an available delivery vehicle.');
   const cleanPhone=dto.phone?dto.phone.replace(/[ ()-]/g,''):undefined;
   if(cleanPhone&&cleanPhone!==partner.phone){
@@ -2047,9 +2219,9 @@ export class AppController {
     ...(dto.addressLine1!==undefined?{addressLine1:dto.addressLine1.trim()}:{}),...(dto.area!==undefined?{area:dto.area.trim()}:{}),...(dto.city!==undefined?{city:dto.city.trim()}:{}),
     ...(dto.state!==undefined?{state:dto.state.trim()}:{}),...(dto.postalCode!==undefined?{postalCode:dto.postalCode.trim()}:{}),
     ...(dto.identityDocumentType!==undefined?{identityDocumentType:dto.identityDocumentType}:{}),
-    ...(dto.identityDocumentRef!==undefined?{identityDocumentRefEncrypted:this.onboardingData.encrypt(dto.identityDocumentRef.toUpperCase())}:{}),
+    ...(dto.identityDocumentRef!==undefined?{identityDocumentRefEncrypted:this.onboardingData.encrypt(dto.identityDocumentRef.trim().toUpperCase().replace(/[\s-]/g,''))}:{}),
     ...(dto.panNumber!==undefined?{panNumberEncrypted:this.onboardingData.encrypt(dto.panNumber.toUpperCase())}:{}),
-    ...(dto.drivingLicenseRef!==undefined?{drivingLicenseRefEncrypted:this.onboardingData.encrypt(dto.drivingLicenseRef.toUpperCase())}:{}),
+    ...(dto.drivingLicenseRef!==undefined?{drivingLicenseRefEncrypted:this.onboardingData.encrypt(dto.drivingLicenseRef.trim().toUpperCase().replace(/[\s-]/g,''))}:{}),
     ...(dto.drivingLicenseVerified?{drivingLicenseVerifiedAt:new Date(),drivingLicenseVerifiedBy:principal(req).sub}:{}),
     ...(dto.ageConfirmed!==undefined?{ageConfirmed:dto.ageConfirmed}:{}),...(dto.vehicleType!==undefined?{vehicleType:dto.vehicleType}:{}),
     ...(dto.active!==undefined?{active:dto.active}:{})
