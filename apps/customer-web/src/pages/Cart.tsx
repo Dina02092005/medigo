@@ -27,6 +27,7 @@ export interface CartProps {
   submittedOrder?: { publicId: string; id: string; status: string } | null;
   onDismissSubmittedOrder?: () => void;
   onUpdateCartQuantity: (medicine: Medicine, delta: number) => void;
+  onUpdatePrescribedQuantity?: (medicine: Medicine, prescribedQty: number) => void;
   onClearCart: () => void;
   onNavigate: (nav: NavItem, param?: string) => void;
   onOpenAddressManager: () => void;
@@ -44,6 +45,7 @@ export const Cart: React.FC<CartProps> = ({
   submittedOrder,
   onDismissSubmittedOrder,
   onUpdateCartQuantity,
+  onUpdatePrescribedQuantity,
   onClearCart,
   onNavigate,
   onOpenAddressManager,
@@ -121,12 +123,16 @@ export const Cart: React.FC<CartProps> = ({
                 </button>
               </div>
 
+              <div style={{ background: '#f0f9ff', border: '1px solid #bae6fd', borderRadius: 10, padding: '10px 14px', marginBottom: 16, fontSize: 12.5, color: '#0369a1', lineHeight: 1.45 }}>
+                <strong>Requested Quantity Flexibility:</strong> Need fewer tablets than your doctor wrote (e.g., 5 of 10 prescribed)? You can adjust your requested quantity below. Both prescribed and requested quantities will be sent for pharmacy review.
+              </div>
+
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
                 <thead>
                   <tr style={{ textAlign: 'left', borderBottom: '1px solid var(--color-border)', color: 'var(--color-text-muted)' }}>
-                    <th style={{ padding: '8px 0' }}>Medicine &amp; Details</th>
+                    <th style={{ padding: '8px 0' }}>Medicine &amp; Quantities</th>
                     <th style={{ padding: '8px 0', textAlign: 'center' }}>Pack Size</th>
-                    <th style={{ padding: '8px 0', textAlign: 'center' }}>Quantity</th>
+                    <th style={{ padding: '8px 0', textAlign: 'center' }}>Requested Qty</th>
                     <th style={{ padding: '8px 0', textAlign: 'right' }}>Action</th>
                   </tr>
                 </thead>
@@ -150,6 +156,24 @@ export const Cart: React.FC<CartProps> = ({
                             Generic: {item.medicine.genericName}
                           </div>
                         )}
+                        <div style={{ marginTop: 6, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                          <span style={{ fontSize: 11, color: '#64748b' }}>Prescribed on Rx:</span>
+                          <input
+                            type="number"
+                            min={1}
+                            max={1000}
+                            value={item.prescribedQuantity || item.quantity}
+                            onChange={(e) => onUpdatePrescribedQuantity?.(item.medicine, Math.max(1, parseInt(e.target.value, 10) || 1))}
+                            style={{ width: 48, padding: '2px 4px', fontSize: 11.5, borderRadius: 4, border: '1px solid #cbd5e1', textAlign: 'center' }}
+                            title="Prescribed quantity on doctor prescription"
+                          />
+                          <span style={{ fontSize: 11, color: '#64748b' }}>Requested: <strong>{item.quantity}</strong></span>
+                          {item.prescribedQuantity && item.prescribedQuantity !== item.quantity && (
+                            <span style={{ fontSize: 10, background: '#fef3c7', color: '#b45309', padding: '1px 5px', borderRadius: 4, fontWeight: 600 }}>
+                              Partial Request ({item.quantity} of {item.prescribedQuantity})
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td style={{ padding: '12px 0', textAlign: 'center', color: 'var(--color-text-secondary)' }}>
                         {item.medicine.packSize || 'Standard'}

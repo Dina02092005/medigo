@@ -13,11 +13,16 @@ type Order = {
   customer?: { name?: string; phone?: string };
   address?: { line1: string; area: string; city: string };
   statusHistory?: Array<{ id: string; fromStatus?: string | null; toStatus: string; createdAt: string; note?: string | null }>;
-  items?: Array<{ id: string; description: string; quantity: number }>;
+  items?: Array<{ id: string; description: string; quantity: number; prescribedQuantity?: number | null }>;
   files?: Array<{ id: string; originalName: string; mimeType: string }>;
   estimates?: Array<{ id: string; version: number; total: string; items: Array<{ description: string; quantity: number; unitPrice: string }> }>;
   pharmacyAssignments?: Array<{ pharmacy: { id: string; name: string } }>;
   deliveryAttempts?: Array<{ outcome: string; reason?: string | null; notes?: string | null; createdAt: string }>;
+  prescriptionIssueDate?: string | null;
+  prescriptionExpiryDate?: string | null;
+  issueDateUnconfirmed?: boolean;
+  prescriptionVerificationStatus?: string | null;
+  rejectionReason?: string | null;
 };
 type Choice = { id: string; name: string; active?: boolean };
 type MedicineSearchResult = { id: string; name: string; strength: string; dosageForm: string };
@@ -2082,7 +2087,7 @@ function OrdersPanel({
       const orderSummary = order.items?.length
         ? `${order.items[0].description}${order.items.length > 1 ? ` +${order.items.length - 1} more` : ''}`
         : order.files?.length ? 'Prescription attached' : 'Order details unavailable';
-      return <tr key={order.id} onClick={() => openOrder(order.id)}><td><button className="text-button">{order.publicId}</button></td><td>{showCustomerDetails ? order.customer?.name || order.customer?.phone || 'Customer' : orderSummary}</td>{showCustomerDetails && <td>{order.pharmacyAssignments?.[0]?.pharmacy?.name || 'Unassigned'}</td>}<td><span className={`status status-${order.status.toLowerCase()}`}>{formatOrderStatus(order.status, (order as any).paymentStatus, (order as any).statusHistory?.[0]?.note)}</span></td><td><span className={isAwaiting && ageHours >= 24 ? 'overdue' : ''}>{age}</span></td><td>{new Date(order.createdAt).toLocaleDateString()}</td></tr>;
+      return <tr key={order.id} onClick={() => openOrder(order.id)}><td><button className="text-button">{order.publicId}</button></td><td>{showCustomerDetails ? order.customer?.name || order.customer?.phone || 'Customer' : orderSummary}</td>{showCustomerDetails && <td>{order.pharmacyAssignments?.[0]?.pharmacy?.name || 'Unassigned'}</td>}<td><span className={`status status-${order.status.toLowerCase()}`}>{formatOrderStatus(order.status, (order as any).paymentStatus, (order as any).statusHistory?.[0]?.note, (order as any).prescriptionVerificationStatus)}</span></td><td><span className={isAwaiting && ageHours >= 24 ? 'overdue' : ''}>{age}</span></td><td>{new Date(order.createdAt).toLocaleDateString()}</td></tr>;
     })}</tbody></table>{orders.length === 0 && <p className="muted empty">No orders found.</p>}</div>
     {onFiltersChange && <div className="admin-pagination"><span className="muted">Showing {total === 0 ? 0 : (page - 1) * 25 + 1}–{Math.min(page * 25, total)} of {total}</span><div className="actions"><button disabled={page <= 1} onClick={() => onFiltersChange({ page: page - 1 })}>Previous</button><button disabled={page * 25 >= total} onClick={() => onFiltersChange({ page: page + 1 })}>Next</button></div></div>}
   </section>;
@@ -2097,6 +2102,7 @@ function PharmacyEstimateForm({ orderId, requestedItems, hasPrescription, mutate
     catalogItems.map((item, index) => ({
       description: item.description,
       requestedQuantity: item.quantity,
+      prescribedQuantity: (item as any).prescribedQuantity || item.quantity,
       confirmedQuantity: item.quantity,
       availability: 'AVAILABLE' as 'AVAILABLE' | 'PARTIALLY_AVAILABLE' | 'UNAVAILABLE',
       unitPrice: '',
@@ -2235,9 +2241,21 @@ function PharmacyEstimateForm({ orderId, requestedItems, hasPrescription, mutate
               >
                 <div className="catalog-row-info">
                   <span className="catalog-item-name">{item.description}</span>
-                  <span className="catalog-item-qty">
-                    Requested: <strong>{item.requestedQuantity}</strong> unit{item.requestedQuantity > 1 ? 's' : ''}
-                  </span>
+                  <div className="catalog-item-qty" style={{ display: 'flex', flexDirection: 'column', gap: 2, marginTop: 3 }}>
+                    {item.prescribedQuantity && item.prescribedQuantity !== item.requestedQuantity ? (
+                      <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                        <span style={{ fontSize: 11, color: '#475569' }}>Prescribed: <strong>{item.prescribedQuantity}</strong></span>
+                        <span style={{ fontSize: 11, color: '#0284c7' }}>Requested: <strong>{item.requestedQuantity}</strong></span>
+                        <span style={{ fontSize: 10, background: '#fef3c7', color: '#b45309', padding: '1px 5px', borderRadius: 4, fontWeight: 600 }}>
+                          Qty Difference Flagged
+                        </span>
+                      </div>
+                    ) : (
+                      <span style={{ fontSize: 11, color: '#64748b' }}>
+                        Prescribed &amp; Requested: <strong>{item.requestedQuantity}</strong> unit{item.requestedQuantity > 1 ? 's' : ''}
+                      </span>
+                    )}
+                  </div>
                 </div>
 
                 {/* 1. Medicine Availability Selector */}
@@ -2509,6 +2527,9 @@ function PharmacyEstimateForm({ orderId, requestedItems, hasPrescription, mutate
 function OrderDetails({ application, order, pharmacies, partners, mutate, back, download, view, onError }: { application: Role; order: Order; pharmacies: Choice[]; partners: Choice[]; mutate: (path: string, body: unknown, message: string) => Promise<void>; back: () => void; download: (orderId: string, fileId: string, filename: string) => Promise<void>; view: (orderId: string, fileId: string) => Promise<string>; onError: (message: string) => void }) {
   const [prescriptionPreview, setPrescriptionPreview] = useState<{ url: string; name: string; mimeType: string } | null>(null);
   const [prescriptionThumbnails, setPrescriptionThumbnails] = useState<Record<string, string>>({});
+  const [rejectionModalOpen, setRejectionModalOpen] = useState(false);
+  const [rejectionReasonSelect, setRejectionReasonSelect] = useState('Ordinary handwritten paper / personal note (not a valid medical prescription)');
+  const [customRejectionText, setCustomRejectionText] = useState('');
   useEffect(() => {
     let active = true;
     const objectUrls: string[] = [];
@@ -2540,7 +2561,7 @@ function OrderDetails({ application, order, pharmacies, partners, mutate, back, 
       <div>
         <span className="muted">STATUS</span>
         <span className={`detail-status-pill detail-status-${order.status.toLowerCase()}`}>
-          {formatOrderStatus(order.status, (order as any).paymentStatus, (order as any).statusHistory?.[0]?.note)}
+          {formatOrderStatus(order.status, (order as any).paymentStatus, (order as any).statusHistory?.[0]?.note, (order as any).prescriptionVerificationStatus)}
         </span>
       </div>
       {application === 'ADMIN' && <>
@@ -2555,11 +2576,49 @@ function OrderDetails({ application, order, pharmacies, partners, mutate, back, 
         <span className="muted">ORDERED</span>
         <strong>{new Date(order.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</strong>
       </div>
+      {order.prescriptionIssueDate && (
+        <div>
+          <span className="muted">PRESCRIPTION ISSUE DATE</span>
+          <strong>{new Date(order.prescriptionIssueDate).toLocaleDateString('en-IN', { dateStyle: 'medium' })}</strong>
+          {order.issueDateUnconfirmed && (
+            <span style={{ display: 'block', fontSize: 11, color: '#d97706', fontWeight: 600 }}>
+              ⚠️ Unconfirmed by customer · Verification required
+            </span>
+          )}
+        </div>
+      )}
+      {order.prescriptionExpiryDate && (
+        <div>
+          <span className="muted">PRESCRIPTION EXPIRY DATE</span>
+          <strong>{new Date(order.prescriptionExpiryDate).toLocaleDateString('en-IN', { dateStyle: 'medium' })}</strong>
+          <span style={{ display: 'block', fontSize: 11, color: '#16a34a', fontWeight: 600 }}>
+            3 months validity from issue date
+          </span>
+        </div>
+      )}
+      {order.rejectionReason && (
+        <div style={{ gridColumn: '1 / -1', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 8, padding: '8px 12px' }}>
+          <span className="muted" style={{ color: '#b91c1c' }}>REJECTION REASON</span>
+          <strong style={{ color: '#dc2626', display: 'block', marginTop: 2 }}>{order.rejectionReason}</strong>
+        </div>
+      )}
     </div>
 
 
     {order.files?.length ? <div className="detail-section">
-      <h3>Prescription files</h3>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+        <h3 style={{ margin: 0 }}>Original Prescription Files</h3>
+        <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+          {order.prescriptionVerificationStatus === 'VERIFIED' && <span style={{ background: '#dcfce7', color: '#15803d', fontSize: 12, padding: '3px 10px', borderRadius: 6, fontWeight: 600 }}>✓ Medical Prescription Verified</span>}
+          {order.prescriptionVerificationStatus === 'VERIFICATION_REQUIRED' && <span style={{ background: '#fef3c7', color: '#b45309', fontSize: 12, padding: '3px 10px', borderRadius: 6, fontWeight: 600 }}>⚠️ Verification Required</span>}
+          {order.prescriptionVerificationStatus === 'REJECTED' && <span style={{ background: '#fee2e2', color: '#b91c1c', fontSize: 12, padding: '3px 10px', borderRadius: 6, fontWeight: 600 }}>✕ Prescription Rejected</span>}
+        </div>
+      </div>
+      <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8, padding: '10px 14px', marginBottom: 14 }}>
+        <p style={{ margin: 0, fontSize: 12, color: '#475569', lineHeight: 1.5 }}>
+          <strong>Manual Healthcare Verification:</strong> Authorized pharmacy staff must manually verify this document. Check healthcare provider credentials, patient details, prescribed medicines, dosages, and issue date. Reject ordinary handwritten notes, shopping lists, or non-medical papers.
+        </p>
+      </div>
       <div className="prescription-files-grid">
         {order.files.map((file) => <div className="prescription-file" key={file.id}>
           <div className="prescription-file-info">
@@ -2607,14 +2666,23 @@ function OrderDetails({ application, order, pharmacies, partners, mutate, back, 
           .filter((item) => !item.description.toLowerCase().includes('prescription attached'))
           .map((item) => (
             <div className="list-row" key={item.id}>
-              <span>{item.description}</span>
+              <div style={{ display: 'flex', flexDirection: 'column' }}>
+                <span>{item.description}</span>
+                {item.prescribedQuantity && item.prescribedQuantity !== item.quantity && (
+                  <span style={{ fontSize: 11, color: '#0284c7', marginTop: 2 }}>
+                    Prescribed: {item.prescribedQuantity} · Requested by customer: {item.quantity}
+                  </span>
+                )}
+              </div>
               <strong>× {item.quantity}</strong>
             </div>
           ))}
       </div>
     ) : null}
 
-    {application === 'PHARMACY' && ['ASSIGNED', 'REVIEWING'].includes(order.status) && <PharmacyEstimateForm orderId={order.id} requestedItems={order.items || []} hasPrescription={Boolean(order.files?.length)} mutate={mutate} onError={onError} />}
+    {application === 'PHARMACY' && ['ASSIGNED', 'REVIEWING', 'NEEDS_DETAILS'].includes(order.status) && (
+      <PharmacyEstimateForm orderId={order.id} requestedItems={order.items || []} hasPrescription={Boolean(order.files?.length)} mutate={mutate} onError={onError} />
+    )}
 
     {order.estimates?.[0] && <div className="estimate-summary">
       <h3>Current estimate · v{order.estimates[0].version}</h3>
@@ -2631,20 +2699,24 @@ function OrderDetails({ application, order, pharmacies, partners, mutate, back, 
     </div> : <div className="pharmacy-actions">
       <h3>Pharmacy workflow</h3>
       <div className="actions">
-        {order.status === 'ASSIGNED' && (
+        {(order.status === 'ASSIGNED' || order.status === 'NEEDS_DETAILS') && (
           <>
-            <button className="workflow-action-btn primary" onClick={() => void mutate(`/orders/${order.id}/status`, { status: 'REVIEWING' }, 'Request accepted by pharmacy')}>Accept Request</button>
-            <button className="workflow-action-btn quiet" style={{ borderColor: '#dc2626', color: '#dc2626' }} onClick={() => {
-              const reason = window.prompt('Reason for rejecting request (e.g. medicine out of stock):') || 'Pharmacy unable to fulfill request';
-              void mutate(`/orders/${order.id}/status`, { status: 'UNAVAILABLE', note: reason }, 'Request rejected by pharmacy');
-            }}>Reject Request</button>
+            <button className="workflow-action-btn primary" onClick={() => void mutate(`/orders/${order.id}/status`, { status: 'REVIEWING' }, 'Prescription review started')}>Start Review</button>
+            <button className="workflow-action-btn" style={{ borderColor: '#d97706', color: '#d97706' }} onClick={() => {
+              const note = window.prompt('Enter reason why verification is required (e.g., issue date unclear, doctor seal missing):') || 'Prescription verification required';
+              void mutate(`/orders/${order.id}/status`, { status: 'NEEDS_DETAILS', note, rejectionReason: note }, 'Marked as verification required');
+            }}>Mark Verification Required</button>
+            <button className="workflow-action-btn quiet" style={{ borderColor: '#dc2626', color: '#dc2626' }} onClick={() => setRejectionModalOpen(true)}>Reject Prescription / Request</button>
           </>
         )}
         {order.status === 'REVIEWING' && (
-          <button className="workflow-action-btn quiet" style={{ borderColor: '#dc2626', color: '#dc2626' }} onClick={() => {
-            const reason = window.prompt('Reason for rejecting request (e.g. medicine out of stock):') || 'Pharmacy unable to fulfill request';
-            void mutate(`/orders/${order.id}/status`, { status: 'UNAVAILABLE', note: reason }, 'Request rejected by pharmacy');
-          }}>Reject Request</button>
+          <>
+            <button className="workflow-action-btn" style={{ borderColor: '#d97706', color: '#d97706' }} onClick={() => {
+              const note = window.prompt('Enter reason why verification is required (e.g., issue date unclear, doctor seal missing):') || 'Prescription verification required';
+              void mutate(`/orders/${order.id}/status`, { status: 'NEEDS_DETAILS', note, rejectionReason: note }, 'Marked as verification required');
+            }}>Mark Verification Required</button>
+            <button className="workflow-action-btn quiet" style={{ borderColor: '#dc2626', color: '#dc2626' }} onClick={() => setRejectionModalOpen(true)}>Reject Prescription / Request</button>
+          </>
         )}
         {order.status === 'APPROVED' && <button className="workflow-action-btn primary" onClick={() => void mutate(`/orders/${order.id}/status`, { status: 'PREPARING' }, 'Preparation started')}>Start preparation</button>}
         {order.status === 'PREPARING' && <button className="workflow-action-btn primary" onClick={() => void mutate(`/orders/${order.id}/status`, { status: 'READY' }, 'Order ready for pickup')}>Ready for pickup</button>}
@@ -2656,6 +2728,60 @@ function OrderDetails({ application, order, pharmacies, partners, mutate, back, 
       </div>
     </div>}
 
+    {rejectionModalOpen && (
+      <div className="prescription-viewer-backdrop" onClick={() => setRejectionModalOpen(false)}>
+        <section className="prescription-viewer" role="dialog" aria-modal="true" aria-label="Reject Prescription" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 520, background: '#fff', borderRadius: 12, padding: 24, boxShadow: '0 20px 25px -5px rgba(0,0,0,0.2)' }}>
+          <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+            <h3 style={{ margin: 0, color: '#dc2626', fontSize: 18 }}>Reject Prescription / Order</h3>
+            <button type="button" aria-label="Close" onClick={() => setRejectionModalOpen(false)} style={{ background: 'none', border: 'none', fontSize: 20, cursor: 'pointer' }}>×</button>
+          </header>
+          <p style={{ fontSize: 13, color: '#475569', marginBottom: 16, lineHeight: 1.5 }}>
+            Ordinary handwritten papers, personal notes, shopping lists, and expired documents cannot be accepted as valid prescriptions. Please select the rejection reason below:
+          </p>
+          <div style={{ marginBottom: 14 }}>
+            <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#334155', marginBottom: 6 }}>Standard Rejection Reason</label>
+            <select
+              value={rejectionReasonSelect}
+              onChange={(e) => setRejectionReasonSelect(e.target.value)}
+              style={{ width: '100%', padding: '8px 12px', borderRadius: 6, border: '1px solid #cbd5e1', fontSize: 13 }}
+            >
+              <option value="Ordinary handwritten paper / personal note (not a valid medical prescription)">Ordinary handwritten paper / personal note (not a valid medical prescription)</option>
+              <option value="Shopping list or medicine list written on plain paper">Shopping list or medicine list written on plain paper</option>
+              <option value="Prescription has expired (older than 3 months)">Prescription has expired (older than 3 months)</option>
+              <option value="Illegible or unclear prescription document">Illegible or unclear prescription document</option>
+              <option value="Prescription missing doctor signature or registration number">Prescription missing doctor signature or registration number</option>
+              <option value="Medicines currently out of stock at this pharmacy">Medicines currently out of stock at this pharmacy</option>
+              <option value="Other invalid document">Other invalid document (specify below)</option>
+            </select>
+          </div>
+          <div style={{ marginBottom: 20 }}>
+            <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#334155', marginBottom: 6 }}>Additional Notes for Customer (Optional)</label>
+            <textarea
+              rows={3}
+              value={customRejectionText}
+              onChange={(e) => setCustomRejectionText(e.target.value)}
+              placeholder="Provide specific guidance to help the customer upload a valid prescription..."
+              style={{ width: '100%', padding: '8px 12px', borderRadius: 6, border: '1px solid #cbd5e1', fontSize: 13, resize: 'vertical' }}
+            />
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+            <button type="button" className="text-button" onClick={() => setRejectionModalOpen(false)}>Cancel</button>
+            <button
+              type="button"
+              className="primary"
+              style={{ background: '#dc2626', borderColor: '#dc2626', color: '#fff' }}
+              onClick={() => {
+                const finalReason = customRejectionText.trim() ? `${rejectionReasonSelect} - ${customRejectionText.trim()}` : rejectionReasonSelect;
+                setRejectionModalOpen(false);
+                void mutate(`/orders/${order.id}/status`, { status: 'UNAVAILABLE', rejectionReason: finalReason, note: finalReason }, 'Prescription rejected by pharmacy');
+              }}
+            >
+              Confirm Rejection
+            </button>
+          </div>
+        </section>
+      </div>
+    )}
     {prescriptionPreview && <div className="prescription-viewer-backdrop" onClick={() => setPrescriptionPreview(null)}>
       <section className="prescription-viewer" role="dialog" aria-modal="true" aria-label={`Prescription: ${prescriptionPreview.name}`} onClick={(event) => event.stopPropagation()}>
         <header>

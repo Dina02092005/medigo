@@ -7,6 +7,7 @@ import { PrismaService } from './prisma.service';
 
 export type VerificationPurpose = 'PUBLIC_REGISTRATION' | 'ADMIN_PROFILE' | 'ADMIN_PASSWORD_RESET';
 
+// MediGo Partner Messaging & SMTP Service
 type MessageResult = {
   email: 'sent' | 'failed';
   errors?: string[];

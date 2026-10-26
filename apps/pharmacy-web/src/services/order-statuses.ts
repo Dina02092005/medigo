@@ -1,6 +1,7 @@
 export const orderStatuses = [
   'ASSIGNED',
   'REVIEWING',
+  'NEEDS_DETAILS',
   'ESTIMATED',
   'APPROVED',
   'PREPARING',
@@ -13,49 +14,59 @@ export const orderStatuses = [
 ] as const;
 
 export const REQUIRED_WORKFLOW_STATUSES = [
-  'Pending Pharmacy Review',
-  'Accepted by Pharmacy',
-  'Rejected by Pharmacy',
-  'Estimate Sent',
-  'Estimate Accepted',
-  'Estimate Rejected',
-  'Awaiting Payment',
-  'Payment Successful',
-  'Preparing Order',
-  'Out for Delivery',
-  'Delivered',
-  'Cancelled',
+  'Prescription Uploaded',
+  'Awaiting Pharmacy Review',
+  'Pharmacy Reviewing',
+  'Verification Required',
+  'Estimate Ready',
+  'Awaiting Customer Confirmation',
+  'Confirmed',
+  'Payment Pending',
+  'Paid',
+  'Rejected',
+  'Expired',
 ] as const;
 
 export function formatOrderStatus(
   status: string,
   paymentStatus?: string | null,
-  note?: string | null
+  note?: string | null,
+  verificationStatus?: string | null
 ): string {
   const normStatus = (status || '').toUpperCase().trim();
   const normPayment = (paymentStatus || '').toUpperCase().trim();
   const normNote = (note || '').toLowerCase();
+  const normVerification = (verificationStatus || '').toUpperCase().trim();
+
+  if (normVerification === 'REJECTED' || normStatus === 'UNAVAILABLE') {
+    return 'Rejected';
+  }
+  if (normVerification === 'VERIFICATION_REQUIRED' || normStatus === 'NEEDS_DETAILS') {
+    return 'Verification Required';
+  }
 
   switch (normStatus) {
-    case 'ASSIGNED':
     case 'NEW':
-      return 'Pending Pharmacy Review';
+      return 'Prescription Uploaded';
+    case 'ASSIGNED':
+      return 'Awaiting Pharmacy Review';
     case 'REVIEWING':
-      return 'Accepted by Pharmacy';
-    case 'UNAVAILABLE':
-      return 'Rejected by Pharmacy';
+      return 'Pharmacy Reviewing';
+    case 'NEEDS_DETAILS':
+      return 'Verification Required';
     case 'ESTIMATED':
-      return 'Estimate Sent';
+      return 'Estimate Ready';
     case 'APPROVED':
-      return normPayment === 'PAID' ? 'Payment Successful' : 'Estimate Accepted';
+      return normPayment === 'PAID' ? 'Paid' : 'Payment Pending';
     case 'PREPARING':
     case 'READY':
-      return normPayment === 'PAID' ? 'Payment Successful · Preparing Order' : 'Preparing Order';
+      return normPayment === 'PAID' ? 'Paid' : 'Confirmed';
     case 'IN_DELIVERY':
       return 'Out for Delivery';
     case 'DELIVERED':
       return 'Delivered';
     case 'CANCELLED':
+      if (normNote.includes('expired')) return 'Expired';
       if (normNote.includes('estimate') || normNote.includes('declined')) {
         return 'Estimate Rejected';
       }

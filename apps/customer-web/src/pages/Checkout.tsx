@@ -47,9 +47,87 @@ export const Checkout: React.FC<CheckoutProps> = ({
   onOpenAddressManager,
 }) => {
   // Check whether an approved estimate is ready for payment
+  const isRejected =
+    activeEstimateOrder?.prescriptionVerificationStatus === 'REJECTED' ||
+    activeEstimateOrder?.status === 'UNAVAILABLE';
+  const isVerificationRequired =
+    activeEstimateOrder?.prescriptionVerificationStatus === 'VERIFICATION_REQUIRED' ||
+    activeEstimateOrder?.status === 'NEEDS_DETAILS';
+
+  // REJECTED PRESCRIPTION PAYMENT GUARD
+  if (isRejected) {
+    return (
+      <div style={{ width: '100%', margin: 0 }}>
+        <div className="page-header-row">
+          <div>
+            <h1 className="page-heading">Payment Blocked</h1>
+            <p className="page-subheading">Prescription rejected by licensed pharmacy staff.</p>
+          </div>
+        </div>
+        <div style={{ textAlign: 'center', padding: '60px 24px', background: '#FFFFFF', borderRadius: 16, border: '1px solid #fecaca', maxWidth: 680, margin: '20px auto' }}>
+          <div style={{ width: 64, height: 64, borderRadius: '50%', background: '#fee2e2', color: '#b91c1c', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 18px', fontSize: 28 }}>
+            ✕
+          </div>
+          <h2 style={{ margin: '0 0 10px', fontSize: 20, fontWeight: 700, color: '#991b1b' }}>
+            Prescription Rejected — Payment Disabled
+          </h2>
+          <p style={{ margin: '0 auto 20px', fontSize: 14, color: '#475569', lineHeight: 1.6, maxWidth: 520 }}>
+            The pharmacy reviewed your document and determined it cannot be accepted as a valid medical prescription. Ordinary handwritten notes, shopping lists, or expired prescriptions cannot proceed to payment.
+          </p>
+          {activeEstimateOrder?.rejectionReason && (
+            <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 8, padding: '12px 16px', maxWidth: 480, margin: '0 auto 24px', textAlign: 'left' }}>
+              <strong style={{ fontSize: 12, color: '#991b1b', textTransform: 'uppercase' }}>Pharmacist Rejection Reason:</strong>
+              <div style={{ fontSize: 13, color: '#b91c1c', marginTop: 3 }}>{activeEstimateOrder.rejectionReason}</div>
+            </div>
+          )}
+          <div style={{ display: 'flex', justifyContent: 'center', gap: 14 }}>
+            <button type="button" className="btn-primary" onClick={() => onNavigate('upload-rx')}>
+              Upload Valid Prescription
+            </button>
+            <button type="button" className="btn-outline" onClick={() => onNavigate('requests')}>
+              View Requests
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // UNVERIFIED PRESCRIPTION PAYMENT GUARD
+  if (isVerificationRequired) {
+    return (
+      <div style={{ width: '100%', margin: 0 }}>
+        <div className="page-header-row">
+          <div>
+            <h1 className="page-heading">Verification Required</h1>
+            <p className="page-subheading">Prescription must be verified by pharmacy staff before payment.</p>
+          </div>
+        </div>
+        <div style={{ textAlign: 'center', padding: '60px 24px', background: '#FFFFFF', borderRadius: 16, border: '1px solid #fde68a', maxWidth: 680, margin: '20px auto' }}>
+          <div style={{ width: 64, height: 64, borderRadius: '50%', background: '#fef3c7', color: '#b45309', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 18px', fontSize: 28 }}>
+            ⚠️
+          </div>
+          <h2 style={{ margin: '0 0 10px', fontSize: 20, fontWeight: 700, color: '#92400e' }}>
+            Pharmacist Verification Required — Payment Locked
+          </h2>
+          <p style={{ margin: '0 auto 20px', fontSize: 14, color: '#475569', lineHeight: 1.6, maxWidth: 520 }}>
+            Your prescription is marked as "Verification Required". Payment cannot proceed until authorized pharmacy personnel establish the validity of the document and issue an approved estimate.
+          </p>
+          <div style={{ display: 'flex', justifyContent: 'center', gap: 14 }}>
+            <button type="button" className="btn-primary" onClick={() => onNavigate('requests')}>
+              Check Request Status
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   const isApprovedEstimate =
     activeEstimateOrder != null &&
-    (activeEstimateOrder.status === 'APPROVED' || activeEstimateOrder.status === 'ESTIMATED');
+    (activeEstimateOrder.status === 'APPROVED' || activeEstimateOrder.status === 'ESTIMATED') &&
+    !isRejected &&
+    !isVerificationRequired;
 
   // CASE 1: No approved estimate ready for payment
   if (!isApprovedEstimate) {

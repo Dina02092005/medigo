@@ -851,3 +851,198 @@ describe('admin payouts and earnings disputes', () => {
     expect(tx.deliveryEarning.update).toHaveBeenCalledWith({ where: { id: 'earn-1' }, data: { status: 'DISPUTED' } });
   });
 });
+
+
+describe('prescription upload and validation workflow', () => {
+  const validPdfBuffer = Buffer.from('%PDF-1.4 test prescription %%EOF');
+  const validPdfFile = {
+    buffer: validPdfBuffer,
+    originalname: 'rx.pdf',
+    mimetype: 'application/pdf',
+    size: validPdfBuffer.length
+  };
+
+  it('rejects prescription upload when prescription issue date is missing', async () => {
+    const controller = new AppController({} as any, {} as any, {} as any, {} as any, {} as any, {} as any);
+    await expect(
+      controller.createCustomerOrder(
+        { items: JSON.stringify([{ medicineId: 'med-1', quantity: 10 }]), pharmacyId: 'pharm-1', phone: '9840166542' },
+        validPdfFile,
+        { user: { role: 'CUSTOMER', sub: 'u-1', customerId: 'cust-1' } }
+      )
+    ).rejects.toThrow('Prescription issue date is required');
+  });
+
+  it('rejects prescription upload when prescription is older than 3 months with exact error message', async () => {
+    const controller = new AppController({} as any, {} as any, {} as any, {} as any, {} as any, {} as any);
+    const expiredDate = new Date();
+    expiredDate.setMonth(expiredDate.getMonth() - 4);
+    await expect(
+      controller.createCustomerOrder(
+        {
+          items: JSON.stringify([{ medicineId: 'med-1', quantity: 10 }]),
+          pharmacyId: 'pharm-1',
+          phone: '9840166542',
+          prescriptionIssueDate: expiredDate.toISOString().slice(0, 10)
+        },
+        validPdfFile,
+        { user: { role: 'CUSTOMER', sub: 'u-1', customerId: 'cust-1' } }
+      )
+    ).rejects.toThrow('This prescription has expired. Prescriptions older than 3 months cannot be uploaded. Please upload a valid prescription.');
+  });
+
+  it('rejects prescription upload when issue date is in the future', async () => {
+    const controller = new AppController({} as any, {} as any, {} as any, {} as any, {} as any, {} as any);
+    const futureDate = new Date();
+    futureDate.setDate(futureDate.getDate() + 10);
+    await expect(
+      controller.createCustomerOrder(
+        {
+          items: JSON.stringify([{ medicineId: 'med-1', quantity: 10 }]),
+          pharmacyId: 'pharm-1',
+          phone: '9840166542',
+          prescriptionIssueDate: futureDate.toISOString().slice(0, 10)
+        },
+        validPdfFile,
+        { user: { role: 'CUSTOMER', sub: 'u-1', customerId: 'cust-1' } }
+      )
+    ).rejects.toThrow('Prescription issue date cannot be in the future.');
+  });
+
+  it('accepts valid prescription within 3 months and sets unconfirmed flag and status when indicated', async () => {
+    const issueDateStr = new Date().toISOString().slice(0, 10);
+    let createdOrderData: any;
+    const tx: any = {
+      customer: {
+        findUnique: jest.fn().mockResolvedValue({ id: 'cust-1' }),
+        update: jest.fn().mockResolvedValue({ id: 'cust-1', phone: '9840166542' })
+      },
+      address: { create: jest.fn().mockResolvedValue({ id: 'addr-1' }) },
+      order: {
+        create: jest.fn().mockImplementation((args: any) => {
+          createdOrderData = args.data;
+          return { id: 'order-1', publicId: 'MG-TEST', ...args.data };
+        })
+      },
+      auditLog: { create: jest.fn().mockResolvedValue({}) },
+      customerNotification: { create: jest.fn().mockResolvedValue({}) },
+      user: { findMany: jest.fn().mockResolvedValue([]) },
+      adminNotification: { createMany: jest.fn().mockResolvedValue({}) }
+    };
+    const db: any = {
+      pharmacy: { findFirst: jest.fn().mockResolvedValue({ id: 'pharm-1', active: true }) },
+      medicine: { findMany: jest.fn().mockResolvedValue([{ id: 'med-1', name: 'Dolo', strength: '650mg', dosageForm: 'Tablet', active: true }]) },
+      $transaction: jest.fn((cb: any) => cb(tx))
+    };
+    const storage: any = { write: jest.fn().mockResolvedValue(undefined) };
+    const controller = new AppController(db, {} as any, {} as any, storage, {} as any, {} as any);
+
+    const order = await controller.createCustomerOrder(
+      {
+        items: JSON.stringify([{ medicineId: 'med-1', quantity: 5, prescribedQuantity: 10 }]),
+        pharmacyId: 'pharm-1',
+        phone: '9840166542',
+        prescriptionIssueDate: issueDateStr,
+        isIssueDateUnconfirmed: 'true'
+      },
+      validPdfFile,
+      { user: { role: 'CUSTOMER', sub: 'u-1', customerId: 'cust-1' } }
+    );
+
+    expect(createdOrderData.status).toBe('NEEDS_DETAILS');
+    expect(createdOrderData.issueDateUnconfirmed).toBe(true);
+    expect(createdOrderData.prescriptionVerificationStatus).toBe('VERIFICATION_REQUIRED');
+    expect(createdOrderData.items.create[0]).toEqual({
+      description: 'Dolo 650mg - Tablet',
+      quantity: 5,
+      prescribedQuantity: 10
+    });
+  });
+
+  it('allows pharmacy to reject ordinary papers / invalid prescription with reason', async () => {
+    let updatedData: any;
+    const tx: any = {
+      order: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'order-1',
+          publicId: 'MG-1234',
+          status: 'REVIEWING',
+          pharmacyAssignments: [{ pharmacyId: 'pharm-1', active: true }],
+          deliveryAssignments: []
+        }),
+        update: jest.fn().mockImplementation((args: any) => {
+          updatedData = args.data;
+          return { id: 'order-1', ...args.data };
+        }),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        findUniqueOrThrow: jest.fn().mockResolvedValue({ id: 'order-1', publicId: 'MG-1234', status: 'UNAVAILABLE' })
+      },
+      orderStatusHistory: { create: jest.fn().mockResolvedValue({}) },
+      auditLog: { create: jest.fn().mockResolvedValue({}) },
+      user: { findMany: jest.fn().mockResolvedValue([]) },
+      adminNotification: { createMany: jest.fn().mockResolvedValue({}) },
+      customerNotification: { create: jest.fn().mockResolvedValue({}) }
+    };
+    const db: any = { $transaction: jest.fn((cb: any) => cb(tx)) };
+    const controller = new AppController(db, {} as any, {} as any, {} as any, {} as any, {} as any);
+
+    await controller.setStatus(
+      'order-1',
+      { status: 'UNAVAILABLE' as any, rejectionReason: 'Ordinary handwritten paper / non-medical note' },
+      { user: { role: 'PHARMACY', sub: 'pharm-user-1', pharmacyId: 'pharm-1' } }
+    );
+
+    expect(updatedData).toMatchObject({
+      prescriptionVerificationStatus: 'REJECTED',
+      rejectionReason: 'Ordinary handwritten paper / non-medical note'
+    });
+  });
+
+  it('prevents checkout and payment for rejected prescriptions', async () => {
+    const tx: any = {
+      order: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'order-1',
+          customerId: 'cust-1',
+          status: 'APPROVED',
+          prescriptionVerificationStatus: 'REJECTED',
+          estimates: [{ id: 'est-1', total: 100 }]
+        })
+      }
+    };
+    const db: any = { $transaction: jest.fn((cb: any) => cb(tx)) };
+    const controller = new AppController(db, {} as any, {} as any, {} as any, {} as any, {} as any);
+
+    await expect(
+      controller.checkoutOrder(
+        'order-1',
+        { paymentMethod: 'ONLINE' },
+        { user: { role: 'CUSTOMER', sub: 'u-1', customerId: 'cust-1' } }
+      )
+    ).rejects.toThrow('This prescription was rejected and cannot proceed to payment');
+  });
+
+  it('prevents checkout and payment for unverified prescriptions', async () => {
+    const tx: any = {
+      order: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'order-1',
+          customerId: 'cust-1',
+          status: 'APPROVED',
+          prescriptionVerificationStatus: 'VERIFICATION_REQUIRED',
+          estimates: [{ id: 'est-1', total: 100 }]
+        })
+      }
+    };
+    const db: any = { $transaction: jest.fn((cb: any) => cb(tx)) };
+    const controller = new AppController(db, {} as any, {} as any, {} as any, {} as any, {} as any);
+
+    await expect(
+      controller.checkoutOrder(
+        'order-1',
+        { paymentMethod: 'ONLINE' },
+        { user: { role: 'CUSTOMER', sub: 'u-1', customerId: 'cust-1' } }
+      )
+    ).rejects.toThrow('This prescription requires verification and cannot proceed to payment');
+  });
+});

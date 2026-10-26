@@ -183,6 +183,8 @@ class StatusDto {
  @IsOptional() @IsString() @Matches(/^\d{6}$/) verificationCode?:string;
  @IsOptional() @IsString() @MaxLength(1000) handlingInstructions?:string;
  @IsOptional() @IsBoolean() requiresTemperatureControl?:boolean;
+ @IsOptional() @IsString() @MaxLength(500) rejectionReason?:string;
+ @IsOptional() @IsIn(['PENDING','VERIFIED','VERIFICATION_REQUIRED','REJECTED']) prescriptionVerificationStatus?:string;
 }
 class OrderHandlingDto {
  @IsOptional() @IsString() @MaxLength(1000) handlingInstructions?:string;
@@ -229,6 +231,8 @@ class CreateCustomerOrderDto {
  @IsOptional() @IsString() notes?:string;
  @IsString() pharmacyId:string;
  @IsString() @MaxLength(20_000) items:string;
+ @IsOptional() @IsString() prescriptionIssueDate?:string;
+ @IsOptional() isIssueDateUnconfirmed?:any;
 }
 class CreateAddressDto {
  @IsString() @MinLength(1) @MaxLength(50) label:string;
@@ -280,6 +284,7 @@ class UpdateSelfProfileDto {
  @IsOptional() @IsString() @MinLength(2) @MaxLength(100) area?:string;
  @IsOptional() @IsString() @MinLength(2) @MaxLength(100) city?:string;
  @IsOptional() @IsString() @MaxLength(20) postalCode?:string;
+ @IsOptional() @IsString() avatarUrl?:string;
 }
 class DecisionDto { @IsString() estimateId:string; @IsIn(['APPROVED','CANCELLED']) decision:'APPROVED'|'CANCELLED' }
 class LocationDto { @Type(()=>Number) @IsNumber() latitude:number; @Type(()=>Number) @IsNumber() longitude:number }
@@ -290,7 +295,7 @@ class ResolveDeliverySupportDto { @IsIn(['OPEN','IN_PROGRESS','RESOLVED']) statu
 class UpdateCustomerSupportDto { @IsIn(['OPEN','RESOLVED']) status:'OPEN'|'RESOLVED'; @IsOptional() @IsString() @MaxLength(500) feedback?:string }
 type UploadedPrescription = { buffer:Buffer; originalname:string; mimetype:string; size:number };
 class UpdateCustomerDto { @IsOptional() @IsString() name?:string; @IsOptional() @IsString() phone?:string; @IsOptional() @IsEmail() email?:string; @IsOptional() @IsString() line1?:string; @IsOptional() @IsString() area?:string; @IsOptional() @IsString() city?:string; @IsOptional() @IsString() postalCode?:string; @IsOptional() @IsString() gender?:string; @IsOptional() @IsString() dateOfBirth?:string }
-export const transitions:Record<OrderStatus,OrderStatus[]>={NEW:['NEEDS_DETAILS','ASSIGNED','CANCELLED'],NEEDS_DETAILS:['NEW','CANCELLED'],ASSIGNED:['REVIEWING','ESTIMATED','CANCELLED','UNAVAILABLE'],REVIEWING:['ESTIMATED','UNAVAILABLE','CANCELLED'],ESTIMATED:['APPROVED','CANCELLED'],APPROVED:['PREPARING','CANCELLED'],PREPARING:['READY','CANCELLED'],READY:['IN_DELIVERY','CANCELLED'],IN_DELIVERY:['DELIVERED','FAILED_DELIVERY'],FAILED_DELIVERY:['READY','CANCELLED'],DELIVERED:[],CANCELLED:[],UNAVAILABLE:[]};
+export const transitions:Record<OrderStatus,OrderStatus[]>={NEW:['NEEDS_DETAILS','ASSIGNED','CANCELLED'],NEEDS_DETAILS:['REVIEWING','ESTIMATED','CANCELLED','UNAVAILABLE'],ASSIGNED:['REVIEWING','NEEDS_DETAILS','ESTIMATED','CANCELLED','UNAVAILABLE'],REVIEWING:['ESTIMATED','NEEDS_DETAILS','UNAVAILABLE','CANCELLED'],ESTIMATED:['APPROVED','CANCELLED','NEEDS_DETAILS'],APPROVED:['PREPARING','CANCELLED'],PREPARING:['READY','CANCELLED'],READY:['IN_DELIVERY','CANCELLED'],IN_DELIVERY:['DELIVERED','FAILED_DELIVERY'],FAILED_DELIVERY:['READY','CANCELLED'],DELIVERED:[],CANCELLED:[],UNAVAILABLE:[]};
 function normalizePartnerPhone(phone:string){
  const digits=phone.replace(/\D/g,'');
  const normalized=phone.trim().startsWith('+')?digits:digits.length===10?('91'+digits):digits.length===11&&digits.startsWith('0')?('91'+digits.slice(1)):digits;
@@ -501,21 +506,24 @@ export class AppController {
    });
   }
   if(!dto.phone)throw new BadRequestException('Phone number is required for customer registration');
+  if(!dto.emailVerificationToken)throw new BadRequestException('Verify your email address before creating your account');
   const normalizedPhone=dto.phone?.replace(/[ ()-]/g,'');
   if(normalizedPhone&&await this.db.customer.findUnique({where:{phone:normalizedPhone},select:{id:true}})){
    throw new BadRequestException('Phone number is already registered');
   }
   const passwordHash=await bcrypt.hash(dto.password,12);
   return this.db.$transaction(async tx=>{
+   await this.partnerMessaging.consumeEmailVerification(dto.emailVerificationToken!,email,'PUBLIC_REGISTRATION',tx);
    const customer=await tx.customer.create({data:{name:dto.name,phone:normalizedPhone}});
    const user=await tx.user.create({data:{email,passwordHash,role:Role.CUSTOMER,customerId:customer.id}});
    await tx.auditLog.create({data:{actorId:user.id,action:'CUSTOMER_SIGNUP',resourceType:'User',resourceId:user.id}});
-   return {pendingApproval:false,message:'Account created successfully'};
+   const accessToken=await this.jwt.signAsync({sub:user.id,email:user.email,role:user.role,customerId:customer.id},{expiresIn:'8h'});
+   return {pendingApproval:false,accessToken,user:{id:user.id,email:user.email,role:user.role,customerId:customer.id,avatarUrl:null},message:'Account created successfully'};
   });
  }
  @Public() @Throttle({default:{limit:30,ttl:60000}}) @Post('auth/login') async login(@Body() dto:LoginDto){
   const user=await this.db.user.findUnique({where:{email:dto.email.toLowerCase()},select:{
-   id:true,email:true,passwordHash:true,role:true,active:true,pharmacyId:true,customerId:true,deliveryPartnerId:true,
+   id:true,email:true,passwordHash:true,role:true,active:true,pharmacyId:true,customerId:true,deliveryPartnerId:true,avatarUrl:true,
    registration:{select:{role:true,status:true,name:true,phone:true,addressLine1:true,area:true,city:true,state:true,postalCode:true,identityDocumentType:true,identityDocumentRefEncrypted:true,panNumberEncrypted:true,drivingLicenseRefEncrypted:true,identityDocumentFileKey:true,panDocumentFileKey:true,drivingLicenseFileKey:true,ageConfirmed:true,vehicleType:true}}
   }});
   if(!user||!(await bcrypt.compare(dto.password,user.passwordHash)))throw new UnauthorizedException('Invalid email or password');
@@ -526,7 +534,7 @@ export class AppController {
    deliveryPartnerId:user.deliveryPartnerId,...(registrationSetup?{registrationSetup:true}:{})
   },{expiresIn:dto.rememberMe&&user.role===Role.ADMIN?'30d':'8h'});
   await this.db.auditLog.create({data:{actorId:user.id,action:registrationSetup?'REGISTRATION_SETUP_LOGIN':'AUTH_LOGIN',resourceType:'User',resourceId:user.id}});
-  return {accessToken,user:{id:user.id,email:user.email,role:user.role,...(registrationSetup?{registrationRequired:true,registration:{name:user.registration!.name,phone:user.registration!.phone}}:{})}};
+  return {accessToken,user:{id:user.id,email:user.email,role:user.role,customerId:user.customerId,avatarUrl:user.avatarUrl||null,...(registrationSetup?{registrationRequired:true,registration:{name:user.registration!.name,phone:user.registration!.phone}}:{})}};
  }
  @Public() @Throttle({default:{limit:3,ttl:300000}}) @Post('auth/admin-password-reset/send') async sendAdminPasswordReset(@Body() dto:EmailOtpDto){
   const email=dto.email.trim().toLowerCase();
@@ -1264,43 +1272,61 @@ export class AppController {
   });
  }
  @Get('customer/profile') @Roles('CUSTOMER') async customerProfile(@Req() req:any){
-  const customerId=principal(req).customerId;
-  if(!customerId)throw new NotFoundException('Customer profile not found');
-  const customer=await this.db.customer.findUnique({where:{id:customerId},include:{addresses:{orderBy:[{isDefault:'desc'},{createdAt:'desc'}]}}});
-  if(!customer)throw new NotFoundException('Customer profile not found');
-  const user=await this.db.user.findUnique({where:{id:principal(req).sub},select:{email:true}});
-  const userEmail=user?.email||(principal(req) as any).email||'';
-  const {addresses,...profile}=customer;
-  const defaultAddress=addresses.find(a=>a.isDefault)||addresses[0]||null;
-  return {customer:{...profile,email:userEmail},email:userEmail,addresses,address:defaultAddress};
- }
- @Patch('customer/profile') @Roles('CUSTOMER') async updateCustomerProfile(@Body() dto:UpdateSelfProfileDto,@Req() req:any){
-  const customerId=principal(req).customerId;
-  if(!customerId)throw new NotFoundException('Customer profile not found');
-  return this.db.$transaction(async tx=>{
-   const current=await tx.customer.findUnique({where:{id:customerId},include:{addresses:{orderBy:[{isDefault:'desc'},{createdAt:'desc'}]}}});
-   if(!current)throw new NotFoundException('Customer profile not found');
-   if(dto.phone!==undefined){
-    const phoneOwner=await tx.customer.findUnique({where:{phone:dto.phone.replace(/[ ()-]/g,'')},select:{id:true}});
-    if(phoneOwner&&phoneOwner.id!==customerId)throw new BadRequestException('Phone number is already in use');
-   }
-   const customer=await tx.customer.update({where:{id:customerId},data:{...(dto.name!==undefined?{name:dto.name.trim()}:{}),...(dto.phone!==undefined?{phone:dto.phone.replace(/[ ()-]/g,'')}:{})}});
-   const hasAddress=dto.line1!==undefined||dto.area!==undefined||dto.city!==undefined||dto.postalCode!==undefined;
-   const previous=current.addresses[0];
-   let address=previous||null;
-   if(hasAddress){
-    address=await tx.address.create({data:{
-     customerId,
-     line1:dto.line1??previous?.line1??'',
-     area:dto.area??previous?.area??'',
-     city:dto.city??previous?.city??'Chennai',
-     postalCode:dto.postalCode??previous?.postalCode,
-     isDefault:current.addresses.length===0
-    }});
-   }
-   await tx.auditLog.create({data:{actorId:principal(req).sub,action:'CUSTOMER_PROFILE_UPDATE',resourceType:'Customer',resourceId:customerId,metadata:{nameChanged:dto.name!==undefined,phoneChanged:dto.phone!==undefined,addressChanged:hasAddress}}});
-   return {customer,address};
-  });
+   const customerId=principal(req).customerId;
+   const userId=principal(req).sub;
+   if(!customerId)throw new NotFoundException('Customer profile not found');
+   const customer=await this.db.customer.findUnique({where:{id:customerId},include:{addresses:{orderBy:[{isDefault:'desc'},{createdAt:'desc'}]}}});
+   if(!customer)throw new NotFoundException('Customer profile not found');
+   const user=await this.db.user.findUnique({where:{id:userId},select:{id:true,email:true,avatarUrl:true}});
+   const userEmail=user?.email||(principal(req) as any).email||'';
+   const {addresses,...profile}=customer;
+   const defaultAddress=addresses.find(a=>a.isDefault)||addresses[0]||null;
+   const resolvedAvatarUrl=user?.avatarUrl||customer.avatarUrl||null;
+   return {customer:{...profile,email:userEmail,avatarUrl:resolvedAvatarUrl},userId:user?.id||userId,id:user?.id||userId,email:userEmail,avatarUrl:resolvedAvatarUrl,addresses,address:defaultAddress};
+  }
+  @Patch('customer/profile') @Roles('CUSTOMER') async updateCustomerProfile(@Body() dto:UpdateSelfProfileDto,@Req() req:any){
+   const customerId=principal(req).customerId;
+   const userId=principal(req).sub;
+   if(!customerId)throw new NotFoundException('Customer profile not found');
+   return this.db.$transaction(async tx=>{
+    const current=await tx.customer.findUnique({where:{id:customerId},include:{addresses:{orderBy:[{isDefault:'desc'},{createdAt:'desc'}]}}});
+    if(!current)throw new NotFoundException('Customer profile not found');
+    if(dto.phone!==undefined){
+     const phoneOwner=await tx.customer.findUnique({where:{phone:dto.phone.replace(/[ ()-]/g,'')},select:{id:true}});
+     if(phoneOwner&&phoneOwner.id!==customerId)throw new BadRequestException('Phone number is already in use');
+    }
+    const customer=await tx.customer.update({
+      where:{id:customerId},
+      data:{
+        ...(dto.name!==undefined?{name:dto.name.trim()}:{}),
+        ...(dto.phone!==undefined?{phone:dto.phone.replace(/[ ()-]/g,'')}:{}),
+        ...(dto.avatarUrl!==undefined?{avatarUrl:dto.avatarUrl?dto.avatarUrl.trim():null}:{})
+      }
+    });
+    if(dto.avatarUrl!==undefined){
+      await tx.user.update({
+        where:{id:userId},
+        data:{avatarUrl:dto.avatarUrl?dto.avatarUrl.trim():null}
+      });
+    }
+    const hasAddress=dto.line1!==undefined||dto.area!==undefined||dto.city!==undefined||dto.postalCode!==undefined;
+    const previous=current.addresses[0];
+    let address=previous||null;
+    if(hasAddress){
+     address=await tx.address.create({data:{
+      customerId,
+      line1:dto.line1??previous?.line1??'',
+      area:dto.area??previous?.area??'',
+      city:dto.city??previous?.city??'Chennai',
+      postalCode:dto.postalCode??previous?.postalCode,
+      isDefault:current.addresses.length===0
+     }});
+    }
+    await tx.auditLog.create({data:{actorId:principal(req).sub,action:'CUSTOMER_PROFILE_UPDATE',resourceType:'Customer',resourceId:customerId,metadata:{nameChanged:dto.name!==undefined,phoneChanged:dto.phone!==undefined,addressChanged:hasAddress,avatarChanged:dto.avatarUrl!==undefined}}});
+    const updatedUser=await tx.user.findUnique({where:{id:userId},select:{id:true,avatarUrl:true}});
+    const finalAvatar=updatedUser?.avatarUrl||customer.avatarUrl||null;
+    return {customer:{...customer,avatarUrl:finalAvatar},userId,id:userId,avatarUrl:finalAvatar,address};
+   });
  }
  @Get('customer/addresses') @Roles('CUSTOMER') async customerAddresses(@Req() req:any){
   const customerId=principal(req).customerId;
@@ -1479,8 +1505,8 @@ export class AppController {
  @UseInterceptors(FileInterceptor('prescription',{
   limits:{fileSize:5*1024*1024},
   fileFilter:(_req,file,callback)=>{
-   if(['application/pdf','image/jpeg','image/png'].includes(file.mimetype))callback(null,true);
-   else callback(new BadRequestException('Prescription must be a PDF, JPG, or PNG file'),false);
+   if(['application/pdf','image/jpeg','image/png','image/webp'].includes(file.mimetype))callback(null,true);
+   else callback(new BadRequestException('Prescription must be a PDF, JPG, PNG, or WebP file'),false);
   }
  }))
  async createCustomerOrder(@Body() dto:CreateCustomerOrderDto,@UploadedFile() file:UploadedPrescription|undefined,@Req() req:any){
@@ -1490,11 +1516,15 @@ export class AppController {
    throw new BadRequestException('Select at least one medicine with a valid quantity');
   }
   if(!file&&!requestedItems.length)throw new BadRequestException('Add a medicine or upload a prescription');
+  let issueDate:Date|undefined;
+  let expiryDate:Date|undefined;
+  let isUnconfirmed=false;
   if(file){
    if(!file.size)throw new BadRequestException('Prescription file is empty');
    const signature=file.buffer.subarray(0,8);
    const validSignature=file.mimetype==='application/pdf'?signature.subarray(0,5).toString()==='%PDF-':
     file.mimetype==='image/jpeg'?signature[0]===0xff&&signature[1]===0xd8&&signature[2]===0xff:
+    file.mimetype==='image/webp'?signature.subarray(0,4).toString()==='RIFF':
     signature[0]===0x89&&signature.subarray(1,4).toString()==='PNG';
    if(!validSignature)throw new BadRequestException('Prescription file content does not match its file type');
    if(file.mimetype==='application/pdf'){
@@ -1502,6 +1532,27 @@ export class AppController {
     const tail=file.buffer.subarray(Math.max(0,file.size-1024)).toString('latin1');
     if(!header.includes('%PDF-')||!tail.includes('%%EOF'))throw new BadRequestException('Prescription PDF is incomplete or invalid');
    }
+
+   // Prescription Expiry Validation (Requirements 1 & 2)
+   if(!dto.prescriptionIssueDate?.trim()){
+    throw new BadRequestException('Prescription issue date is required. Please provide the date issued by the healthcare professional.');
+   }
+   const issueDate=new Date(dto.prescriptionIssueDate.trim());
+   if(isNaN(issueDate.getTime())){
+    throw new BadRequestException('Invalid prescription issue date format.');
+   }
+   const now=new Date();
+   if(issueDate.getTime()>now.getTime()+24*3600*1000){
+    throw new BadRequestException('Prescription issue date cannot be in the future.');
+   }
+   const expiryDate=new Date(issueDate);
+   expiryDate.setMonth(expiryDate.getMonth()+3);
+   const todayStart=new Date();
+   todayStart.setHours(0,0,0,0);
+   if(expiryDate.getTime()<todayStart.getTime()){
+    throw new BadRequestException('This prescription has expired. Prescriptions older than 3 months cannot be uploaded. Please upload a valid prescription.');
+   }
+   isUnconfirmed=dto.isIssueDateUnconfirmed===true||dto.isIssueDateUnconfirmed==='true'||dto.isIssueDateUnconfirmed==='1';
   }
   const p=principal(req);
   if(!p.customerId)throw new NotFoundException('Customer profile not found');
@@ -1535,21 +1586,28 @@ export class AppController {
     const address=await tx.address.create({data:{customerId:customer.id,line1:dto.line1||'Delivery Address',area:dto.area||'Chennai',city:dto.city||'Chennai',postalCode:dto.postalCode||null}});
     addressId=address.id;
    }
-   const orderItems=(requestedItems as Array<{medicineId:string;quantity:number}>).map(item=>{
-    const medicine=medicineById.get(item.medicineId)!;
-    return {description:`${medicine.name} ${medicine.strength} - ${medicine.dosageForm}`,quantity:item.quantity};
-   });
-   if(!orderItems.length&&file){
-    orderItems.push({description:'Prescription attached - awaiting pharmacist review',quantity:1});
-   }
-   const order=await tx.order.create({data:{
-    publicId:'MG-'+randomBytes(4).toString('hex').toUpperCase(),
-    customerId:customer.id,
-    addressId,
-    source:'WEB',
-    status:'ASSIGNED',
-    customerNotes:dto.notes?.trim()||null,
-    items:{create:orderItems},
+   const orderItems=(requestedItems as Array<{medicineId:string;quantity:number;prescribedQuantity?:number}>).map(item=>{
+     const medicine=medicineById.get(item.medicineId)!;
+     const requestedQty=Math.max(1,Number(item.quantity)||1);
+     const prescribedQty=item.prescribedQuantity?Math.max(1,Number(item.prescribedQuantity)):requestedQty;
+     return {description:`${medicine.name} ${medicine.strength} - ${medicine.dosageForm}`,quantity:requestedQty,prescribedQuantity:prescribedQty};
+    });
+    if(!orderItems.length&&file){
+     orderItems.push({description:'Prescription attached - awaiting pharmacist review',quantity:1,prescribedQuantity:1});
+    }
+    const initialStatus:OrderStatus=(file&&isUnconfirmed)?'NEEDS_DETAILS':'ASSIGNED';
+    const order=await tx.order.create({data:{
+     publicId:'MG-'+randomBytes(4).toString('hex').toUpperCase(),
+     customerId:customer.id,
+     addressId,
+     source:'WEB',
+     status:initialStatus,
+     prescriptionIssueDate:file?issueDate:null,
+     prescriptionExpiryDate:file?expiryDate:null,
+     issueDateUnconfirmed:file?isUnconfirmed:false,
+     prescriptionVerificationStatus:file?(isUnconfirmed?'VERIFICATION_REQUIRED':'PENDING'):null,
+     customerNotes:dto.notes?.trim()||null,
+     items:{create:orderItems},
     ...(file?{files:{create:{
      storageKey:storageKey!,
      originalName:file.originalname.replace(/[\\/\0]/g,'_').slice(0,255)||'prescription',
@@ -1589,10 +1647,11 @@ export class AppController {
   const contents=await this.prescriptionStorage.read(file.storageKey)||(file.content?Buffer.from(file.content):undefined);
   if(!contents)throw new NotFoundException('Prescription file content is unavailable');
   const filename=file.originalName.replace(/["\r\n]/g,'_');
-  return new StreamableFile(contents,{type:file.mimeType,disposition:`attachment; filename="${filename}"`});
+  const isInline=req.query?.inline==='true'||req.query?.inline==='1';
+  return new StreamableFile(contents,{type:file.mimeType,disposition:`${isInline?'inline':'attachment'}; filename="${filename}"`});
  }
  @Post('orders/:id/assign-pharmacy') @Roles('ADMIN') async assignPharmacy(@Param('id') id:string,@Body() dto:AssignDto,@Req() req:any){const pharmacy=await this.db.pharmacy.findFirst({where:{id:dto.pharmacyId,active:true}});if(!pharmacy)throw new BadRequestException('Active pharmacy not found');return this.db.$transaction(async tx=>{const o=await tx.order.findUnique({where:{id}});if(!o||!transitions[o.status].includes('ASSIGNED'))throw new BadRequestException('Order cannot be assigned in its current state');await tx.pharmacyAssignment.updateMany({where:{orderId:id,active:true},data:{active:false}});await tx.pharmacyAssignment.create({data:{orderId:id,pharmacyId:pharmacy.id}});return this.move(tx,o,'ASSIGNED',principal(req).sub,'Pharmacy assigned')})}
- @Post('orders/:id/estimate') @Roles('ADMIN','PHARMACY') async estimate(@Param('id') id:string,@Body() dto:EstimateDto,@Req() req:any){if(!dto.items?.length)throw new BadRequestException('At least one item is required');return this.db.$transaction(async tx=>{const o=await tx.order.findUnique({where:{id},include:{pharmacyAssignments:{where:{active:true}}}});if(!o)throw new NotFoundException();if(req.user.role==='PHARMACY'&&!o.pharmacyAssignments.some(a=>a.pharmacyId===req.user.pharmacyId))throw new NotFoundException();if(!['ASSIGNED','REVIEWING'].includes(o.status))throw new BadRequestException('Order is not being reviewed');const version=(await tx.estimate.count({where:{orderId:id}}))+1;const total=dto.items.reduce((sum,i)=>sum+Number((i.quantity*i.unitPrice).toFixed(2)),0);const estimate=await tx.estimate.create({data:{orderId:id,version,total:new Prisma.Decimal(total.toFixed(2)),note:dto.note,expiresAt:new Date(Date.now()+24*3600_000),items:{create:dto.items.map(i=>({description:i.description,quantity:i.quantity,unitPrice:new Prisma.Decimal(i.unitPrice),lineTotal:new Prisma.Decimal((i.quantity*i.unitPrice).toFixed(2))}))}}});await this.move(tx,o,'ESTIMATED',req.user.sub,`Estimate v${version} submitted`);return estimate})}
+ @Post('orders/:id/estimate') @Roles('ADMIN','PHARMACY') async estimate(@Param('id') id:string,@Body() dto:EstimateDto,@Req() req:any){if(!dto.items?.length)throw new BadRequestException('At least one item is required');return this.db.$transaction(async tx=>{const o=await tx.order.findUnique({where:{id},include:{pharmacyAssignments:{where:{active:true}}}});if(!o)throw new NotFoundException();if(req.user.role==='PHARMACY'&&!o.pharmacyAssignments.some(a=>a.pharmacyId===req.user.pharmacyId))throw new NotFoundException();if(!['ASSIGNED','REVIEWING','NEEDS_DETAILS'].includes(o.status))throw new BadRequestException('Order is not being reviewed');if(o.prescriptionVerificationStatus==='REJECTED')throw new BadRequestException('Cannot provide estimate for a rejected prescription');const version=(await tx.estimate.count({where:{orderId:id}}))+1;const total=dto.items.reduce((sum,i)=>sum+Number((i.quantity*i.unitPrice).toFixed(2)),0);const estimate=await tx.estimate.create({data:{orderId:id,version,total:new Prisma.Decimal(total.toFixed(2)),note:dto.note,expiresAt:new Date(Date.now()+24*3600_000),items:{create:dto.items.map(i=>({description:i.description,quantity:i.quantity,unitPrice:new Prisma.Decimal(i.unitPrice),lineTotal:new Prisma.Decimal((i.quantity*i.unitPrice).toFixed(2))}))}}});await tx.order.update({where:{id},data:{prescriptionVerificationStatus:'VERIFIED'}});await this.move(tx,o,'ESTIMATED',req.user.sub,`Estimate v${version} submitted`);return estimate})}
  @Post('orders/:id/decision') @Roles('ADMIN','CUSTOMER') async decision(@Param('id') id:string,@Body() dto:DecisionDto,@Req() req:any){return this.db.$transaction(async tx=>{const o=await tx.order.findUnique({where:{id},include:{estimates:{orderBy:{version:'desc'},take:1}}});if(!o)throw new NotFoundException();if(req.user.role==='CUSTOMER'&&o.customerId!==req.user.customerId)throw new NotFoundException();const current=o.estimates[0];if(o.status!=='ESTIMATED'||!current||current.id!==dto.estimateId||current.expiresAt&&current.expiresAt<new Date())throw new BadRequestException('Estimate is stale or expired');const decision=dto.decision==='APPROVED'?'APPROVED':'CANCELLED';await tx.customerDecision.create({data:{orderId:id,estimateId:current.id,decision}});return this.move(tx,o,decision,req.user.sub,'Customer decision')})}
  @Post('orders/:id/checkout') @Roles('CUSTOMER') async checkoutOrder(@Param('id') id:string,@Body() dto:CheckoutOrderDto,@Req() req:any){
   const p=principal(req);
@@ -1601,7 +1660,9 @@ export class AppController {
    const o=await tx.order.findUnique({where:{id},include:{estimates:{orderBy:{version:'desc'},take:1}}});
    if(!o||o.customerId!==p.customerId)throw new NotFoundException('Order not found');
    if(o.status!=='APPROVED')throw new BadRequestException('Only approved orders can be checked out');
-   const currentEstimate=o.estimates[0];
+    if(o.prescriptionVerificationStatus==='REJECTED')throw new BadRequestException('This prescription was rejected and cannot proceed to payment');
+    if(o.prescriptionVerificationStatus==='VERIFICATION_REQUIRED')throw new BadRequestException('This prescription requires verification and cannot proceed to payment');
+    const currentEstimate=o.estimates[0];
    if(!currentEstimate)throw new BadRequestException('No estimate found for this order');
    const paymentStatus=dto.paymentMethod==='ONLINE'?'PAID':'COD_PENDING';
    const paymentRef=dto.paymentRef||(dto.paymentMethod==='ONLINE'?`PAY-${randomBytes(6).toString('hex').toUpperCase()}`:null);
@@ -1633,7 +1694,7 @@ export class AppController {
    if(!o)throw new NotFoundException();
    if(req.user.role==='PHARMACY'&&!o.pharmacyAssignments.some(a=>a.pharmacyId===req.user.pharmacyId))throw new NotFoundException();
    if(req.user.role==='DELIVERY'&&!o.deliveryAssignments.some(a=>a.partnerId===req.user.deliveryPartnerId))throw new NotFoundException();
-   if(req.user.role==='PHARMACY'&&!['REVIEWING','PREPARING','READY','UNAVAILABLE'].includes(dto.status))throw new BadRequestException('Pharmacy cannot apply this status');
+   if(req.user.role==='PHARMACY'&&!['REVIEWING','NEEDS_DETAILS','PREPARING','READY','UNAVAILABLE'].includes(dto.status))throw new BadRequestException('Pharmacy cannot apply this status');
    if(req.user.role==='DELIVERY'&&!['IN_DELIVERY','DELIVERED','FAILED_DELIVERY'].includes(dto.status))throw new BadRequestException('Delivery partner cannot apply this status');
    if(req.user.role==='DELIVERY'&&dto.status==='FAILED_DELIVERY'&&!dto.failureReason)throw new BadRequestException('Select a reason for the failed delivery');
    if(req.user.role==='DELIVERY'&&dto.status!=='FAILED_DELIVERY'&&dto.failureReason)throw new BadRequestException('A failure reason is only valid for a failed delivery');
@@ -1652,7 +1713,17 @@ export class AppController {
     }
     await tx.deliveryVerification.update({where:{orderId:id},data:{verifiedAt:new Date()}});
    }
-   if((req.user.role==='PHARMACY'||req.user.role==='ADMIN')&&(dto.handlingInstructions!==undefined||dto.requiresTemperatureControl!==undefined)){
+   if(req.user.role==='PHARMACY'||req.user.role==='ADMIN'){
+     if(dto.status==='UNAVAILABLE'){
+      const rejectionReason=dto.rejectionReason||dto.note||'Prescription rejected by pharmacy';
+      await tx.order.update({where:{id},data:{prescriptionVerificationStatus:'REJECTED',rejectionReason}});
+     }else if(dto.status==='NEEDS_DETAILS'){
+      await tx.order.update({where:{id},data:{prescriptionVerificationStatus:'VERIFICATION_REQUIRED',rejectionReason:dto.rejectionReason||dto.note||'Prescription verification required by pharmacy'}});
+     }else if(dto.status==='REVIEWING'){
+      await tx.order.update({where:{id},data:{prescriptionVerificationStatus:dto.prescriptionVerificationStatus||'REVIEWING'}});
+     }
+    }
+    if((req.user.role==='PHARMACY'||req.user.role==='ADMIN')&&(dto.handlingInstructions!==undefined||dto.requiresTemperatureControl!==undefined)){
     await tx.order.update({
      where:{id},
      data:{
