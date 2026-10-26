@@ -16,6 +16,17 @@ type RegistrationFields = {
   drivingLicenseRef: string;
   ageConfirmed: boolean;
 };
+function identityDocumentError(type: RegistrationFields['identityDocumentType'], reference: string) {
+  const value = reference.trim().toUpperCase().replace(/[\s-]/g, '');
+  if (type === 'AADHAAR') return /^[2-9]\d{11}$/.test(value) ? '' : 'Enter a 12-digit Aadhaar number.';
+  if (type === 'VOTER_ID') return /^[A-Z]{3}\d{7}$/.test(value) ? '' : 'Enter a 10-character Voter ID (3 letters followed by 7 digits).';
+  if (type === 'PASSPORT') return /^[A-Z]\d{7}$/.test(value) ? '' : 'Enter a passport number (1 letter followed by 7 digits).';
+  return 'Choose an identity document type.';
+}
+function drivingLicenseError(reference: string) {
+  const value = reference.trim().toUpperCase().replace(/[\s-]/g, '');
+  return /^[A-Z]{2}\d{2}(?:\d{4})?\d{6,11}$/.test(value) ? '' : 'Enter a licence number with a 2-letter state code, 2-digit RTO code, and valid number.';
+}
 function RegistrationDocumentUpload({
   title,
   helper,
@@ -607,7 +618,7 @@ export default function DeliveryPortal() {
           ...registration,
           panNumber: registration.panNumber.trim().toUpperCase(),
           identityDocumentRef: registration.identityDocumentRef.trim().toUpperCase(),
-          drivingLicenseRef: registration.drivingLicenseRef.trim().toUpperCase() || undefined,
+          drivingLicenseRef: registration.drivingLicenseRef.trim().toUpperCase().replace(/[\s-]/g, '') || undefined,
         }),
       });
       setRegistrationSubmitted(true);
@@ -941,8 +952,8 @@ export default function DeliveryPortal() {
     vehicleType: registration.vehicleType ? '' : 'Choose a vehicle type.',
     panNumber: /^[A-Z]{5}[0-9]{4}[A-Z]$/i.test(registration.panNumber.trim()) ? '' : 'Enter a valid PAN number.',
     identityDocumentType: registration.identityDocumentType ? '' : 'Choose an identity document type.',
-    identityDocumentRef: /^[A-Z0-9/-]{5,24}$/i.test(registration.identityDocumentRef.trim()) ? '' : 'Enter a valid document number.',
-    drivingLicenseRef: /^[A-Z0-9-]{8,20}$/i.test(registration.drivingLicenseRef.trim()) ? '' : 'Enter a valid driving-licence number.',
+    identityDocumentRef: identityDocumentError(registration.identityDocumentType, registration.identityDocumentRef),
+    drivingLicenseRef: drivingLicenseError(registration.drivingLicenseRef),
     identityDocumentFile: registrationDocuments.identity ? '' : 'Upload a scan or clear photo of this identity document.',
     panDocumentFile: registrationDocuments.pan ? '' : 'Upload a scan or clear photo of the PAN card.',
     drivingLicenseFile: registrationDocuments.drivingLicense ? '' : 'Upload a scan or clear photo of the driving licence.',
@@ -983,7 +994,7 @@ export default function DeliveryPortal() {
               <label>6-digit PIN code <span aria-hidden="true">*</span><input required inputMode="numeric" autoComplete="postal-code" maxLength={6} value={registration.postalCode} onChange={(event) => changeRegistration('postalCode', event.target.value.replace(/\D/g, '').slice(0, 6))} aria-invalid={!!registration.postalCode && !!registrationErrors.postalCode} />{registration.postalCode && registrationErrors.postalCode && <small className="delivery-field-error">{registrationErrors.postalCode}</small>}</label>
               <div className="delivery-registration-section delivery-registration-wide"><span>02</span><div><strong>Delivery and identity</strong><small>Vehicle eligibility and encrypted verification details</small></div></div>
               <label>Vehicle type <span aria-hidden="true">*</span><select required value={registration.vehicleType} onChange={(event) => changeRegistration('vehicleType', event.target.value as VehicleType | '')}><option value="">Choose a vehicle</option><option value="E_BIKE">E-bike</option><option value="TWO_WHEELER">Two-wheeler</option></select>{registrationErrors.vehicleType && registration.vehicleType && <small className="delivery-field-error">{registrationErrors.vehicleType}</small>}</label>
-                <label>Driving-licence number <span aria-hidden="true">*</span><input required value={registration.drivingLicenseRef} onChange={(event) => changeRegistration('drivingLicenseRef', event.target.value.toUpperCase())} />{registration.drivingLicenseRef && registrationErrors.drivingLicenseRef && <small className="delivery-field-error">{registrationErrors.drivingLicenseRef}</small>}<small>Required for all delivery partners. An administrator will manually verify the licence before approval.</small></label>
+                <label>Driving-licence number <span aria-hidden="true">*</span><input required maxLength={24} placeholder="e.g. TN0120110123456" value={registration.drivingLicenseRef} onChange={(event) => changeRegistration('drivingLicenseRef', event.target.value.toUpperCase())} aria-invalid={!!registration.drivingLicenseRef && !!registrationErrors.drivingLicenseRef} />{registration.drivingLicenseRef && registrationErrors.drivingLicenseRef && <small className="delivery-field-error">{registrationErrors.drivingLicenseRef}</small>}<small>Required for all delivery partners. An administrator will manually verify the licence before approval.</small></label>
                 <div className="delivery-registration-document delivery-registration-wide"><strong>Driving licence photo or scan <span aria-hidden="true">*</span></strong><RegistrationDocumentUpload title="Driving licence" helper="PDF, JPG or PNG · up to 5 MB" file={registrationDocuments.drivingLicense} error={registrationErrors.drivingLicenseFile} onChange={(input) => chooseRegistrationDocument('drivingLicense', input)} /></div>
               <label>PAN number <span aria-hidden="true">*</span><input required autoCapitalize="characters" maxLength={10} value={registration.panNumber} onChange={(event) => changeRegistration('panNumber', event.target.value.toUpperCase())} />{registration.panNumber && registrationErrors.panNumber && <small className="delivery-field-error">{registrationErrors.panNumber}</small>}</label>
                 <div className="delivery-registration-document"><strong>PAN card photo or scan <span aria-hidden="true">*</span></strong><RegistrationDocumentUpload title="PAN card" helper="PDF, JPG or PNG · up to 5 MB" file={registrationDocuments.pan} error={registrationErrors.panDocumentFile} onChange={(input) => chooseRegistrationDocument('pan', input)} /></div>
@@ -992,7 +1003,7 @@ export default function DeliveryPortal() {
                   if (value !== registration.identityDocumentType) setRegistrationDocuments((current) => ({ ...current, identity: null }));
                 changeRegistration('identityDocumentType', value);
                 }}><option value="">Choose a document</option><option value="AADHAAR">Aadhaar</option><option value="VOTER_ID">Voter ID</option><option value="PASSPORT">Passport</option></select>{registration.identityDocumentType && registrationErrors.identityDocumentType && <small className="delivery-field-error">{registrationErrors.identityDocumentType}</small>}</label>
-              <label>Identity-document number <span aria-hidden="true">*</span><input required maxLength={24} value={registration.identityDocumentRef} onChange={(event) => changeRegistration('identityDocumentRef', event.target.value.toUpperCase())} />{registration.identityDocumentRef && registrationErrors.identityDocumentRef && <small className="delivery-field-error">{registrationErrors.identityDocumentRef}</small>}<small>Only authorized operations staff can review your encrypted identity details.</small></label>
+              <label>Identity-document number <span aria-hidden="true">*</span><input required inputMode={registration.identityDocumentType === 'AADHAAR' ? 'numeric' : 'text'} maxLength={registration.identityDocumentType === 'AADHAAR' ? 12 : registration.identityDocumentType === 'PASSPORT' ? 8 : 10} placeholder={registration.identityDocumentType === 'AADHAAR' ? '12-digit Aadhaar number' : registration.identityDocumentType === 'VOTER_ID' ? 'ABC1234567' : registration.identityDocumentType === 'PASSPORT' ? 'A1234567' : ''} value={registration.identityDocumentRef} onChange={(event) => changeRegistration('identityDocumentRef', registration.identityDocumentType === 'AADHAAR' ? event.target.value.replace(/\D/g, '').slice(0, 12) : event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, registration.identityDocumentType === 'PASSPORT' ? 8 : 10))} aria-invalid={!!registration.identityDocumentRef && !!registrationErrors.identityDocumentRef} />{registration.identityDocumentRef && registrationErrors.identityDocumentRef && <small className="delivery-field-error">{registrationErrors.identityDocumentRef}</small>}<small>Only authorized operations staff can review your encrypted identity details.</small></label>
                 <div className="delivery-registration-document delivery-registration-wide"><strong>{registration.identityDocumentType ? `${registration.identityDocumentType === 'AADHAAR' ? 'Aadhaar' : registration.identityDocumentType === 'VOTER_ID' ? 'Voter ID' : 'Passport'} photo or scan` : 'Identity document photo or scan'} <span aria-hidden="true">*</span></strong><RegistrationDocumentUpload title={registration.identityDocumentType ? `${registration.identityDocumentType === 'AADHAAR' ? 'Aadhaar' : registration.identityDocumentType === 'VOTER_ID' ? 'Voter ID' : 'Passport'} document` : 'identity document'} helper="Take a photo or choose a PDF, JPG or PNG · up to 5 MB" file={registrationDocuments.identity} error={registrationErrors.identityDocumentFile} capturePhoto onChange={(input) => chooseRegistrationDocument('identity', input)} /></div>
               <label className="delivery-age-confirm delivery-registration-wide"><input type="checkbox" checked={registration.ageConfirmed} onChange={(event) => changeRegistration('ageConfirmed', event.target.checked)} /><span>I confirm that I am at least 18 years old. <strong>*</strong></span></label>
             </div>

@@ -359,6 +359,17 @@ export default function CustomerPortal() {
     if (token) void loadData();
   }, [token]);
 
+  useEffect(() => {
+    if (activeNav !== 'medicines' || !token) return;
+    let cancelled = false;
+    void request<Medicine[]>('/medicines', token)
+      .then((freshMedicines) => {
+        if (!cancelled && Array.isArray(freshMedicines)) setMedicines(freshMedicines);
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [activeNav, token]);
+
   // Clean up prescription preview URL
   useEffect(() => {
     return () => {

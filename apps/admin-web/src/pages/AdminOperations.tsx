@@ -27,13 +27,16 @@ type DirectoryRecord = {
   identityDocumentRef?: string | null;
   drivingLicenseRef?: string | null;
   drivingLicenseVerifiedAt?: string | null;
+  hasIdentityDocumentUpload?: boolean;
+  hasPanDocumentUpload?: boolean;
+  hasDrivingLicenseUpload?: boolean;
   ageConfirmed?: boolean;
   vehicleType?: string | null;
   active: boolean;
   user?: { email: string; active?: boolean } | null;
   _count?: { assignments?: number };
 };
-type Medicine = { id: string; name: string; strength: string; dosageForm: string; active: boolean };
+type Medicine = { id: string; name: string; strength: string; dosageForm: string; category?: string | null; genericName?: string | null; packSize?: string | null; requiresPrescription?: boolean; active: boolean };
 type Customer = {
   id: string;
   name: string;
@@ -81,6 +84,14 @@ type Metrics = {
 };
 
 const inputClass = 'admin-input';
+function identityDocumentPattern(type: string) {
+  if (type === 'AADHAAR') return '[2-9][0-9]{11}';
+  if (type === 'VOTER_ID') return '[A-Za-z]{3}[0-9]{7}';
+  if (type === 'PASSPORT') return '[A-Za-z][0-9]{7}';
+  return '';
+}
+const drivingLicensePattern = '[A-Za-z]{2}[- ]?[0-9]{2}([- ]?[0-9]{4})?[- ]?[0-9]{6,11}';
+const apiUrl = import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 'http://localhost:3000/api' : '/api');
 
 export default function AdminOperations({
   page,
@@ -549,12 +560,15 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
   const [editor, setEditor] = useState<DirectoryRecord | 'new' | null>(() => isCreatePage ? 'new' : null);
   const [formStep, setFormStep] = useState(0);
   const [error, setError] = useState('');
+  const [duplicateNotice, setDuplicateNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const [saving, setSaving] = useState(false);
   const [otpBusy, setOtpBusy] = useState(false);
   const [otpCode, setOtpCode] = useState('');
   const [currentEmail, setCurrentEmail] = useState('');
   const [emailVerification, setEmailVerification] = useState<{ email: string; token: string; sent: boolean }>({ email: '', token: '', sent: false });
+  const [registrationDocuments, setRegistrationDocuments] = useState<{ identity: File | null; pan: File | null; drivingLicense: File | null }>({ identity: null, pan: null, drivingLicense: null });
+  const [identityDocumentType, setIdentityDocumentType] = useState('');
   const openedPartnerId = useRef('');
   const isNew = editor === 'new';
   const steps = pharmacy
@@ -579,7 +593,60 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
     setOtpCode('');
     setCurrentEmail(record === 'new' ? '' : record.contactEmail || '');
     setEmailVerification({ email: '', token: '', sent: false });
+    setRegistrationDocuments({ identity: null, pan: null, drivingLicense: null });
+    setIdentityDocumentType(record === 'new' ? '' : record.identityDocumentType || '');
     setEditor(record);
+  }
+
+  function reportDirectoryError(cause: unknown, fallback: string) {
+    const message = cause instanceof Error ? cause.message : fallback;
+    if (/already\s+(?:exists|uses)/i.test(message) && /email|phone|mobile|account|application/i.test(message)) {
+      setError('');
+      setDuplicateNotice(message);
+      return;
+    }
+    setError(message);
+  }
+
+  function selectRegistrationDocument(field: keyof typeof registrationDocuments, input: HTMLInputElement) {
+    const file = input.files?.[0] || null;
+    if (file && !['application/pdf', 'image/jpeg', 'image/png'].includes(file.type)) {
+      setError('Documents must be a PDF, JPG, or PNG file.'); input.value = ''; return;
+    }
+    if (file && file.size > 5 * 1024 * 1024) {
+      setError('Each document must be 5 MB or smaller.'); input.value = ''; return;
+    }
+    setError('');
+    setRegistrationDocuments((current) => ({ ...current, [field]: file }));
+  }
+
+  async function openPartnerDocument(partnerId: string, documentType: 'identity' | 'pan' | 'driving-license') {
+    const preview = window.open('about:blank', '_blank');
+    try {
+      const token = localStorage.getItem('medigo-token') || sessionStorage.getItem('medigo-token');
+      const response = await fetch(`${apiUrl}/admin/delivery-partners/${encodeURIComponent(partnerId)}/documents/${documentType}`, { headers: token ? { authorization: `Bearer ${token}` } : {} });
+      if (!response.ok) throw new Error('Could not open uploaded document.');
+      const url = URL.createObjectURL(await response.blob());
+      if (preview) { preview.opener = null; preview.location.href = url; }
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (cause) {
+      preview?.close();
+      setError(cause instanceof Error ? cause.message : 'Could not open uploaded document.');
+    }
+  }
+
+  async function checkDeliveryPhone(phone: string) {
+    const normalizedInput = phone.trim();
+    if (pharmacy || !normalizedInput || !/^\+?[0-9 ()-]{7,20}$/.test(normalizedInput) || normalizedInput.replace(/\D/g, '').length < 8) return true;
+    try {
+      const result = await request<{ available: boolean; message?: string }>(`/admin/delivery-partners/phone-availability?phone=${encodeURIComponent(normalizedInput)}`);
+      if (result.available) return true;
+      setDuplicateNotice(result.message || 'This mobile number is already registered.');
+      return false;
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not check mobile number availability.');
+      return false;
+    }
   }
 
   function contactEmailValue(form: HTMLFormElement) {
@@ -611,7 +678,7 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
       setEmailVerification({ email, token: '', sent: true });
       setOtpCode('');
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not send email verification code');
+      reportDirectoryError(cause, 'Could not send email verification code');
     } finally {
       setOtpBusy(false);
     }
@@ -628,7 +695,7 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
       });
       setEmailVerification({ email, token: result.verificationToken, sent: true });
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not verify email address');
+      reportDirectoryError(cause, 'Could not verify email address');
     } finally {
       setOtpBusy(false);
     }
@@ -685,6 +752,11 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
         setError('Verify the contact email with the OTP before continuing.');
         return;
       }
+    }
+    if (!pharmacy && isNew && Object.values(registrationDocuments).some((file) => !file)) {
+      setFormStep(2);
+      setError('Upload the identity document, PAN card, and driving licence before creating the partner.');
+      return;
     }
     const values = new FormData(event.currentTarget);
     const value = (name: string) => String(values.get(name) ?? '').trim();
@@ -745,7 +817,15 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
     setError('');
     try {
       const id = isNew ? '' : `/${editor.id}`;
-      const result = await request<{ notificationDelivery?: { email: string; errors?: string[] } }>(`${endpoint}${id}`, { method: isNew ? 'POST' : 'PATCH', body: JSON.stringify(payload) });
+      const result = await request<{ id: string; notificationDelivery?: { email: string; errors?: string[] } }>(`${endpoint}${id}`, { method: isNew ? 'POST' : 'PATCH', body: JSON.stringify(payload) });
+      if (!pharmacy && isNew) {
+        const documents = [['identity', registrationDocuments.identity], ['pan', registrationDocuments.pan], ['driving-license', registrationDocuments.drivingLicense]] as const;
+        for (const [type, file] of documents) {
+          if (!file) throw new Error('Partner profile was created, but a required document is missing.');
+          const data = new FormData(); data.append('document', file);
+          await request(`/admin/delivery-partners/${encodeURIComponent(result.id)}/documents/${type}`, { method: 'POST', body: data });
+        }
+      }
       setEditor(null);
       await load();
       if (result.notificationDelivery?.errors?.length) {
@@ -753,19 +833,23 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
       }
       if (isNew) navigate(page);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : `Could not save ${page.toLowerCase()}`);
+      reportDirectoryError(cause, `Could not save ${page.toLowerCase()}`);
     } finally {
       setSaving(false);
     }
   }
 
-  function continueForm(event: FormEvent<HTMLFormElement>) {
+  async function continueForm(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (formStep === 0 && !emailIsVerified(event.currentTarget)) {
       setError('Verify the contact email with the OTP before continuing.');
       return;
     }
     if (validateStep(event.currentTarget, formStep)) {
+      if (!pharmacy && isNew && formStep === 0) {
+        const phone = String(new FormData(event.currentTarget).get('phone') ?? '');
+        if (!await checkDeliveryPhone(phone)) return;
+      }
       setError('');
       setFormStep((current) => Math.min(current + 1, steps.length - 1));
     }
@@ -819,7 +903,7 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
             <span style={{ width: `${((formStep + 1) / steps.length) * 100}%` }} />
           </div>
           <div className="onboarding-form-body">
-            <p className="onboarding-note"><span className="onboarding-secure-icon" aria-hidden="true">✓</span> Sensitive identity numbers are encrypted before storage. This form records document numbers, not scanned proofs. Payout details can be added later if needed.</p>
+            <p className="onboarding-note"><span className="onboarding-secure-icon" aria-hidden="true">✓</span> Sensitive identity numbers are encrypted before storage. New delivery partner applications require PDF, JPG, or PNG document scans up to 5 MB each. Payout details can be added later if needed.</p>
             {pharmacy ? <>
               <section className="onboarding-step-panel" data-onboarding-step="0" hidden={formStep !== 0}>
                 <div className="onboarding-section-heading"><span>01</span><div><h4>Business and contact</h4><p>Tell us how this pharmacy will appear in the MediGo network.</p></div></div>
@@ -827,7 +911,7 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
                   <label>Outlet name<input className={inputClass} name="name" required maxLength={160} defaultValue={editor === 'new' ? '' : editor.name} /></label>
                   <label>Legal business name<input className={inputClass} name="legalName" required maxLength={160} defaultValue={editor === 'new' ? '' : editor.legalName || ''} /></label>
                   <label>Owner / authorized contact<input className={inputClass} name="ownerName" required maxLength={120} defaultValue={editor === 'new' ? '' : editor.ownerName || ''} /></label>
-                  <label>Contact phone<input className={inputClass} name="phone" type="tel" required autoComplete="tel" placeholder="+91 98765 43210" defaultValue={editor === 'new' ? '' : editor.phone || ''} /></label>
+                  <label>Contact phone<input className={inputClass} name="phone" type="tel" required autoComplete="tel" placeholder="+91 98765 43210" defaultValue={editor === 'new' ? '' : editor.phone || ''} onChange={() => setDuplicateNotice('')} onBlur={(event) => { if (!pharmacy && isNew) void checkDeliveryPhone(event.currentTarget.value); }} /></label>
                   <label className="wide">Business email<input className={inputClass} name="contactEmail" type="email" required autoComplete="email" placeholder="name@pharmacy.com" defaultValue={editor === 'new' ? '' : editor.contactEmail || ''} onChange={(event) => { const email = event.currentTarget.value.trim().toLowerCase(); setCurrentEmail(email); setEmailVerification((current) => current.email === email ? current : { email: '', token: '', sent: false }); setOtpCode(''); }} /></label>
                   {emailVerificationRequired && <div className="onboarding-email-verification">
                     <button type="button" disabled={otpBusy} onClick={(event) => { const form = event.currentTarget.form; if (form) void sendEmailOtp(form); }}>{otpBusy ? 'Sending…' : emailVerification.sent ? 'Resend email code' : 'Send code to email'}</button>
@@ -896,22 +980,32 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
               <section className="onboarding-step-panel" data-onboarding-step="2" hidden={formStep !== 2}>
                 <div className="onboarding-section-heading"><span>03</span><div><h4>Identity and tax details</h4><p>Document numbers are protected and encrypted before they are stored.</p></div></div>
                 <div className="onboarding-fields">
-                  <label>Identity document<select className={inputClass} name="identityDocumentType" required defaultValue={editor === 'new' ? '' : editor.identityDocumentType || ''}><option value="" disabled>Select document</option><option value="AADHAAR">Aadhaar</option><option value="VOTER_ID">Voter ID</option><option value="PASSPORT">Passport</option></select></label>
-                  <label>Identity document number<input className={inputClass} name="identityDocumentRef" type="password" required minLength={5} maxLength={24} autoComplete="off" defaultValue={editor === 'new' ? '' : editor.identityDocumentRef || ''} /></label>
-                  <label>PAN<input className={inputClass} name="panNumber" type="password" required pattern="[A-Za-z]{5}[0-9]{4}[A-Za-z]" maxLength={10} autoComplete="off" placeholder="ABCDE1234F" defaultValue={editor === 'new' ? '' : editor.panNumber || ''} /></label>
+                  <label>Identity document<select className={inputClass} name="identityDocumentType" required value={identityDocumentType} onChange={(event) => setIdentityDocumentType(event.target.value)}><option value="" disabled>Select document</option><option value="AADHAAR">Aadhaar</option><option value="VOTER_ID">Voter ID</option><option value="PASSPORT">Passport</option></select></label>
+                  <label>Identity document number<input className={inputClass} name="identityDocumentRef" type="text" required minLength={isNew ? identityDocumentType === 'AADHAAR' ? 12 : identityDocumentType === 'PASSPORT' ? 8 : 10 : 5} maxLength={isNew ? identityDocumentType === 'AADHAAR' ? 12 : identityDocumentType === 'PASSPORT' ? 8 : 10 : 24} pattern={isNew ? identityDocumentPattern(identityDocumentType) || undefined : undefined} title={identityDocumentType === 'AADHAAR' ? 'Enter a 12-digit Aadhaar number.' : identityDocumentType === 'VOTER_ID' ? 'Enter 3 letters followed by 7 digits.' : 'Enter 1 letter followed by 7 digits.'} autoComplete="off" placeholder={identityDocumentType === 'AADHAAR' ? '12 digits' : identityDocumentType === 'VOTER_ID' ? 'ABC1234567' : identityDocumentType === 'PASSPORT' ? 'A1234567' : ''} defaultValue={editor === 'new' ? '' : editor.identityDocumentRef || ''} onChange={(event) => { event.currentTarget.value = event.currentTarget.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, isNew ? identityDocumentType === 'AADHAAR' ? 12 : identityDocumentType === 'PASSPORT' ? 8 : 10 : 24); }} />{!isNew && editor !== null && typeof editor === 'object' && editor.identityDocumentRef && <small>Existing number is prefilled. Review it or replace it if needed.</small>}</label>
+                  <label>PAN<input className={inputClass} name="panNumber" type="text" required pattern="[A-Za-z]{5}[0-9]{4}[A-Za-z]" maxLength={10} autoComplete="off" placeholder="ABCDE1234F" defaultValue={editor === 'new' ? '' : editor.panNumber || ''} />{!isNew && editor !== null && typeof editor === 'object' && editor.panNumber && <small>Existing PAN is prefilled. Review it or replace it if needed.</small>}</label>
+                  {isNew && <>
+                    <label className="wide">Identity document scan <span className="onboarding-optional">PDF, JPG, or PNG · up to 5 MB</span><input className={inputClass} type="file" accept="application/pdf,image/jpeg,image/png" required onChange={(event) => selectRegistrationDocument('identity', event.currentTarget)} />{registrationDocuments.identity && <small>{registrationDocuments.identity.name}</small>}</label>
+                    <label className="wide">PAN card scan <span className="onboarding-optional">PDF, JPG, or PNG · up to 5 MB</span><input className={inputClass} type="file" accept="application/pdf,image/jpeg,image/png" required onChange={(event) => selectRegistrationDocument('pan', event.currentTarget)} />{registrationDocuments.pan && <small>{registrationDocuments.pan.name}</small>}</label>
+                  </>}
+                  {!isNew && editor !== null && typeof editor === 'object' && <div className="wide actions">
+                    {editor.hasIdentityDocumentUpload && <button type="button" onClick={() => void openPartnerDocument(editor.id, 'identity')}>Open identity scan</button>}
+                    {editor.hasPanDocumentUpload && <button type="button" onClick={() => void openPartnerDocument(editor.id, 'pan')}>Open PAN scan</button>}
+                  </div>}
                 </div>
               </section>
               <section className="onboarding-step-panel" data-onboarding-step="3" hidden={formStep !== 3}>
                 <div className="onboarding-section-heading"><span>04</span><div><h4>Vehicle and eligibility</h4><p>Confirm the delivery vehicle and required licence.</p></div></div>
                 <div className="onboarding-fields">
                   <label>Vehicle type<select className={inputClass} name="vehicleType" required defaultValue={editor === 'new' ? '' : editor.vehicleType || ''}><option value="" disabled>Select vehicle type</option>{editor !== 'new' && editor.vehicleType === 'CYCLE' && <option value="CYCLE">Legacy cycle (choose a replacement)</option>}<option value="TWO_WHEELER">Two-wheeler</option><option value="E_BIKE">E-bike</option></select></label>
-                  <label>Driving licence number<input className={inputClass} name="drivingLicenseRef" type="password" maxLength={20} autoComplete="off" required defaultValue={editor === 'new' ? '' : editor.drivingLicenseRef || ''} onChange={(event) => {
+                  <label>Driving licence number<input className={inputClass} name="drivingLicenseRef" type="text" maxLength={24} pattern={isNew ? drivingLicensePattern : undefined} title="Use a 2-letter state code, 2-digit RTO code, and licence number (example: TN0120110123456)." placeholder="e.g. TN0120110123456" autoComplete="off" required defaultValue={editor === 'new' ? '' : editor.drivingLicenseRef || ''} onChange={(event) => {
                     const confirmation = event.currentTarget.form?.elements.namedItem('drivingLicenseVerified');
                     if (editor !== 'new' && confirmation instanceof HTMLInputElement && event.currentTarget.value.toUpperCase() !== (editor.drivingLicenseRef || '').toUpperCase()) {
                       confirmation.required = true;
                       confirmation.checked = false;
                     }
-                  }} /></label>
+                  }} />{!isNew && editor !== null && typeof editor === 'object' && editor.drivingLicenseRef && <small>Existing licence number is prefilled. Review it or replace it if needed.</small>}</label>
+                  {isNew && <label className="wide">Driving licence scan <span className="onboarding-optional">PDF, JPG, or PNG · up to 5 MB</span><input className={inputClass} type="file" accept="application/pdf,image/jpeg,image/png" required onChange={(event) => selectRegistrationDocument('drivingLicense', event.currentTarget)} />{registrationDocuments.drivingLicense && <small>{registrationDocuments.drivingLicense.name}</small>}</label>}
+                  {!isNew && editor !== null && typeof editor === 'object' && editor.hasDrivingLicenseUpload && <div className="wide"><button type="button" onClick={() => void openPartnerDocument(editor.id, 'driving-license')}>Open driving licence scan</button></div>}
                   <label className="onboarding-checkbox"><input name="drivingLicenseVerified" type="checkbox" required={isNew} defaultChecked={false} /><span>I have manually checked this licence against an official or authorized source.</span></label>
                   <label className="onboarding-checkbox"><input name="ageConfirmed" type="checkbox" required defaultChecked={editor !== 'new' && editor.ageConfirmed === true} /><span>Confirm that this delivery partner is at least 18 years old</span></label>
                 </div>
@@ -971,6 +1065,15 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
           <td><div className="actions"><button onClick={() => openEditor(record)}>Edit</button><button onClick={() => void toggleActive(record)}>{record.active ? 'Deactivate' : 'Activate'}</button></div></td>
         </tr>)}
       </tbody></table>{!busy && records.length === 0 && <p className="muted empty">No {page.toLowerCase()} found.</p>}{busy && <p className="muted">Loading…</p>}</div>}
+      {duplicateNotice && <div className="registration-dialog-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setDuplicateNotice(''); }}>
+        <section className="registration-dialog" role="alertdialog" aria-modal="true" aria-labelledby="registration-dialog-title" aria-describedby="registration-dialog-message">
+          <span className="registration-dialog-icon" aria-hidden="true">!</span>
+          <p className="eyebrow">REGISTRATION CHECK</p>
+          <h2 id="registration-dialog-title">This contact is already in use</h2>
+          <p id="registration-dialog-message">{duplicateNotice}</p>
+          <button type="button" className="primary" autoFocus onClick={() => setDuplicateNotice('')}>Got it</button>
+        </section>
+      </div>}
     </section>
   );
 }
@@ -985,6 +1088,10 @@ function AddMedicinePage({
   const [name, setName] = useState('');
   const [strength, setStrength] = useState('');
   const [dosageForm, setDosageForm] = useState('');
+  const [category, setCategory] = useState('Other Medicines');
+  const [genericName, setGenericName] = useState('');
+  const [packSize, setPackSize] = useState('');
+  const [requiresPrescription, setRequiresPrescription] = useState(false);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -1008,6 +1115,10 @@ function AddMedicinePage({
           name: trimmedName,
           strength: trimmedStrength,
           dosageForm: trimmedDosageForm,
+          category,
+          genericName: genericName.trim() || undefined,
+          packSize: packSize.trim() || undefined,
+          requiresPrescription,
         }),
       });
       navigate('Medicines');
@@ -1062,6 +1173,31 @@ function AddMedicinePage({
             onChange={(e) => setDosageForm(e.target.value)}
           />
         </label>
+        <label>
+          Category
+          <select className={inputClass} value={category} onChange={(event) => setCategory(event.target.value)}>
+            <option>Fever &amp; Pain Relief</option>
+            <option>Cold &amp; Cough</option>
+            <option>Digestive Care</option>
+            <option>First Aid</option>
+            <option>Vitamins &amp; Supplements</option>
+            <option>Personal Care</option>
+            <option>Cardiac Care</option>
+            <option>Other Medicines</option>
+          </select>
+        </label>
+        <label>
+          Generic name / active ingredient
+          <input className={inputClass} maxLength={160} placeholder="e.g. Amoxicillin Trihydrate" value={genericName} onChange={(event) => setGenericName(event.target.value)} />
+        </label>
+        <label>
+          Pack size
+          <input className={inputClass} maxLength={100} placeholder="e.g. Strip of 10" value={packSize} onChange={(event) => setPackSize(event.target.value)} />
+        </label>
+        <label className="onboarding-checkbox">
+          <input type="checkbox" checked={requiresPrescription} onChange={(event) => setRequiresPrescription(event.target.checked)} />
+          <span>Prescription required</span>
+        </label>
         <div className="actions">
           <button type="submit" className="primary" disabled={saving}>
             {saving ? 'Saving…' : 'Save'}
@@ -1105,6 +1241,10 @@ function MedicineCatalog({ request, navigate }: { request: Request; navigate: (p
       name: values.get('name'),
       strength: values.get('strength'),
       dosageForm: values.get('dosageForm'),
+      category: values.get('category'),
+      genericName: String(values.get('genericName') ?? '').trim() || undefined,
+      packSize: String(values.get('packSize') ?? '').trim() || undefined,
+      requiresPrescription: values.get('requiresPrescription') === 'on',
     };
     setSaving(true);
     setError('');
@@ -1140,6 +1280,10 @@ function MedicineCatalog({ request, navigate }: { request: Request; navigate: (p
       <label>Medicine Name<input className={inputClass} name="name" required minLength={2} maxLength={160} defaultValue={editor.name} /></label>
       <label>Strength<input className={inputClass} name="strength" required maxLength={60} defaultValue={editor.strength} /></label>
       <label>Dosage form<input className={inputClass} name="dosageForm" required minLength={2} maxLength={80} defaultValue={editor.dosageForm} /></label>
+      <label>Category<select className={inputClass} name="category" defaultValue={editor.category || 'Other Medicines'}>{editor.category && !['Fever & Pain Relief', 'Cold & Cough', 'Digestive Care', 'First Aid', 'Vitamins & Supplements', 'Personal Care', 'Cardiac Care', 'Other Medicines'].includes(editor.category) && <option>{editor.category}</option>}<option>Fever &amp; Pain Relief</option><option>Cold &amp; Cough</option><option>Digestive Care</option><option>First Aid</option><option>Vitamins &amp; Supplements</option><option>Personal Care</option><option>Cardiac Care</option><option>Other Medicines</option></select></label>
+      <label>Generic name / active ingredient<input className={inputClass} name="genericName" maxLength={160} defaultValue={editor.genericName || ''} /></label>
+      <label>Pack size<input className={inputClass} name="packSize" maxLength={100} defaultValue={editor.packSize || ''} /></label>
+      <label className="onboarding-checkbox"><input type="checkbox" name="requiresPrescription" defaultChecked={editor.requiresPrescription || false} /><span>Prescription required</span></label>
       <div className="actions"><button className="primary" disabled={saving}>{saving ? 'Saving…' : 'Save'}</button><button type="button" onClick={() => setEditor(null)}>Cancel</button></div>
     </form>}
     <div className="table-wrap"><table><thead><tr><th>Medicine</th><th>Strength</th><th>Dosage form</th><th>Status</th><th>Actions</th></tr></thead><tbody>
