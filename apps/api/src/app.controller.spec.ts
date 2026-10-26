@@ -181,13 +181,65 @@ describe('admin notification history and read state',()=>{
   });
  });
 
+ it('limits the notification bar to actionable admin alerts when requested',async()=>{
+  const db:any={adminNotification:{
+   findMany:jest.fn().mockResolvedValue([]),
+   count:jest.fn().mockResolvedValueOnce(0).mockResolvedValueOnce(0)
+  }};
+  const controller=new AppController(db,{} as any,{} as any,{} as any,{} as any,{} as any);
+
+  await controller.adminNotifications({user:{sub:'admin-1'}},'1','50','true');
+
+  expect(db.adminNotification.findMany).toHaveBeenCalledWith({
+   where:{
+    recipientId:'admin-1',
+    type:{in:expect.arrayContaining(['PHARMACY_REGISTRATION_SUBMITTED','DELIVERY_REGISTRATION_SUBMITTED','DELIVERY_ORDER_FAILED','ORDER_NEEDS_DETAILS','ORDER_UNAVAILABLE','CUSTOMER_SUPPORT_TICKET','DELIVERY_SUPPORT_TICKET','DELIVERY_EARNINGS_DISPUTE'])}
+   },
+   orderBy:{createdAt:'desc'},skip:0,take:50
+  });
+  expect(db.adminNotification.count).toHaveBeenNthCalledWith(1,expect.objectContaining({
+   where:expect.objectContaining({type:expect.any(Object)})
+  }));
+ });
+
+ it('notifies admins when a verified pharmacy application is submitted',async()=>{
+  const application={id:'application-2',name:'Pharmacy Contact',organizationName:'Northside Pharmacy'};
+  const tx:any={
+   user:{create:jest.fn().mockResolvedValue({id:'pharmacy-user-1'})},
+   registrationApplication:{create:jest.fn().mockResolvedValue(application)},
+   auditLog:{create:jest.fn().mockResolvedValue({})},
+   adminNotification:{createMany:jest.fn().mockResolvedValue({count:1})}
+  };
+  tx.user.findMany=jest.fn().mockResolvedValue([{id:'admin-1'}]);
+  const db:any={
+   user:{findUnique:jest.fn().mockResolvedValue(null)},
+   $transaction:jest.fn((callback:any)=>callback(tx))
+  };
+  const messaging:any={consumeEmailVerification:jest.fn().mockResolvedValue(undefined)};
+  const controller=new AppController(db,{} as any,{} as any,{} as any,{} as any,messaging);
+
+  await expect(controller.signup({
+   email:'pharmacy@example.test',password:'pharmacy-password',role:'PHARMACY',name:'Pharmacy Contact',
+   phone:'9876543210',organizationName:'Northside Pharmacy',area:'Adyar',emailVerificationToken:'verified-email-token'
+  } as any)).resolves.toEqual({pendingApproval:true,message:'Registration submitted for review'});
+
+  expect(tx.adminNotification.createMany).toHaveBeenCalledWith({data:[expect.objectContaining({
+   recipientId:'admin-1',type:'PHARMACY_REGISTRATION_SUBMITTED',
+   resourceType:'RegistrationApplication',resourceId:'application-2'
+  })]});
+ });
+
  it('marks all unread notifications for the signed-in admin and returns the affected count',async()=>{
   const db:any={adminNotification:{updateMany:jest.fn().mockResolvedValue({count:3})}};
   const controller=new AppController(db,{} as any,{} as any,{} as any,{} as any,{} as any);
 
   await expect(controller.markAllAdminNotificationsRead({user:{sub:'admin-1'}})).resolves.toEqual({updated:3});
   expect(db.adminNotification.updateMany).toHaveBeenCalledWith({
-   where:{recipientId:'admin-1',readAt:null},data:{readAt:expect.any(Date)}
+   where:{
+    recipientId:'admin-1',readAt:null,
+    type:{in:expect.arrayContaining(['PHARMACY_REGISTRATION_SUBMITTED','DELIVERY_REGISTRATION_SUBMITTED','DELIVERY_ORDER_FAILED','ORDER_NEEDS_DETAILS','ORDER_UNAVAILABLE','CUSTOMER_SUPPORT_TICKET','DELIVERY_SUPPORT_TICKET','DELIVERY_EARNINGS_DISPUTE'])}
+   },
+   data:{readAt:expect.any(Date)}
   });
  });
 });
@@ -418,7 +470,12 @@ describe('delivery partner profile and availability',()=>{
   });
   it('completes the signed-in applicant details and encrypts identity data',async()=>{
    const application={id:'application-1',userId:'user-1',role:'DELIVERY',status:'PENDING',addressLine1:null,area:null,city:null,state:null,postalCode:null,identityDocumentType:null,identityDocumentRefEncrypted:null,panNumberEncrypted:null,drivingLicenseRefEncrypted:null,identityDocumentFileKey:'identity-file-key',panDocumentFileKey:'pan-file-key',drivingLicenseFileKey:'license-file-key',ageConfirmed:false,vehicleType:null};
-   const tx:any={registrationApplication:{updateMany:jest.fn().mockResolvedValue({count:1})},auditLog:{create:jest.fn().mockResolvedValue({})}};
+   const tx:any={
+    registrationApplication:{updateMany:jest.fn().mockResolvedValue({count:1})},
+    auditLog:{create:jest.fn().mockResolvedValue({})},
+    user:{findMany:jest.fn().mockResolvedValue([{id:'admin-1'}])},
+    adminNotification:{createMany:jest.fn().mockResolvedValue({count:1})}
+   };
    const db:any={registrationApplication:{findFirst:jest.fn().mockResolvedValue(application)},$transaction:jest.fn((callback:any)=>callback(tx))};
    const messaging:any={};
    const onboarding:any={encrypt:jest.fn((value:string)=>`encrypted:${value}`)};
@@ -433,6 +490,9 @@ describe('delivery partner profile and availability',()=>{
     identityDocumentRefEncrypted:'encrypted:123456789012',panNumberEncrypted:'encrypted:ABCDE1234F',
     drivingLicenseRefEncrypted:'encrypted:DL-12345678',ageConfirmed:true
    })});
+   expect(tx.adminNotification.createMany).toHaveBeenCalledWith({data:[expect.objectContaining({
+    recipientId:'admin-1',type:'DELIVERY_REGISTRATION_SUBMITTED',resourceType:'RegistrationApplication',resourceId:'application-1'
+   })]});
   });
   it('prevents admins from creating a profile for an already-pending delivery application',async()=>{
    const db:any={
@@ -544,7 +604,9 @@ describe('delivery partner profile and availability',()=>{
    const ticket={id:'ticket-1',partnerId:'partner-1',category:'VEHICLE_ISSUE',message:'My delivery bike needs service.'};
    const db:any={
     deliveryPartnerSupportTicket:{create:jest.fn().mockResolvedValue(ticket)},
-    auditLog:{create:jest.fn().mockResolvedValue({})}
+    auditLog:{create:jest.fn().mockResolvedValue({})},
+    user:{findMany:jest.fn().mockResolvedValue([{id:'admin-1'}])},
+    adminNotification:{createMany:jest.fn().mockResolvedValue({count:1})}
    };
    const controller=new AppController(db,{} as any,{} as any,{} as any,{} as any,{} as any);
    await expect(controller.createDeliverySupportTicket(
@@ -557,6 +619,9 @@ describe('delivery partner profile and availability',()=>{
    expect(db.auditLog.create).toHaveBeenCalledWith({data:{
     actorId:'user-1',action:'DELIVERY_SUPPORT_CREATE',resourceType:'DeliveryPartnerSupportTicket',resourceId:'ticket-1'
    }});
+   expect(db.adminNotification.createMany).toHaveBeenCalledWith({data:[expect.objectContaining({
+    recipientId:'admin-1',type:'DELIVERY_SUPPORT_TICKET',resourceType:'DeliveryPartnerSupportTicket',resourceId:'ticket-1'
+   })]});
   });
  });
  it('rejects a missing or inactive partner profile',async()=>{
