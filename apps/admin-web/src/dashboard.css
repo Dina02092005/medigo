@@ -226,16 +226,15 @@
 .partner-access-heading p{margin:0}
 .partner-access-count{flex:none;padding:7px 10px;border:1px solid #e0ebe2;border-radius:99px;background:#fff;color:#52725e;font-size:10px;font-weight:700}
 .partner-access-list{padding:4px 22px}
-.partner-access-row{display:flex;align-items:center;gap:13px;padding:15px 0;border-bottom:1px solid #edf1ee}
+.partner-access-row{display:flex;align-items:center;flex-wrap:wrap;gap:13px;padding:15px 0;border-bottom:1px solid #edf1ee}
 .partner-access-row:last-child{border-bottom:0}
 .partner-access-avatar{display:grid;width:39px;height:39px;flex:none;place-items:center;border-radius:12px;background:#e9f3eb;color:#347b60;font-size:14px;font-weight:800}
 .partner-access-details{display:grid;min-width:0;flex:1;gap:4px}
 .partner-access-details strong{overflow:hidden;color:#304538;font-size:12px;text-overflow:ellipsis;white-space:nowrap}
 .partner-access-details span,.partner-access-details small{overflow:hidden;color:#78877d;font-size:10px;text-overflow:ellipsis;white-space:nowrap}
-.partner-access-license{flex:none;padding:6px 8px;border:1px solid #e4ebe5;border-radius:6px;color:#66796d;font-size:9px}
 .partner-access-actions{display:flex;flex:none;gap:7px}
 .partner-access-actions button{padding:7px 10px;font-size:10px}
-.partner-access-review{flex-basis:100%;margin:0 0 0 52px;border:1px solid #e5ece7;border-radius:9px;background:#fbfdfb}
+.partner-access-review{flex:1 1 100%;min-width:0;margin:0 0 0 52px;border:1px solid #e5ece7;border-radius:9px;background:#fbfdfb}
 .partner-access-review summary{padding:10px 12px;color:#26735c;cursor:pointer;font-size:11px;font-weight:700}
 .partner-access-review[open] summary{border-bottom:1px solid #e9efeb}
 .partner-access-review-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px;padding:14px}
@@ -243,6 +242,20 @@
 .partner-access-review-grid span{color:#87958c;font-size:9px;font-weight:700;letter-spacing:.45px;text-transform:uppercase}
 .partner-access-review-grid strong{overflow-wrap:anywhere;color:#304538;font-size:11px;font-weight:600;line-height:1.45}
 .partner-access-review-note{margin:0;padding:0 14px 12px;color:#89968f;font-size:10px}
+.partner-access-toolbar{display:flex;align-items:center;gap:12px;padding:14px 22px;border-bottom:1px solid #edf1ee}
+.partner-access-toolbar label{color:#617268;font-size:11px;font-weight:700}
+.partner-access-toolbar input{width:min(360px,100%);min-width:180px;height:36px;padding:0 11px;border:1px solid #dfe8e2;border-radius:8px;background:#fff;color:#304538;font-size:11px}
+.partner-access-toolbar input:focus{outline:2px solid #a9cdb8;outline-offset:1px}
+.partner-access-toolbar>span{margin-left:auto;color:#73847a;font-size:10px}
+.partner-access-readiness{flex:none;padding:6px 9px;border-radius:99px;font-size:9px;font-weight:700;white-space:nowrap}
+.partner-access-readiness.is-ready{background:#eaf5ee;color:#347654}
+.partner-access-readiness.is-review{background:#fff5e7;color:#a47127}
+.partner-access-readiness.is-incomplete{background:#f8ecea;color:#a45c53}
+.partner-access-document{padding:9px;border:1px solid #e7eee9;border-radius:7px;background:#fff}
+.partner-access-review summary{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.partner-access-review summary span{color:#87958c;font-size:10px;font-weight:500}
+.partner-access-no-results{padding:28px 20px}
+.partner-access-no-results p{margin:0;color:#87958c;font-size:11px}
 .partner-access-empty{display:grid;justify-items:center;gap:7px;padding:44px 20px;text-align:center}
 .partner-access-empty>span{display:grid;width:36px;height:36px;place-items:center;border-radius:50%;background:#e9f4eb;color:#39856a;font-size:15px}
 .partner-access-empty strong{margin-top:5px;color:#3a5041;font-size:13px}
@@ -251,7 +264,7 @@
 @media(max-width:820px){.partner-create-layout{grid-template-columns:1fr}.partner-create-aside{position:static;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch}.partner-aside-secure{grid-column:1/-1}.partner-current-step{grid-column:1/-1}}
 @media(max-width:520px){.partner-create-page-heading{padding:17px;border-radius:11px}.partner-create-page-heading h2{font-size:21px}.partner-create-aside{grid-template-columns:1fr}.partner-current-step,.partner-aside-secure{grid-column:auto}.partner-create-layout .onboarding-steps{grid-template-columns:repeat(2,minmax(0,1fr));padding:10px}.partner-create-layout .onboarding-step{gap:7px}.partner-create-layout .onboarding-step-number{width:25px;height:25px}.partner-create-layout .onboarding-form-body{min-height:0}}
 @media(max-width:700px){.partner-access-review{margin-left:0}.partner-access-review-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:620px){.dashboard-shell:not(.pharmacy-shell) .sidebar{height:auto;min-height:100vh;align-items:stretch;flex-direction:column;overflow:visible}.dashboard-shell:not(.pharmacy-shell) .sidebar>.nav{width:100%;margin:2px 0}.partner-access-heading{align-items:flex-start;padding:17px}.partner-access-heading h2{font-size:15px}.partner-access-list{padding:3px 14px}.partner-access-row{align-items:flex-start;flex-wrap:wrap;gap:9px}.partner-access-details{flex-basis:calc(100% - 52px)}.partner-access-license{margin-left:48px}.partner-access-actions{margin-left:auto}}
+@media(max-width:620px){.dashboard-shell:not(.pharmacy-shell) .sidebar{height:auto;min-height:100vh;align-items:stretch;flex-direction:column;overflow:visible}.dashboard-shell:not(.pharmacy-shell) .sidebar>.nav{width:100%;margin:2px 0}.partner-access-heading{align-items:flex-start;padding:17px}.partner-access-heading h2{font-size:15px}.partner-access-toolbar{align-items:stretch;flex-direction:column;gap:7px;padding:12px 14px}.partner-access-toolbar input{width:100%}.partner-access-toolbar>span{margin:2px 0 0}.partner-access-list{padding:3px 14px}.partner-access-row{align-items:flex-start;flex-wrap:wrap;gap:9px}.partner-access-details{flex-basis:calc(100% - 52px)}.partner-access-readiness{margin-left:48px}.partner-access-actions{width:100%;margin-left:48px;flex-wrap:wrap}.partner-access-review{flex-basis:100%}.partner-access-review summary{align-items:flex-start;flex-direction:column;gap:4px}}
 @media(max-width:420px){.partner-access-review-grid{grid-template-columns:1fr}}
 .onboarding-optional{margin-left:4px;color:#93a097;font-size:9px;font-weight:500}
 .onboarding-hours{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:end;max-width:530px}
