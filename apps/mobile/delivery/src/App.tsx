@@ -213,7 +213,7 @@ function DeliveryApp() {
     refetchInterval: tab === 'home' || tab === 'deliveries' ? 5_000 : false,
   });
   const profileQuery = useQuery({ queryKey: ['delivery-profile', token], queryFn: () => api<Profile>('/delivery/profile', token), enabled: !!token, refetchInterval: registrationSetup ? 30_000 : false });
-  const notificationsQuery = useQuery({ queryKey: ['delivery-notifications', token], queryFn: () => api<{ data: DeliveryNotification[]; unreadCount: number }>('/delivery/notifications', token), enabled: !!token && !registrationSetup, refetchInterval: tab === 'notifications' ? 30_000 : false });
+  const notificationsQuery = useQuery({ queryKey: ['delivery-notifications', token], queryFn: () => api<{ data: DeliveryNotification[]; unreadCount: number }>('/delivery/notifications', token), enabled: !!token && !registrationSetup, refetchInterval: 10_000 });
   const supportQuery = useQuery({ queryKey: ['delivery-support', token], queryFn: () => api<unknown>('/delivery/support', token).then((res) => list<SupportTicket>(Array.isArray(res) ? res : (res as { data?: unknown })?.data)), enabled: !!token && !registrationSetup && tab === 'support' });
   const earningsQuery = useQuery({ queryKey: ['delivery-earnings', token], queryFn: () => api<EarningsStatus>('/delivery/earnings', token), enabled: !!token && !registrationSetup && tab === 'earnings' });
   const profile = profileQuery.data;
@@ -272,9 +272,9 @@ function DeliveryApp() {
   });
 
   const orders = useMemo(() => ordersQuery.data || [], [ordersQuery.data]);
-  const availableOrders = useMemo(() => orders.filter((order) => order.status === 'READY' && !order.deliveryAssignments?.length), [orders]);
+  const availableOrders = useMemo(() => orders.filter((order) => ['APPROVED', 'PREPARING', 'READY'].includes(order.status) && order.deliveryAssignments?.[0]?.status === 'ASSIGNED'), [orders]);
   const assignedOrders = useMemo(() => orders.filter((order) => !!order.deliveryAssignments?.length), [orders]);
-  const activeOrders = useMemo(() => assignedOrders.filter((order) => ['READY', 'IN_DELIVERY'].includes(order.status)), [assignedOrders]);
+  const activeOrders = useMemo(() => assignedOrders.filter((order) => ['APPROVED', 'PREPARING', 'READY', 'IN_DELIVERY'].includes(order.status)), [assignedOrders]);
   const currentFilterOrders = useMemo(() => tab === 'history' ? assignedOrders.filter((order) => terminal.includes(text(order.status, '')) && text(order.publicId, '').toLowerCase().includes(historyQuery.trim().toLowerCase()) && (!historyDate || order.updatedAt?.slice(0, 10) === historyDate) && (historyStatus === 'ALL' || order.status === historyStatus)) : assignedOrders.filter((order) => filter === 'ALL' || order.status === filter), [assignedOrders, tab, filter, historyQuery, historyDate, historyStatus]);
   useEffect(() => { const cause = ordersQuery.error || profileQuery.error; if (cause instanceof ApiError && cause.status === 401) { setError('Your session expired. Sign in again.'); void signOut(); } else if (cause) setError(cause.message); }, [ordersQuery.error, profileQuery.error]);
   useEffect(() => { if (!token) return; void Location.getForegroundPermissionsAsync().then((permission) => setLocationStatus(permission.granted ? 'Location permission allowed' : 'Location permission not granted')); }, [token]);
@@ -562,7 +562,7 @@ function DeliveryApp() {
     onError: (cause) => setError(cause instanceof Error ? cause.message : 'Could not confirm package handover.')
   });
 
-  const assignmentMutation = useMutation({ mutationFn: ({ order, decision }: { order: Order; decision: 'accept' | 'reject' }) => api(`/delivery/orders/${order.id}/${decision}`, token, { method: 'POST', body: '{}' }), onSuccess: async (_data, variables) => { setNotice(variables.decision === 'accept' ? `${variables.order.publicId} accepted. Confirm pickup when you reach the pharmacy.` : `${variables.order.publicId} declined.`); setError(''); await cache.invalidateQueries({ queryKey: ['delivery-orders', token] }); }, onError: (cause) => setError(cause instanceof Error ? cause.message : 'This assignment could not be updated.') });
+  const assignmentMutation = useMutation({ mutationFn: ({ order, decision }: { order: Order; decision: 'accept' | 'reject' }) => api(`/delivery/orders/${order.id}/${decision}`, token, { method: 'POST', body: '{}' }), onSuccess: async (_data, variables) => { setNotice(variables.decision === 'accept' ? `${variables.order.publicId} accepted. We’ll notify you when the pharmacy has it ready for pickup.` : `${variables.order.publicId} declined.`); setError(''); await cache.invalidateQueries({ queryKey: ['delivery-orders', token] }); }, onError: (cause) => setError(cause instanceof Error ? cause.message : 'This assignment could not be updated.') });
   const supportMutation = useMutation({ mutationFn: () => api('/delivery/support', token, { method: 'POST', body: JSON.stringify({ category: supportCategory, message: supportMessage.trim() }) }), onSuccess: async () => { setNotice('Support request submitted.'); setSupportMessage(''); setError(''); await cache.invalidateQueries({ queryKey: ['delivery-support', token] }); }, onError: (cause) => setError(cause instanceof Error ? cause.message : 'Could not save support request') });
 
   const disputeMutation = useMutation({
@@ -855,6 +855,11 @@ function DeliveryApp() {
           <View style={styles.stat}><Text style={styles.statValue}>{activeCount}</Text><Text style={styles.statLabel}>Out for delivery</Text></View>
           <View style={styles.stat}><Text style={styles.statValue}>{completedToday}</Text><Text style={styles.statLabel}>Completed today</Text></View>
           <View style={styles.stat}><Text style={styles.statValue}>{issueCount}</Text><Text style={styles.statLabel}>Needs attention</Text></View>
+        </View>
+        <View style={styles.card}>
+          <View style={styles.sectionHead}><View><Text style={styles.eyebrow}>NEW OFFERS</Text><Text style={styles.sectionTitle}>Delivery offers to accept</Text></View><Text style={styles.link}>{availableOrders.length}</Text></View>
+          {!profile?.available && <Text style={styles.hint}>Go online to accept a delivery offer.</Text>}
+          {availableOrders.length ? availableOrders.slice(0, 3).map((order) => <OrderCard key={order.id} order={order} onMaps={openMaps} onStatus={updateStatus} onPickup={(order) => { setHandoverOrderId(order.id); setHandoverIntegrityChecked(false); setHandoverTempInput(''); }} onDecision={decideAssignment} onTrack={startTracking} onDetails={() => setSelectedOrderId(order.id)} busy={statusMutation.isPending || assignmentMutation.isPending || arrivalMutation.isPending || pickupMutation.isPending || !profile?.available} />) : <Text style={styles.body}>No new offers. Delivery offers will appear here and in your notifications.</Text>}
         </View>
         <View style={styles.sectionHead}><Text style={styles.sectionTitle}>Active assignments</Text><Pressable onPress={() => setTab('deliveries')}><Text style={styles.link}>See all ({assignedOrders.length})</Text></Pressable></View>
         {ordersQuery.isLoading && !orders.length ? <View style={styles.empty}><ActivityIndicator color={C.green} /><Text style={styles.body}>Loading assignments…</Text></View> : activeOrders.length ? activeOrders.slice(0, 2).map((order) => <OrderCard key={order.id} order={order} onMaps={openMaps} onStatus={updateStatus} onPickup={(order) => { setHandoverOrderId(order.id); setHandoverIntegrityChecked(false); setHandoverTempInput(''); }} onDecision={decideAssignment} onTrack={startTracking} onDetails={() => setSelectedOrderId(order.id)} busy={statusMutation.isPending || assignmentMutation.isPending || arrivalMutation.isPending || pickupMutation.isPending} />) : <Empty title="No active deliveries" copy="New assignments will appear here when available." onRetry={() => void ordersQuery.refetch()} />}
@@ -1191,7 +1196,7 @@ function DeliveryApp() {
           </View>
           <OrderInfo order={selected} onMaps={openMaps} detailed />
 
-          {selected.status === 'READY' && selected.deliveryAssignments?.[0]?.status === 'ASSIGNED' && (
+          {['APPROVED', 'PREPARING', 'READY'].includes(selected.status) && selected.deliveryAssignments?.[0]?.status === 'ASSIGNED' && (
             <>
               <Primary title="Accept delivery" busy={assignmentMutation.isPending} onPress={() => decideAssignment(selected, 'accept')} />
               <Pressable style={styles.secondary} onPress={() => decideAssignment(selected, 'reject')}>
@@ -1199,10 +1204,9 @@ function DeliveryApp() {
               </Pressable>
             </>
           )}
-          {selected.status === 'READY' && !selected.deliveryAssignments?.length && (
-            <Primary title="Accept delivery" busy={assignmentMutation.isPending} onPress={() => decideAssignment(selected, 'accept')} />
+          {['APPROVED', 'PREPARING'].includes(selected.status) && selected.deliveryAssignments?.[0]?.status === 'ACCEPTED' && (
+            <Text style={styles.hint}>You accepted this delivery. The pharmacy is preparing the order; pickup actions will be available when it is ready.</Text>
           )}
-
           {selected.status === 'READY' && selected.deliveryAssignments?.[0]?.status === 'ACCEPTED' && (
             <Primary title="Confirm arrival at pharmacy" busy={arrivalMutation.isPending} onPress={() => arrivalMutation.mutate(selected)} />
           )}
@@ -1365,7 +1369,7 @@ function OrderInfo({ order, onMaps, detailed = false }: { order: Order; onMaps: 
     ) : null}
     <View style={styles.route}><View style={styles.routeDot}><Text style={styles.routeNumber}>1</Text></View><View style={styles.routeInfo}><Text style={styles.routeLabel}>PICKUP</Text><Text style={styles.body}>{pickupAddress || 'Pickup details unavailable'}</Text><Pressable onPress={() => onMaps(pickupAddress)}><Text style={styles.link}>Navigate to pharmacy ↗</Text></Pressable></View></View>
     <View style={styles.route}><View style={styles.routeDot}><Text style={styles.routeNumber}>2</Text></View><View style={styles.routeInfo}><Text style={styles.routeLabel}>DROP-OFF</Text><Text style={styles.cardTitle}>{order.customer?.name || 'Customer'}</Text>{detailed && phone && <Pressable onPress={() => void Linking.openURL(`tel:${phone}`)}><Text style={styles.link}>Call customer · {phone}</Text></Pressable>}<Text style={styles.body}>{dropoff || 'Delivery address unavailable'}</Text><Pressable onPress={() => onMaps(dropoff)}><Text style={styles.link}>Navigate to customer ↗</Text></Pressable></View></View>
-    {detailed && <Text style={styles.body}>Assigned {new Date(order.deliveryAssignments?.[0]?.assignedAt || order.createdAt || Date.now()).toLocaleString()}{'\n'}Order reference · {order.publicId}</Text>}
+    {detailed && <Text style={styles.body}>{order.deliveryAssignments?.[0]?.status === 'ASSIGNED' ? 'Offer received' : 'Accepted'} {new Date(order.deliveryAssignments?.[0]?.assignedAt || order.createdAt || Date.now()).toLocaleString()}{'\n'}Order reference · {order.publicId}</Text>}
   </>;
 }
 
@@ -1389,18 +1393,18 @@ function OrderCard({ order, onMaps, onStatus, onPickup, onDecision, onTrack, onD
     {order.handlingInstructions ? (
       <Text style={styles.warning}>Handling: {order.handlingInstructions}</Text>
     ) : null}
-    <Text style={styles.body}>{hasAssignment ? 'Assigned' : 'Available'} {dateTime(order.deliveryAssignments?.[0]?.assignedAt || order.createdAt)}</Text>
+    <Text style={styles.body}>{assignmentStatus === 'ASSIGNED' ? 'Offer received' : hasAssignment ? 'Accepted' : 'Available'} {dateTime(order.deliveryAssignments?.[0]?.assignedAt || order.createdAt)}</Text>
     <OrderInfo order={order} onMaps={onMaps} />
     <View style={styles.buttonRow}>
       {(hasAssignment || order.status !== 'READY') && <Pressable style={styles.secondary} onPress={onDetails}>
         <Text style={styles.secondaryText}>{history ? 'View summary' : 'View details'}</Text>
       </Pressable>}
-      {!history && order.status === 'READY' && ['ASSIGNED', 'UNASSIGNED'].includes(assignmentStatus) && (
+      {!history && ['APPROVED', 'PREPARING', 'READY'].includes(order.status) && assignmentStatus === 'ASSIGNED' && (
         <>
           <Primary title="Accept delivery" busy={busy} onPress={() => onDecision(order, 'accept')} />
-          {hasAssignment && <Pressable disabled={busy} style={styles.secondary} onPress={() => onDecision(order, 'reject')}>
+          <Pressable disabled={busy} style={styles.secondary} onPress={() => onDecision(order, 'reject')}>
             <Text style={styles.secondaryText}>Decline</Text>
-          </Pressable>}
+          </Pressable>
         </>
       )}
       {!history && order.status === 'READY' && assignmentStatus === 'ACCEPTED' && (

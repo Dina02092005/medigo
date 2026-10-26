@@ -419,6 +419,27 @@ export default function CustomerPortal() {
     if (token) void loadData();
   }, [token]);
 
+  // Partner acceptance happens in a separate app/account. Refresh just the
+  // customer's order state so a committed acceptance appears without stale UI.
+  useEffect(() => {
+    if (!token) return;
+    let current = true;
+    const refreshOrders = async () => {
+      try {
+        const response = await request<{ data: Order[] }>('/orders?page=1&limit=50', token);
+        if (current) {
+          const latestOrders = response.data || [];
+          setOrders(latestOrders);
+          setActiveTrackingOrder((active) => active ? latestOrders.find((order) => order.id === active.id) || active : active);
+        }
+      } catch {
+        // Keep the last confirmed server state during transient network errors.
+      }
+    };
+    const timer = window.setInterval(() => void refreshOrders(), 10_000);
+    return () => { current = false; window.clearInterval(timer); };
+  }, [token]);
+
   useEffect(() => {
     if (activeNav !== 'medicines' || !token) return;
     let cancelled = false;
