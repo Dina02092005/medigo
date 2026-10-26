@@ -104,6 +104,8 @@ type Profile = {
   active: boolean;
   available: boolean;
   registrationRequired?: boolean;
+  registrationStatus?: 'PENDING' | 'APPROVED' | 'REJECTED';
+  reviewedAt?: string | null;
 };
 type DeliveryNotification = { id: string; type: string; title: string; message: string; readAt?: string | null; resourceType?: string | null; resourceId?: string | null; createdAt: string };
 type Tab = 'home' | 'deliveries' | 'history' | 'earnings' | 'support' | 'notifications' | 'profile';
@@ -204,15 +206,20 @@ export default function DeliveryPortal() {
   const [selectedProfilePhoto, setSelectedProfilePhoto] = useState<File | null>(null);
   const profilePhotoInput = useRef<HTMLInputElement>(null);
   const localPhotoPreview = useRef('');
+  const lastRegistrationStatus = useRef<{ token: string; status: string } | null>(null);
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
   const [showPassword, setShowPassword] = useState(false);
   const [orders, setOrders] = useState<Order[]>([]);
   const [notifications, setNotifications] = useState<DeliveryNotification[]>([]);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
+  const [notificationMenuOpen, setNotificationMenuOpen] = useState(false);
+  const notificationMenuRef = useRef<HTMLDivElement>(null);
   const [supportTickets, setSupportTickets] = useState<SupportTicket[]>([]);
   const [supportCategory, setSupportCategory] = useState('DELIVERY_PROBLEM');
   const [supportMessage, setSupportMessage] = useState('');
   const [earningsStatus, setEarningsStatus] = useState<EarningsStatus | null>(null);
+  const [earningsLoading, setEarningsLoading] = useState(false);
+  const [earningsError, setEarningsError] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -304,6 +311,48 @@ export default function DeliveryPortal() {
   }, [token, registrationSetup]);
 
   useEffect(() => {
+    const status = profile?.registrationStatus;
+    if (!registrationSetup || !status) return;
+    const previous = lastRegistrationStatus.current;
+    if (previous?.token === token && previous.status === 'PENDING' && status !== 'PENDING') {
+      const message = status === 'APPROVED'
+        ? 'Your delivery partner verification has been approved. Sign in again to access delivery features.'
+        : 'Your delivery partner application was declined. Please contact MediGo support for assistance.';
+      setNotice(message);
+      window.alert(message);
+    }
+    lastRegistrationStatus.current = { token, status };
+  }, [profile?.registrationStatus, registrationSetup, token]);
+
+  useEffect(() => {
+    if (!token || !registrationSetup) return;
+    const timer = window.setInterval(() => {
+      void request<Profile>('/delivery/profile', token)
+        .then(setProfile)
+        .catch((cause) => setError(cause instanceof Error ? cause.message : 'Could not refresh application status'));
+    }, 30_000);
+    return () => window.clearInterval(timer);
+  }, [token, registrationSetup]);
+
+  useEffect(() => {
+    if (!notificationMenuOpen) return;
+    const closeOnOutsideClick = (event: MouseEvent) => {
+      if (event.target instanceof Node && !notificationMenuRef.current?.contains(event.target)) {
+        setNotificationMenuOpen(false);
+      }
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setNotificationMenuOpen(false);
+    };
+    document.addEventListener('mousedown', closeOnOutsideClick);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('mousedown', closeOnOutsideClick);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [notificationMenuOpen]);
+
+  useEffect(() => {
     if (!registrationSetup || !profile?.registrationRequired) return;
     setName(profile.name || '');
     setPhone(profile.phone || '');
@@ -343,11 +392,17 @@ export default function DeliveryPortal() {
 
   const loadEarnings = async () => {
     if (!token) return;
+    setEarningsLoading(true);
+    setEarningsError('');
     try {
       const data = await request<EarningsStatus>('/delivery/earnings', token);
       setEarningsStatus(data);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not load earnings status');
+      const message = cause instanceof Error ? cause.message : 'Could not load earnings status';
+      setEarningsError(message);
+      setError(message);
+    } finally {
+      setEarningsLoading(false);
     }
   };
 
@@ -395,7 +450,7 @@ export default function DeliveryPortal() {
     setLoading(true);
     setError('');
     try {
-      const payload = await request<{ data?: unknown }>('/orders', token);
+      const payload = await request<{ data?: unknown }>('/orders?limit=100', token);
       setOrders(list<Order>(payload.data));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not load assignments');
@@ -965,8 +1020,10 @@ export default function DeliveryPortal() {
   const completionDetailsValid = ['addressLine1', 'area', 'city', 'state', 'postalCode', 'vehicleType', 'panNumber', 'identityDocumentType', 'identityDocumentRef', 'drivingLicenseRef', 'identityDocumentFile', 'panDocumentFile', 'drivingLicenseFile', 'ageConfirmed']
     .every((field) => !registrationErrors[field as keyof typeof registrationErrors]);
   const selectedOrder = useMemo(() => orders.find((order) => order.id === selectedOrderId) || null, [orders, selectedOrderId]);
-  const activeOrders = useMemo(() => orders.filter((order) => ['READY', 'IN_DELIVERY'].includes(order.status)), [orders]);
-  const visibleOrders = orders.filter((order) =>
+  const availableOrders = useMemo(() => orders.filter((order) => order.status === 'READY' && !order.deliveryAssignments?.length), [orders]);
+  const assignedOrders = useMemo(() => orders.filter((order) => !!order.deliveryAssignments?.length), [orders]);
+  const activeOrders = useMemo(() => assignedOrders.filter((order) => ['READY', 'IN_DELIVERY'].includes(order.status)), [assignedOrders]);
+  const visibleOrders = assignedOrders.filter((order) =>
     tab === 'history'
       ? terminalStatuses.includes(text(order.status, '')) &&
         text(order.publicId, '').toLowerCase().includes(historyQuery.trim().toLowerCase()) &&
@@ -1211,7 +1268,7 @@ export default function DeliveryPortal() {
     );
   }
 
-  const pickupCount = orders.filter((order) => order.status === 'READY').length;
+  const pickupCount = assignedOrders.filter((order) => order.status === 'READY').length;
   const inProgressCount = orders.filter((order) => order.status === 'IN_DELIVERY').length;
   const completedToday = orders.filter((order) => order.status === 'DELIVERED' && new Date(order.updatedAt).toDateString() === new Date().toDateString()).length;
   const attentionCount = orders.filter((order) => order.status === 'FAILED_DELIVERY').length;
@@ -1244,10 +1301,45 @@ export default function DeliveryPortal() {
           <span>Delivery partner</span>
           <div className="delivery-top-actions">
             <span className={`delivery-connectivity ${online ? '' : 'is-offline'}`}>{online ? 'Connected' : 'Offline'}</span>
-            <button className={`delivery-notification-bell${tab === 'notifications' ? ' active' : ''}`} onClick={() => navigateTo('notifications')} aria-label={unreadNotifications > 0 ? `Notifications, ${unreadNotifications} unread` : 'Notifications'} disabled={registrationSetup}>
-              <svg viewBox="0 0 24 24" fill="none" width="20" height="20"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
-              {unreadNotifications > 0 && <span className="delivery-notification-count">{unreadNotifications > 99 ? '99+' : unreadNotifications}</span>}
-            </button>
+            <div className="delivery-notification-anchor" ref={notificationMenuRef}>
+              <button className={`delivery-notification-bell${notificationMenuOpen || tab === 'notifications' ? ' active' : ''}`} onClick={() => {
+                const open = !notificationMenuOpen;
+                setNotificationMenuOpen(open);
+                if (open) void loadNotifications();
+              }} aria-label={unreadNotifications > 0 ? `Notifications, ${unreadNotifications} unread` : 'Notifications'} aria-expanded={notificationMenuOpen} aria-haspopup="dialog" disabled={registrationSetup}>
+                <svg viewBox="0 0 24 24" fill="none" width="20" height="20"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                {unreadNotifications > 0 && <span className="delivery-notification-count">{unreadNotifications > 99 ? '99+' : unreadNotifications}</span>}
+              </button>
+              {notificationMenuOpen && <section className="delivery-notification-menu" role="dialog" aria-label="Recent notifications">
+                <div className="delivery-notification-menu-heading">
+                  <strong>Notifications</strong>
+                  <span>{unreadNotifications} unread</span>
+                </div>
+                {notifications.slice(0, 4).length ? <div className="delivery-notification-preview-list">
+                  {notifications.slice(0, 4).map((item) => <article key={item.id} className={`delivery-notification-preview${item.readAt ? '' : ' unread'}`}>
+                    <button className="delivery-notification-preview-content" onClick={() => {
+                      if (item.resourceType === 'Order' && item.resourceId) {
+                        void markNotificationRead(item);
+                        setNotificationMenuOpen(false);
+                        navigateTo('deliveries');
+                        setSelectedOrderId(item.resourceId);
+                      } else {
+                        void markNotificationRead(item);
+                      }
+                    }}>
+                      <strong>{item.title}</strong>
+                      <span>{item.message}</span>
+                      <small>{dateTime(item.createdAt)}</small>
+                    </button>
+                    {!item.readAt && <button className="delivery-notification-read" onClick={() => void markNotificationRead(item)}>Mark read</button>}
+                  </article>)}
+                </div> : <p className="delivery-notification-menu-empty">You’re all caught up.</p>}
+                <button className="delivery-notification-more" onClick={() => {
+                  setNotificationMenuOpen(false);
+                  navigateTo('notifications');
+                }}>More · View all notifications</button>
+              </section>}
+            </div>
             <button className={`delivery-avatar${tab === 'profile' ? ' active' : ''}`} onClick={() => navigateTo('profile')} aria-label="Open profile">
               {profilePhotoPreview ? <img src={profilePhotoPreview} alt="" /> : initials(profile?.name)}
             </button>
@@ -1334,6 +1426,38 @@ export default function DeliveryPortal() {
                 </div>
                 <button className="delivery-secondary" onClick={() => void load()} disabled={loading}>↻ &nbsp;Refresh</button>
               </div>
+              <section className="delivery-panel" style={{ marginBottom: 15 }}>
+                <div className="delivery-panel-heading">
+                  <div>
+                    <span className="delivery-eyebrow">READY TO CLAIM</span>
+                    <h2>Available deliveries</h2>
+                  </div>
+                  <span className="delivery-status">{availableOrders.length} available</span>
+                </div>
+                {loading && !orders.length ? (
+                  <div className="delivery-empty">Loading available deliveries…</div>
+                ) : availableOrders.length ? (
+                  <>
+                    {!profile?.available && <p className="delivery-profile-note">Go online to accept an available delivery.</p>}
+                    <div className="delivery-order-list">
+                      {availableOrders.map((order) => (
+                        <OrderCard key={order.id} order={order} busy={busy || !profile?.available} tracking={false} onOpen={() => setSelectedOrderId(order.id)} onStatus={updateStatus} onTrack={startTracking} onDecision={decideAssignment} />
+                      ))}
+                    </div>
+                  </>
+                ) : (
+                  <div className="delivery-empty">
+                    <b>No unclaimed deliveries</b>
+                    <p>Ready orders will appear here until another delivery partner accepts them.</p>
+                  </div>
+                )}
+              </section>
+              <div className="delivery-page-heading" style={{ marginTop: 10 }}>
+                <div>
+                  <span className="delivery-eyebrow">ACCEPTED WORK</span>
+                  <h2>My deliveries</h2>
+                </div>
+              </div>
               <div className="delivery-filter-row">
                 {(['ALL', 'READY', 'IN_DELIVERY'] as const).map((item) => (
                   <button key={item} className={filter === item ? 'selected' : ''} onClick={() => setFilter(item)}>
@@ -1397,9 +1521,18 @@ export default function DeliveryPortal() {
                   <h1>Earnings & payouts</h1>
                   <p>Delivery credits, payout records, and earnings dispute resolutions.</p>
                 </div>
-                <button className="delivery-secondary" onClick={() => void loadEarnings()} disabled={loading}>↻ &nbsp;Refresh</button>
+                <button className="delivery-secondary" onClick={() => void loadEarnings()} disabled={earningsLoading}>{earningsLoading ? 'Loading…' : '↻  Refresh'}</button>
               </div>
-              {earningsStatus?.ledgerConfigured ? (
+              {earningsLoading && !earningsStatus ? (
+                <section className="delivery-empty delivery-panel" role="status"><span className="delivery-loading-indicator" /><b>Loading earnings</b><p>Checking your delivery credits and payouts…</p></section>
+              ) : earningsError && !earningsStatus ? (
+                <section className="delivery-empty delivery-panel" role="alert">
+                  <span>!</span>
+                  <b>Earnings couldn’t be loaded</b>
+                  <p>{earningsError}</p>
+                  <button className="delivery-secondary" onClick={() => void loadEarnings()}>Try again</button>
+                </section>
+              ) : earningsStatus?.ledgerConfigured ? (
                 <>
                   <section className="delivery-stats">
                     <article className="delivery-stat">
@@ -1530,8 +1663,9 @@ export default function DeliveryPortal() {
               ) : (
                 <section className="delivery-empty delivery-panel">
                   <span>₹</span>
-                  <b>Earnings ledger is not configured</b>
-                  <p>{earningsStatus?.message || 'Checking the earnings ledger…'}</p>
+                  <b>Earnings aren’t available yet</b>
+                  <p>MediGo has not enabled delivery earnings for this account. Your delivery and payout history will appear here once earnings are configured.</p>
+                  <button className="delivery-secondary" onClick={() => navigateTo('support')}>Contact support</button>
                 </section>
               )}
             </>
@@ -1546,7 +1680,7 @@ export default function DeliveryPortal() {
                   <p>Report a delivery, package, vehicle, or operational issue.</p>
                 </div>
               </div>
-              <form className="delivery-profile-card" onSubmit={(event) => void submitSupportTicket(event)}>
+              <form className="delivery-profile-card delivery-support-form" onSubmit={(event) => void submitSupportTicket(event)}>
                 <label>Issue type
                   <select value={supportCategory} onChange={(event) => setSupportCategory(event.target.value)}>
                     <option value="DELIVERY_PROBLEM">Delivery problem</option>
@@ -1563,17 +1697,17 @@ export default function DeliveryPortal() {
                   {busy ? 'Submitting…' : 'Submit support request'}
                 </button>
               </form>
-              <h2>My support requests</h2>
+              <div className="delivery-support-list-heading"><h2>My support requests</h2><span>{supportTickets.length} request{supportTickets.length === 1 ? '' : 's'}</span></div>
               {supportTickets.length ? (
-                <div className="delivery-order-list">
+                <div className="delivery-order-list delivery-support-list">
                   {supportTickets.map((ticket) => (
-                    <article className="delivery-order-card" key={ticket.id}>
+                    <article className="delivery-order-card delivery-support-ticket" key={ticket.id}>
                       <div className="delivery-order-top">
                         <h3>{statusLabel(ticket.category)}</h3>
-                        <span>{statusLabel(ticket.status)}</span>
+                        <span className={`delivery-support-status ${ticket.status.toLowerCase()}`}>{statusLabel(ticket.status)}</span>
                       </div>
                       <p>{text(ticket.message, 'No details provided.')}</p>
-                      {ticket.response && <p><strong>Support response:</strong> {ticket.response}</p>}
+                      {ticket.response && <div className="delivery-support-response"><strong>Support response</strong><p>{ticket.response}</p></div>}
                       <small>{dateTime(ticket.createdAt)}</small>
                     </article>
                   ))}
@@ -1625,13 +1759,19 @@ export default function DeliveryPortal() {
               <div className="delivery-page-heading">
                 <div>
                   <span className="delivery-eyebrow">YOUR ACCOUNT</span>
-                  <h1>{registrationSetup ? registrationSubmitted || profile?.registrationRequired === false ? 'Application submitted' : 'Complete your profile' : 'Profile'}</h1>
-                  <p>{registrationSetup ? registrationSubmitted || profile?.registrationRequired === false ? 'Your details are with our team for verification. Features unlock after approval.' : 'Submit the required details for verification. Other features unlock after approval.' : 'Manage your profile, contact details, and account settings.'}</p>
+                  <h1>{registrationSetup ? profile?.registrationStatus === 'APPROVED' ? 'Application approved' : profile?.registrationStatus === 'REJECTED' ? 'Application declined' : registrationSubmitted || profile?.registrationRequired === false ? 'Application submitted' : 'Complete your profile' : 'Profile'}</h1>
+                  <p>{registrationSetup ? profile?.registrationStatus === 'APPROVED' ? 'Your verification is complete. Sign in again to use delivery features.' : profile?.registrationStatus === 'REJECTED' ? 'Your verification was declined. Contact MediGo support for assistance.' : registrationSubmitted || profile?.registrationRequired === false ? 'Your details are with our team for verification. We’ll notify you here when they have been reviewed.' : 'Submit the required details for verification. Other features unlock after approval.' : 'Manage your profile, contact details, and account settings.'}</p>
                 </div>
               </div>
-              {registrationSetup ? (registrationSubmitted || profile?.registrationRequired === false ? <div className="delivery-profile-card delivery-registration-pending" role="status">
+              {registrationSetup ? (profile?.registrationStatus === 'APPROVED' ? <div className="delivery-profile-card delivery-registration-pending" role="status">
                 <span aria-hidden="true">✓</span>
-                <div><h2>Application submitted</h2><p>Your profile and documents are being reviewed by our team. You can stay signed in; all delivery features will unlock once your account is approved.</p></div>
+                <div><h2>Delivery partner verification approved</h2><p>Your account is ready. Sign out and sign in again to access delivery features.</p><button className="delivery-secondary" type="button" onClick={() => void signOut()}>Sign in to continue</button></div>
+              </div> : profile?.registrationStatus === 'REJECTED' ? <div className="delivery-profile-card delivery-registration-pending" role="status">
+                <span aria-hidden="true">!</span>
+                <div><h2>Delivery partner verification declined</h2><p>Please contact MediGo support for assistance.</p></div>
+              </div> : registrationSubmitted || profile?.registrationRequired === false ? <div className="delivery-profile-card delivery-registration-pending" role="status">
+                <span aria-hidden="true">✓</span>
+                <div><h2>Application submitted</h2><p>Your profile and documents are being reviewed by our team. We’ll notify you here when your application has been reviewed.</p></div>
               </div> : registrationSetupForm) : <form className="delivery-profile-card delivery-profile-form" onSubmit={(event) => { event.preventDefault(); void saveProfile(); }}>
                 <div className="delivery-profile-heading">
                   <span className="delivery-avatar large">{profilePhotoPreview ? <img src={profilePhotoPreview} alt="" /> : initials(profile?.name)}</span>
@@ -1935,7 +2075,8 @@ function OrderCard({
   const pickup = order.pharmacyAssignments?.[0]?.pharmacy;
   const pickupAddress = [pickup?.name, pickup?.addressLine1, pickup?.area, pickup?.city, pickup?.state, pickup?.postalCode].filter(Boolean).join(', ');
   const dropoffAddress = [order.address?.line1, order.address?.area, order.address?.city].filter(Boolean).join(', ');
-  const assignmentStatus = order.deliveryAssignments?.[0]?.status || 'ASSIGNED';
+  const hasAssignment = !!order.deliveryAssignments?.length;
+  const assignmentStatus = order.deliveryAssignments?.[0]?.status || 'UNASSIGNED';
 
   return (
     <article className="delivery-order-card">
@@ -1957,7 +2098,7 @@ function OrderCard({
       )}
 
       <p className="delivery-order-time">
-        Assigned {new Date(order.deliveryAssignments?.[0]?.assignedAt || order.createdAt).toLocaleString()}
+        {hasAssignment ? 'Assigned' : 'Available'} {new Date(order.deliveryAssignments?.[0]?.assignedAt || order.createdAt).toLocaleString()}
       </p>
       <div className="delivery-route-summary">
         <div>
@@ -1971,17 +2112,17 @@ function OrderCard({
         </div>
       </div>
       <div className="delivery-card-actions">
-        <button className="delivery-secondary" onClick={onOpen}>
-          {history ? 'View summary' : 'View details'}
-        </button>
-        {!history && order.status === 'READY' && assignmentStatus === 'ASSIGNED' && (
+        {(hasAssignment || order.status !== 'READY') && (
+          <button className="delivery-secondary" onClick={onOpen}>
+            {history ? 'View summary' : 'View details'}
+          </button>
+        )}
+        {!history && order.status === 'READY' && ['ASSIGNED', 'UNASSIGNED'].includes(assignmentStatus) && (
           <>
             <button className="delivery-primary" disabled={busy} onClick={() => onDecision(order, 'accept')}>
               Accept delivery
             </button>
-            <button className="delivery-secondary" disabled={busy} onClick={() => onDecision(order, 'reject')}>
-              Decline
-            </button>
+            {hasAssignment && <button className="delivery-secondary" disabled={busy} onClick={() => onDecision(order, 'reject')}>Decline</button>}
           </>
         )}
         {!history && order.status === 'READY' && ['ACCEPTED', 'ARRIVED_AT_PHARMACY'].includes(assignmentStatus) && (

@@ -140,6 +140,27 @@ export class PartnerMessagingService {
     }
   }
 
+  async sendRegistrationRejected(input: {
+    name: string;
+    email: string;
+  }): Promise<MessageResult> {
+    try {
+      await this.createSmtpTransport().sendMail({
+        from: this.required('SMTP_FROM'),
+        to: input.email,
+        subject: 'Your MediGo delivery partner application was declined',
+        text: `Hello ${input.name},\n\nYour MediGo delivery partner application was not approved. Please contact MediGo support if you need assistance.\n\nMediGo`,
+        html: `<p>Hello ${this.escapeHtml(input.name)},</p><p>Your MediGo delivery partner application was not approved. Please contact MediGo support if you need assistance.</p><p>MediGo</p>`,
+      });
+      return { email: 'sent' };
+    } catch {
+      return {
+        email: 'failed',
+        errors: ['Email delivery failed; check Gmail SMTP configuration and delivery status.'],
+      };
+    }
+  }
+
   private async sendApprovalEmail(input: { name: string; role: string; email: string }) {
     const role = input.role === 'PHARMACY' ? 'pharmacy' : 'delivery partner';
     const portalUrl = process.env.PUBLIC_BASE_URL || '';

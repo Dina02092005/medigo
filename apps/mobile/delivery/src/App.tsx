@@ -56,11 +56,20 @@ type Profile = {
   active: boolean;
   available: boolean;
   registrationRequired?: boolean;
+  registrationStatus?: 'PENDING' | 'APPROVED' | 'REJECTED';
+  reviewedAt?: string | null;
 };
 type DeliveryNotification = { id: string; type: string; title: string; message: string; readAt?: string | null; resourceType?: string | null; resourceId?: string | null; createdAt: string };
 type Session = { accessToken: string; user: { role: string; email: string; registrationRequired?: boolean; registration?: { name: string; phone: string } } };
 type Tab = 'home' | 'deliveries' | 'history' | 'earnings' | 'support' | 'notifications' | 'profile';
 type SupportTicket = { id: string; category: string; message: string; status: string; response?: string | null; createdAt: string; resourceId?: string | null };
+const supportCategories = [
+  { label: 'Delivery problem', value: 'DELIVERY_PROBLEM' },
+  { label: 'Damaged or missing package', value: 'PACKAGE_DAMAGED_OR_MISSING' },
+  { label: 'Vehicle issue', value: 'VEHICLE_ISSUE' },
+  { label: 'Earnings discrepancy', value: 'EARNINGS_DISCREPANCY' },
+  { label: 'Other', value: 'OTHER' },
+];
 type PayoutRecord = { id: string; payoutReference: string; amount: number; currency: string; status: string; settlementReference?: string | null; paidAt?: string | null; createdAt: string };
 type DisputeRecord = { id: string; reason: string; description: string; status: string; resolutionNotes?: string | null; earningId?: string | null; payoutId?: string | null; createdAt: string; resolvedAt?: string | null };
 type EarningsRecord = { id: string; orderReference: string; amount: number; currency: string; status: string; payoutReference?: string | null; createdAt: string };
@@ -156,6 +165,7 @@ function DeliveryApp() {
   const [historyDate, setHistoryDate] = useState('');
   const [historyStatus, setHistoryStatus] = useState('ALL');
   const [tab, setTab] = useState<Tab>('home');
+  const [notificationMenuOpen, setNotificationMenuOpen] = useState(false);
   const [selectedOrderId, setSelectedOrderId] = useState('');
   const [failureReasonOrderId, setFailureReasonOrderId] = useState('');
   const [verificationOrderId, setVerificationOrderId] = useState('');
@@ -178,6 +188,7 @@ function DeliveryApp() {
   const introBounce = useRef(new Animated.Value(0)).current;
   const brandOpacity = useRef(new Animated.Value(0)).current;
   const splashOpacity = useRef(new Animated.Value(1)).current;
+  const lastRegistrationStatus = useRef<{ token: string; status: string } | null>(null);
 
   useEffect(() => {
     Animated.sequence([
@@ -195,12 +206,31 @@ function DeliveryApp() {
     });
   }, []);
 
-  const ordersQuery = useQuery({ queryKey: ['delivery-orders', token], queryFn: () => api<{ data?: unknown }>('/orders', token).then((res) => list<Order>(res.data)), enabled: !!token && !registrationSetup });
-  const profileQuery = useQuery({ queryKey: ['delivery-profile', token], queryFn: () => api<Profile>('/delivery/profile', token), enabled: !!token });
+  const ordersQuery = useQuery({
+    queryKey: ['delivery-orders', token],
+    queryFn: () => api<{ data?: unknown }>('/orders?limit=100', token).then((res) => list<Order>(res.data)),
+    enabled: !!token && !registrationSetup,
+    refetchInterval: tab === 'home' || tab === 'deliveries' ? 5_000 : false,
+  });
+  const profileQuery = useQuery({ queryKey: ['delivery-profile', token], queryFn: () => api<Profile>('/delivery/profile', token), enabled: !!token, refetchInterval: registrationSetup ? 30_000 : false });
   const notificationsQuery = useQuery({ queryKey: ['delivery-notifications', token], queryFn: () => api<{ data: DeliveryNotification[]; unreadCount: number }>('/delivery/notifications', token), enabled: !!token && !registrationSetup, refetchInterval: tab === 'notifications' ? 30_000 : false });
   const supportQuery = useQuery({ queryKey: ['delivery-support', token], queryFn: () => api<unknown>('/delivery/support', token).then((res) => list<SupportTicket>(Array.isArray(res) ? res : (res as { data?: unknown })?.data)), enabled: !!token && !registrationSetup && tab === 'support' });
   const earningsQuery = useQuery({ queryKey: ['delivery-earnings', token], queryFn: () => api<EarningsStatus>('/delivery/earnings', token), enabled: !!token && !registrationSetup && tab === 'earnings' });
   const profile = profileQuery.data;
+  useEffect(() => {
+    const status = profile?.registrationStatus;
+    if (!registrationSetup || !status) return;
+    const previous = lastRegistrationStatus.current;
+    if (previous?.token === token && previous.status === 'PENDING' && status !== 'PENDING') {
+      Alert.alert(
+        status === 'APPROVED' ? 'Verification approved' : 'Verification declined',
+        status === 'APPROVED'
+          ? 'Your delivery partner account is approved. Sign in again to start using delivery features.'
+          : 'Your delivery partner application was declined. Please contact MediGo support for assistance.',
+      );
+    }
+    lastRegistrationStatus.current = { token, status };
+  }, [profile?.registrationStatus, registrationSetup, token]);
   useEffect(() => {
     if (!registrationSetup || !profile?.registrationRequired) return;
     setName(profile.name || '');
@@ -242,8 +272,10 @@ function DeliveryApp() {
   });
 
   const orders = useMemo(() => ordersQuery.data || [], [ordersQuery.data]);
-  const activeOrders = useMemo(() => orders.filter((order) => ['READY', 'IN_DELIVERY'].includes(order.status)), [orders]);
-  const currentFilterOrders = useMemo(() => tab === 'history' ? orders.filter((order) => terminal.includes(text(order.status, '')) && text(order.publicId, '').toLowerCase().includes(historyQuery.trim().toLowerCase()) && (!historyDate || order.updatedAt?.slice(0, 10) === historyDate) && (historyStatus === 'ALL' || order.status === historyStatus)) : orders.filter((order) => filter === 'ALL' || order.status === filter), [orders, tab, filter, historyQuery, historyDate, historyStatus]);
+  const availableOrders = useMemo(() => orders.filter((order) => order.status === 'READY' && !order.deliveryAssignments?.length), [orders]);
+  const assignedOrders = useMemo(() => orders.filter((order) => !!order.deliveryAssignments?.length), [orders]);
+  const activeOrders = useMemo(() => assignedOrders.filter((order) => ['READY', 'IN_DELIVERY'].includes(order.status)), [assignedOrders]);
+  const currentFilterOrders = useMemo(() => tab === 'history' ? assignedOrders.filter((order) => terminal.includes(text(order.status, '')) && text(order.publicId, '').toLowerCase().includes(historyQuery.trim().toLowerCase()) && (!historyDate || order.updatedAt?.slice(0, 10) === historyDate) && (historyStatus === 'ALL' || order.status === historyStatus)) : assignedOrders.filter((order) => filter === 'ALL' || order.status === filter), [assignedOrders, tab, filter, historyQuery, historyDate, historyStatus]);
   useEffect(() => { const cause = ordersQuery.error || profileQuery.error; if (cause instanceof ApiError && cause.status === 401) { setError('Your session expired. Sign in again.'); void signOut(); } else if (cause) setError(cause.message); }, [ordersQuery.error, profileQuery.error]);
   useEffect(() => { if (!token) return; void Location.getForegroundPermissionsAsync().then((permission) => setLocationStatus(permission.granted ? 'Location permission allowed' : 'Location permission not granted')); }, [token]);
 
@@ -438,6 +470,15 @@ function DeliveryApp() {
   async function signOut() {
     try { if (token) await api('/auth/logout', token, { method: 'POST', body: '{}' }); } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not record sign out'); }
     finally { await stopTracking(); await SecureStore.deleteItemAsync('medigo-token'); await SecureStore.deleteItemAsync('medigo-registration-setup'); setToken(''); setRegistrationSetup(false); setPassword(''); setConfirmPassword(''); setSelectedProfilePhoto(null); setTab('home'); setSelectedOrderId(''); cache.clear(); }
+  }
+  async function markDeliveryNotificationRead(item: DeliveryNotification) {
+    if (item.readAt) return;
+    try {
+      await api(`/delivery/notifications/${item.id}/read`, token, { method: 'PATCH', body: '{}' });
+      await cache.invalidateQueries({ queryKey: ['delivery-notifications', token] });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not mark notification as read');
+    }
   }
   async function chooseProfilePhoto() {
     setError('');
@@ -735,7 +776,7 @@ function DeliveryApp() {
     </View>
   ) : null;
 
-  const pickupCount = orders.filter((order) => order.status === 'READY').length;
+  const pickupCount = assignedOrders.filter((order) => order.status === 'READY').length;
   const activeCount = orders.filter((order) => order.status === 'IN_DELIVERY').length;
   const completedToday = orders.filter((order) => order.status === 'DELIVERED' && order.updatedAt && new Date(order.updatedAt).toDateString() === new Date().toDateString()).length;
   const issueCount = orders.filter((order) => order.status === 'FAILED_DELIVERY').length;
@@ -749,15 +790,50 @@ function DeliveryApp() {
           <View><Text style={styles.brandSmallText}>MEDIGO</Text><Text style={styles.brandSmallSub}>DELIVERY PARTNER</Text></View>
         </View>
         <View style={styles.topActions}>
-          <Pressable style={[styles.notificationBell, tab === 'notifications' && styles.notificationBellActive]} onPress={() => { setTab('notifications'); setSelectedOrderId(''); }} accessibilityLabel={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}>
-            <Text style={[styles.bellIcon, tab === 'notifications' && styles.bellIconActive]}>🔔</Text>
+          <Pressable style={[styles.notificationBell, (notificationMenuOpen || tab === 'notifications') && styles.notificationBellActive]} onPress={() => {
+            const open = !notificationMenuOpen;
+            setNotificationMenuOpen(open);
+            if (open) void notificationsQuery.refetch();
+          }} accessibilityRole="button" accessibilityLabel={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'} accessibilityState={{ expanded: notificationMenuOpen }} disabled={registrationSetup}>
+            <Text style={[styles.bellIcon, (notificationMenuOpen || tab === 'notifications') && styles.bellIconActive]}>🔔</Text>
             {unreadCount > 0 && <View style={styles.notificationDot}><Text style={styles.notificationDotText}>{unreadCount > 99 ? '99+' : unreadCount}</Text></View>}
           </Pressable>
-          <Pressable style={[styles.avatar, tab === 'profile' && styles.avatarActive]} onPress={() => { setTab('profile'); setSelectedOrderId(''); }} accessibilityRole="button" accessibilityLabel="Profile">
+          <Pressable style={[styles.avatar, tab === 'profile' && styles.avatarActive]} onPress={() => { setNotificationMenuOpen(false); setTab('profile'); setSelectedOrderId(''); }} accessibilityRole="button" accessibilityLabel="Profile">
             {avatarSource && !profilePhotoLoadFailed ? <Image source={avatarSource} style={styles.avatarImage} resizeMode="cover" onError={() => setProfilePhotoLoadFailed(true)} /> : <Text style={[styles.avatarText, tab === 'profile' && styles.avatarTextActive]}>{initials(profile?.name)}</Text>}
           </Pressable>
         </View>
       </View>
+      {notificationMenuOpen && !registrationSetup && <View style={styles.notificationMenu} accessibilityLabel="Recent notifications">
+        <View style={styles.notificationMenuHeader}>
+          <Text style={styles.cardTitle}>Notifications</Text>
+          <Text style={styles.muted}>{unreadCount} unread</Text>
+        </View>
+        {notificationsQuery.data?.data.slice(0, 4).length ? notificationsQuery.data.data.slice(0, 4).map((item) => <View key={item.id} style={styles.notificationPreview}>
+          <Pressable accessibilityRole="button" style={styles.notificationPreviewContent} onPress={() => {
+            setNotificationMenuOpen(false);
+            if (item.resourceType === 'Order' && item.resourceId) {
+              setTab('deliveries');
+              setSelectedOrderId(item.resourceId);
+              void markDeliveryNotificationRead(item);
+              void ordersQuery.refetch();
+            } else {
+              void markDeliveryNotificationRead(item);
+            }
+          }}>
+            <Text numberOfLines={1} style={styles.cardTitle}>{item.title}</Text>
+            <Text numberOfLines={2} style={styles.body}>{item.message}</Text>
+            <Text style={styles.muted}>{dateTime(item.createdAt)}</Text>
+          </Pressable>
+          {!item.readAt && <Pressable accessibilityRole="button" style={styles.notificationReadButton} onPress={() => void markDeliveryNotificationRead(item)}><Text style={styles.link}>Read</Text></Pressable>}
+        </View>) : <View style={styles.notificationMenuEmpty}>
+          {notificationsQuery.isFetching ? <ActivityIndicator color={C.green} /> : <Text style={styles.body}>You’re all caught up.</Text>}
+        </View>}
+        <Pressable accessibilityRole="button" style={styles.notificationMore} onPress={() => {
+          setNotificationMenuOpen(false);
+          setTab('notifications');
+          setSelectedOrderId('');
+        }}><Text style={styles.secondaryText}>More · View all notifications</Text></Pressable>
+      </View>}
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}>
       {registrationSetup && tab !== 'profile' ? (
         <View style={styles.lockedFeature} accessibilityRole="alert">
@@ -780,15 +856,55 @@ function DeliveryApp() {
           <View style={styles.stat}><Text style={styles.statValue}>{completedToday}</Text><Text style={styles.statLabel}>Completed today</Text></View>
           <View style={styles.stat}><Text style={styles.statValue}>{issueCount}</Text><Text style={styles.statLabel}>Needs attention</Text></View>
         </View>
-        <View style={styles.sectionHead}><Text style={styles.sectionTitle}>Active assignments</Text><Pressable onPress={() => setTab('deliveries')}><Text style={styles.link}>See all ({orders.length})</Text></Pressable></View>
+        <View style={styles.sectionHead}><Text style={styles.sectionTitle}>Active assignments</Text><Pressable onPress={() => setTab('deliveries')}><Text style={styles.link}>See all ({assignedOrders.length})</Text></Pressable></View>
         {ordersQuery.isLoading && !orders.length ? <View style={styles.empty}><ActivityIndicator color={C.green} /><Text style={styles.body}>Loading assignments…</Text></View> : activeOrders.length ? activeOrders.slice(0, 2).map((order) => <OrderCard key={order.id} order={order} onMaps={openMaps} onStatus={updateStatus} onPickup={(order) => { setHandoverOrderId(order.id); setHandoverIntegrityChecked(false); setHandoverTempInput(''); }} onDecision={decideAssignment} onTrack={startTracking} onDetails={() => setSelectedOrderId(order.id)} busy={statusMutation.isPending || assignmentMutation.isPending || arrivalMutation.isPending || pickupMutation.isPending} />) : <Empty title="No active deliveries" copy="New assignments will appear here when available." onRetry={() => void ordersQuery.refetch()} />}
       </>}
-      {tab === 'deliveries' && <><View style={styles.headingRow}><View><Text style={styles.eyebrow}>ASSIGNMENTS</Text><Text style={styles.title}>My deliveries</Text><Text style={styles.subtitle}>Pickup, progress, and handoff details.</Text></View><Pressable onPress={() => void ordersQuery.refetch()} style={styles.refresh}><Text style={styles.link}>↻</Text></Pressable></View><View style={styles.filterRow}>{(['ALL', 'READY', 'IN_DELIVERY'] as Filter[]).map((item) => <Pressable key={item} style={filter === item ? styles.filterActive : styles.filter} onPress={() => setFilter(item)}><Text style={filter === item ? styles.filterTextActive : styles.filterText}>{item === 'ALL' ? 'All' : item === 'READY' ? 'Ready' : 'In progress'}</Text></Pressable>)}</View>{currentFilterOrders.length ? currentFilterOrders.map((order) => <OrderCard key={order.id} order={order} onMaps={openMaps} onStatus={updateStatus} onPickup={(order) => { setHandoverOrderId(order.id); setHandoverIntegrityChecked(false); setHandoverTempInput(''); }} onDecision={decideAssignment} onTrack={startTracking} onDetails={() => setSelectedOrderId(order.id)} busy={statusMutation.isPending || assignmentMutation.isPending || arrivalMutation.isPending || pickupMutation.isPending} />) : <Empty title="No assignments in this view" copy="Assigned delivery work will appear here when available." onRetry={() => void ordersQuery.refetch()} />}</>}
+      {tab === 'deliveries' && <>
+        <View style={styles.headingRow}>
+          <View><Text style={styles.eyebrow}>ASSIGNMENTS</Text><Text style={styles.title}>My deliveries</Text><Text style={styles.subtitle}>Pickup, progress, and handoff details.</Text></View>
+          <Pressable onPress={() => void ordersQuery.refetch()} style={styles.refresh}><Text style={styles.link}>↻</Text></Pressable>
+        </View>
+        <View style={styles.card}>
+          <View style={styles.sectionHead}><Text style={styles.sectionTitle}>Available deliveries</Text><Text style={styles.link}>{availableOrders.length}</Text></View>
+          {ordersQuery.isLoading && !orders.length
+            ? <View style={styles.empty}><ActivityIndicator color={C.green} /><Text style={styles.body}>Loading available deliveries…</Text></View>
+            : availableOrders.length
+              ? <>
+                  {!profile?.available && <Text style={styles.hint}>Go online to accept an available delivery.</Text>}
+                  {availableOrders.map((order) => <OrderCard key={order.id} order={order} onMaps={openMaps} onStatus={updateStatus} onPickup={(order) => { setHandoverOrderId(order.id); setHandoverIntegrityChecked(false); setHandoverTempInput(''); }} onDecision={decideAssignment} onTrack={startTracking} onDetails={() => setSelectedOrderId(order.id)} busy={statusMutation.isPending || assignmentMutation.isPending || arrivalMutation.isPending || pickupMutation.isPending || !profile?.available} />)}
+                </>
+              : <Text style={styles.body}>Ready orders will appear here until another delivery partner accepts them.</Text>}
+        </View>
+        <View style={styles.filterRow}>{(['ALL', 'READY', 'IN_DELIVERY'] as Filter[]).map((item) => <Pressable key={item} style={filter === item ? styles.filterActive : styles.filter} onPress={() => setFilter(item)}><Text style={filter === item ? styles.filterTextActive : styles.filterText}>{item === 'ALL' ? 'All' : item === 'READY' ? 'Ready' : 'In progress'}</Text></Pressable>)}</View>
+        {currentFilterOrders.length
+          ? currentFilterOrders.map((order) => <OrderCard key={order.id} order={order} onMaps={openMaps} onStatus={updateStatus} onPickup={(order) => { setHandoverOrderId(order.id); setHandoverIntegrityChecked(false); setHandoverTempInput(''); }} onDecision={decideAssignment} onTrack={startTracking} onDetails={() => setSelectedOrderId(order.id)} busy={statusMutation.isPending || assignmentMutation.isPending || arrivalMutation.isPending || pickupMutation.isPending} />)
+          : <Empty title="No assignments in this view" copy="Orders you accept will appear here with their pickup and delivery details." onRetry={() => void ordersQuery.refetch()} />}
+      </>}
       {tab === 'history' && <><Text style={styles.eyebrow}>PAST WORK</Text><Text style={styles.title}>Delivery history</Text><Text style={[styles.subtitle, styles.bottomGap]}>Completed and reported deliveries.</Text><TextInput value={historyQuery} onChangeText={setHistoryQuery} placeholder="Search delivery ID" style={styles.input} accessibilityLabel="Search by delivery ID" /><TextInput value={historyDate} onChangeText={setHistoryDate} placeholder="Date · YYYY-MM-DD" style={styles.input} accessibilityLabel="Filter history by date" /><View style={styles.filterRow}>{(['ALL', 'DELIVERED', 'FAILED_DELIVERY', 'CANCELLED'] as const).map((item) => <Pressable key={item} style={historyStatus === item ? styles.filterActive : styles.filter} onPress={() => setHistoryStatus(item)}><Text style={historyStatus === item ? styles.filterTextActive : styles.filterText}>{item === 'ALL' ? 'All' : item === 'FAILED_DELIVERY' ? 'Failed' : item === 'DELIVERED' ? 'Delivered' : 'Cancelled'}</Text></Pressable>)}</View>{currentFilterOrders.length ? currentFilterOrders.map((order) => <OrderCard key={order.id} order={order} onMaps={openMaps} onStatus={updateStatus} onPickup={(order) => { setHandoverOrderId(order.id); setHandoverIntegrityChecked(false); setHandoverTempInput(''); }} onDecision={decideAssignment} onTrack={startTracking} onDetails={() => setSelectedOrderId(order.id)} busy={statusMutation.isPending} history />) : <Empty title="No deliveries match these filters" copy="Try another search, date, or status." onRetry={() => void ordersQuery.refetch()} />}</>}
       {tab === 'earnings' && <>
-        <Text style={styles.eyebrow}>PAYMENTS & SETTLEMENTS</Text>
-        <Text style={styles.title}>Earnings & payouts</Text>
-        {earningsQuery.data?.ledgerConfigured ? (
+        <View style={styles.headingRow}>
+          <View style={styles.earningsHeading}>
+            <Text style={styles.eyebrow}>PAYMENTS & SETTLEMENTS</Text>
+            <Text style={styles.title}>Earnings & payouts</Text>
+            <Text style={styles.subtitle}>Delivery credits, payout records, and earnings dispute resolutions.</Text>
+          </View>
+          <Pressable accessibilityRole="button" accessibilityLabel="Refresh earnings" disabled={earningsQuery.isFetching} onPress={() => void earningsQuery.refetch()} style={styles.refresh}>
+            {earningsQuery.isFetching ? <ActivityIndicator color={C.green} size="small" /> : <Text style={styles.link}>↻</Text>}
+          </Pressable>
+        </View>
+        {earningsQuery.isLoading ? (
+          <View style={styles.earningsUnavailable}>
+            <ActivityIndicator color={C.green} />
+            <Text style={styles.body}>Loading earnings and payout information…</Text>
+          </View>
+        ) : earningsQuery.isError && !earningsQuery.data ? (
+          <View style={styles.earningsUnavailable}>
+            <Text style={styles.earningsEmptyIcon}>!</Text>
+            <Text style={styles.cardTitle}>Earnings couldn’t be loaded</Text>
+            <Text style={styles.body}>{earningsQuery.error instanceof Error ? earningsQuery.error.message : 'Check your connection and try again.'}</Text>
+            <Pressable style={styles.secondary} onPress={() => void earningsQuery.refetch()}><Text style={styles.secondaryText}>Try again</Text></Pressable>
+          </View>
+        ) : earningsQuery.data?.ledgerConfigured ? (
           <>
             <View style={styles.card}>
               <Text style={styles.cardTitle}>Total settled · {earningsQuery.data.currency} {earningsQuery.data.totalSettled?.toFixed(2) || '0.00'}</Text>
@@ -917,20 +1033,64 @@ function DeliveryApp() {
             ) : null}
           </>
         ) : (
-          <View style={styles.card}>
-            <Text style={styles.cardTitle}>Ledger not configured</Text>
-            <Text style={styles.body}>{earningsQuery.data?.message || 'Checking the earnings ledger…'}</Text>
+          <View style={styles.earningsUnavailable}>
+            <Text style={styles.earningsEmptyIcon}>₹</Text>
+            <Text style={styles.cardTitle}>Earnings aren’t available yet</Text>
+            <Text style={styles.body}>MediGo has not enabled delivery earnings for this account. Your delivery and payout history will appear here once earnings are configured.</Text>
+            <Pressable style={styles.secondary} onPress={() => setTab('support')}><Text style={styles.secondaryText}>Contact support</Text></Pressable>
           </View>
         )}
       </>}
-      {tab === 'support' && <><Text style={styles.eyebrow}>HELP</Text><Text style={styles.title}>Help & support</Text><View style={styles.card}><Text style={styles.fieldLabel}>Issue type</Text>{[['Delivery problem','DELIVERY_PROBLEM'],['Damaged or missing package','PACKAGE_DAMAGED_OR_MISSING'],['Vehicle issue','VEHICLE_ISSUE'],['Earnings discrepancy','EARNINGS_DISCREPANCY'],['Other','OTHER']].map(([lbl,category])=><Pressable key={category} style={supportCategory===category?styles.filterActive:styles.filter} onPress={()=>setSupportCategory(category)}><Text style={supportCategory===category?styles.filterTextActive:styles.filterText}>{lbl}</Text></Pressable>)}<TextInput value={supportMessage} onChangeText={setSupportMessage} placeholder="Describe the issue" multiline maxLength={2000} style={[styles.input,{minHeight:92,textAlignVertical:'top'}]} accessibilityLabel="Support request details" /><Primary title="Submit support request" busy={supportMutation.isPending} onPress={()=>{if(supportMessage.trim().length<5){setError('Add at least five characters describing the issue.');return;}supportMutation.mutate();}} /></View><Text style={styles.sectionTitle}>My support requests</Text>{supportQuery.isLoading?<View style={styles.empty}><ActivityIndicator color={C.green} /><Text style={styles.body}>Loading support requests…</Text></View>:supportQuery.data?.length?supportQuery.data.map((ticket)=><View key={ticket.id} style={styles.card}><Text style={styles.eyebrow}>{label(ticket.category)} · {label(ticket.status)}</Text><Text style={styles.body}>{text(ticket.message, 'No details provided.')}</Text>{ticket.response&&<Text style={styles.body}>Support response: {ticket.response}</Text>}<Text style={styles.muted}>{dateTime(ticket.createdAt)}</Text></View>):<Empty title="No support requests yet" copy="Submit a request and its status will appear here." onRetry={()=>void supportQuery.refetch()} />}</>}
+      {tab === 'support' && <>
+        <Text style={styles.eyebrow}>HELP</Text>
+        <Text style={styles.title}>Help & support</Text>
+        <Text style={styles.subtitle}>Report a delivery, package, vehicle, or operational issue.</Text>
+        <View style={styles.supportForm}>
+          <Text style={styles.fieldLabel}>Issue type</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel={`Issue type: ${supportCategories.find((item) => item.value === supportCategory)?.label || 'Other'}`} style={styles.supportSelect} onPress={() => Alert.alert('Issue type', 'Choose the type of support you need.', [
+            ...supportCategories.map((item) => ({ text: item.label, onPress: () => setSupportCategory(item.value) })),
+            { text: 'Cancel', style: 'cancel' as const },
+          ])}>
+            <Text style={styles.supportSelectText}>{supportCategories.find((item) => item.value === supportCategory)?.label || 'Choose an issue type'}</Text>
+            <Text style={styles.supportSelectArrow}>⌄</Text>
+          </Pressable>
+          <Text style={styles.fieldLabel}>Details</Text>
+          <TextInput value={supportMessage} onChangeText={setSupportMessage} placeholder="Describe what happened and include an order reference if relevant." multiline maxLength={2000} style={[styles.input, styles.supportDetails]} accessibilityLabel="Support request details" />
+          <Primary title="Submit support request" busy={supportMutation.isPending} disabled={supportMessage.trim().length < 5} onPress={() => {
+            if (supportMessage.trim().length < 5) {
+              setError('Add at least five characters describing the issue.');
+              return;
+            }
+            supportMutation.mutate();
+          }} />
+        </View>
+        <Text style={styles.sectionTitle}>My support requests</Text>
+        {supportQuery.isLoading ? <View style={styles.empty}><ActivityIndicator color={C.green} /><Text style={styles.body}>Loading support requests…</Text></View> : supportQuery.data?.length ? supportQuery.data.map((ticket) => <View key={ticket.id} style={styles.supportTicket}>
+          <View style={styles.supportTicketHeader}>
+            <Text style={styles.cardTitle}>{label(ticket.category)}</Text>
+            <Text style={[styles.supportStatus, ticket.status !== 'OPEN' && styles.supportStatusResolved]}>{label(ticket.status)}</Text>
+          </View>
+          <Text style={styles.body}>{text(ticket.message, 'No details provided.')}</Text>
+          {ticket.response ? <View style={styles.supportResponse}><Text style={styles.supportResponseLabel}>Support response</Text><Text style={styles.body}>{ticket.response}</Text></View> : null}
+          <Text style={styles.muted}>{dateTime(ticket.createdAt)}</Text>
+        </View>) : <Empty title="No support requests yet" copy="Submit a request above and its status will appear here." onRetry={() => void supportQuery.refetch()} />}
+      </>}
       {tab === 'notifications' && <><Text style={styles.eyebrow}>UPDATES</Text><Text style={styles.title}>Notifications</Text><Text style={styles.subtitle}>{notificationsQuery.data?.unreadCount || 0} unread · Refreshes while this screen is open.</Text>{notificationsQuery.isLoading ? <View style={styles.empty}><ActivityIndicator color={C.green} /><Text style={styles.body}>Loading notifications…</Text></View> : notificationsQuery.data?.data.length ? notificationsQuery.data.data.map((item) => <View key={item.id} style={styles.card}><Text style={styles.eyebrow}>{new Date(item.createdAt).toLocaleString()}</Text><Text style={styles.cardTitle}>{item.title}</Text><Text style={styles.body}>{item.message}</Text>{item.resourceType === 'Order' && item.resourceId && <Pressable style={styles.secondary} onPress={() => { setTab('deliveries'); setSelectedOrderId(item.resourceId!); void api(`/delivery/notifications/${item.id}/read`, token, { method: 'PATCH', body: '{}' }).then(() => cache.invalidateQueries({ queryKey: ['delivery-notifications', token] })); void ordersQuery.refetch(); }}><Text style={styles.secondaryText}>View delivery</Text></Pressable>}{!item.readAt && <Pressable style={styles.secondary} onPress={() => void api(`/delivery/notifications/${item.id}/read`, token, { method: 'PATCH', body: '{}' }).then(() => cache.invalidateQueries({ queryKey: ['delivery-notifications', token] })).catch((cause) => setError(cause instanceof Error ? cause.message : 'Could not mark as read'))}><Text style={styles.secondaryText}>Mark as read</Text></Pressable>}</View>) : <Empty title="You’re all caught up" copy="New assignments and delivery changes will appear here." onRetry={() => void notificationsQuery.refetch()} />}</>}
       {tab === 'profile' && registrationSetup && (registrationSubmitted || profile?.registrationRequired === false) && <>
         <Text style={styles.eyebrow}>APPLICATION STATUS</Text>
-        <Text style={styles.title}>Application submitted</Text>
+        <Text style={styles.title}>{profile?.registrationStatus === 'APPROVED' ? 'Application approved' : profile?.registrationStatus === 'REJECTED' ? 'Application declined' : 'Application submitted'}</Text>
         <View style={styles.card}>
-          <Text style={styles.success}>✓ Your profile is under review</Text>
-          <Text style={styles.body}>Your details and documents are with our team for verification. You can stay signed in; delivery features unlock once your account is approved.</Text>
+          {profile?.registrationStatus === 'APPROVED' ? <>
+            <Text style={styles.success}>✓ Your delivery partner verification is approved</Text>
+            <Text style={styles.body}>Sign out and sign in again to access delivery features.</Text>
+            <Pressable accessibilityRole="button" style={styles.secondary} onPress={() => void signOut()}><Text style={styles.secondaryText}>Sign in to continue</Text></Pressable>
+          </> : profile?.registrationStatus === 'REJECTED' ? <>
+            <Text style={styles.error}>Your delivery partner verification was declined.</Text>
+            <Text style={styles.body}>Please contact MediGo support for assistance.</Text>
+          </> : <>
+            <Text style={styles.success}>✓ Your profile is under review</Text>
+            <Text style={styles.body}>Your details and documents are with our team for verification. We’ll notify you here when your application has been reviewed.</Text>
+          </>}
         </View>
       </>}
       {tab === 'profile' && registrationSetup && !registrationSubmitted && profile?.registrationRequired !== false && <>
@@ -1038,6 +1198,9 @@ function DeliveryApp() {
                 <Text style={styles.secondaryText}>Decline assignment</Text>
               </Pressable>
             </>
+          )}
+          {selected.status === 'READY' && !selected.deliveryAssignments?.length && (
+            <Primary title="Accept delivery" busy={assignmentMutation.isPending} onPress={() => decideAssignment(selected, 'accept')} />
           )}
 
           {selected.status === 'READY' && selected.deliveryAssignments?.[0]?.status === 'ACCEPTED' && (
@@ -1210,7 +1373,8 @@ function OrderCard({ order, onMaps, onStatus, onPickup, onDecision, onTrack, onD
   const pickup = order.pharmacyAssignments?.[0]?.pharmacy;
   const dropoff = [order.address?.line1, order.address?.area, order.address?.city].filter(Boolean).join(', ');
   const pickupAddress = [pickup?.name, pickup?.addressLine1, pickup?.area, pickup?.city, pickup?.state, pickup?.postalCode].filter(Boolean).join(', ');
-  const assignmentStatus = order.deliveryAssignments?.[0]?.status || 'ASSIGNED';
+  const hasAssignment = !!order.deliveryAssignments?.length;
+  const assignmentStatus = order.deliveryAssignments?.[0]?.status || 'UNASSIGNED';
   return <View style={styles.card}>
     <View style={styles.cardTop}>
       <View>
@@ -1225,18 +1389,18 @@ function OrderCard({ order, onMaps, onStatus, onPickup, onDecision, onTrack, onD
     {order.handlingInstructions ? (
       <Text style={styles.warning}>Handling: {order.handlingInstructions}</Text>
     ) : null}
-    <Text style={styles.body}>Assigned {dateTime(order.deliveryAssignments?.[0]?.assignedAt || order.createdAt)}</Text>
+    <Text style={styles.body}>{hasAssignment ? 'Assigned' : 'Available'} {dateTime(order.deliveryAssignments?.[0]?.assignedAt || order.createdAt)}</Text>
     <OrderInfo order={order} onMaps={onMaps} />
     <View style={styles.buttonRow}>
-      <Pressable style={styles.secondary} onPress={onDetails}>
+      {(hasAssignment || order.status !== 'READY') && <Pressable style={styles.secondary} onPress={onDetails}>
         <Text style={styles.secondaryText}>{history ? 'View summary' : 'View details'}</Text>
-      </Pressable>
-      {!history && order.status === 'READY' && assignmentStatus === 'ASSIGNED' && (
+      </Pressable>}
+      {!history && order.status === 'READY' && ['ASSIGNED', 'UNASSIGNED'].includes(assignmentStatus) && (
         <>
           <Primary title="Accept delivery" busy={busy} onPress={() => onDecision(order, 'accept')} />
-          <Pressable disabled={busy} style={styles.secondary} onPress={() => onDecision(order, 'reject')}>
+          {hasAssignment && <Pressable disabled={busy} style={styles.secondary} onPress={() => onDecision(order, 'reject')}>
             <Text style={styles.secondaryText}>Decline</Text>
-          </Pressable>
+          </Pressable>}
         </>
       )}
       {!history && order.status === 'READY' && assignmentStatus === 'ACCEPTED' && (
@@ -1260,7 +1424,27 @@ function OrderCard({ order, onMaps, onStatus, onPickup, onDecision, onTrack, onD
 const styles = StyleSheet.create({
   safe: { flex: 1, paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 0, backgroundColor: '#fff' }, app: { flex: 1, backgroundColor: C.bg }, splash: { flex: 1, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center', padding: 24 }, splashImage: { width: 190, height: 150 }, splashLoader: { position: 'absolute', bottom: 48, alignItems: 'center', gap: 8 }, brand: { marginTop: 11, color: C.green, fontSize: 31, fontWeight: '900', letterSpacing: 3 }, tagline: { marginTop: 4, color: '#5e7569', fontSize: 13, fontWeight: '600' },
   auth: { flex: 1, paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 0, backgroundColor: C.bg }, keyboardContainer: { flex: 1 }, authContent: { width: '100%', maxWidth: 480, alignSelf: 'center', flexGrow: 1, justifyContent: 'flex-start', paddingHorizontal: 24, paddingTop: 30, paddingBottom: 36, gap: 12 }, authLogo: { alignSelf: 'center', width: 92, height: 82, marginBottom: 5 }, eyebrow: { color: C.green, fontSize: 9, fontWeight: '800', letterSpacing: 1.35 }, authEyebrow: { alignSelf: 'stretch', textAlign: 'center' }, authTitle: { color: C.ink, textAlign: 'center', fontSize: 26, fontWeight: '800' }, authSubtitle: { marginTop: -7, marginBottom: 10, color: C.muted, textAlign: 'center', fontSize: 12 }, fieldLabel: { color: '#52675b', fontSize: 11, fontWeight: '700' }, input: { minHeight: 46, paddingHorizontal: 12, borderWidth: 1, borderColor: '#dce6df', borderRadius: 8, backgroundColor: '#fff', color: C.ink }, authFoot: { marginTop: 4, color: '#8b978f', textAlign: 'center', fontSize: 10 }, authSwitch: { alignItems: 'center', gap: 7, marginTop: 4 }, authSwitchPrompt: { color: C.muted, fontSize: 10 }, authSwitchButton: { minHeight: 40, justifyContent: 'center', paddingHorizontal: 18, borderWidth: 1, borderColor: C.green, borderRadius: 8, backgroundColor: C.soft }, authSwitchAction: { color: C.green, fontSize: 11, fontWeight: '800' },
-  topbar: { height: 58, paddingHorizontal: 17, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#fff', borderBottomWidth: StyleSheet.hairlineWidth, borderColor: C.border }, brandSmall: { flexDirection: 'row', alignItems: 'center', gap: 9 }, logoTile: { width: 39, height: 39, borderRadius: 10, backgroundColor: C.soft, alignItems: 'center', justifyContent: 'center' }, topLogo: { width: 40, height: 40 }, brandSmallText: { color: C.ink, fontSize: 16, fontWeight: '900', letterSpacing: .1 }, brandSmallSub: { marginTop: 2, color: '#829188', fontSize: 7, fontWeight: '800', letterSpacing: 1.15 }, topActions: { flexDirection: 'row', alignItems: 'center', gap: 10 }, notificationBell: { position: 'relative', width: 36, height: 36, borderRadius: 18, backgroundColor: '#fff', borderWidth: 1, borderColor: '#dce6df', alignItems: 'center', justifyContent: 'center' }, notificationBellActive: { backgroundColor: C.soft, borderColor: C.green }, bellIcon: { fontSize: 16, color: '#607168' }, bellIconActive: { color: C.green }, notificationDot: { position: 'absolute', top: -3, right: -3, minWidth: 16, height: 16, borderRadius: 8, backgroundColor: '#e74c3c', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3 }, notificationDotText: { color: '#fff', fontSize: 8, fontWeight: '800', lineHeight: 10 }, avatar: { width: 36, height: 36, borderRadius: 20, backgroundColor: C.soft, borderWidth: 1, borderColor: '#d9ebdf', alignItems: 'center', justifyContent: 'center' }, avatarActive: { backgroundColor: C.green, borderColor: C.green }, avatarText: { color: C.green, fontWeight: '800', fontSize: 13 }, avatarTextActive: { color: '#fff' }, content: { paddingHorizontal: 16, paddingTop: 13, paddingBottom: 25, gap: 13 }, headingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, title: { marginTop: 4, color: C.ink, fontSize: 24, fontWeight: '800' }, subtitle: { marginTop: 4, color: C.muted, fontSize: 11, lineHeight: 17 }, refresh: { width: 38, height: 38, borderRadius: 9, backgroundColor: '#fff', borderWidth: 1, borderColor: C.border, alignItems: 'center', justifyContent: 'center' }, link: { color: C.green, fontSize: 11, fontWeight: '700' },
+  topbar: { height: 58, paddingHorizontal: 17, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#fff', borderBottomWidth: StyleSheet.hairlineWidth, borderColor: C.border }, brandSmall: { flexDirection: 'row', alignItems: 'center', gap: 9 }, logoTile: { width: 39, height: 39, borderRadius: 10, backgroundColor: C.soft, alignItems: 'center', justifyContent: 'center' }, topLogo: { width: 40, height: 40 }, brandSmallText: { color: C.ink, fontSize: 16, fontWeight: '900', letterSpacing: .1 }, brandSmallSub: { marginTop: 2, color: '#829188', fontSize: 7, fontWeight: '800', letterSpacing: 1.15 }, topActions: { flexDirection: 'row', alignItems: 'center', gap: 10 }, notificationBell: { position: 'relative', width: 36, height: 36, borderRadius: 18, backgroundColor: '#fff', borderWidth: 1, borderColor: '#dce6df', alignItems: 'center', justifyContent: 'center' }, notificationBellActive: { backgroundColor: C.soft, borderColor: C.green }, bellIcon: { fontSize: 16, color: '#607168' }, bellIconActive: { color: C.green }, notificationDot: { position: 'absolute', top: -3, right: -3, minWidth: 16, height: 16, borderRadius: 8, backgroundColor: '#e74c3c', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3 }, notificationDotText: { color: '#fff', fontSize: 8, fontWeight: '800', lineHeight: 10 }, avatar: { width: 36, height: 36, borderRadius: 20, backgroundColor: C.soft, borderWidth: 1, borderColor: '#d9ebdf', alignItems: 'center', justifyContent: 'center' }, avatarActive: { backgroundColor: C.green, borderColor: C.green }, avatarText: { color: C.green, fontWeight: '800', fontSize: 13 }, avatarTextActive: { color: '#fff' }, content: { paddingHorizontal: 16, paddingTop: 13, paddingBottom: 25, gap: 13 }, headingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, earningsHeading: { flex: 1, gap: 2 }, title: { marginTop: 4, color: C.ink, fontSize: 24, fontWeight: '800' }, subtitle: { marginTop: 4, color: C.muted, fontSize: 11, lineHeight: 17 }, refresh: { width: 38, height: 38, borderRadius: 9, backgroundColor: '#fff', borderWidth: 1, borderColor: C.border, alignItems: 'center', justifyContent: 'center' }, link: { color: C.green, fontSize: 11, fontWeight: '700' },
+  notificationMenu: { marginHorizontal: 10, paddingHorizontal: 12, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: C.border, backgroundColor: '#fff', elevation: 4 },
+  notificationMenuHeader: { paddingBottom: 8, borderBottomWidth: 1, borderColor: C.border, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  notificationPreview: { paddingVertical: 9, borderBottomWidth: 1, borderColor: '#edf1ee', flexDirection: 'row', alignItems: 'center', gap: 8 },
+  notificationPreviewContent: { flex: 1, gap: 4 },
+  notificationReadButton: { minHeight: 36, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center' },
+  notificationMenuEmpty: { minHeight: 65, alignItems: 'center', justifyContent: 'center' },
+  notificationMore: { minHeight: 40, marginTop: 8, borderWidth: 1, borderColor: C.border, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+  supportForm: { gap: 10, padding: 14, borderWidth: 1, borderColor: C.border, borderRadius: 10, backgroundColor: '#fff' },
+  supportSelect: { minHeight: 44, paddingHorizontal: 12, borderWidth: 1, borderColor: '#dce6df', borderRadius: 8, backgroundColor: '#fff', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  supportSelectText: { color: '#34493d', fontSize: 11 },
+  supportSelectArrow: { color: '#607168', fontSize: 18 },
+  supportDetails: { minHeight: 92, textAlignVertical: 'top', paddingTop: 12 },
+  supportTicket: { gap: 10, padding: 14, borderWidth: 1, borderColor: C.border, borderRadius: 10, backgroundColor: '#fff' },
+  supportTicketHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  supportStatus: { paddingHorizontal: 9, paddingVertical: 5, borderRadius: 15, backgroundColor: '#fff5d8', color: '#72591d', fontSize: 9, fontWeight: '700' },
+  supportStatusResolved: { backgroundColor: C.soft, color: C.green },
+  supportResponse: { gap: 4, padding: 10, borderRadius: 8, backgroundColor: '#f7faf8' },
+  supportResponseLabel: { color: C.green, fontSize: 10, fontWeight: '700' },
+  earningsUnavailable: { minHeight: 180, padding: 22, borderWidth: 1, borderColor: C.border, borderRadius: 10, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', gap: 10 },
+  earningsEmptyIcon: { width: 38, height: 38, borderRadius: 19, overflow: 'hidden', backgroundColor: C.soft, color: C.green, textAlign: 'center', textAlignVertical: 'center', fontSize: 18, fontWeight: '700' },
   availability: { minHeight: 63, paddingHorizontal: 13, paddingVertical: 10, borderWidth: 1, borderColor: C.border, borderRadius: 10, backgroundColor: '#fff', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, availabilityLeft: { flexDirection: 'row', alignItems: 'center', gap: 10 }, dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#bdc7c0' }, dotOnline: { backgroundColor: '#70b94b' }, availabilityTitle: { color: C.ink, fontSize: 12, fontWeight: '700' }, availabilityText: { marginTop: 3, color: C.muted, fontSize: 9 }, statGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, stat: { width: '48%', minHeight: 81, padding: 11, borderWidth: 1, borderColor: C.border, borderRadius: 9, backgroundColor: '#fff' }, statValue: { color: C.ink, fontSize: 21, fontWeight: '800' }, statLabel: { marginTop: 4, color: C.muted, fontSize: 9 }, sectionHead: { marginTop: 6, marginBottom: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, sectionTitle: { marginTop: 4, color: C.ink, fontSize: 16, fontWeight: '700' },
   card: { gap: 10, padding: 14, borderWidth: 1, borderColor: C.border, borderRadius: 11, backgroundColor: '#fff' }, cardTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }, cardTitle: { color: C.ink, fontSize: 13, fontWeight: '700' }, body: { color: '#687a70', fontSize: 10, lineHeight: 16 }, status: { paddingHorizontal: 9, paddingVertical: 5, borderRadius: 15, backgroundColor: C.soft, color: C.green, fontSize: 9, fontWeight: '700' }, route: { flexDirection: 'row', gap: 10, paddingTop: 5 }, routeDot: { width: 21, height: 21, borderRadius: 11, backgroundColor: C.soft, alignItems: 'center', justifyContent: 'center' }, routeNumber: { color: C.green, fontSize: 9, fontWeight: '800' }, routeInfo: { flex: 1, gap: 4 }, routeLabel: { color: '#94a199', fontSize: 8, fontWeight: '800', letterSpacing: 1 }, buttonRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, primary: { minHeight: 42, paddingHorizontal: 13, paddingVertical: 11, borderRadius: 8, backgroundColor: C.green, alignItems: 'center', justifyContent: 'center' }, primaryText: { color: '#fff', fontSize: 10, fontWeight: '700', textAlign: 'center' }, disabled: { opacity: .55 }, secondary: { minHeight: 38, paddingHorizontal: 11, paddingVertical: 9, borderWidth: 1, borderColor: '#dce6df', borderRadius: 8, alignItems: 'center', justifyContent: 'center' }, secondaryText: { color: '#365548', fontSize: 10, fontWeight: '700' },
   filterRow: { flexDirection: 'row', gap: 7 }, filter: { paddingHorizontal: 12, paddingVertical: 8, borderWidth: 1, borderColor: '#dce6df', borderRadius: 20, backgroundColor: '#fff' }, filterActive: { paddingHorizontal: 12, paddingVertical: 8, borderWidth: 1, borderColor: C.green, borderRadius: 20, backgroundColor: C.green }, filterText: { color: '#617269', fontSize: 9, fontWeight: '600' }, filterTextActive: { color: '#fff', fontSize: 9, fontWeight: '700' }, empty: { minHeight: 170, padding: 19, borderWidth: 1, borderColor: C.border, borderRadius: 10, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', gap: 9 }, emptyIcon: { color: C.green, fontSize: 21 }, bottomGap: { marginBottom: 5 },

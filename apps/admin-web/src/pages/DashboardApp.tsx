@@ -599,6 +599,8 @@ function DashboardApp({ application }: { application: Role }) {
         setError(`Registration ${outcome}, but notification delivery needs attention: ${result.notificationDelivery.errors.join(' ')}`);
       } else if (decision === 'approve') {
         setNotice('Registration approved. Email confirmation sent.');
+      } else if (result.notificationDelivery) {
+        setNotice('Delivery registration rejected. Email notification sent.');
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : `Could not ${decision} registration`);

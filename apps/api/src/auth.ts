@@ -23,7 +23,8 @@ export class JwtGuard implements CanActivate {
    if(claims.registrationSetup===true){
     if(!registrationSetup||claims.role!=='DELIVERY')throw new ForbiddenException('Complete your delivery partner profile before using this feature.');
     const user=await this.db.user.findUnique({where:{id:claims.sub},select:{active:true,role:true,registration:{select:{role:true,status:true}}}});
-    if(user?.active||user?.role!=='DELIVERY'||user.registration?.role!=='DELIVERY'||user.registration.status!=='PENDING')throw new UnauthorizedException('Invalid or expired session');
+    const status=user?.registration?.status;
+    if(user?.role!=='DELIVERY'||user.registration?.role!=='DELIVERY'||!['PENDING','APPROVED','REJECTED'].includes(status||'')||user.active!==(status==='APPROVED'))throw new UnauthorizedException('Invalid or expired session');
    }else{
     if(registrationSetupOnly)throw new ForbiddenException('This route is only available while completing your delivery partner profile.');
     const user=await this.db.user.findUnique({where:{id:claims.sub},select:{active:true,role:true,deliveryPartnerId:true,deliveryPartner:{select:{active:true}}}});
