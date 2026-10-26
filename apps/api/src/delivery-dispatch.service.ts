@@ -1,9 +1,11 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { OrderStatus } from '@prisma/client';
 import { PrismaService } from './prisma.service';
 import { PushNotificationService } from './push-notification.service';
 
 const OFFER_TIMEOUT_MS = 30_000;
 const DISPATCH_INTERVAL_MS = 5_000;
+const OFFERABLE_ORDER_STATUSES: OrderStatus[] = ['APPROVED', 'PREPARING', 'READY'];
 
 @Injectable()
 export class DeliveryDispatchService implements OnModuleInit, OnModuleDestroy {
@@ -27,51 +29,53 @@ export class DeliveryDispatchService implements OnModuleInit, OnModuleDestroy {
     await this.scanPromise;
   }
 
-  async dispatchReadyOrder(orderId: string) {
-    const offeredPartner = await this.db.$transaction(async (tx) => {
+  async broadcastOrderOffers(orderId: string) {
+    const notificationTargets = await this.db.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT "id" FROM "Order" WHERE "id" = ${orderId} FOR UPDATE`;
       const order = await tx.order.findUnique({
         where: { id: orderId },
         include: { address: true, deliveryAssignments: { where: { active: true } } },
       });
-      if (!order || order.status !== 'READY') return null;
+      if (!order || !OFFERABLE_ORDER_STATUSES.includes(order.status)) return [];
 
-      const activeAssignment = order.deliveryAssignments[0];
-      if (activeAssignment) {
-        if (activeAssignment.status !== 'ASSIGNED') return null;
-        if (activeAssignment.assignedAt.getTime() > Date.now() - OFFER_TIMEOUT_MS) return null;
+      const activeAssignments = order.deliveryAssignments;
+      if (activeAssignments.some((assignment) => assignment.status !== 'ASSIGNED')) return [];
+      if (activeAssignments.some((assignment) => assignment.assignedAt.getTime() > Date.now() - OFFER_TIMEOUT_MS)) return [];
 
+      if (activeAssignments.length) {
         await tx.deliveryAssignment.updateMany({
-          where: { id: activeAssignment.id, active: true, status: 'ASSIGNED' },
+          where: { orderId: order.id, active: true, status: 'ASSIGNED' },
           data: { active: false, status: 'EXPIRED' },
         });
-        await tx.deliveryPartnerNotification.create({
-          data: {
-            partnerId: activeAssignment.partnerId,
-            type: 'ASSIGNMENT_EXPIRED',
-            title: 'Delivery offer expired',
-            message: `The delivery offer for order ${order.publicId} has been sent to another partner.`,
-            resourceType: 'Order',
-            resourceId: order.id,
-          },
-        });
+        for (const assignment of activeAssignments) {
+          await tx.deliveryPartnerNotification.create({
+            data: {
+              partnerId: assignment.partnerId,
+              type: 'ASSIGNMENT_EXPIRED',
+              title: 'Delivery offer expired',
+              message: `The delivery offer for order ${order.publicId} has expired.`,
+              resourceType: 'Order',
+              resourceId: order.id,
+            },
+          });
+        }
       }
 
       const area = order.address?.area.trim();
-      if (!area) return null;
+      if (!area) return [];
 
       const candidates = await tx.deliveryPartner.findMany({
         where: {
           active: true,
           available: true,
-          area: { equals: area, mode: 'insensitive' },
           user: { is: { active: true } },
-          assignments: { none: { orderId: order.id } },
+          assignments: { none: { orderId: order.id, status: { not: 'EXPIRED' } } },
         },
         orderBy: { name: 'asc' },
         select: { id: true, name: true },
       });
 
+      const offered: Array<{ id: string; name: string }> = [];
       for (const candidate of candidates) {
         await tx.$queryRaw`SELECT "id" FROM "DeliveryPartner" WHERE "id" = ${candidate.id} FOR UPDATE`;
         const partner = await tx.deliveryPartner.findFirst({
@@ -79,9 +83,8 @@ export class DeliveryDispatchService implements OnModuleInit, OnModuleDestroy {
             id: candidate.id,
             active: true,
             available: true,
-            area: { equals: area, mode: 'insensitive' },
             user: { is: { active: true } },
-            assignments: { none: { orderId: order.id } },
+            assignments: { none: { orderId: order.id, status: { not: 'EXPIRED' } } },
           },
           select: { id: true, name: true },
         });
@@ -91,8 +94,8 @@ export class DeliveryDispatchService implements OnModuleInit, OnModuleDestroy {
           where: {
             partnerId: partner.id,
             active: true,
-            status: { in: ['ASSIGNED', 'ACCEPTED', 'ARRIVED_AT_PHARMACY', 'PICKED_UP'] },
-            order: { status: { in: ['READY', 'IN_DELIVERY'] } },
+            status: { in: ['ACCEPTED', 'ARRIVED_AT_PHARMACY', 'PICKED_UP'] },
+            order: { status: { in: ['APPROVED', 'PREPARING', 'READY', 'IN_DELIVERY'] } },
           },
           select: { id: true },
         });
@@ -106,29 +109,30 @@ export class DeliveryDispatchService implements OnModuleInit, OnModuleDestroy {
             partnerId: partner.id,
             type: 'NEW_ASSIGNMENT',
             title: 'New delivery offer',
-            message: `A delivery in ${area} is ready. Accept within 30 seconds to take order ${order.publicId}.`,
+            message: `Order ${order.publicId} is awaiting delivery in ${area}. Accept to reserve this delivery.`,
             resourceType: 'Order',
             resourceId: order.id,
           },
         });
-        return { id: partner.id, name: partner.name, orderId: order.id, publicId: order.publicId };
+        offered.push({ id: partner.id, name: partner.name });
       }
 
-      return null;
+      return offered.map((partner) => ({ ...partner, orderId: order.id, publicId: order.publicId, area }));
     });
 
-    if (!offeredPartner) return;
-    const deliveries = await this.pushNotifications.sendToPartner(
-      offeredPartner.id,
-      'New delivery offer',
-      `A delivery in your area is ready. Accept within 30 seconds.`,
-      { orderId: offeredPartner.orderId, publicId: offeredPartner.publicId },
-    );
-    for (const delivery of deliveries) {
-      if (!delivery.success && delivery.provider !== 'DISABLED') {
-        this.logger.warn(`Could not send delivery offer push to partner ${offeredPartner.id}: ${delivery.error || 'Unknown push error'}`);
+    await Promise.all(notificationTargets.map(async (target) => {
+      const deliveries = await this.pushNotifications.sendToPartner(
+        target.id,
+        'New delivery offer',
+        `Order ${target.publicId} is awaiting delivery in ${target.area}. Open MediGo to accept it.`,
+        { orderId: target.orderId, publicId: target.publicId },
+      );
+      for (const delivery of deliveries) {
+        if (!delivery.success && delivery.provider !== 'DISABLED') {
+          this.logger.warn(`Could not send delivery offer push to partner ${target.id}: ${delivery.error || 'Unknown push error'}`);
+        }
       }
-    }
+    }));
   }
 
   private scheduleScan() {
@@ -148,14 +152,14 @@ export class DeliveryDispatchService implements OnModuleInit, OnModuleDestroy {
     const expiredBefore = new Date(Date.now() - OFFER_TIMEOUT_MS);
     const [unassigned, expiredOffers] = await Promise.all([
       this.db.order.findMany({
-        where: { status: 'READY', deliveryAssignments: { none: { active: true } } },
+        where: { status: { in: OFFERABLE_ORDER_STATUSES }, deliveryAssignments: { none: { active: true } } },
         orderBy: { createdAt: 'asc' },
         take: 250,
         select: { id: true },
       }),
       this.db.order.findMany({
         where: {
-          status: 'READY',
+          status: { in: OFFERABLE_ORDER_STATUSES },
           deliveryAssignments: {
             some: { active: true, status: 'ASSIGNED', assignedAt: { lte: expiredBefore } },
           },
@@ -168,7 +172,7 @@ export class DeliveryDispatchService implements OnModuleInit, OnModuleDestroy {
 
     for (const order of [...unassigned, ...expiredOffers]) {
       try {
-        await this.dispatchReadyOrder(order.id);
+        await this.broadcastOrderOffers(order.id);
       } catch (cause) {
         const message = cause instanceof Error ? cause.message : String(cause);
         this.logger.error(`Automatic delivery dispatch failed for order ${order.id}: ${message}`);

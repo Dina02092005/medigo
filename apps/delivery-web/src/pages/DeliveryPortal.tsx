@@ -375,10 +375,11 @@ export default function DeliveryPortal() {
   }, [registrationSetup]);
 
   useEffect(() => {
-    if (!token || registrationSetup || tab !== 'notifications') return;
-    const timer = window.setInterval(() => void loadNotifications(), 30_000);
+    if (!token || registrationSetup) return;
+    void loadNotifications();
+    const timer = window.setInterval(() => void loadNotifications(), 10_000);
     return () => window.clearInterval(timer);
-  }, [token, tab, registrationSetup]);
+  }, [token, registrationSetup]);
 
   useEffect(() => {
     if (!token || registrationSetup || !['home', 'deliveries'].includes(tab)) return;
@@ -902,7 +903,7 @@ export default function DeliveryPortal() {
     setNotice('');
     try {
       await request(`/delivery/orders/${order.id}/${decision}`, token, { method: 'POST', body: '{}' });
-      setNotice(decision === 'accept' ? `${order.publicId} accepted. Confirm pickup when you reach the pharmacy.` : `${order.publicId} declined.`);
+      setNotice(decision === 'accept' ? `${order.publicId} accepted. We’ll notify you when the pharmacy has it ready for pickup.` : `${order.publicId} declined.`);
       await load();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : `Could not ${decision} this assignment`);
@@ -1020,9 +1021,9 @@ export default function DeliveryPortal() {
   const completionDetailsValid = ['addressLine1', 'area', 'city', 'state', 'postalCode', 'vehicleType', 'panNumber', 'identityDocumentType', 'identityDocumentRef', 'drivingLicenseRef', 'identityDocumentFile', 'panDocumentFile', 'drivingLicenseFile', 'ageConfirmed']
     .every((field) => !registrationErrors[field as keyof typeof registrationErrors]);
   const selectedOrder = useMemo(() => orders.find((order) => order.id === selectedOrderId) || null, [orders, selectedOrderId]);
-  const availableOrders = useMemo(() => orders.filter((order) => order.status === 'READY' && !order.deliveryAssignments?.length), [orders]);
+  const availableOrders = useMemo(() => orders.filter((order) => ['APPROVED', 'PREPARING', 'READY'].includes(order.status) && order.deliveryAssignments?.[0]?.status === 'ASSIGNED'), [orders]);
   const assignedOrders = useMemo(() => orders.filter((order) => !!order.deliveryAssignments?.length), [orders]);
-  const activeOrders = useMemo(() => assignedOrders.filter((order) => ['READY', 'IN_DELIVERY'].includes(order.status)), [assignedOrders]);
+  const activeOrders = useMemo(() => assignedOrders.filter((order) => ['APPROVED', 'PREPARING', 'READY', 'IN_DELIVERY'].includes(order.status)), [assignedOrders]);
   const visibleOrders = assignedOrders.filter((order) =>
     tab === 'history'
       ? terminalStatuses.includes(text(order.status, '')) &&
@@ -1388,6 +1389,21 @@ export default function DeliveryPortal() {
                   </article>
                 ))}
               </div>
+              <section className="delivery-panel">
+                <div className="delivery-panel-heading">
+                  <div>
+                    <span className="delivery-eyebrow">NEW OFFERS</span>
+                    <h2>Delivery offers to accept</h2>
+                  </div>
+                  <span className="delivery-status">{availableOrders.length} available</span>
+                </div>
+                {!profile?.available && <p className="delivery-profile-note">Go online to accept a delivery offer.</p>}
+                {availableOrders.length ? <div className="delivery-order-list">
+                  {availableOrders.slice(0, 3).map((order) => (
+                    <OrderCard key={order.id} order={order} busy={busy || !profile?.available} tracking={false} onOpen={() => setSelectedOrderId(order.id)} onStatus={updateStatus} onTrack={startTracking} onDecision={decideAssignment} />
+                  ))}
+                </div> : <div className="delivery-empty"><b>No new offers</b><p>New delivery offers will appear here and in your notifications.</p></div>}
+              </section>
               <section className="delivery-panel">
                 <div className="delivery-panel-heading">
                   <div>
@@ -1831,12 +1847,13 @@ export default function DeliveryPortal() {
                 <p className="delivery-status">{statusLabel(selectedOrder.status)}</p>
                 <OrderDetails order={selectedOrder} />
 
-                {selectedOrder.status === 'READY' && selectedOrder.deliveryAssignments?.[0]?.status === 'ASSIGNED' && (
+                {['APPROVED', 'PREPARING', 'READY'].includes(selectedOrder.status) && selectedOrder.deliveryAssignments?.[0]?.status === 'ASSIGNED' && (
                   <>
                     <button className="delivery-primary" disabled={busy} onClick={() => void decideAssignment(selectedOrder, 'accept')}>Accept delivery</button>
                     <button className="delivery-secondary" disabled={busy} onClick={() => void decideAssignment(selectedOrder, 'reject')}>Decline assignment</button>
                   </>
                 )}
+                {['APPROVED', 'PREPARING'].includes(selectedOrder.status) && selectedOrder.deliveryAssignments?.[0]?.status === 'ACCEPTED' && <p className="delivery-profile-note">You accepted this delivery. The pharmacy is preparing the order; pickup actions will be available when it is ready.</p>}
                 {selectedOrder.status === 'READY' && selectedOrder.deliveryAssignments?.[0]?.status === 'ACCEPTED' && (
                   <button className="delivery-primary" disabled={busy} onClick={() => void updateStatus(selectedOrder, 'IN_DELIVERY')}>Confirm arrival at pharmacy</button>
                 )}
@@ -2047,7 +2064,7 @@ function OrderDetails({ order }: { order: Order }) {
       </div>
       <p className="delivery-detail-foot">
         Order reference · {order.publicId}<br />
-        Assigned {new Date(order.deliveryAssignments?.[0]?.assignedAt || order.createdAt).toLocaleString()}
+        {order.deliveryAssignments?.[0]?.status === 'ASSIGNED' ? 'Offer received' : 'Accepted'} {new Date(order.deliveryAssignments?.[0]?.assignedAt || order.createdAt).toLocaleString()}
       </p>
     </>
   );
@@ -2117,12 +2134,12 @@ function OrderCard({
             {history ? 'View summary' : 'View details'}
           </button>
         )}
-        {!history && order.status === 'READY' && ['ASSIGNED', 'UNASSIGNED'].includes(assignmentStatus) && (
+        {!history && ['APPROVED', 'PREPARING', 'READY'].includes(order.status) && assignmentStatus === 'ASSIGNED' && (
           <>
             <button className="delivery-primary" disabled={busy} onClick={() => onDecision(order, 'accept')}>
               Accept delivery
             </button>
-            {hasAssignment && <button className="delivery-secondary" disabled={busy} onClick={() => onDecision(order, 'reject')}>Decline</button>}
+            <button className="delivery-secondary" disabled={busy} onClick={() => onDecision(order, 'reject')}>Decline</button>
           </>
         )}
         {!history && order.status === 'READY' && ['ACCEPTED', 'ARRIVED_AT_PHARMACY'].includes(assignmentStatus) && (

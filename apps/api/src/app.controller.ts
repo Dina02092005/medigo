@@ -88,7 +88,6 @@ class UpdateDeliveryProfileDto {
 class ItemDto { @IsString() description:string; @IsInt() @Min(1) quantity:number; @Type(()=>Number) @IsNumber({maxDecimalPlaces:2}) @Min(0) unitPrice:number }
 class EstimateDto { @IsArray() @ValidateNested({each:true}) @Type(()=>ItemDto) items:ItemDto[]; @IsOptional() @IsString() note?:string }
 class AssignDto { @IsString() pharmacyId:string }
-class RiderDto { @IsString() partnerId:string }
 class CreateDeliveryPartnerDto {
  @IsString() @MinLength(2) @MaxLength(120) name:string;
  @IsString() @Matches(/^\+?[0-9 ()-]{7,20}$/) phone:string;
@@ -1202,37 +1201,33 @@ export class AppController {
    await tx.$queryRaw`SELECT "id" FROM "DeliveryPartner" WHERE "id" = ${partnerId} FOR UPDATE`;
    const order=await tx.order.findUnique({where:{id},include:{address:true,deliveryAssignments:{where:{active:true}}}});
    if(!order)throw new NotFoundException('Order not found');
-   if(order.status!=='READY')throw new BadRequestException('Only ready orders can be accepted');
-   const area=order.address?.area.trim();
-   if(!area)throw new BadRequestException('This order does not have a delivery area available');
+   if(!['APPROVED','PREPARING','READY'].includes(order.status))throw new BadRequestException('Only customer-approved orders can be accepted');
    const partner=await tx.deliveryPartner.findFirst({
-    where:{id:partnerId,active:true,available:true,area:{equals:area,mode:'insensitive'},user:{is:{active:true}}},
+    where:{id:partnerId,active:true,available:true,user:{is:{active:true}}},
     select:{id:true}
    });
    if(!partner)throw new BadRequestException('Your delivery partner account must be active, online, and registered in this delivery area to accept the order');
    const busyAssignment=await tx.deliveryAssignment.findFirst({
     where:{
      partnerId,orderId:{not:id},active:true,
-     status:{in:['ASSIGNED','ACCEPTED','ARRIVED_AT_PHARMACY','PICKED_UP']},
-     order:{status:{in:['READY','IN_DELIVERY']}}
+     status:{in:['ACCEPTED','ARRIVED_AT_PHARMACY','PICKED_UP']},
+     order:{status:{in:['APPROVED','PREPARING','READY','IN_DELIVERY']}}
     },
     select:{id:true}
    });
    if(busyAssignment)throw new BadRequestException('Complete your current delivery before accepting another order');
-   const activeAssignment=order.deliveryAssignments[0];
-   if(activeAssignment){
-    if(activeAssignment.partnerId!==partnerId||activeAssignment.status!=='ASSIGNED'){
-     throw new BadRequestException('This delivery is no longer available to accept');
-    }
-    const result=await tx.deliveryAssignment.updateMany({
-     where:{id:activeAssignment.id,partnerId,active:true,status:'ASSIGNED',order:{status:'READY'}},
-     data:{status:'ACCEPTED'}
-    });
-    if(!result.count)throw new BadRequestException('This delivery is no longer available to accept');
-   }else{
-    await tx.deliveryAssignment.create({
-     data:{orderId:id,partnerId,status:'ACCEPTED'}
-    });
+   const acceptedAssignment=order.deliveryAssignments.find(a=>a.status==='ACCEPTED');
+   if(acceptedAssignment)throw new BadRequestException('Another delivery partner has already accepted this order');
+   const partnerOffer=order.deliveryAssignments.find(a=>a.partnerId===partnerId&&a.status==='ASSIGNED');
+   if(!partnerOffer)throw new BadRequestException('This delivery offer is no longer available');
+   const result=await tx.deliveryAssignment.updateMany({
+    where:{id:partnerOffer.id,partnerId,active:true,status:'ASSIGNED',order:{status:{in:['APPROVED','PREPARING','READY']}}},
+    data:{status:'ACCEPTED'}
+   });
+   if(!result.count)throw new BadRequestException('This delivery offer is no longer available');
+   for(const otherOffer of order.deliveryAssignments.filter(a=>a.partnerId!==partnerId&&a.status==='ASSIGNED')){
+    await tx.deliveryAssignment.updateMany({where:{id:otherOffer.id,active:true,status:'ASSIGNED'},data:{active:false,status:'TAKEN'}});
+    await tx.deliveryPartnerNotification.create({data:{partnerId:otherOffer.partnerId,type:'ASSIGNMENT_TAKEN',title:'Delivery accepted by another partner',message:`Order ${order.publicId} has been accepted by another delivery partner.`,resourceType:'Order',resourceId:order.id}});
    }
    await tx.auditLog.create({data:{actorId:p.sub,action:'DELIVERY_ACCEPT',resourceType:'Order',resourceId:id}});
    return {accepted:true};
@@ -1274,10 +1269,10 @@ export class AppController {
  }
  @Post('delivery/orders/:id/reject') @Roles('DELIVERY') async rejectDelivery(@Param('id') id:string,@Req() req:any){
   const partnerId=principal(req).deliveryPartnerId;
-  const result=await this.db.deliveryAssignment.updateMany({where:{orderId:id,partnerId,active:true,status:'ASSIGNED',order:{status:'READY'}},data:{status:'REJECTED',active:false}});
+  const result=await this.db.deliveryAssignment.updateMany({where:{orderId:id,partnerId,active:true,status:'ASSIGNED',order:{status:{in:['APPROVED','PREPARING','READY']}}},data:{status:'REJECTED',active:false}});
   if(!result.count)throw new BadRequestException('This delivery is no longer available to reject');
   await this.db.auditLog.create({data:{actorId:principal(req).sub,action:'DELIVERY_REJECT',resourceType:'Order',resourceId:id}});
-  await this.deliveryDispatch?.dispatchReadyOrder(id);
+  await this.deliveryDispatch?.broadcastOrderOffers(id);
   return {rejected:true};
  }
  @Post('delivery/orders/:id/return') @Roles('DELIVERY') async returnPackageToPharmacy(@Param('id') id:string,@Req() req:any){
@@ -1579,13 +1574,14 @@ export class AppController {
   ]);
   const safeData=p.role==='DELIVERY'
    ?data.map(o=>{
-    const assignedToPartner=o.deliveryAssignments?.some(assignment=>assignment.partnerId===p.deliveryPartnerId)??false;
+    const partnerAssignments=o.deliveryAssignments?.filter(assignment=>assignment.partnerId===p.deliveryPartnerId)??[];
+    const assignedToPartner=partnerAssignments.some(assignment=>assignment.status!=='ASSIGNED');
     return {
-     ...o,items:undefined,estimates:undefined,customerNotes:undefined,
+     ...o,items:undefined,estimates:undefined,customerNotes:undefined,deliveryAssignments:partnerAssignments,
      customer:o.customer?{name:o.customer.name,...(assignedToPartner?{phone:o.customer.phone}:{})}:null
     };
    })
-   :(p.role==='CUSTOMER'?data.map(o=>({...o,handlingInstructions:undefined})):data);
+   :(p.role==='CUSTOMER'?data.map(o=>({...o,handlingInstructions:undefined,deliveryAssignments:o.deliveryAssignments.filter(assignment=>assignment.status!=='ASSIGNED')})):data);
   return {data:safeData,total,page:Number(page)||1,limit:take};
  }
   @Get('orders/:id') @Roles('ADMIN','PHARMACY','DELIVERY','CUSTOMER') async getOrder(@Param('id') id:string,@Req() req:any){
@@ -1609,8 +1605,17 @@ export class AppController {
    const visibleOrder=p.role==='ADMIN'&&o.status==='DELIVERED'
     ?o
     :{...o,deliveryAssignments:o.deliveryAssignments.filter(assignment=>assignment.active)};
-   if(p.role==='DELIVERY')return {...visibleOrder,items:undefined,files:undefined,estimates:undefined,customerNotes:undefined,customer:o.customer?{name:o.customer.name,phone:o.customer.phone}:null};
-   if(p.role==='CUSTOMER')return {...visibleOrder,handlingInstructions:undefined};
+   if(p.role==='DELIVERY'){
+    const assignedToPartner=visibleOrder.deliveryAssignments.some(assignment=>assignment.partnerId===p.deliveryPartnerId&&assignment.status!=='ASSIGNED');
+    return {...visibleOrder,items:undefined,files:undefined,estimates:undefined,customerNotes:undefined,customer:o.customer?{name:o.customer.name,...(assignedToPartner?{phone:o.customer.phone}:{})}:null};
+   }
+   if(p.role==='CUSTOMER')return {
+    ...visibleOrder,
+    handlingInstructions:undefined,
+    // Active ASSIGNED records are dispatch offers. Only expose a partner to
+    // customers after acceptance has been committed by the partner endpoint.
+    deliveryAssignments:visibleOrder.deliveryAssignments.filter(assignment=>assignment.status!=='ASSIGNED')
+   };
    return visibleOrder;
   }
  @Post('orders') @Roles('ADMIN') async createOrder(@Body() dto:CreateOrderDto,@Req() req:any){return this.db.$transaction(async tx=>{if(dto.idempotencyKey){const found=await tx.order.findUnique({where:{idempotencyKey:dto.idempotencyKey}});if(found)return found}const phone=dto.phone.replace(/[ ()-]/g,'');const customer=await tx.customer.upsert({where:{phone},create:{phone,name:dto.name},update:{name:dto.name}});const address=await tx.address.create({data:{customerId:customer.id,line1:dto.area,area:dto.area,city:'Chennai'}});const order=await tx.order.create({data:{publicId:'MG-'+randomBytes(4).toString('hex').toUpperCase(),customerId:customer.id,idempotencyKey:dto.idempotencyKey,addressId:address.id,items:{create:{description:'Prescription details required',quantity:1}},statusHistory:{create:{toStatus:'NEW',actorId:principal(req).sub,note:'Order intake'}}}});await tx.auditLog.create({data:{actorId:principal(req).sub,action:'ORDER_CREATE',resourceType:'Order',resourceId:order.id}});return order})}
@@ -1765,7 +1770,20 @@ export class AppController {
  }
  @Post('orders/:id/assign-pharmacy') @Roles('ADMIN') async assignPharmacy(@Param('id') id:string,@Body() dto:AssignDto,@Req() req:any){const pharmacy=await this.db.pharmacy.findFirst({where:{id:dto.pharmacyId,active:true}});if(!pharmacy)throw new BadRequestException('Active pharmacy not found');return this.db.$transaction(async tx=>{const o=await tx.order.findUnique({where:{id}});if(!o||!transitions[o.status].includes('ASSIGNED'))throw new BadRequestException('Order cannot be assigned in its current state');await tx.pharmacyAssignment.updateMany({where:{orderId:id,active:true},data:{active:false}});await tx.pharmacyAssignment.create({data:{orderId:id,pharmacyId:pharmacy.id}});return this.move(tx,o,'ASSIGNED',principal(req).sub,'Pharmacy assigned')})}
  @Post('orders/:id/estimate') @Roles('ADMIN','PHARMACY') async estimate(@Param('id') id:string,@Body() dto:EstimateDto,@Req() req:any){if(!dto.items?.length)throw new BadRequestException('At least one item is required');return this.db.$transaction(async tx=>{const o=await tx.order.findUnique({where:{id},include:{pharmacyAssignments:{where:{active:true}}}});if(!o)throw new NotFoundException();if(req.user.role==='PHARMACY'&&!o.pharmacyAssignments.some(a=>a.pharmacyId===req.user.pharmacyId))throw new NotFoundException();if(!['ASSIGNED','REVIEWING','NEEDS_DETAILS'].includes(o.status))throw new BadRequestException('Order is not being reviewed');if(o.prescriptionVerificationStatus==='REJECTED')throw new BadRequestException('Cannot provide estimate for a rejected prescription');const version=(await tx.estimate.count({where:{orderId:id}}))+1;const total=dto.items.reduce((sum,i)=>sum+Number((i.quantity*i.unitPrice).toFixed(2)),0);const estimate=await tx.estimate.create({data:{orderId:id,version,total:new Prisma.Decimal(total.toFixed(2)),note:dto.note,expiresAt:new Date(Date.now()+24*3600_000),items:{create:dto.items.map(i=>({description:i.description,quantity:i.quantity,unitPrice:new Prisma.Decimal(i.unitPrice),lineTotal:new Prisma.Decimal((i.quantity*i.unitPrice).toFixed(2))}))}}});await tx.order.update({where:{id},data:{prescriptionVerificationStatus:'VERIFIED'}});await this.move(tx,o,'ESTIMATED',req.user.sub,`Estimate v${version} submitted`);return estimate})}
- @Post('orders/:id/decision') @Roles('ADMIN','CUSTOMER') async decision(@Param('id') id:string,@Body() dto:DecisionDto,@Req() req:any){return this.db.$transaction(async tx=>{const o=await tx.order.findUnique({where:{id},include:{estimates:{orderBy:{version:'desc'},take:1}}});if(!o)throw new NotFoundException();if(req.user.role==='CUSTOMER'&&o.customerId!==req.user.customerId)throw new NotFoundException();const current=o.estimates[0];if(o.status!=='ESTIMATED'||!current||current.id!==dto.estimateId||current.expiresAt&&current.expiresAt<new Date())throw new BadRequestException('Estimate is stale or expired');const decision=dto.decision==='APPROVED'?'APPROVED':'CANCELLED';await tx.customerDecision.create({data:{orderId:id,estimateId:current.id,decision}});return this.move(tx,o,decision,req.user.sub,'Customer decision')})}
+ @Post('orders/:id/decision') @Roles('ADMIN','CUSTOMER') async decision(@Param('id') id:string,@Body() dto:DecisionDto,@Req() req:any){
+  const result=await this.db.$transaction(async tx=>{
+   const o=await tx.order.findUnique({where:{id},include:{estimates:{orderBy:{version:'desc'},take:1}}});
+   if(!o)throw new NotFoundException();
+   if(req.user.role==='CUSTOMER'&&o.customerId!==req.user.customerId)throw new NotFoundException();
+   const current=o.estimates[0];
+   if(o.status!=='ESTIMATED'||!current||current.id!==dto.estimateId||current.expiresAt&&current.expiresAt<new Date())throw new BadRequestException('Estimate is stale or expired');
+   const decision=dto.decision==='APPROVED'?'APPROVED':'CANCELLED';
+   await tx.customerDecision.create({data:{orderId:id,estimateId:current.id,decision}});
+   return this.move(tx,o,decision,req.user.sub,'Customer decision');
+  });
+  if(dto.decision==='APPROVED')await this.deliveryDispatch?.broadcastOrderOffers(id);
+  return result;
+ }
  @Post('orders/:id/checkout') @Roles('CUSTOMER') async checkoutOrder(@Param('id') id:string,@Body() dto:CheckoutOrderDto,@Req() req:any){
   const p=principal(req);
   if(!p.customerId)throw new NotFoundException('Customer profile not found');
@@ -1886,42 +1904,9 @@ export class AppController {
    }
    return updated;
   });
-  if(dto.status==='READY')await this.deliveryDispatch?.dispatchReadyOrder(id);
+  if(dto.status==='READY')await this.deliveryDispatch?.broadcastOrderOffers(id);
   if('verificationFailed' in result)throw new BadRequestException('The customer delivery code is incorrect. Check it and try again.');
   return result;
- }
- @Post('orders/:id/assign-delivery') @Roles('ADMIN') async assignDelivery(@Param('id') id:string,@Body() dto:RiderDto,@Req() req:any){
-  return this.db.$transaction(async tx=>{
-   // Serialize dispatch changes for an order so concurrent admins cannot create
-   // multiple active partner assignments for the same order.
-   await tx.$queryRaw`SELECT "id" FROM "Order" WHERE "id" = ${id} FOR UPDATE`;
-   await tx.$queryRaw`SELECT "id" FROM "DeliveryPartner" WHERE "id" = ${dto.partnerId} FOR UPDATE`;
-   const o=await tx.order.findUnique({where:{id}});
-   const partner=await tx.deliveryPartner.findFirst({where:{id:dto.partnerId,active:true,available:true}});
-   if(!o||!partner)throw new NotFoundException('Order or available delivery partner not found');
-   if(!['READY','IN_DELIVERY','FAILED_DELIVERY'].includes(o.status))throw new BadRequestException('Order must be packed/ready or in delivery state to assign partner');
-   if(o.status==='FAILED_DELIVERY'){
-    const previousAttempt=await tx.deliveryAttempt.findFirst({where:{orderId:id},orderBy:{attemptNumber:'desc'}});
-    const packageFailure=await tx.deliveryAttempt.findFirst({where:{orderId:id,reason:{in:['PACKAGE_DAMAGED','PACKAGE_MISSING']}},orderBy:{attemptNumber:'desc'}});
-    if(packageFailure&&previousAttempt?.outcome!=='PHARMACY_RETURN_CLEARED')throw new BadRequestException('A damaged or missing package requires return to the pharmacy and pharmacy clearance before redispatch');
-   }
-   const previousAssignments=await tx.deliveryAssignment.findMany({where:{orderId:id,active:true},select:{partnerId:true}});
-   await tx.deliveryAssignment.updateMany({where:{orderId:id,active:true},data:{active:false}});
-   await tx.deliveryAssignment.create({data:{orderId:id,partnerId:partner.id,status:'ASSIGNED'}});
-   await tx.deliveryPartnerNotification.create({data:{partnerId:partner.id,type:'NEW_ASSIGNMENT',title:'New delivery assignment',message:`You have been assigned order ${o.publicId}. Review the pickup and drop-off details.`,resourceType:'Order',resourceId:id}});
-   for(const old of previousAssignments.filter(a=>a.partnerId!==partner.id)){
-    await tx.deliveryPartnerNotification.create({data:{partnerId:old.partnerId,type:'ASSIGNMENT_CHANGED',title:'Delivery assignment changed',message:`Order ${o.publicId} is no longer assigned to you.`,resourceType:'Order',resourceId:id}});
-   }
-   let nextStatus = o.status;
-   if (o.status === 'FAILED_DELIVERY') {
-    await this.move(tx, o, 'READY', principal(req).sub, `Reassigned to ${partner.name} for re-delivery`);
-    nextStatus = 'READY';
-   } else {
-    await tx.orderStatusHistory.create({data:{orderId:id,toStatus:o.status,actorId:principal(req).sub,note:`Assigned delivery partner: ${partner.name}`}});
-   }
-   await tx.auditLog.create({data:{actorId:principal(req).sub,action:'DELIVERY_ASSIGN',resourceType:'Order',resourceId:id,metadata:{partnerId:partner.id,partnerName:partner.name}}});
-   return {assigned:true,partner:partner.name,status:nextStatus};
-  });
  }
  @Post('orders/:id/location') @Roles('DELIVERY') async addLocation(@Param('id') id:string,@Body() dto:LocationDto,@Req() req:any){if(dto.latitude < -90||dto.latitude > 90||dto.longitude < -180||dto.longitude > 180)throw new BadRequestException('Invalid coordinates');const a=await this.db.deliveryAssignment.findFirst({where:{orderId:id,partnerId:principal(req).deliveryPartnerId,active:true,order:{status:'IN_DELIVERY'}}});if(!a)throw new NotFoundException();return this.db.deliveryLocation.create({data:{assignmentId:a.id,latitude:new Prisma.Decimal(dto.latitude),longitude:new Prisma.Decimal(dto.longitude)}})}
  @Post('orders/:id/tracking-link') @Roles('ADMIN') async createTrackingLink(@Param('id') id:string){const order=await this.db.order.findUnique({where:{id},select:{id:true,publicId:true}});if(!order)throw new NotFoundException();const raw=randomBytes(32).toString('base64url'),tokenHash=createHash('sha256').update(raw).digest('hex'),hours=Math.min(168,Math.max(1,Number(process.env.TRACKING_TOKEN_TTL_HOURS)||24)),expiresAt=new Date(Date.now()+hours*3600_000);await this.db.trackingToken.upsert({where:{orderId:id},create:{orderId:id,tokenHash,expiresAt},update:{tokenHash,expiresAt,revokedAt:null}});return {url:`${process.env.PUBLIC_BASE_URL||'http://localhost:5173'}/tracking/${raw}`,expiresAt}}

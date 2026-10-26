@@ -63,7 +63,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
   const activeOrders = safeOrders.length > 0 ? safeOrders : SAMPLE_ORDERS;
   const pendingEstimate = activeOrders.find((o) => o.status === 'ESTIMATED') || SAMPLE_ORDERS[0];
   const pendingClarification = activeOrders.find((o) => o.clarificationRequired || o.status === 'NEEDS_DETAILS') || SAMPLE_ORDERS[1];
-  const inDeliveryOrder = activeOrders.find((o) => ['IN_DELIVERY', 'READY', 'PREPARING'].includes(o.status)) || SAMPLE_ORDERS[2];
+  const inDeliveryOrder = safeOrders.find((o) => ['IN_DELIVERY', 'READY', 'PREPARING'].includes(o.status));
   const recentOrdersList = activeOrders.slice(0, 2);
 
   return (
@@ -180,7 +180,13 @@ export const Dashboard: React.FC<DashboardProps> = ({
                     </span>
                   </div>
                 </div>
-                <span className="status-badge status-IN_DELIVERY">Out for Delivery</span>
+                <span className="status-badge">
+                  {inDeliveryOrder.status === 'IN_DELIVERY'
+                    ? 'Out for Delivery'
+                    : inDeliveryOrder.deliveryAssignments?.[0]?.partner
+                    ? 'Delivery Partner Assigned'
+                    : 'Finding a Delivery Partner'}
+                </span>
               </div>
 
               {/* 5-step progress pipeline */}
@@ -197,9 +203,9 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 <div className="live-rider-detail">
                   <Phone size={14} color="var(--color-primary)" />
                   <span>
-                    Rider: {inDeliveryOrder.deliveryAssignments?.[0]?.partner?.name || 'Sanjay Kumar'}{' '}
-                    ({inDeliveryOrder.deliveryAssignments?.[0]?.partner?.phone || '+91 98401 44320'}) ·{' '}
-                    {inDeliveryOrder.deliveryAssignments?.[0]?.partner?.vehicle || 'Two-Wheeler (TN-07-CD-4921)'}
+                    {inDeliveryOrder.deliveryAssignments?.[0]?.partner
+                      ? `Rider: ${inDeliveryOrder.deliveryAssignments[0].partner.name} (${inDeliveryOrder.deliveryAssignments[0].partner.phone})${inDeliveryOrder.deliveryAssignments[0].partner.vehicle ? ` · ${inDeliveryOrder.deliveryAssignments[0].partner.vehicle}` : ''}`
+                      : 'Finding a Delivery Partner'}
                   </span>
                 </div>
                 <button

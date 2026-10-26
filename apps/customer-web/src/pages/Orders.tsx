@@ -112,11 +112,7 @@ export const Orders: React.FC<OrdersProps> = ({
 
   // VIEW: LIVE DELIVERY TRACKING (SWIGGY / BLINKIT STYLE)
   if (activeNav === 'order-tracking' && effectiveTrackingOrder) {
-    const partner = effectiveTrackingOrder.deliveryAssignments?.[0]?.partner || {
-      name: 'Sanjay Kumar',
-      phone: '+919840144320',
-      vehicle: 'Two-Wheeler (TN-07-CD-4921)',
-    };
+    const partner = effectiveTrackingOrder.deliveryAssignments?.[0]?.partner || { name: '', phone: '', vehicle: '' };
     const pharmacyName = effectiveTrackingOrder.pharmacyAssignments?.[0]?.pharmacy?.name || 'Apollo Pharmacy (Adyar Express)';
     const customerAddress = effectiveTrackingOrder.address
       ? `${effectiveTrackingOrder.address.line1}, ${effectiveTrackingOrder.address.area}, ${effectiveTrackingOrder.address.city} - ${effectiveTrackingOrder.address.postalCode || ''}`
@@ -256,7 +252,9 @@ export const Orders: React.FC<OrdersProps> = ({
                 <span>Live GPS Tracking · Express Pharmacy ⚡</span>
               </div>
               <h1 className="swiggy-eta-heading">
-                {effectiveTrackingOrder.status === 'DELIVERED' ? (
+                {!partner.name && effectiveTrackingOrder.status !== 'DELIVERED' ? (
+                  <span>Finding a Delivery Partner</span>
+                ) : effectiveTrackingOrder.status === 'DELIVERED' ? (
                   <span>Delivered 🎉</span>
                 ) : (
                   <>
@@ -268,7 +266,9 @@ export const Orders: React.FC<OrdersProps> = ({
                 )}
               </h1>
               <p className="swiggy-hero-sub">
-                {effectiveTrackingOrder.status === 'DELIVERED'
+                {!partner.name && effectiveTrackingOrder.status !== 'DELIVERED'
+                  ? 'Your order is ready and we are finding a delivery partner.'
+                  : effectiveTrackingOrder.status === 'DELIVERED'
                   ? 'Your medicine package was safely delivered to your doorstep.'
                   : `${partner.name} has picked up your temperature-controlled medicine package and is speeding towards ${effectiveTrackingOrder.address?.area || 'your delivery address'}.`}
               </p>
@@ -699,7 +699,7 @@ export const Orders: React.FC<OrdersProps> = ({
                 { key: 'CONFIRMED', label: '1. Order Confirmed', desc: 'Customer estimate approved and payment recorded.' },
                 { key: 'PREPARING', label: '2. Pharmacy Preparing Order', desc: 'Licensed pharmacist inspecting, packing & sealing package.' },
                 { key: 'READY', label: '3. Ready for Pickup', desc: 'Package sealed with safety lock, awaiting delivery partner.' },
-                { key: 'ASSIGNED', label: '4. Delivery Partner Assigned', desc: 'Delivery partner dispatched to pharmacy.' },
+                { key: 'ASSIGNED', label: '4. Delivery Partner Assigned', desc: 'A delivery partner accepted this order.' },
                 { key: 'PICKED_UP', label: '5. Package Picked Up', desc: 'Delivery partner has collected sealed medicines package.' },
                 { key: 'IN_DELIVERY', label: '6. Out for Delivery', desc: 'Partner is currently en route to your delivery address.' },
                 { key: 'DELIVERED', label: '7. Delivered', desc: 'Delivered safely to destination.' },
@@ -720,7 +720,9 @@ export const Orders: React.FC<OrdersProps> = ({
                     ? 6
                     : effectiveTrackingOrder.status === 'PREPARING'
                     ? 2
-                    : 4;
+                    : effectiveTrackingOrder.status === 'READY'
+                    ? (effectiveTrackingOrder.deliveryAssignments?.length ? 4 : 3)
+                    : 1;
                 const thisWeight = stepWeights[step.key] || 1;
                 const isDone = currentWeight >= thisWeight;
                 const isCurrent = currentWeight === thisWeight;

@@ -9,7 +9,7 @@ describe('automatic delivery dispatch', () => {
     const order = options?.order || {
       id: 'order-1',
       publicId: 'MG-1',
-      status: 'READY',
+      status: 'APPROVED',
       address: { area: 'Adyar' },
       deliveryAssignments: [],
     };
@@ -37,15 +37,14 @@ describe('automatic delivery dispatch', () => {
     return { service: new DeliveryDispatchService(db as never, pushNotifications as never), tx, pushNotifications };
   };
 
-  it('offers a ready order to an available partner in the delivery area', async () => {
+  it('offers a customer-approved order to an available partner in the delivery area', async () => {
     const { service, tx, pushNotifications } = makeService();
 
-    await service.dispatchReadyOrder('order-1');
+    await service.broadcastOrderOffers('order-1');
 
     expect(tx.deliveryPartner.findMany).toHaveBeenCalledWith(expect.objectContaining({
       where: expect.objectContaining({
         available: true,
-        area: { equals: 'Adyar', mode: 'insensitive' },
       }),
     }));
     expect(tx.deliveryAssignment.create).toHaveBeenCalledWith({
@@ -59,13 +58,26 @@ describe('automatic delivery dispatch', () => {
     );
   });
 
+  it('broadcasts the offer to every eligible partner in the delivery area', async () => {
+    const candidates = [{ id: 'partner-1', name: 'First Driver' }, { id: 'partner-2', name: 'Second Driver' }];
+    const { service, tx, pushNotifications } = makeService({ candidates });
+
+    await service.broadcastOrderOffers('order-1');
+
+    expect(tx.deliveryAssignment.create).toHaveBeenCalledTimes(2);
+    expect(tx.deliveryPartnerNotification.create).toHaveBeenCalledTimes(2);
+    expect(pushNotifications.sendToPartner).toHaveBeenCalledTimes(2);
+    expect(pushNotifications.sendToPartner).toHaveBeenCalledWith('partner-1', 'New delivery offer', expect.any(String), { orderId: 'order-1', publicId: 'MG-1' });
+    expect(pushNotifications.sendToPartner).toHaveBeenCalledWith('partner-2', 'New delivery offer', expect.any(String), { orderId: 'order-1', publicId: 'MG-1' });
+  });
+
   it('skips a partner already handling another active order', async () => {
     const { service, tx } = makeService({
       candidates: [{ id: 'partner-1', name: 'Busy Driver' }, { id: 'partner-2', name: 'Second Driver' }],
       busyAssignments: [{ id: 'assignment-busy' }, null],
     });
 
-    await service.dispatchReadyOrder('order-1');
+    await service.broadcastOrderOffers('order-1');
 
     expect(tx.deliveryAssignment.create).toHaveBeenCalledWith({
       data: { orderId: 'order-1', partnerId: 'partner-2', status: 'ASSIGNED' },
@@ -89,10 +101,10 @@ describe('automatic delivery dispatch', () => {
       candidates: [{ id: 'partner-2', name: 'Second Driver' }],
     });
 
-    await service.dispatchReadyOrder('order-1');
+    await service.broadcastOrderOffers('order-1');
 
     expect(tx.deliveryAssignment.updateMany).toHaveBeenCalledWith({
-      where: { id: 'assignment-1', active: true, status: 'ASSIGNED' },
+      where: { orderId: 'order-1', active: true, status: 'ASSIGNED' },
       data: { active: false, status: 'EXPIRED' },
     });
     expect(tx.deliveryAssignment.create).toHaveBeenCalledWith({
@@ -103,7 +115,7 @@ describe('automatic delivery dispatch', () => {
   it('waits when there is no available partner in the delivery area', async () => {
     const { service, tx, pushNotifications } = makeService({ candidates: [] });
 
-    await service.dispatchReadyOrder('order-1');
+    await service.broadcastOrderOffers('order-1');
 
     expect(tx.deliveryAssignment.create).not.toHaveBeenCalled();
     expect(pushNotifications.sendToPartner).not.toHaveBeenCalled();

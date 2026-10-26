@@ -13,7 +13,7 @@ describe('order transition rules',()=>{
    auditLog:{create:jest.fn().mockResolvedValue({})},
    customerNotification:{create:jest.fn().mockResolvedValue({})}
   };
-  const dispatch={dispatchReadyOrder:jest.fn().mockResolvedValue(undefined)};
+  const dispatch={broadcastOrderOffers:jest.fn().mockResolvedValue(undefined)};
   const db:any={$transaction:jest.fn((callback:any)=>callback(tx))};
   const controller=new AppController(db,{} as any,{} as any,{} as any,{} as any,{} as any,undefined,undefined,dispatch as any);
   await expect(controller.setStatus('order-1',{status:'READY'} as any,{
@@ -22,7 +22,7 @@ describe('order transition rules',()=>{
   expect(tx.order.updateMany).toHaveBeenCalledWith({
    where:{id:'order-1',status:'PREPARING'},data:{status:'READY'}
   });
-  expect(dispatch.dispatchReadyOrder).toHaveBeenCalledWith('order-1');
+  expect(dispatch.broadcastOrderOffers).toHaveBeenCalledWith('order-1');
  });
  it('records failed delivery as a distinct terminal delivery outcome',()=>{expect(transitions.IN_DELIVERY).toContain('FAILED_DELIVERY')});
  it('moves estimate acceptance to APPROVED and checkout to PREPARING before pharmacy readiness',async()=>{
@@ -45,7 +45,8 @@ describe('order transition rules',()=>{
    auditLog:{create:jest.fn().mockResolvedValue({})}
   };
   const db:any={$transaction:jest.fn((callback:any)=>callback(tx))};
-  const controller=new AppController(db,{} as any,{} as any,{} as any,{} as any,{} as any);
+  const dispatch={broadcastOrderOffers:jest.fn().mockResolvedValue(undefined)};
+  const controller=new AppController(db,{} as any,{} as any,{} as any,{} as any,{} as any,undefined,undefined,dispatch as any);
 
   await controller.decision('order-1',{estimateId:'estimate-1',decision:'APPROVED'} as any,{
    user:{sub:'customer-user',role:'CUSTOMER',customerId:'customer-1'}
@@ -54,6 +55,7 @@ describe('order transition rules',()=>{
   expect(tx.order.updateMany).toHaveBeenLastCalledWith({
    where:{id:'order-1',status:'ESTIMATED'},data:{status:'APPROVED'}
   });
+  expect(dispatch.broadcastOrderOffers).toHaveBeenCalledWith('order-1');
 
   const checkout=await controller.checkoutOrder('order-1',{paymentMethod:'COD'} as any,{
    user:{sub:'customer-user',role:'CUSTOMER',customerId:'customer-1'}
@@ -734,9 +736,10 @@ describe('delivery partner profile and availability',()=>{
  it('accepts a dispatch offer for the signed-in partner',async()=>{
   const tx:any={
    $queryRaw:jest.fn().mockResolvedValue([]),
-   order:{findUnique:jest.fn().mockResolvedValue({id:'order-1',status:'READY',address:{area:'Adyar'},deliveryAssignments:[{id:'assignment-1',partnerId:'partner-1',active:true,status:'ASSIGNED'}]})},
+   order:{findUnique:jest.fn().mockResolvedValue({id:'order-1',status:'APPROVED',address:{area:'Adyar'},deliveryAssignments:[{id:'assignment-1',partnerId:'partner-1',active:true,status:'ASSIGNED'}]})},
    deliveryPartner:{findFirst:jest.fn().mockResolvedValue({id:'partner-1'})},
    deliveryAssignment:{findFirst:jest.fn().mockResolvedValue(null),updateMany:jest.fn().mockResolvedValue({count:1}),create:jest.fn()},
+   deliveryPartnerNotification:{create:jest.fn().mockResolvedValue({})},
    auditLog:{create:jest.fn().mockResolvedValue({})}
   };
   const db:any={$transaction:jest.fn((callback:any)=>callback(tx))};
@@ -744,33 +747,51 @@ describe('delivery partner profile and availability',()=>{
   await expect(controller.acceptDelivery('order-1',{user:{sub:'user-1',deliveryPartnerId:'partner-1'}})).resolves.toEqual({accepted:true});
   expect(tx.$queryRaw).toHaveBeenCalledTimes(2);
   expect(tx.deliveryAssignment.updateMany).toHaveBeenCalledWith({
-   where:{id:'assignment-1',partnerId:'partner-1',active:true,status:'ASSIGNED',order:{status:'READY'}},
+   where:{id:'assignment-1',partnerId:'partner-1',active:true,status:'ASSIGNED',order:{status:{in:['APPROVED','PREPARING','READY']}}},
    data:{status:'ACCEPTED'}
   });
   expect(tx.deliveryPartner.findFirst).toHaveBeenCalledWith({
-   where:{id:'partner-1',active:true,available:true,area:{equals:'Adyar',mode:'insensitive'},user:{is:{active:true}}},
+   where:{id:'partner-1',active:true,available:true,user:{is:{active:true}}},
    select:{id:true}
   });
   expect(tx.auditLog.create).toHaveBeenCalledWith({data:{actorId:'user-1',action:'DELIVERY_ACCEPT',resourceType:'Order',resourceId:'order-1'}});
  });
- it('atomically assigns an unclaimed ready order to the accepting partner',async()=>{
+ it('closes every competing offer when one partner accepts',async()=>{
   const tx:any={
    $queryRaw:jest.fn().mockResolvedValue([]),
-   order:{findUnique:jest.fn().mockResolvedValue({id:'order-1',status:'READY',address:{area:'Adyar'},deliveryAssignments:[]})},
+   order:{findUnique:jest.fn().mockResolvedValue({id:'order-1',publicId:'MG-001',status:'APPROVED',address:{area:'Adyar'},deliveryAssignments:[
+    {id:'offer-1',partnerId:'partner-1',active:true,status:'ASSIGNED'},
+    {id:'offer-2',partnerId:'partner-2',active:true,status:'ASSIGNED'},
+   ]})},
+   deliveryPartner:{findFirst:jest.fn().mockResolvedValue({id:'partner-1'})},
+   deliveryAssignment:{findFirst:jest.fn().mockResolvedValue(null),updateMany:jest.fn().mockResolvedValue({count:1})},
+   deliveryPartnerNotification:{create:jest.fn().mockResolvedValue({})},
+   auditLog:{create:jest.fn().mockResolvedValue({})},
+  };
+  const db:any={$transaction:jest.fn((callback:any)=>callback(tx))};
+  const controller=new AppController(db,{} as any,{} as any,{} as any,{} as any,{} as any);
+  await expect(controller.acceptDelivery('order-1',{user:{sub:'user-1',deliveryPartnerId:'partner-1'}})).resolves.toEqual({accepted:true});
+  expect(tx.deliveryAssignment.updateMany).toHaveBeenNthCalledWith(1,{
+   where:{id:'offer-1',partnerId:'partner-1',active:true,status:'ASSIGNED',order:{status:{in:['APPROVED','PREPARING','READY']}}},
+   data:{status:'ACCEPTED'}
+  });
+  expect(tx.deliveryAssignment.updateMany).toHaveBeenNthCalledWith(2,{
+   where:{id:'offer-2',active:true,status:'ASSIGNED'},data:{active:false,status:'TAKEN'}
+  });
+  expect(tx.deliveryPartnerNotification.create).toHaveBeenCalledWith({data:expect.objectContaining({partnerId:'partner-2',type:'ASSIGNMENT_TAKEN'})});
+ });
+ it('does not let a partner accept an order before receiving its broadcast offer',async()=>{
+  const tx:any={
+   $queryRaw:jest.fn().mockResolvedValue([]),
+   order:{findUnique:jest.fn().mockResolvedValue({id:'order-1',status:'APPROVED',address:{area:'Adyar'},deliveryAssignments:[]})},
    deliveryPartner:{findFirst:jest.fn().mockResolvedValue({id:'partner-1'})},
    deliveryAssignment:{findFirst:jest.fn().mockResolvedValue(null),create:jest.fn().mockResolvedValue({id:'assignment-1'})},
    auditLog:{create:jest.fn().mockResolvedValue({})}
   };
   const db:any={$transaction:jest.fn((callback:any)=>callback(tx))};
   const controller=new AppController(db,{} as any,{} as any,{} as any,{} as any,{} as any);
-  await expect(controller.acceptDelivery('order-1',{user:{sub:'user-1',deliveryPartnerId:'partner-1'}})).resolves.toEqual({accepted:true});
-  expect(tx.deliveryAssignment.create).toHaveBeenCalledWith({data:{orderId:'order-1',partnerId:'partner-1',status:'ACCEPTED'}});
-  expect(tx.deliveryPartner.findFirst).toHaveBeenCalledWith(expect.objectContaining({
-   where:expect.objectContaining({area:{equals:'Adyar',mode:'insensitive'}})
-  }));
-  expect(tx.deliveryAssignment.findFirst).toHaveBeenCalledWith(expect.objectContaining({
-   where:expect.objectContaining({partnerId:'partner-1',orderId:{not:'order-1'},active:true})
-  }));
+  await expect(controller.acceptDelivery('order-1',{user:{sub:'user-1',deliveryPartnerId:'partner-1'}})).rejects.toThrow('offer is no longer available');
+  expect(tx.deliveryAssignment.create).not.toHaveBeenCalled();
  });
  it('shows only assigned orders and unclaimed ready orders to a delivery partner',async()=>{
   const availableOrder={
@@ -829,7 +850,7 @@ describe('delivery partner profile and availability',()=>{
   await expect(controller.acceptDelivery('order-1',{user:{sub:'user-1',deliveryPartnerId:'partner-1'}})).rejects.toThrow('active, online');
   expect(tx.deliveryAssignment.create).not.toHaveBeenCalled();
  });
- it('rejects repeated acceptance after the assignment is no longer pending',async()=>{
+ it('rejects repeated acceptance after another partner has already accepted',async()=>{
   const tx:any={
    $queryRaw:jest.fn().mockResolvedValue([]),
    order:{findUnique:jest.fn().mockResolvedValue({id:'order-1',status:'READY',address:{area:'Adyar'},deliveryAssignments:[{partnerId:'partner-1',status:'ACCEPTED'}]})},
@@ -839,7 +860,7 @@ describe('delivery partner profile and availability',()=>{
   };
   const db:any={$transaction:jest.fn((callback:any)=>callback(tx))};
   const controller=new AppController(db,{} as any,{} as any,{} as any,{} as any,{} as any);
-  await expect(controller.acceptDelivery('order-1',{user:{sub:'user-1',deliveryPartnerId:'partner-1'}})).rejects.toThrow('no longer available');
+  await expect(controller.acceptDelivery('order-1',{user:{sub:'user-1',deliveryPartnerId:'partner-1'}})).rejects.toThrow('already accepted');
   expect(tx.deliveryAssignment.create).not.toHaveBeenCalled();
   expect(tx.auditLog.create).not.toHaveBeenCalled();
  });
@@ -872,14 +893,6 @@ describe('delivery partner profile and availability',()=>{
   await expect(controller.setStatus('order-1',{status:'DELIVERED',verificationCode:code} as any,{user:{role:'DELIVERY',sub:'user-1',deliveryPartnerId:'partner-1'}})).resolves.toEqual({id:'order-1',status:'DELIVERED'});
   expect(tx.deliveryVerification.update).toHaveBeenCalledWith({where:{orderId:'order-1'},data:{verifiedAt:expect.any(Date)}});
   expect(tx.deliveryAttempt.create).toHaveBeenCalledWith({data:{orderId:'order-1',assignmentId:'assignment-1',attemptNumber:1,actorId:'user-1',outcome:'DELIVERED',reason:null,notes:null}});
- });
- it('does not assign work to an offline delivery partner',async()=>{
-  const tx:any={$queryRaw:jest.fn().mockResolvedValue([{id:'order-1'}]),order:{findUnique:jest.fn().mockResolvedValue({id:'order-1',status:'READY'})},deliveryPartner:{findFirst:jest.fn().mockResolvedValue(null)}};
-  const db:any={$transaction:jest.fn((callback:any)=>callback(tx))};
-  const controller=new AppController(db,{} as any,{} as any,{} as any,{} as any,{} as any);
-  await expect(controller.assignDelivery('order-1',{partnerId:'partner-1'},{user:{sub:'admin-1'}})).rejects.toThrow('Order or available delivery partner not found');
-  expect(tx.$queryRaw).toHaveBeenCalled();
-  expect(tx.deliveryPartner.findFirst).toHaveBeenCalledWith({where:{id:'partner-1',active:true,available:true}});
  });
 });
 
@@ -975,6 +988,21 @@ describe('special handling safeguards and handover', () => {
     const controller = new AppController(db, {} as any, {} as any, {} as any, {} as any, {} as any);
     const result: any = await controller.getOrder('order-1', { user: { role: 'CUSTOMER', customerId: 'c-1' } });
     expect(result.handlingInstructions).toBeUndefined();
+  });
+
+  it('does not expose an automatic delivery offer as an assigned partner to the customer', async () => {
+    const order = {
+      id: 'order-1', publicId: 'MG-001', status: 'READY', customerId: 'c-1',
+      customer: { id: 'c-1', name: 'John Doe', phone: '+919876543210' },
+      items: [], files: [], estimates: [], deliveryAssignments: [
+        { id: 'offer-1', partnerId: 'p-1', status: 'ASSIGNED', active: true, partner: { id: 'p-1', name: 'Offer Partner', phone: '+910000000000' } },
+        { id: 'accepted-1', partnerId: 'p-2', status: 'ACCEPTED', active: true, partner: { id: 'p-2', name: 'Accepted Partner', phone: '+911111111111' } },
+      ], pharmacyAssignments: [],
+    };
+    const db: any = { order: { findUnique: jest.fn().mockResolvedValue(order) } };
+    const controller = new AppController(db, {} as any, {} as any, {} as any, {} as any, {} as any);
+    const result: any = await controller.getOrder('order-1', { user: { role: 'CUSTOMER', customerId: 'c-1' } });
+    expect(result.deliveryAssignments).toEqual([order.deliveryAssignments[1]]);
   });
 });
 

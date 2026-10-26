@@ -1011,6 +1011,27 @@ export default function App() {
     });
   }, []);
 
+  // Partner acceptance is performed in a separate app. Keep customer order
+  // state fresh without refreshing the rest of the profile/catalogue payload.
+  useEffect(() => {
+    if (!token) return;
+    let current = true;
+    const refreshOrders = async () => {
+      try {
+        const response = await api<{ data: Order[] }>('/orders?page=1&limit=50', token);
+        if (current) {
+          const latestOrders = response.data || [];
+          setOrders(latestOrders);
+          setActiveTrackingOrder((active) => active ? latestOrders.find((order) => order.id === active.id) || active : active);
+        }
+      } catch {
+        // Retain the last server-confirmed order state during network errors.
+      }
+    };
+    const timer = setInterval(() => void refreshOrders(), 10_000);
+    return () => { current = false; clearInterval(timer); };
+  }, [token]);
+
   async function loadData(authToken = token) {
     if (!authToken) return;
     setBusy(true);
@@ -1813,6 +1834,7 @@ export default function App() {
 
   const unreadNotifCount = notifications.filter((n) => !n.readAt).length;
   const pendingActionCount = orders.filter((o) => o.status === 'ESTIMATED' || o.clarificationRequired).length;
+  const liveDeliveryOrder = orders.find((o) => ['IN_DELIVERY', 'READY', 'PREPARING', 'APPROVED'].includes(o.status));
 
   if (splashVisible) {
     return <SplashScreen onFinish={() => setSplashVisible(false)} />;
@@ -2094,7 +2116,7 @@ export default function App() {
             </View>
 
             {/* LIVE MEDICINE DELIVERY TRACKER */}
-            {orders.find((o) => ['IN_DELIVERY', 'READY', 'PREPARING'].includes(o.status)) && (
+            {liveDeliveryOrder && (
               <View style={styles.liveDeliveryCard}>
                 <View style={styles.liveDeliveryHeader}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
@@ -2124,7 +2146,9 @@ export default function App() {
 
                 <View style={styles.liveDeliveryFooter}>
                   <Text style={styles.riderDetailText}>
-                    Rider: <Text style={{ fontWeight: '800' }}>Sanjay Kumar</Text> (+91 98401 44320)
+                    {orders.find((o) => o.status === 'IN_DELIVERY')?.deliveryAssignments?.[0]?.partner
+                      ? `Rider: ${orders.find((o) => o.status === 'IN_DELIVERY')!.deliveryAssignments![0].partner!.name} (${orders.find((o) => o.status === 'IN_DELIVERY')!.deliveryAssignments![0].partner!.phone})`
+                      : 'Finding a Delivery Partner'}
                   </Text>
                   <Pressable
                     style={styles.btnViewTracking}
@@ -3591,11 +3615,7 @@ export default function App() {
             VIEW 9: LIVE DELIVERY TRACKING
             ========================================================================= */}
         {activeNav === 'order-tracking' && activeTrackingOrder && (() => {
-          const partner = activeTrackingOrder.deliveryAssignments?.[0]?.partner || {
-            name: 'Sanjay Kumar',
-            phone: '+919840144320',
-            vehicle: 'Two-Wheeler (TN-07-CD-4921)',
-          };
+          const partner = activeTrackingOrder.deliveryAssignments?.[0]?.partner || { name: '', phone: '', vehicle: '' };
           const pharmacyName = activeTrackingOrder.pharmacyAssignments?.[0]?.pharmacy?.name || 'Apollo Pharmacy (Adyar Express)';
           const customerAddress = activeTrackingOrder.address
             ? `${activeTrackingOrder.address.line1}, ${activeTrackingOrder.address.area}, ${activeTrackingOrder.address.city}`
@@ -3712,12 +3732,16 @@ export default function App() {
 
                 <View>
                   <Text style={{ fontSize: 28, fontWeight: '900', color: '#0F172A', letterSpacing: -0.4 }}>
-                    {activeTrackingOrder.status === 'DELIVERED'
+                    {!partner.name && activeTrackingOrder.status !== 'DELIVERED'
+                      ? 'Finding a Delivery Partner'
+                      : activeTrackingOrder.status === 'DELIVERED'
                       ? 'Delivered 🎉'
                       : `Arriving in ${etaMinutes} mins`}
                   </Text>
                   <Text style={{ fontSize: 13.5, color: '#475569', marginTop: 6, lineHeight: 20 }}>
-                    {activeTrackingOrder.status === 'DELIVERED'
+                    {!partner.name && activeTrackingOrder.status !== 'DELIVERED'
+                      ? 'Your order is ready and we are finding a delivery partner.'
+                      : activeTrackingOrder.status === 'DELIVERED'
                       ? 'Your medicine package was safely delivered to your doorstep.'
                       : `${partner.name} is on the way to ${activeTrackingOrder.address?.area || 'your delivery address'} with your insulated medicine package.`}
                   </Text>
@@ -4210,7 +4234,7 @@ export default function App() {
                       { key: 'CONFIRMED', label: '1. Order Confirmed', desc: 'Customer estimate approved and payment recorded.' },
                       { key: 'PREPARING', label: '2. Pharmacy Preparing Order', desc: 'Licensed pharmacist inspecting, packing & sealing package.' },
                       { key: 'READY', label: '3. Ready for Pickup', desc: 'Package sealed with safety lock, awaiting delivery partner.' },
-                      { key: 'ASSIGNED', label: '4. Delivery Partner Assigned', desc: 'Partner Sanjay Kumar dispatched to pharmacy.' },
+                      { key: 'ASSIGNED', label: '4. Delivery Partner Assigned', desc: 'A delivery partner accepted this order.' },
                       { key: 'PICKED_UP', label: '5. Package Picked Up', desc: 'Delivery partner has collected sealed medicines package.' },
                       { key: 'IN_DELIVERY', label: '6. Out for Delivery', desc: 'Partner is currently en route to your delivery address.' },
                       { key: 'DELIVERED', label: '7. Delivered', desc: 'Delivered safely to destination.' },
@@ -4231,7 +4255,9 @@ export default function App() {
                           ? 6
                           : activeTrackingOrder.status === 'PREPARING'
                           ? 2
-                          : 4;
+                          : activeTrackingOrder.status === 'READY'
+                          ? (activeTrackingOrder.deliveryAssignments?.length ? 4 : 3)
+                          : 1;
                       const thisWeight = stepWeights[step.key] || 1;
                       const isDone = currentWeight >= thisWeight;
                       const isCurrent = currentWeight === thisWeight;
