@@ -17,6 +17,18 @@ import { DeliveryDispatchService } from './delivery-dispatch.service';
 import { JwtGuard, Roles, Principal, principal, Public, RegistrationSetup, RegistrationSetupOnly } from './auth';
 import { Throttle } from '@nestjs/throttler';
 
+const adminActionableNotificationTypes = [
+ 'PHARMACY_REGISTRATION_SUBMITTED',
+ 'DELIVERY_REGISTRATION_SUBMITTED',
+ 'CUSTOMER_ORDER_PLACED',
+ 'ORDER_NEEDS_DETAILS',
+ 'ORDER_UNAVAILABLE',
+ 'DELIVERY_ORDER_FAILED',
+ 'CUSTOMER_SUPPORT_TICKET',
+ 'DELIVERY_SUPPORT_TICKET',
+ 'DELIVERY_EARNINGS_DISPUTE'
+];
+
 class LoginDto {
  @IsEmail() email:string;
  @IsString() @MinLength(8) password:string;
@@ -395,6 +407,13 @@ export class AppController {
    }});
    if(!updated.count)throw new BadRequestException('Your delivery application is no longer available to update.');
    await tx.auditLog.create({data:{actorId:userId,action:'REGISTRATION_SUBMITTED',resourceType:'RegistrationApplication',resourceId:application.id}});
+   await this.notifyAdmins(tx,{
+    type:'DELIVERY_REGISTRATION_SUBMITTED',
+    title:'New delivery partner application',
+    message:`${application.name} submitted a delivery partner application for review.`,
+    resourceType:'RegistrationApplication',
+    resourceId:application.id
+   });
   });
   return {pendingApproval:true,message:'Your application is complete and pending approval. We will notify you when it has been reviewed.'};
  }
@@ -471,6 +490,13 @@ export class AppController {
     const user=await tx.user.create({data:{email,passwordHash,role,active:false}});
     const application=await tx.registrationApplication.create({data:{userId:user.id,role,name:dto.name.trim(),phone:normalizedPhone,organizationName:dto.organizationName?.trim(),area:dto.area?.trim(),licenseRef:dto.licenseRef?.trim()}});
     await tx.auditLog.create({data:{actorId:user.id,action:'REGISTRATION_SUBMITTED',resourceType:'RegistrationApplication',resourceId:application.id}});
+    await this.notifyAdmins(tx,{
+     type:'PHARMACY_REGISTRATION_SUBMITTED',
+     title:'New pharmacy application',
+     message:`${application.organizationName||application.name} submitted a pharmacy application for review.`,
+     resourceType:'RegistrationApplication',
+     resourceId:application.id
+    });
     return {pendingApproval:true,message:'Registration submitted for review'};
    });
   }
@@ -529,11 +555,14 @@ export class AppController {
    return {updated:true,message:'Admin password updated. Sign in with your new password.'};
   });
  }
- @Get('admin/notifications') @Roles('ADMIN') async adminNotifications(@Req() req:any,@Query('page') page='1',@Query('limit') limit='50'){
+ @Get('admin/notifications') @Roles('ADMIN') async adminNotifications(@Req() req:any,@Query('page') page='1',@Query('limit') limit='50',@Query('actionableOnly') actionableOnly='false'){
   const recipientId=principal(req).sub;
   const take=Math.min(100,Math.max(1,Number(limit)||50));
   const currentPage=Math.max(1,Number(page)||1);
-  const where={recipientId};
+  const where:Prisma.AdminNotificationWhereInput={
+   recipientId,
+   ...(actionableOnly==='true'?{type:{in:adminActionableNotificationTypes}}:{})
+  };
   const [data,total,unreadCount]=await Promise.all([
    this.db.adminNotification.findMany({where,orderBy:{createdAt:'desc'},skip:(currentPage-1)*take,take}),
    this.db.adminNotification.count({where}),
@@ -550,7 +579,7 @@ export class AppController {
  }
  @Post('admin/notifications/read-all') @Roles('ADMIN') async markAllAdminNotificationsRead(@Req() req:any){
   const result=await this.db.adminNotification.updateMany({
-   where:{recipientId:principal(req).sub,readAt:null},
+   where:{recipientId:principal(req).sub,readAt:null,type:{in:adminActionableNotificationTypes}},
    data:{readAt:new Date()}
   });
   return {updated:result.count};
@@ -1070,6 +1099,13 @@ export class AppController {
   }
   const ticket=await this.db.deliveryPartnerSupportTicket.create({data:{partnerId:p.deliveryPartnerId!,category:dto.category,message:dto.message.trim(),resourceType:dto.orderId?'Order':null,resourceId:dto.orderId||null}});
   await this.db.auditLog.create({data:{actorId:p.sub,action:'DELIVERY_SUPPORT_CREATE',resourceType:'DeliveryPartnerSupportTicket',resourceId:ticket.id}});
+  await this.notifyAdmins(this.db,{
+   type:'DELIVERY_SUPPORT_TICKET',
+   title:`Delivery partner support: ${ticket.category}`,
+   message:ticket.message.slice(0,180),
+   resourceType:'DeliveryPartnerSupportTicket',
+   resourceId:ticket.id
+  });
   return ticket;
  }
  @Get('admin/delivery-support') @Roles('ADMIN') async listDeliverySupportTickets(@Query('status') status?:string,@Query('id') id?:string){
@@ -1576,13 +1612,6 @@ export class AppController {
     customerNotes:dto.note?(o.customerNotes?`${o.customerNotes} | Checkout Note: ${dto.note}`:`Checkout Note: ${dto.note}`):o.customerNotes
    }});
    await this.move(tx,o,'PREPARING',p.sub,`Customer checked out via ${dto.paymentMethod}${paymentRef?` (Ref: ${paymentRef})`:''}`);
-   await this.notifyAdmins(tx,{
-    type:'ORDER_CHECKOUT_COMPLETED',
-    title:`Order Checked Out (${dto.paymentMethod})`,
-    message:`Customer completed checkout for order ${o.publicId} via ${dto.paymentMethod}. Total: ₹${currentEstimate.total}`,
-    resourceType:'Order',
-    resourceId:o.id
-   });
    return {success:true,order:updated,paymentStatus,paymentRef};
   });
  }
@@ -1646,13 +1675,30 @@ export class AppController {
      if(amount)await tx.deliveryEarning.create({data:{partnerId:assignment.partnerId,orderId:id,amount,currency:o.currency,status:'PENDING_MANUAL_SETTLEMENT',note:'Completed delivery credit; settlement requires manual confirmation.'}});
     }
    }
-   if(req.user.role==='DELIVERY'&&['IN_DELIVERY','DELIVERED','FAILED_DELIVERY'].includes(dto.status)){
-    const event=dto.status==='IN_DELIVERY'
-     ?{type:'DELIVERY_ORDER_DISPATCHED',title:'Order dispatched',message:`Delivery partner started delivery for order ${o.publicId}.`}
-     :dto.status==='DELIVERED'
-      ?{type:'DELIVERY_ORDER_DELIVERED',title:'Order delivered',message:`Delivery partner marked order ${o.publicId} as delivered.`}
-      :{type:'DELIVERY_ORDER_FAILED',title:'Delivery issue reported',message:`Delivery partner reported an issue with order ${o.publicId}.`};
-    await this.notifyAdmins(tx,{...event,resourceType:'Order',resourceId:o.id});
+   if(dto.status==='NEEDS_DETAILS'){
+    await this.notifyAdmins(tx,{
+     type:'ORDER_NEEDS_DETAILS',
+     title:'Order needs more information',
+     message:`Order ${o.publicId} is waiting for additional information before it can proceed.`,
+     resourceType:'Order',
+     resourceId:o.id
+    });
+   }else if(dto.status==='UNAVAILABLE'){
+    await this.notifyAdmins(tx,{
+     type:'ORDER_UNAVAILABLE',
+     title:'Pharmacy cannot fulfill an order',
+     message:`The pharmacy marked order ${o.publicId} as unavailable. Review the order and decide the next step.`,
+     resourceType:'Order',
+     resourceId:o.id
+    });
+   }else if(req.user.role==='DELIVERY'&&dto.status==='FAILED_DELIVERY'){
+    await this.notifyAdmins(tx,{
+     type:'DELIVERY_ORDER_FAILED',
+     title:'Delivery issue reported',
+     message:`Delivery partner reported an issue for order ${o.publicId}${dto.failureReason?`: ${dto.failureReason.replaceAll('_',' ').toLowerCase()}`:''}.`,
+     resourceType:'Order',
+     resourceId:o.id
+    });
    }
    return updated;
   });

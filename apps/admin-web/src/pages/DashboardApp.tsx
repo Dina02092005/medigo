@@ -418,7 +418,7 @@ function DashboardApp({ application }: { application: Role }) {
   const loadNotifications = useCallback(async () => {
     const requestSequence = ++notificationLoadSequenceRef.current;
     try {
-      const result = await request<{ data: AdminNotification[]; unreadCount: number }>('/admin/notifications?page=1&limit=50');
+      const result = await request<{ data: AdminNotification[]; unreadCount: number }>('/admin/notifications?page=1&limit=50&actionableOnly=true');
       if (requestSequence !== notificationLoadSequenceRef.current) return 0;
       setNotifications(result.data);
       setUnreadCount(result.unreadCount);
@@ -496,6 +496,12 @@ function DashboardApp({ application }: { application: Role }) {
       setNotificationsOpen(false);
       if (!notification.resourceId) return;
       switch (notification.resourceType) {
+        case 'RegistrationApplication':
+          setRegistrations(await request<Registration[]>('/admin/registrations'));
+          navigateToPage(notification.type === 'PHARMACY_REGISTRATION_SUBMITTED' ? 'Manage pharmacy access' : 'Manage delivery access', {
+            applicationId: notification.resourceId,
+          });
+          break;
         case 'Order':
           navigateToPage('Orders');
           await openOrder(notification.resourceId);
@@ -924,27 +930,56 @@ function PartnerAccessRequests({
 }) {
   const requests = registrations.filter((registration) => registration.role === role);
   const label = role === 'PHARMACY' ? 'pharmacy' : 'delivery partner';
+  const applicationId = new URLSearchParams(window.location.hash.split('?')[1] || '').get('applicationId');
+  const [query, setQuery] = useState('');
+  const normalizedQuery = query.trim().toLowerCase();
+  const visibleRequests = requests.filter((item) => [
+    item.name,
+    item.organizationName,
+    item.area,
+    item.phone,
+    item.email,
+    item.user?.email,
+    item.licenseRef,
+    item.city,
+    item.state,
+    item.postalCode,
+    item.identityDocumentRef,
+    item.panNumber,
+    item.drivingLicenseRef,
+  ].some((value) => value?.toLowerCase().includes(normalizedQuery)));
+  const verifiedCount = requests.filter((item) => item.documentsVerifiedAt).length;
 
   return <section className="panel partner-access-panel">
     <header className="partner-access-heading">
       <div><span className="eyebrow">PARTNER ONBOARDING</span><h2>{label === 'pharmacy' ? 'Pharmacy access requests' : 'Delivery partner access requests'}</h2><p className="muted">Review and decide who can join the MediGo {label} network.</p></div>
       <span className="partner-access-count">{requests.length} pending</span>
     </header>
-    {requests.length ? <div className="partner-access-list">{requests.map((item) => <article className="partner-access-row" key={item.id}>
+    {requests.length ? <>
+      <div className="partner-access-toolbar">
+        <label htmlFor="partner-access-search">Find an application</label>
+        <input id="partner-access-search" type="search" placeholder="Search name, email, phone, area or license" value={query} onChange={(event) => setQuery(event.target.value)} />
+        {role === 'DELIVERY' && <span>{verifiedCount} of {requests.length} documents verified</span>}
+      </div>
+      {visibleRequests.length ? <div className="partner-access-list">{visibleRequests.map((item) => {
+        const documentsUploaded = Boolean(item.hasIdentityDocumentUpload && item.hasPanDocumentUpload && item.hasDrivingLicenseUpload);
+        return <article className="partner-access-row" key={item.id}>
       <span className="partner-access-avatar" aria-hidden="true">{(item.organizationName || item.name).slice(0, 1).toUpperCase()}</span>
       <div className="partner-access-details">
         <strong>{item.organizationName || item.name}</strong>
         <span>{item.name}{item.area ? ` · ${item.area}` : ''}</span>
         <small>{item.user?.email || item.email || 'No email'}{item.phone ? ` · ${item.phone}` : ''}</small>
       </div>
-      {item.licenseRef && <span className="partner-access-license">License {item.licenseRef}</span>}
+      <span className={`partner-access-readiness ${role === 'DELIVERY' ? item.documentsVerifiedAt ? 'is-ready' : documentsUploaded ? 'is-review' : 'is-incomplete' : item.licenseRef ? 'is-ready' : 'is-review'}`}>
+        {role === 'DELIVERY' ? item.documentsVerifiedAt ? 'Documents verified' : documentsUploaded ? 'Ready for verification' : 'Documents incomplete' : item.licenseRef ? 'License provided' : 'License pending · optional'}
+      </span>
       <div className="partner-access-actions">
-        {role === 'DELIVERY' && !item.documentsVerifiedAt && <button className="quiet" disabled={!item.hasIdentityDocumentUpload || !item.hasPanDocumentUpload || !item.hasDrivingLicenseUpload} title={!item.hasIdentityDocumentUpload || !item.hasPanDocumentUpload || !item.hasDrivingLicenseUpload ? 'All three documents must be uploaded before verification.' : undefined} onClick={() => void onVerifyDocuments(item.id)}>Verify uploaded documents</button>}
+        {role === 'DELIVERY' && !item.documentsVerifiedAt && <button className="quiet" disabled={!documentsUploaded} title={!documentsUploaded ? 'All three documents must be uploaded before verification.' : undefined} onClick={() => void onVerifyDocuments(item.id)}>Verify documents</button>}
         <button className="primary" disabled={role === 'DELIVERY' && !item.documentsVerifiedAt} title={role === 'DELIVERY' && !item.documentsVerifiedAt ? 'Review and verify all three documents before approval.' : undefined} onClick={() => void onReview(item.id, 'approve')}>Approve</button>
         <button className="quiet" onClick={() => void onReview(item.id, 'reject')}>Decline</button>
       </div>
-      <details className="partner-access-review">
-        <summary>Review submitted information</summary>
+      <details className="partner-access-review" open={item.id === applicationId}>
+        <summary>Review application details <span>Submitted {new Date(item.createdAt).toLocaleDateString()}</span></summary>
         <div className="partner-access-review-grid">
           <div><span>Applicant / contact name</span><strong>{item.name}</strong></div>
           {role === 'PHARMACY' && <div><span>Pharmacy / organization</span><strong>{item.organizationName || 'Not provided'}</strong></div>}
@@ -962,9 +997,9 @@ function PartnerAccessRequests({
             <div><span>Identity document number</span><strong>{item.identityDocumentRef || 'Not provided'}</strong></div>
             <div><span>PAN number</span><strong>{item.panNumber || 'Not provided'}</strong></div>
             <div><span>Driving licence number</span><strong>{item.drivingLicenseRef || 'Not provided'}</strong></div>
-            <div><span>Identity document scan</span><strong>{item.hasIdentityDocumentUpload ? <button className="quiet" onClick={() => void onOpenDocument(item.id, 'identity')}>Open document</button> : 'Not uploaded'}</strong></div>
-            <div><span>PAN card scan</span><strong>{item.hasPanDocumentUpload ? <button className="quiet" onClick={() => void onOpenDocument(item.id, 'pan')}>Open document</button> : 'Not uploaded'}</strong></div>
-            <div><span>Driving licence scan</span><strong>{item.hasDrivingLicenseUpload ? <button className="quiet" onClick={() => void onOpenDocument(item.id, 'driving-license')}>Open document</button> : 'Not uploaded'}</strong></div>
+            <div className="partner-access-document"><span>Identity document scan</span><strong>{item.hasIdentityDocumentUpload ? <button className="quiet" onClick={() => void onOpenDocument(item.id, 'identity')}>Open document</button> : 'Not uploaded'}</strong></div>
+            <div className="partner-access-document"><span>PAN card scan</span><strong>{item.hasPanDocumentUpload ? <button className="quiet" onClick={() => void onOpenDocument(item.id, 'pan')}>Open document</button> : 'Not uploaded'}</strong></div>
+            <div className="partner-access-document"><span>Driving licence scan</span><strong>{item.hasDrivingLicenseUpload ? <button className="quiet" onClick={() => void onOpenDocument(item.id, 'driving-license')}>Open document</button> : 'Not uploaded'}</strong></div>
             <div><span>Document verification</span><strong>{item.documentsVerifiedAt ? `Verified ${new Date(item.documentsVerifiedAt).toLocaleString()}` : 'Awaiting admin review'}</strong></div>
             <div><span>Age 18 or older confirmed</span><strong>{item.ageConfirmed ? 'Yes' : 'No'}</strong></div>
           </>}
@@ -972,7 +1007,11 @@ function PartnerAccessRequests({
         </div>
         <p className="partner-access-review-note">Passwords and email verification codes are never displayed.</p>
       </details>
-    </article>)}</div> : <div className="partner-access-empty">
+    </article>;
+      })}</div> : <div className="partner-access-empty partner-access-no-results">
+      <strong>No matching applications</strong><p>Try another name, email, phone number, area or license.</p>
+    </div>}
+    </> : <div className="partner-access-empty">
       <span aria-hidden="true">✓</span><strong>No pending {label} requests</strong><p>New {label} applications will appear here for review.</p>
     </div>}
   </section>;
