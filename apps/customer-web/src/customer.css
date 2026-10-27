@@ -1039,18 +1039,23 @@ html, body, #root {
 
 @media (max-width: 960px) {
   .auth-viewport {
-    padding: 32px 20px;
+    width: 100%;
+    min-height: 100vh;
+    padding: 20px 18px;
+    align-items: flex-start;
   }
   .auth-stage {
     flex-direction: column;
     align-items: center;
-    gap: 32px;
+    justify-content: flex-start;
+    gap: 20px;
     min-height: auto;
   }
   .auth-left-content {
     max-width: 480px;
     text-align: center;
     align-items: center;
+    order: 1;
   }
   .auth-brand-badge-wrap {
     justify-content: center;
@@ -1065,20 +1070,62 @@ html, body, #root {
     justify-content: center;
   }
   .auth-center-artwork {
-    position: relative;
-    left: auto;
-    bottom: auto;
-    width: 100%;
-    max-width: 420px;
-    margin: 0 auto;
+    display: none;
   }
   .auth-card-wrap {
     justify-content: center;
     margin: 0 auto;
+    order: 2;
+    max-width: 460px;
   }
   .auth-card {
-    padding: 32px 28px 26px;
+    padding: 28px 28px 24px;
     border-radius: 24px;
+  }
+}
+
+@media (max-width: 700px) {
+  .auth-viewport {
+    padding: 18px 14px 28px;
+  }
+  .auth-stage {
+    gap: 12px;
+  }
+  .auth-brand-badge-wrap {
+    margin-bottom: 14px;
+  }
+  .auth-brand-logo-icon {
+    width: 46px;
+    height: 46px;
+  }
+  .auth-brand-name {
+    font-size: 24px;
+  }
+  .auth-hero-eyebrow {
+    margin-bottom: 7px;
+    font-size: 10px;
+  }
+  .auth-hero-heading {
+    font-size: clamp(30px, 7vw, 38px);
+    line-height: 1.08;
+    margin-bottom: 8px;
+  }
+  .auth-hero-description,
+  .auth-trust-badges-row {
+    display: none;
+  }
+  .auth-card {
+    padding: 24px 20px 20px;
+    border-radius: 20px;
+  }
+  .auth-card-subtitle {
+    margin-bottom: 16px;
+  }
+  .auth-divider {
+    margin: 14px 0;
+  }
+  .auth-card-footer {
+    margin-top: 14px;
   }
 }
 
