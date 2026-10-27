@@ -118,7 +118,7 @@ export class DeliveryDispatchService implements OnModuleInit, OnModuleDestroy {
       }
 
       return offered.map((partner) => ({ ...partner, orderId: order.id, publicId: order.publicId, area }));
-    });
+    }, { maxWait: 10_000, timeout: 30_000 });
 
     await Promise.all(notificationTargets.map(async (target) => {
       const deliveries = await this.pushNotifications.sendToPartner(
