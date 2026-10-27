@@ -2878,7 +2878,7 @@ html, body, #root {
   .medigo-sidebar {
     position: fixed !important;
     top: 0;
-    left: -270px;
+    left: 0;
     right: auto !important;
     width: min(310px, 84vw);
     min-width: 0;
@@ -2886,12 +2886,13 @@ html, body, #root {
     height: 100vh;
     height: 100dvh;
     z-index: 1001;
-    transition: left 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+    transform: translateX(-105%);
+    transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
     box-shadow: 0 0 30px rgba(0, 0, 0, 0.15);
     border-right: 1px solid var(--color-border);
   }
   .medigo-sidebar.drawer-open {
-    left: 0 !important;
+    transform: translateX(0);
     right: auto !important;
   }
   .sidebar-backdrop {
@@ -2958,7 +2959,7 @@ html, body, #root {
     padding: 0;
   }
   .medigo-content-body {
-    padding: 16px 16px 80px;
+    padding: 16px 16px calc(84px + env(safe-area-inset-bottom));
   }
   .category-grid-container {
     grid-template-columns: repeat(2, 1fr);
@@ -2966,20 +2967,105 @@ html, body, #root {
 }
 
 @media (max-width: 640px) {
-  .dashboard-hero-card {
-    padding: 18px 16px;
+  .medigo-app-layout,
+  .medigo-customer-portal {
+    width: 100%;
+    min-width: 0;
+    overflow: hidden;
   }
+
+  .medigo-topbar {
+    height: 58px;
+    min-height: 58px;
+    padding: 0 12px;
+    gap: 8px;
+  }
+
+  .topbar-left {
+    min-width: 0;
+    gap: 8px;
+  }
+
+  .topbar-right {
+    min-width: 0;
+    gap: 6px;
+  }
+
+  .topbar-address-chip {
+    min-width: 0;
+    max-width: 108px;
+    padding: 6px 9px;
+    gap: 5px;
+  }
+
+  .topbar-address-chip span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .topbar-icon-btn {
+    width: 34px;
+    height: 34px;
+    flex: 0 0 34px;
+  }
+
+  .topbar-user-pill {
+    max-width: 34px;
+    padding: 4px;
+    overflow: hidden;
+  }
+
+  .topbar-user-name {
+    display: none;
+  }
+
+  .medigo-content-body {
+    padding: 14px 12px calc(82px + env(safe-area-inset-bottom));
+  }
+
+  .dashboard-hero-card {
+    align-items: flex-start;
+    gap: 8px;
+    padding: 18px 16px;
+    border-radius: 18px;
+  }
+
+  .dashboard-hero-content {
+    min-width: 0;
+  }
+
+  .dashboard-hero-mascot {
+    padding: 16px 0 0;
+  }
+
+  .hero-mascot-img {
+    width: 88px;
+    height: 88px;
+  }
+
   .dashboard-hero-title {
     font-size: 20px;
+    line-height: 1.25;
   }
+
+  .dashboard-hero-desc {
+    font-size: 13px;
+    line-height: 1.55;
+  }
+
   .dashboard-hero-btn-row {
     flex-direction: column;
+    gap: 8px;
   }
+
   .hero-btn-light,
   .hero-btn-ghost {
     width: 100%;
     justify-content: center;
+    min-height: 46px;
   }
+
   .action-alert-card {
     flex-direction: column;
     align-items: flex-start;
@@ -2987,6 +3073,17 @@ html, body, #root {
   .btn-alert-action {
     width: 100%;
     justify-content: center;
+  }
+
+  .medigo-bottom-nav {
+    height: calc(64px + env(safe-area-inset-bottom));
+    padding: 0 6px env(safe-area-inset-bottom);
+  }
+
+  .bottom-nav-item {
+    min-width: 0;
+    padding: 6px 2px;
+    font-size: 10px;
   }
 }
 
