@@ -71,7 +71,7 @@ import { Notifications } from './Notifications';
 import { Help } from './Help';
 import { Profile } from './Profile';
 
-const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:3000/api';
+const apiUrl = import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 'http://localhost:3000/api' : '/api');
 const tokenKey = 'medigo_customer_token';
 
 // =========================================================================

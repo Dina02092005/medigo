@@ -130,7 +130,7 @@ type EarningsStatus = {
   message: string;
 };
 
-const apiUrl = '/api';
+const apiUrl = import.meta.env.VITE_API_URL || '/api';
 const deliveryBasePath = '/delivery/';
 const tabs: Tab[] = ['home', 'deliveries', 'history', 'earnings', 'support', 'notifications', 'profile'];
 type SidebarTab = 'home' | 'deliveries' | 'history' | 'earnings' | 'support' | 'profile';
