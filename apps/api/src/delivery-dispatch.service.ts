@@ -5,7 +5,13 @@ import { PushNotificationService } from './push-notification.service';
 
 const OFFER_TIMEOUT_MS = 30_000;
 const DISPATCH_INTERVAL_MS = 5_000;
-const OFFERABLE_ORDER_STATUSES: OrderStatus[] = ['APPROVED', 'PREPARING', 'READY'];
+const OFFERABLE_ORDER_STATUSES: OrderStatus[] = [
+  'READY_FOR_PICKUP',
+  'WAITING_FOR_DELIVERY_PARTNER',
+  'READY',
+  'PREPARING',
+  'APPROVED'
+];
 
 @Injectable()
 export class DeliveryDispatchService implements OnModuleInit, OnModuleDestroy {

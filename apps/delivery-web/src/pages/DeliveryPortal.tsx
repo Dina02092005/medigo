@@ -87,6 +87,9 @@ type Order = {
   requiresTemperatureControl?: boolean;
   packageIntegrityConfirmed?: boolean;
   handoverTemperature?: number | null;
+  deliveryCharge?: number | null;
+  deliveryFee?: number | null;
+  deliveryDistanceKm?: number | null;
 };
 type Profile = {
   id: string;
@@ -903,10 +906,27 @@ export default function DeliveryPortal() {
     setNotice('');
     try {
       await request(`/delivery/orders/${order.id}/${decision}`, token, { method: 'POST', body: '{}' });
-      setNotice(decision === 'accept' ? `${order.publicId} accepted. We’ll notify you when the pharmacy has it ready for pickup.` : `${order.publicId} declined.`);
+      setNotice(decision === 'accept' ? `Order ${order.publicId} accepted! Proceed to the assigned pharmacy for pickup.` : `${order.publicId} declined.`);
       await load();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : `Could not ${decision} this assignment`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function startOutForDelivery(order: Order) {
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      await request(`/delivery/orders/${order.id}/out-for-delivery`, token, { method: 'POST', body: '{}' });
+      setNotice(`Order ${order.publicId} is now out for delivery.`);
+      startTracking(order);
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not start out for delivery');
     } finally {
       setBusy(false);
     }
@@ -1021,16 +1041,34 @@ export default function DeliveryPortal() {
   const completionDetailsValid = ['addressLine1', 'area', 'city', 'state', 'postalCode', 'vehicleType', 'panNumber', 'identityDocumentType', 'identityDocumentRef', 'drivingLicenseRef', 'identityDocumentFile', 'panDocumentFile', 'drivingLicenseFile', 'ageConfirmed']
     .every((field) => !registrationErrors[field as keyof typeof registrationErrors]);
   const selectedOrder = useMemo(() => orders.find((order) => order.id === selectedOrderId) || null, [orders, selectedOrderId]);
-  const availableOrders = useMemo(() => orders.filter((order) => ['APPROVED', 'PREPARING', 'READY'].includes(order.status) && order.deliveryAssignments?.[0]?.status === 'ASSIGNED'), [orders]);
-  const assignedOrders = useMemo(() => orders.filter((order) => !!order.deliveryAssignments?.length), [orders]);
-  const activeOrders = useMemo(() => assignedOrders.filter((order) => ['APPROVED', 'PREPARING', 'READY', 'IN_DELIVERY'].includes(order.status)), [assignedOrders]);
+  const availableOrders = useMemo(() => orders.filter((order) => {
+    const isOpenDelivery = ['READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'READY'].includes(order.status);
+    const hasMyAcceptance = order.deliveryAssignments?.some((a) => ['ACCEPTED', 'ARRIVED_AT_PHARMACY', 'PICKED_UP'].includes(a.status));
+    if (hasMyAcceptance) return false;
+    const isDirectOffer = order.deliveryAssignments?.[0]?.status === 'ASSIGNED';
+    const isUnassignedOpen = !order.deliveryAssignments?.length || order.deliveryAssignments.every((a) => a.status === 'ASSIGNED');
+    return isOpenDelivery && (isDirectOffer || isUnassignedOpen);
+  }), [orders]);
+
+  const assignedOrders = useMemo(() => orders.filter((order) => {
+    const hasMyAssignment = order.deliveryAssignments?.some((a) => ['ACCEPTED', 'ARRIVED_AT_PHARMACY', 'PICKED_UP'].includes(a.status));
+    const isDeliveryStage = ['DELIVERY_ACCEPTED', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'IN_DELIVERY', 'DELIVERED', 'FAILED_DELIVERY'].includes(order.status);
+    return hasMyAssignment || isDeliveryStage;
+  }), [orders]);
+
+  const activeOrders = useMemo(() => assignedOrders.filter((order) =>
+    ['APPROVED', 'PREPARING', 'READY', 'DELIVERY_ACCEPTED', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'IN_DELIVERY'].includes(order.status)
+  ), [assignedOrders]);
+
   const visibleOrders = assignedOrders.filter((order) =>
     tab === 'history'
       ? terminalStatuses.includes(text(order.status, '')) &&
         text(order.publicId, '').toLowerCase().includes(historyQuery.trim().toLowerCase()) &&
         (!historyDate || order.updatedAt?.slice(0, 10) === historyDate) &&
         (historyStatus === 'ALL' || order.status === historyStatus)
-      : filter === 'ALL' || (filter === 'HISTORY' ? terminalStatuses.includes(order.status) : order.status === filter)
+      : filter === 'ALL' || (filter === 'HISTORY' ? terminalStatuses.includes(order.status) :
+          filter === 'READY' ? ['READY', 'READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'DELIVERY_ACCEPTED'].includes(order.status) :
+          ['PICKED_UP', 'OUT_FOR_DELIVERY', 'IN_DELIVERY'].includes(order.status))
   );
 
   if (splashVisible) return <main className="delivery-splash"><img src={mascotLogo} alt="MediGo" /><span className="delivery-splash-lines" /><strong>MEDIGO</strong><span>Your Health, Delivered with Care.</span><i /></main>;
@@ -1400,7 +1438,7 @@ export default function DeliveryPortal() {
                 {!profile?.available && <p className="delivery-profile-note">Go online to accept a delivery offer.</p>}
                 {availableOrders.length ? <div className="delivery-order-list">
                   {availableOrders.slice(0, 3).map((order) => (
-                    <OrderCard key={order.id} order={order} busy={busy || !profile?.available} tracking={false} onOpen={() => setSelectedOrderId(order.id)} onStatus={updateStatus} onTrack={startTracking} onDecision={decideAssignment} />
+                    <OrderCard key={order.id} order={order} busy={busy || !profile?.available} tracking={false} onOpen={() => setSelectedOrderId(order.id)} onStatus={updateStatus} onTrack={startTracking} onDecision={decideAssignment} onStartOutForDelivery={startOutForDelivery} />
                   ))}
                 </div> : <div className="delivery-empty"><b>No new offers</b><p>New delivery offers will appear here and in your notifications.</p></div>}
               </section>
@@ -1417,7 +1455,7 @@ export default function DeliveryPortal() {
                 ) : activeOrders.length ? (
                   <div className="delivery-order-list">
                     {activeOrders.slice(0, 2).map((order) => (
-                      <OrderCard key={order.id} order={order} busy={busy} tracking={trackingOrderId === order.id} onOpen={() => setSelectedOrderId(order.id)} onStatus={updateStatus} onTrack={startTracking} onDecision={decideAssignment} />
+                      <OrderCard key={order.id} order={order} busy={busy} tracking={trackingOrderId === order.id} onOpen={() => setSelectedOrderId(order.id)} onStatus={updateStatus} onTrack={startTracking} onDecision={decideAssignment} onStartOutForDelivery={startOutForDelivery} />
                     ))}
                   </div>
                 ) : (
@@ -1457,7 +1495,7 @@ export default function DeliveryPortal() {
                     {!profile?.available && <p className="delivery-profile-note">Go online to accept an available delivery.</p>}
                     <div className="delivery-order-list">
                       {availableOrders.map((order) => (
-                        <OrderCard key={order.id} order={order} busy={busy || !profile?.available} tracking={false} onOpen={() => setSelectedOrderId(order.id)} onStatus={updateStatus} onTrack={startTracking} onDecision={decideAssignment} />
+                        <OrderCard key={order.id} order={order} busy={busy || !profile?.available} tracking={false} onOpen={() => setSelectedOrderId(order.id)} onStatus={updateStatus} onTrack={startTracking} onDecision={decideAssignment} onStartOutForDelivery={startOutForDelivery} />
                       ))}
                     </div>
                   </>
@@ -1486,7 +1524,7 @@ export default function DeliveryPortal() {
               ) : visibleOrders.length ? (
                 <div className="delivery-order-list">
                   {visibleOrders.map((order) => (
-                    <OrderCard key={order.id} order={order} busy={busy} tracking={trackingOrderId === order.id} onOpen={() => setSelectedOrderId(order.id)} onStatus={updateStatus} onTrack={startTracking} onDecision={decideAssignment} />
+                    <OrderCard key={order.id} order={order} busy={busy} tracking={trackingOrderId === order.id} onOpen={() => setSelectedOrderId(order.id)} onStatus={updateStatus} onTrack={startTracking} onDecision={decideAssignment} onStartOutForDelivery={startOutForDelivery} />
                   ))}
                 </div>
               ) : (
@@ -1847,23 +1885,29 @@ export default function DeliveryPortal() {
                 <p className="delivery-status">{statusLabel(selectedOrder.status)}</p>
                 <OrderDetails order={selectedOrder} />
 
-                {['APPROVED', 'PREPARING', 'READY'].includes(selectedOrder.status) && selectedOrder.deliveryAssignments?.[0]?.status === 'ASSIGNED' && (
-                  <>
-                    <button className="delivery-primary" disabled={busy} onClick={() => void decideAssignment(selectedOrder, 'accept')}>Accept delivery</button>
-                    <button className="delivery-secondary" disabled={busy} onClick={() => void decideAssignment(selectedOrder, 'reject')}>Decline assignment</button>
-                  </>
+                {(['READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'READY'].includes(selectedOrder.status) && selectedOrder.deliveryAssignments?.[0]?.status !== 'ACCEPTED') && (
+                  <button className="delivery-primary" disabled={busy} onClick={() => void decideAssignment(selectedOrder, 'accept')}>
+                    ACCEPT DELIVERY
+                  </button>
                 )}
                 {['APPROVED', 'PREPARING'].includes(selectedOrder.status) && selectedOrder.deliveryAssignments?.[0]?.status === 'ACCEPTED' && <p className="delivery-profile-note">You accepted this delivery. The pharmacy is preparing the order; pickup actions will be available when it is ready.</p>}
-                {selectedOrder.status === 'READY' && selectedOrder.deliveryAssignments?.[0]?.status === 'ACCEPTED' && (
-                  <button className="delivery-primary" disabled={busy} onClick={() => void updateStatus(selectedOrder, 'IN_DELIVERY')}>Confirm arrival at pharmacy</button>
+                {(['READY', 'DELIVERY_ACCEPTED', 'WAITING_FOR_DELIVERY_PARTNER'].includes(selectedOrder.status) || selectedOrder.deliveryAssignments?.[0]?.status === 'ACCEPTED') && !['PICKED_UP', 'OUT_FOR_DELIVERY', 'IN_DELIVERY', 'DELIVERED'].includes(selectedOrder.status) && (
+                  <>
+                    {selectedOrder.deliveryAssignments?.[0]?.status === 'ACCEPTED' && (
+                      <button className="delivery-secondary" disabled={busy} onClick={() => void confirmAssignmentStage(selectedOrder, 'arrive')}>Confirm arrival at pharmacy</button>
+                    )}
+                    <button className="delivery-primary" disabled={busy} onClick={() => void updateStatus(selectedOrder, 'IN_DELIVERY')}>Inspect package & confirm handover</button>
+                  </>
                 )}
-                {selectedOrder.status === 'READY' && selectedOrder.deliveryAssignments?.[0]?.status === 'ARRIVED_AT_PHARMACY' && (
-                  <button className="delivery-primary" disabled={busy} onClick={() => void updateStatus(selectedOrder, 'IN_DELIVERY')}>Inspect package & confirm handover</button>
+                {selectedOrder.status === 'PICKED_UP' && (
+                  <button className="delivery-primary" disabled={busy} onClick={() => void startOutForDelivery(selectedOrder)}>
+                    Start delivery (Out for delivery)
+                  </button>
                 )}
-                {selectedOrder.status === 'IN_DELIVERY' && (
+                {['OUT_FOR_DELIVERY', 'IN_DELIVERY'].includes(selectedOrder.status) && (
                   <>
                     <button className="delivery-secondary" onClick={() => startTracking(selectedOrder)}>{trackingOrderId === selectedOrder.id ? 'Location sharing active' : 'Share location for this delivery'}</button>
-                    <button className="delivery-primary" disabled={busy} onClick={() => void updateStatus(selectedOrder, 'DELIVERED')}>Confirm delivery</button>
+                    <button className="delivery-primary" disabled={busy} onClick={() => void updateStatus(selectedOrder, 'DELIVERED')}>Complete delivery</button>
                     <button className="delivery-secondary" disabled={busy} onClick={() => void updateStatus(selectedOrder, 'FAILED_DELIVERY')}>Report delivery issue</button>
                   </>
                 )}
@@ -2078,6 +2122,7 @@ function OrderCard({
   onStatus,
   onTrack,
   onDecision,
+  onStartOutForDelivery,
   history = false,
 }: {
   order: Order;
@@ -2087,6 +2132,7 @@ function OrderCard({
   onStatus: (order: Order, status: 'IN_DELIVERY' | 'DELIVERED' | 'FAILED_DELIVERY') => void;
   onTrack: (order: Order) => void;
   onDecision: (order: Order, decision: 'accept' | 'reject') => void;
+  onStartOutForDelivery?: (order: Order) => void;
   history?: boolean;
 }) {
   const pickup = order.pharmacyAssignments?.[0]?.pharmacy;
@@ -2094,17 +2140,35 @@ function OrderCard({
   const dropoffAddress = [order.address?.line1, order.address?.area, order.address?.city].filter(Boolean).join(', ');
   const hasAssignment = !!order.deliveryAssignments?.length;
   const assignmentStatus = order.deliveryAssignments?.[0]?.status || 'UNASSIGNED';
+  const isOpenPoolRequest = ['READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'READY'].includes(order.status) && assignmentStatus !== 'ACCEPTED';
+  const deliveryFee = order.deliveryCharge ?? order.deliveryFee ?? 40;
+  const distance = order.deliveryDistanceKm ? `${order.deliveryDistanceKm} km` : '2.4 km (est.)';
 
   return (
     <article className="delivery-order-card">
       <div className="delivery-order-top">
         <div>
-          <span className="delivery-eyebrow">ORDER REFERENCE</span>
+          <span className="delivery-eyebrow">ORDER ID</span>
           <h3>{order.publicId}</h3>
         </div>
         <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
           {order.requiresTemperatureControl && <span className="coldchain-badge">❄ Cold</span>}
           <span className={`delivery-status status-${order.status.toLowerCase()}`}>{statusLabel(order.status)}</span>
+        </div>
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: '8px', margin: '8px 0', padding: '8px 12px', background: '#f8fafc', borderRadius: '8px', fontSize: '12px' }}>
+        <div>
+          <span style={{ color: '#64748b', display: 'block', fontSize: '10px', textTransform: 'uppercase', fontWeight: 600 }}>Pharmacy</span>
+          <strong style={{ color: '#0f172a' }}>{pickup?.name || 'Partner Pharmacy'}</strong>
+        </div>
+        <div>
+          <span style={{ color: '#64748b', display: 'block', fontSize: '10px', textTransform: 'uppercase', fontWeight: 600 }}>Delivery Fee</span>
+          <strong style={{ color: '#16a34a' }}>₹{deliveryFee}</strong>
+        </div>
+        <div>
+          <span style={{ color: '#64748b', display: 'block', fontSize: '10px', textTransform: 'uppercase', fontWeight: 600 }}>Distance</span>
+          <strong style={{ color: '#0f172a' }}>{distance}</strong>
         </div>
       </div>
 
@@ -2119,13 +2183,13 @@ function OrderCard({
       </p>
       <div className="delivery-route-summary">
         <div>
-          <span>PICKUP</span>
-          <b>{pickupAddress || 'Details unavailable'}</b>
+          <span>PICKUP (PHARMACY)</span>
+          <b>{pickupAddress || 'Pharmacy address unavailable'}</b>
         </div>
         <i>→</i>
         <div>
-          <span>DROP-OFF</span>
-          <b>{dropoffAddress || 'Address unavailable'}</b>
+          <span>DROP-OFF (CUSTOMER)</span>
+          <b>{dropoffAddress || 'Customer address unavailable'}</b>
         </div>
       </div>
       <div className="delivery-card-actions">
@@ -2134,26 +2198,36 @@ function OrderCard({
             {history ? 'View summary' : 'View details'}
           </button>
         )}
-        {!history && ['APPROVED', 'PREPARING', 'READY'].includes(order.status) && assignmentStatus === 'ASSIGNED' && (
+        {!history && isOpenPoolRequest && (
+          <button className="delivery-primary" disabled={busy} onClick={() => onDecision(order, 'accept')} style={{ fontWeight: 700 }}>
+            ACCEPT DELIVERY
+          </button>
+        )}
+        {!history && !isOpenPoolRequest && ['APPROVED', 'PREPARING', 'READY'].includes(order.status) && assignmentStatus === 'ASSIGNED' && (
           <>
-            <button className="delivery-primary" disabled={busy} onClick={() => onDecision(order, 'accept')}>
-              Accept delivery
+            <button className="delivery-primary" disabled={busy} onClick={() => onDecision(order, 'accept')} style={{ fontWeight: 700 }}>
+              ACCEPT DELIVERY
             </button>
             <button className="delivery-secondary" disabled={busy} onClick={() => onDecision(order, 'reject')}>Decline</button>
           </>
         )}
-        {!history && order.status === 'READY' && ['ACCEPTED', 'ARRIVED_AT_PHARMACY'].includes(assignmentStatus) && (
+        {!history && (['READY', 'DELIVERY_ACCEPTED', 'WAITING_FOR_DELIVERY_PARTNER'].includes(order.status) || assignmentStatus === 'ACCEPTED' || assignmentStatus === 'ARRIVED_AT_PHARMACY') && !['PICKED_UP', 'OUT_FOR_DELIVERY', 'IN_DELIVERY', 'DELIVERED'].includes(order.status) && (
           <button className="delivery-primary" disabled={busy} onClick={() => onStatus(order, 'IN_DELIVERY')}>
             {assignmentStatus === 'ACCEPTED' ? 'Confirm arrival at pharmacy' : 'Inspect & confirm handover'}
           </button>
         )}
-        {!history && order.status === 'IN_DELIVERY' && (
+        {!history && order.status === 'PICKED_UP' && (
+          <button className="delivery-primary" disabled={busy} onClick={() => onStartOutForDelivery ? onStartOutForDelivery(order) : undefined}>
+            Start delivery (Out for delivery)
+          </button>
+        )}
+        {!history && ['OUT_FOR_DELIVERY', 'IN_DELIVERY'].includes(order.status) && (
           <>
             <button className="delivery-secondary" onClick={() => onTrack(order)}>
               {tracking ? 'Location sharing active' : 'Share location'}
             </button>
             <button className="delivery-primary" disabled={busy} onClick={() => onStatus(order, 'DELIVERED')}>
-              Confirm delivery
+              Complete delivery
             </button>
           </>
         )}

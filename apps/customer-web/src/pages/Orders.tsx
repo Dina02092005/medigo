@@ -52,7 +52,7 @@ export const Orders: React.FC<OrdersProps> = ({
   const effectiveTrackingOrder =
     (selectedOrderId ? orders.find((o) => o.publicId === selectedOrderId || o.id === selectedOrderId) : null) ||
     activeTrackingOrder ||
-    orders.find((o) => ['IN_DELIVERY', 'READY', 'PREPARING', 'CONFIRMED'].includes(o.status)) ||
+    orders.find((o) => ['IN_DELIVERY', 'OUT_FOR_DELIVERY', 'PICKED_UP', 'DELIVERY_ACCEPTED', 'WAITING_FOR_DELIVERY_PARTNER', 'READY_FOR_PICKUP', 'READY', 'PREPARING', 'PAYMENT_SUCCESSFUL', 'CONFIRMED'].includes(o.status)) ||
     orders[0] ||
     null;
 
@@ -103,9 +103,9 @@ export const Orders: React.FC<OrdersProps> = ({
 
   const filteredOrders = useMemo(() => {
     return orders.filter((o) => {
-      if (orderHistoryFilter === 'ACTIVE') return ['CONFIRMED', 'PREPARING', 'READY', 'IN_DELIVERY'].includes(o.status);
+      if (orderHistoryFilter === 'ACTIVE') return ['CONFIRMED', 'PAYMENT_SUCCESSFUL', 'PREPARING', 'READY_FOR_PICKUP', 'READY', 'WAITING_FOR_DELIVERY_PARTNER', 'DELIVERY_ACCEPTED', 'PICKED_UP', 'IN_DELIVERY', 'OUT_FOR_DELIVERY'].includes(o.status);
       if (orderHistoryFilter === 'DELIVERED') return o.status === 'DELIVERED';
-      if (orderHistoryFilter === 'CANCELLED') return o.status === 'CANCELLED';
+      if (orderHistoryFilter === 'CANCELLED') return o.status === 'CANCELLED' || o.status === 'CUSTOMER_REJECTED';
       return true;
     });
   }, [orders, orderHistoryFilter]);
@@ -125,8 +125,8 @@ export const Orders: React.FC<OrdersProps> = ({
     // 4 high-level phases matching Swiggy/Blinkit
     const getPhaseWeights = (status: string) => {
       if (status === 'DELIVERED') return 4;
-      if (['IN_DELIVERY', 'PICKED_UP'].includes(status)) return 3;
-      if (['PREPARING', 'READY', 'ASSIGNED'].includes(status)) return 2;
+      if (['IN_DELIVERY', 'OUT_FOR_DELIVERY', 'PICKED_UP'].includes(status)) return 3;
+      if (['PREPARING', 'READY', 'READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'DELIVERY_ACCEPTED', 'ASSIGNED'].includes(status)) return 2;
       return 1;
     };
     const currentPhase = getPhaseWeights(effectiveTrackingOrder.status);
@@ -201,7 +201,7 @@ export const Orders: React.FC<OrdersProps> = ({
         )}
 
         {/* Dynamic Delivery Handoff Code Section (from remote origin/main) */}
-        {effectiveTrackingOrder.status === 'IN_DELIVERY' && (
+        {['IN_DELIVERY', 'OUT_FOR_DELIVERY', 'PICKED_UP', 'DELIVERY_ACCEPTED'].includes(effectiveTrackingOrder.status) && (
           <section style={{ background: '#fff', border: '1px solid var(--color-border)', borderRadius: 14, padding: 20, marginBottom: 20 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
               <div>
@@ -716,12 +716,14 @@ export const Orders: React.FC<OrdersProps> = ({
                 const currentWeight =
                   effectiveTrackingOrder.status === 'DELIVERED'
                     ? 7
-                    : effectiveTrackingOrder.status === 'IN_DELIVERY'
+                    : ['IN_DELIVERY', 'OUT_FOR_DELIVERY'].includes(effectiveTrackingOrder.status)
                     ? 6
-                    : effectiveTrackingOrder.status === 'PREPARING'
-                    ? 2
-                    : effectiveTrackingOrder.status === 'READY'
+                    : ['DELIVERY_ACCEPTED', 'PICKED_UP'].includes(effectiveTrackingOrder.status)
+                    ? 5
+                    : ['READY', 'READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER'].includes(effectiveTrackingOrder.status)
                     ? (effectiveTrackingOrder.deliveryAssignments?.length ? 4 : 3)
+                    : ['PREPARING', 'PAYMENT_SUCCESSFUL'].includes(effectiveTrackingOrder.status)
+                    ? 2
                     : 1;
                 const thisWeight = stepWeights[step.key] || 1;
                 const isDone = currentWeight >= thisWeight;
@@ -934,11 +936,11 @@ export const Orders: React.FC<OrdersProps> = ({
                   </div>
                 </div>
 
-                {ord.estimates?.[0] && (
+                {(ord.finalTotal || ord.customerPayable || ord.estimates?.[0]) && (
                   <div style={{ textAlign: 'right' }}>
                     <span style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>Final Amount</span>
                     <div style={{ fontSize: 20, fontWeight: 600, color: 'var(--color-primary)' }}>
-                      ₹{ord.estimates[0].total}
+                      ₹{Number(ord.finalTotal || ord.customerPayable || (ord.estimates?.[0] as any)?.customerTotal || ord.estimates?.[0]?.total || 0).toFixed(2)}
                     </div>
                   </div>
                 )}
@@ -955,28 +957,25 @@ export const Orders: React.FC<OrdersProps> = ({
               </div>
 
               {/* Actions */}
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
-                {['IN_DELIVERY', 'READY', 'PREPARING'].includes(ord.status) ? (
-                  <button
-                    type="button"
-                    className="btn-primary"
-                    style={{ padding: '8px 18px', width: 'auto', display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                    onClick={() => onTrackOrder(ord)}
-                  >
-                    <Truck size={14} />
-                    <span>Live Tracking</span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    className="btn-outline"
-                    style={{ padding: '8px 16px', fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                    onClick={() => onViewReceipt(ord)}
-                  >
-                    <Receipt size={14} />
-                    <span>View Receipt</span>
-                  </button>
-                )}
+              <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="btn-primary"
+                  style={{ padding: '8px 18px', width: 'auto', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                  onClick={() => onTrackOrder(ord)}
+                >
+                  <Truck size={14} />
+                  <span>{ord.status === 'DELIVERED' ? 'Delivery Details' : 'Track Order & Follow-ups'}</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn-outline"
+                  style={{ padding: '8px 16px', fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                  onClick={() => onViewReceipt(ord)}
+                >
+                  <Receipt size={14} />
+                  <span>View Receipt</span>
+                </button>
                 <button
                   type="button"
                   className="btn-outline"

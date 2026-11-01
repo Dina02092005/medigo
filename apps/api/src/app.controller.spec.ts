@@ -814,7 +814,7 @@ describe('delivery partner profile and availability',()=>{
   expect(where.AND).toEqual(expect.arrayContaining([
    {OR:[
     {deliveryAssignments:{some:{partnerId:'partner-1',active:true}}},
-    {status:'READY',deliveryAssignments:{none:{active:true}},address:{is:{area:{equals:'Adyar',mode:'insensitive'}}}}
+    {status:{in:['READY','READY_FOR_PICKUP','WAITING_FOR_DELIVERY_PARTNER']},deliveryAssignments:{none:{active:true,status:'ACCEPTED'}}}
    ]},
    {OR:[
     {publicId:{contains:'MG-001',mode:'insensitive'}},
@@ -941,7 +941,7 @@ describe('special handling safeguards and handover', () => {
     const controller = new AppController(db, {} as any, {} as any, {} as any, {} as any, {} as any);
     await expect(controller.confirmPharmacyHandover('order-1', { packageIntegrityConfirmed: true, temperature: 4.5 }, { user: { sub: 'u-1', deliveryPartnerId: 'partner-1' } })).resolves.toEqual({ id: 'order-1', status: 'IN_DELIVERY' });
     expect(tx.deliveryAssignment.updateMany).toHaveBeenCalledWith({
-      where: { orderId: 'order-1', partnerId: 'partner-1', active: true, status: 'ARRIVED_AT_PHARMACY' },
+      where: { orderId: 'order-1', partnerId: 'partner-1', active: true, status: { in: ['ARRIVED_AT_PHARMACY', 'ACCEPTED'] } },
       data: { status: 'PICKED_UP', packageIntegrityConfirmed: true, handoverTemperature: expect.any(Object) }
     });
   });
@@ -1265,4 +1265,321 @@ describe('prescription upload and validation workflow', () => {
       )
     ).rejects.toThrow('This prescription requires verification and cannot proceed to payment');
   });
+
+  describe('Enforced Medicine Delivery Workflow: Customer -> Admin -> Pharmacy -> Admin -> Customer', () => {
+    it('initializes prescription request with assignedPharmacyId=null, status=PRESCRIPTION_SUBMITTED, and notifies only admins', async () => {
+      let createdOrderPayload: any;
+      const notificationsCreated: any[] = [];
+      const tx: any = {
+        order: {
+          create: jest.fn().mockImplementation((args: any) => {
+            createdOrderPayload = args.data;
+            return {
+              id: 'order-rx-1',
+              publicId: 'REQ-2026-001',
+              status: args.data.status,
+              assignedPharmacyId: args.data.assignedPharmacyId,
+              preferredPharmacy: args.data.preferredPharmacy,
+              customerId: 'cust-1',
+              addressId: 'addr-1',
+            };
+          }),
+        },
+        customer: {
+          findUnique: jest.fn().mockResolvedValue(null),
+          update: jest.fn().mockResolvedValue({ id: 'cust-1', phone: '+919876543210' }),
+          findUniqueOrThrow: jest.fn().mockResolvedValue({ id: 'cust-1', phone: '+919876543210' }),
+        },
+        address: {
+          create: jest.fn().mockResolvedValue({ id: 'addr-1' }),
+          findFirst: jest.fn().mockResolvedValue(null),
+        },
+        auditLog: { create: jest.fn().mockResolvedValue({}) },
+        customerNotification: { create: jest.fn().mockResolvedValue({}) },
+        file: { create: jest.fn().mockResolvedValue({ id: 'file-1' }) },
+        orderStatusHistory: { create: jest.fn().mockResolvedValue({}) },
+        user: { findMany: jest.fn().mockResolvedValue([{ id: 'admin-1' }]) },
+        adminNotification: {
+          createMany: jest.fn().mockImplementation((args: any) => {
+            notificationsCreated.push(...args.data);
+            return { count: args.data.length };
+          }),
+        },
+        pharmacyNotification: { create: jest.fn() },
+      };
+      const db: any = {
+        $transaction: jest.fn((cb: any) => cb(tx)),
+      };
+      const storage: any = {
+        write: jest.fn().mockResolvedValue('key-1'),
+        remove: jest.fn().mockResolvedValue(undefined),
+        save: jest.fn().mockResolvedValue({ filename: 'rx.pdf', mimeType: 'application/pdf', size: 36 }),
+      };
+      const controller = new AppController(db, {} as any, {} as any, storage, {} as any, {} as any);
+
+      const mockFile: any = {
+        originalname: 'doctor-prescription.pdf',
+        buffer: Buffer.from('%PDF-1.4 prescription document %%EOF'),
+        mimetype: 'application/pdf',
+        size: 36,
+      };
+
+      const res = await controller.createCustomerOrder(
+        {
+          phone: '+919876543210',
+          line1: '12, North Beach Rd',
+          area: 'Adyar',
+          city: 'Chennai',
+          preferredPharmacy: 'Apollo Care',
+          pharmacyId: 'apollo-pharmacy-attempted-bypass',
+          prescriptionIssueDate: '2026-10-15',
+        } as any,
+        mockFile,
+        { user: { role: 'CUSTOMER', sub: 'u-1', customerId: 'cust-1' } }
+      );
+
+      // Verify unassigned routing
+      expect(createdOrderPayload.assignedPharmacyId).toBeNull();
+      expect(createdOrderPayload.status).toBe('PRESCRIPTION_SUBMITTED');
+      expect(createdOrderPayload.preferredPharmacy).toBe('Apollo Care');
+      expect(res.status).toBe('PRESCRIPTION_SUBMITTED');
+
+      // Verify only admin was notified
+      expect(tx.adminNotification.createMany).toHaveBeenCalled();
+      expect(tx.pharmacyNotification.create).not.toHaveBeenCalled();
+    });
+
+    it('requires admin role to assign pharmacy partner and notifies selected pharmacy', async () => {
+      const order = {
+        id: 'order-rx-1',
+        publicId: 'REQ-2026-001',
+        status: 'PRESCRIPTION_SUBMITTED',
+        assignedPharmacyId: null,
+      };
+      const tx: any = {
+        order: {
+          findUnique: jest.fn().mockResolvedValue(order),
+          update: jest.fn().mockImplementation((args: any) => ({ ...order, ...args.data })),
+          updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+          findUniqueOrThrow: jest.fn().mockResolvedValue({ ...order, status: 'PHARMACY_ASSIGNED', assignedPharmacyId: 'pharm-1' }),
+        },
+        pharmacy: {
+          findUnique: jest.fn().mockResolvedValue({ id: 'pharm-1', name: 'MedPlus Adyar', active: true }),
+        },
+        pharmacyAssignment: {
+          updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+          create: jest.fn().mockResolvedValue({ id: 'pa-1' }),
+        },
+        orderStatusHistory: { create: jest.fn().mockResolvedValue({}) },
+        auditLog: { create: jest.fn().mockResolvedValue({}) },
+        user: { findMany: jest.fn().mockResolvedValue([{ id: 'admin-1' }]) },
+        adminNotification: { create: jest.fn().mockResolvedValue({}), createMany: jest.fn().mockResolvedValue({ count: 1 }) },
+        pharmacyNotification: { create: jest.fn().mockResolvedValue({}) },
+      };
+      const db: any = {
+        order: { findUnique: jest.fn().mockResolvedValue(order) },
+        pharmacy: {
+          findFirst: jest.fn().mockResolvedValue({ id: 'pharm-1', name: 'MedPlus Adyar', active: true }),
+        },
+        $transaction: jest.fn((cb: any) => cb(tx)),
+      };
+      const controller = new AppController(db, {} as any, {} as any, {} as any, {} as any, {} as any);
+
+      // Non-admin attempt must be rejected
+      await expect(
+        controller.assignPharmacy(
+          'order-rx-1',
+          { pharmacyId: 'pharm-1' },
+          { user: { role: 'PHARMACY', sub: 'u-pharm', pharmacyId: 'pharm-1' } }
+        )
+      ).rejects.toThrow();
+
+      // Admin assignment succeeds
+      const result = await controller.assignPharmacy(
+        'order-rx-1',
+        { pharmacyId: 'pharm-1' },
+        { user: { role: 'ADMIN', sub: 'u-admin' } }
+      );
+
+      expect(tx.pharmacyAssignment.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ orderId: 'order-rx-1', pharmacyId: 'pharm-1' }),
+        })
+      );
+      expect(tx.pharmacyNotification.create).toHaveBeenCalled();
+      expect(result.assignedPharmacyId).toBe('pharm-1');
+    });
+
+    it('calculates pharmacy quotation subtotal on backend and notifies admin without sending to customer', async () => {
+      const order = {
+        id: 'order-rx-1',
+        publicId: 'REQ-2026-001',
+        status: 'PHARMACY_ASSIGNED',
+        assignedPharmacyId: 'pharm-1',
+        pharmacyAssignments: [{ pharmacyId: 'pharm-1', active: true }],
+      };
+      let updatedStatus: string | undefined;
+      const tx: any = {
+        order: {
+          findUnique: jest.fn().mockResolvedValue(order),
+          update: jest.fn().mockImplementation((args: any) => {
+            updatedStatus = args.data.status;
+            return { ...order, ...args.data };
+          }),
+          updateMany: jest.fn().mockImplementation((args: any) => {
+            if (args.data.status) updatedStatus = args.data.status;
+            return { count: 1 };
+          }),
+          findUniqueOrThrow: jest.fn().mockImplementation(() => ({
+            ...order,
+            status: updatedStatus || 'QUOTATION_RECEIVED',
+            partnerPrice: 350,
+          })),
+        },
+        estimate: {
+          count: jest.fn().mockResolvedValue(0),
+          updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+          create: jest.fn().mockImplementation((args: any) => ({ id: 'est-1', ...args.data })),
+        },
+        estimateItem: { createMany: jest.fn().mockResolvedValue({ count: 3 }) },
+        orderItem: {
+          deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+          createMany: jest.fn().mockResolvedValue({ count: 3 }),
+        },
+        orderStatusHistory: { create: jest.fn().mockResolvedValue({}) },
+        auditLog: { create: jest.fn().mockResolvedValue({}) },
+        user: { findMany: jest.fn().mockResolvedValue([{ id: 'admin-1' }]) },
+        adminNotification: { create: jest.fn().mockResolvedValue({}), createMany: jest.fn().mockResolvedValue({ count: 1 }) },
+        customerNotification: { create: jest.fn() },
+      };
+      const db: any = {
+        order: { findUnique: jest.fn().mockResolvedValue(order) },
+        $transaction: jest.fn((cb: any) => cb(tx)),
+      };
+      const controller = new AppController(db, {} as any, {} as any, {} as any, {} as any, {} as any);
+
+      const quotationDto = {
+        subtotal: 0, // backend recalculates from items
+        notes: 'All 3 medicines in stock',
+        items: [
+          { name: 'Paracetamol 500mg', quantity: 2, unitPrice: 50 },
+          { name: 'Vitamin C Tablets', quantity: 1, unitPrice: 150 },
+          { name: 'Cough Syrup 100ml', quantity: 1, unitPrice: 100 },
+        ],
+      };
+
+      const res = await controller.pharmacyQuotation(
+        'order-rx-1',
+        quotationDto as any,
+        { user: { role: 'PHARMACY', sub: 'u-pharm', pharmacyId: 'pharm-1' } }
+      );
+
+      // 2 * 50 + 1 * 150 + 1 * 100 = 350
+      expect(Number(res.order.partnerPrice)).toBe(350);
+      expect(res.order.status).toBe('QUOTATION_RECEIVED');
+      expect(updatedStatus).toBe('QUOTATION_RECEIVED');
+
+      // Admin is notified, customer is NOT notified directly
+      expect(tx.adminNotification.createMany).toHaveBeenCalled();
+      expect(tx.customerNotification.create).not.toHaveBeenCalled();
+    });
+
+    it('enforces admin final pricing configuration and dispatches final quotation to customer', async () => {
+      const order = {
+        id: 'order-rx-1',
+        publicId: 'REQ-2026-001',
+        status: 'QUOTATION_RECEIVED',
+        partnerPrice: 350,
+        customerId: 'cust-1',
+        estimates: [{ id: 'est-1', partnerTotal: 350 }],
+      };
+      let finalPayableSaved: any;
+      const tx: any = {
+        order: {
+          findUnique: jest.fn().mockResolvedValue(order),
+          update: jest.fn().mockImplementation((args: any) => {
+            finalPayableSaved = args.data.finalTotal;
+            return { ...order, ...args.data };
+          }),
+          updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+          findUniqueOrThrow: jest.fn().mockResolvedValue({ ...order, status: 'AWAITING_CUSTOMER_APPROVAL' }),
+        },
+        estimate: { update: jest.fn().mockResolvedValue({}) },
+        orderStatusHistory: { create: jest.fn().mockResolvedValue({}) },
+        auditLog: { create: jest.fn().mockResolvedValue({}) },
+        customerNotification: { create: jest.fn().mockResolvedValue({}) },
+      };
+      const db: any = {
+        order: { findUnique: jest.fn().mockResolvedValue(order) },
+        $transaction: jest.fn((cb: any) => cb(tx)),
+      };
+      const controller = new AppController(db, {} as any, {} as any, {} as any, {} as any, {} as any);
+
+      // Non-admin attempt must be rejected
+      await expect(
+        controller.adminPricing(
+          'order-rx-1',
+          { platformMargin: 70, deliveryCharge: 40 },
+          { user: { role: 'PHARMACY', sub: 'u-pharm' } }
+        )
+      ).rejects.toThrow();
+
+      // Admin configures margin and delivery fee
+      // 350 + 70 + 40 = 460
+      const res = await controller.adminPricing(
+        'order-rx-1',
+        { platformMargin: 70, deliveryCharge: 40 },
+        { user: { role: 'ADMIN', sub: 'u-admin' } }
+      );
+
+      expect(res.status).toBe('AWAITING_CUSTOMER_APPROVAL');
+      expect(Number(finalPayableSaved)).toBe(460);
+      expect(tx.customerNotification.create).toHaveBeenCalled();
+    });
+
+    it('handles customer rejection by updating status and notifying admin without dispensing medicines', async () => {
+      const order = {
+        id: 'order-rx-1',
+        publicId: 'REQ-2026-001',
+        status: 'AWAITING_CUSTOMER_APPROVAL',
+        customerId: 'cust-1',
+      };
+      let statusAfterDecision: string | undefined;
+      const tx: any = {
+        order: {
+          findUnique: jest.fn().mockResolvedValue(order),
+          update: jest.fn().mockImplementation((args: any) => {
+            statusAfterDecision = args.data.status;
+            return { ...order, ...args.data };
+          }),
+          updateMany: jest.fn().mockImplementation((args: any) => {
+            if (args.data.status) statusAfterDecision = args.data.status;
+            return { count: 1 };
+          }),
+          findUniqueOrThrow: jest.fn().mockResolvedValue({ ...order, status: 'CUSTOMER_REJECTED' }),
+        },
+        orderStatusHistory: { create: jest.fn().mockResolvedValue({}) },
+        auditLog: { create: jest.fn().mockResolvedValue({}) },
+        user: { findMany: jest.fn().mockResolvedValue([{ id: 'admin-1' }]) },
+        adminNotification: { create: jest.fn().mockResolvedValue({}), createMany: jest.fn().mockResolvedValue({ count: 1 }) },
+      };
+      const db: any = {
+        order: { findUnique: jest.fn().mockResolvedValue(order) },
+        $transaction: jest.fn((cb: any) => cb(tx)),
+      };
+      const controller = new AppController(db, {} as any, {} as any, {} as any, {} as any, {} as any);
+
+      const res = await controller.customerQuotationDecision(
+        'order-rx-1',
+        { decision: 'REJECT' },
+        { user: { role: 'CUSTOMER', sub: 'u-cust', customerId: 'cust-1' } }
+      );
+
+      expect(res.rejected).toBe(true);
+      expect(res.status).toBe('CUSTOMER_REJECTED');
+      expect(statusAfterDecision).toBe('CUSTOMER_REJECTED');
+      expect(tx.adminNotification.createMany).toHaveBeenCalled();
+    });
+  });
 });
+

@@ -125,7 +125,13 @@ export const Checkout: React.FC<CheckoutProps> = ({
 
   const isApprovedEstimate =
     activeEstimateOrder != null &&
-    (activeEstimateOrder.status === 'APPROVED' || activeEstimateOrder.status === 'ESTIMATED') &&
+    (
+      activeEstimateOrder.status === 'APPROVED' ||
+      activeEstimateOrder.status === 'CUSTOMER_APPROVED' ||
+      activeEstimateOrder.status === 'ESTIMATED' ||
+      activeEstimateOrder.status === 'ADMIN_APPROVED_QUOTATION' ||
+      (activeEstimateOrder.estimates && activeEstimateOrder.estimates.length > 0)
+    ) &&
     !isRejected &&
     !isVerificationRequired;
 
@@ -197,14 +203,26 @@ export const Checkout: React.FC<CheckoutProps> = ({
   );
   const medicineItems = currentEstimate?.items?.filter(
     (i) => !i.description.toLowerCase().includes('delivery')
-  ) || [];
+  ) || order.items || [];
 
-  const deliveryFee = deliveryItem ? Number(deliveryItem.unitPrice) || 0 : 0;
+  const deliveryFee = deliveryItem
+    ? Number(deliveryItem.unitPrice) || 0
+    : (order.deliveryCharge !== undefined && order.deliveryCharge !== null ? Number(order.deliveryCharge) : 0);
+  const platformMargin = order.platformMargin ? Number(order.platformMargin) : 0;
   const medicinesSubtotal = medicineItems.reduce(
     (sum, item) => sum + (Number(item.lineTotal) || Number(item.unitPrice) * item.quantity || 0),
     0
-  );
-  const checkoutTotal = currentEstimate?.total ? String(currentEstimate.total) : (medicinesSubtotal + deliveryFee).toFixed(2);
+  ) || Number(order.retailPrice) || Number(order.partnerPrice) || 0;
+
+  const checkoutTotal = order.finalTotal
+    ? String(Number(order.finalTotal).toFixed(2))
+    : order.customerPayable
+    ? String(Number(order.customerPayable).toFixed(2))
+    : currentEstimate?.customerTotal
+    ? String(Number(currentEstimate.customerTotal).toFixed(2))
+    : currentEstimate?.total
+    ? String(Number(currentEstimate.total).toFixed(2))
+    : (medicinesSubtotal + deliveryFee + platformMargin).toFixed(2);
 
   return (
     <div style={{ width: '100%', margin: 0 }}>
@@ -386,6 +404,12 @@ export const Checkout: React.FC<CheckoutProps> = ({
                 <span>Medicines Subtotal:</span>
                 <span>₹{medicinesSubtotal > 0 ? medicinesSubtotal.toFixed(2) : checkoutTotal}</span>
               </div>
+              {platformMargin > 0 && (
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13.5, marginBottom: 8 }}>
+                  <span>Platform Fee &amp; Healthcare Handling:</span>
+                  <span style={{ fontWeight: 600 }}>₹{platformMargin.toFixed(2)}</span>
+                </div>
+              )}
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13.5, marginBottom: 8 }}>
                 <span>Delivery Charges:</span>
                 <span style={{ color: deliveryFee > 0 ? 'var(--color-text-primary)' : 'var(--color-primary)', fontWeight: 600 }}>
