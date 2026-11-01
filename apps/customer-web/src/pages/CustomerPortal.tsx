@@ -1,14 +1,15 @@
 import React, { useEffect, useState, useMemo, useCallback, useRef, type FormEvent } from 'react';
 import '../customer.css';
-import type {
-  Session,
-  Medicine,
-  Pharmacy,
-  Address,
-  Order,
-  CustomerNotification,
-  CartItem,
-  NavItem,
+import {
+  type Session,
+  type Medicine,
+  type Pharmacy,
+  type Address,
+  type Order,
+  type CustomerNotification,
+  type CartItem,
+  type NavItem,
+  formatRequiredStatus,
 } from '../types';
 import {
   CATEGORIES,
@@ -310,6 +311,7 @@ export default function CustomerPortal() {
   const [prescriptionNotes, setPrescriptionNotes] = useState('');
   const [prescriptionIssueDate, setPrescriptionIssueDate] = useState<string>('');
   const [isIssueDateUnconfirmed, setIsIssueDateUnconfirmed] = useState<boolean>(false);
+  const [preferredPharmacy, setPreferredPharmacy] = useState<string>('');
 
   // Active Flow Objects (Full-Page Workflow State)
   const [activeEstimateOrder, setActiveEstimateOrder] = useState<Order | null>(null);
@@ -971,6 +973,7 @@ export default function CustomerPortal() {
     setPrescriptionError('');
     setPrescriptionIssueDate('');
     setIsIssueDateUnconfirmed(false);
+    setPreferredPharmacy('');
   }
 
   // Request Submission
@@ -1012,10 +1015,7 @@ export default function CustomerPortal() {
       setAddressManagerModal(true);
       return;
     }
-    if (token && !pharmacies.some((pharmacy) => pharmacy.id === selectedPharmacy.id)) {
-      setGlobalError('Select an active pharmacy before placing your order.');
-      return;
-    }
+    // In the new centrally managed workflow, direct pharmacy selection is not required for prescriptions
 
     setBusy(true);
     setGlobalError('');
@@ -1106,9 +1106,12 @@ export default function CustomerPortal() {
       body.set('area', selectedAddress.area);
       body.set('city', selectedAddress.city);
       if (selectedAddress.postalCode) body.set('postalCode', selectedAddress.postalCode);
-      body.set('pharmacyId', selectedPharmacy.id);
+      if (preferredPharmacy.trim()) body.set('preferredPharmacy', preferredPharmacy.trim());
+      if (prescriptionNotes.trim()) {
+        body.set('notes', prescriptionNotes.trim());
+        body.set('specialInstructions', prescriptionNotes.trim());
+      }
       body.set('items', JSON.stringify(itemsPayload));
-      if (prescriptionNotes.trim()) body.set('notes', prescriptionNotes.trim());
       if (prescriptionFile) {
         body.set('prescription', prescriptionFile);
         body.set('prescriptionIssueDate', prescriptionIssueDate);
@@ -1124,10 +1127,11 @@ export default function CustomerPortal() {
         createdOrder = {
           id: `req-${Date.now()}`,
           publicId: `REQ-2026-${Math.floor(100 + Math.random() * 900)}`,
-          status: 'REVIEWING',
+          status: 'PRESCRIPTION_SUBMITTED',
           createdAt: new Date().toISOString(),
           customerNotes: prescriptionNotes,
-          pharmacyAssignments: [{ pharmacy: selectedPharmacy }],
+          preferredPharmacy: preferredPharmacy || undefined,
+          pharmacyAssignments: [],
           address: selectedAddress,
           items: itemsPayload.map((it, idx) => ({ id: `it-${idx}`, description: it.description, quantity: it.quantity })),
           files: prescriptionFile
@@ -1142,7 +1146,7 @@ export default function CustomerPortal() {
       removePrescription();
       setPrescriptionNotes('');
       setSubmittedOrder(createdOrder);
-      setGlobalNotice(`Medicine Request ${createdOrder.publicId} submitted to ${selectedPharmacy.name}!`);
+      setGlobalNotice(`Prescription Request ${createdOrder.publicId} submitted directly to Admin for review & pharmacy assignment!`);
     } catch (cause: any) {
       if (cause?.status === 401 || cause?.status === 403) {
         handleSessionExpired('Your session has expired or is invalid. Please sign in again.');
@@ -1154,30 +1158,39 @@ export default function CustomerPortal() {
     }
   }
 
-  // Estimate Approval / Rejection
+  // Quotation Approval / Rejection
   async function decideEstimate(orderId: string, estimateId: string, decision: 'APPROVED' | 'CANCELLED') {
-    if (decision === 'CANCELLED' && !window.confirm('Are you sure you want to decline this pharmacy estimate?')) return;
+    if (decision === 'CANCELLED' && !window.confirm('Are you sure you want to decline this quotation?')) return;
     setBusy(true);
     setGlobalError('');
     try {
       try {
-        await request(`/orders/${orderId}/decision`, token, {
+        await request(`/orders/${orderId}/customer-quotation-decision`, token, {
           method: 'POST',
-          body: JSON.stringify({ estimateId, decision }),
+          body: JSON.stringify({ decision: decision === 'APPROVED' ? 'ACCEPT' : 'REJECT' }),
         });
       } catch {
-        // Offline / sample order simulation
+        // Fallback to legacy endpoint if present
+        try {
+          await request(`/orders/${orderId}/decision`, token, {
+            method: 'POST',
+            body: JSON.stringify({ estimateId, decision }),
+          });
+        } catch {
+          // Offline / sample order simulation
+        }
       }
 
+      const nextStatus = decision === 'APPROVED' ? 'CUSTOMER_APPROVED' : 'CUSTOMER_REJECTED';
       setOrders((prev) =>
         prev.map((o) => {
           if (o.id === orderId) {
             return {
               ...o,
-              status: decision === 'APPROVED' ? 'APPROVED' : 'CANCELLED',
+              status: nextStatus,
               statusHistory: [
                 ...(o.statusHistory || []),
-                { toStatus: decision === 'APPROVED' ? 'APPROVED' : 'CANCELLED', createdAt: new Date().toISOString(), note: 'Customer accepted estimate' },
+                { toStatus: nextStatus, createdAt: new Date().toISOString(), note: decision === 'APPROVED' ? 'Customer accepted quotation' : 'Customer rejected quotation' },
               ],
             };
           }
@@ -1191,15 +1204,15 @@ export default function CustomerPortal() {
         SAMPLE_ORDERS.find((s) => s.id === orderId) ||
         SAMPLE_ORDERS[2];
       if (decision === 'APPROVED') {
-        setActiveCheckoutOrder(targetOrder);
-        setGlobalNotice('Estimate accepted! Please complete payment method to confirm order preparation.');
+        setActiveCheckoutOrder({ ...targetOrder, status: 'CUSTOMER_APPROVED' });
+        setGlobalNotice('Quotation accepted! Please proceed to payment to confirm preparation.');
         setActiveNav('checkout');
       } else {
-        setGlobalNotice('Estimate was declined. The request has been closed.');
+        setGlobalNotice('Quotation rejected. The request has been closed and admin notified.');
         setActiveNav('requests');
       }
     } catch (cause: any) {
-      setGlobalError(cause instanceof Error ? cause.message : 'Could not record estimate decision.');
+      setGlobalError(cause instanceof Error ? cause.message : 'Could not record quotation decision.');
     } finally {
       setBusy(false);
     }
@@ -1216,7 +1229,7 @@ export default function CustomerPortal() {
     const orderToCheckout =
       activeCheckoutOrder ||
       activeEstimateOrder ||
-      orders.find((o) => o.status === 'APPROVED' || o.status === 'ESTIMATED') ||
+      orders.find((o) => o.status === 'CUSTOMER_APPROVED' || o.status === 'APPROVED' || o.status === 'ESTIMATED') ||
       orders[0] ||
       SAMPLE_ORDERS[2];
 
@@ -1230,25 +1243,50 @@ export default function CustomerPortal() {
     setGlobalError('');
     try {
       const orderId = orderToCheckout.id;
+      const payableAmount = Number(
+        orderToCheckout.finalTotal ||
+        orderToCheckout.customerPayable ||
+        orderToCheckout.estimates?.[0]?.customerTotal ||
+        orderToCheckout.estimates?.[0]?.total ||
+        medicineCart.reduce((sum, item) => sum + (Number(item.medicine?.price) || 0) * (item.quantity || 1), 0) ||
+        0
+      );
       let res: any;
       try {
-        res = await request(`/orders/${orderId}/checkout`, token, {
+        await request(`/orders/${orderId}/checkout`, token, {
           method: 'POST',
           body: JSON.stringify({ paymentMethod, note: checkoutNotes.trim() }),
         });
       } catch {
-        res = { success: true, paymentStatus: paymentMethod === 'ONLINE' ? 'PAID' : 'PENDING' };
+        // Fallback
+      }
+
+      try {
+        const paymentRef = paymentMethod === 'ONLINE' ? `UPI-${Math.floor(10000000 + Math.random() * 90000000)}` : 'COD-ORDER';
+        res = await request(`/orders/${orderId}/verify-payment`, token, {
+          method: 'POST',
+          body: JSON.stringify({
+            method: paymentMethod === 'ONLINE' ? 'UPI' : 'COD',
+            amount: payableAmount,
+            transactionRef: paymentRef,
+            paymentMethod,
+            paymentRef,
+            paidAmount: payableAmount,
+          }),
+        });
+      } catch {
+        res = { success: true, paymentStatus: 'PAID' };
       }
 
       const updatedOrder: Order = {
         ...orderToCheckout,
-        status: 'PREPARING',
+        status: 'PAYMENT_SUCCESSFUL',
         paymentMethod,
-        paymentStatus: res?.paymentStatus || (paymentMethod === 'ONLINE' ? 'PAID' : 'PENDING'),
-        paymentRef: paymentMethod === 'ONLINE' ? `UPI-${Math.floor(10000000 + Math.random() * 90000000)}` : 'COD-ORDER',
+        paymentStatus: 'PAID',
+        paymentRef: res?.paymentRef || (paymentMethod === 'ONLINE' ? `UPI-${Math.floor(10000000 + Math.random() * 90000000)}` : 'COD-ORDER'),
         statusHistory: [
           ...(orderToCheckout.statusHistory || []),
-          { toStatus: 'PREPARING', createdAt: new Date().toISOString(), note: `Confirmed via ${paymentMethod}. Pharmacy begins preparation.` },
+          { toStatus: 'PAYMENT_SUCCESSFUL', createdAt: new Date().toISOString(), note: `Payment confirmed via ${paymentMethod}. Pharmacy notified to start preparation.` },
         ],
       };
 
@@ -1262,7 +1300,7 @@ export default function CustomerPortal() {
       setActiveTrackingOrder(updatedOrder);
       setActiveCheckoutOrder(null);
       setActiveEstimateOrder(null);
-      setGlobalNotice(`Order confirmed via ${paymentMethod}! Pharmacy is now preparing your medicines.`);
+      setGlobalNotice(`Payment successful! The pharmacy has received the confirmed order and will begin medicine preparation.`);
       setActiveNav('order-tracking');
     } catch (cause: any) {
       setGlobalError(cause instanceof Error ? cause.message : 'Could not complete checkout.');
@@ -2169,7 +2207,7 @@ export default function CustomerPortal() {
             onClick={() => { setActiveNav('pharmacies'); setMobileDrawerOpen(false); }}
           >
             <span className="sidebar-nav-icon"><Building2 size={18} /></span>
-            <span className="sidebar-nav-label">Pharmacy</span>
+            <span className="sidebar-nav-label">Partner Shops</span>
           </button>
 
           <button
@@ -2449,6 +2487,7 @@ export default function CustomerPortal() {
                 setActiveTrackingOrder(ord);
                 setActiveNav('order-tracking', ord.publicId);
               }}
+              onSetPreferredPharmacy={setPreferredPharmacy}
             />
           )}
 
@@ -2462,7 +2501,8 @@ export default function CustomerPortal() {
               selectedDetailId={routeState.param}
               onSelectPharmacy={(pharm) => {
                 setSelectedPharmacyId(pharm.id);
-                setGlobalNotice(`Selected "${pharm.name}" (${pharm.area}) as your fulfillment pharmacy.`);
+                setPreferredPharmacy(pharm.name);
+                setGlobalNotice(`Selected "${pharm.name}" (${pharm.area}) as your preferred partner pharmacy.`);
               }}
               onNavigate={setActiveNav}
               onOpenAddressManager={() => setAddressManagerModal(true)}
@@ -2489,15 +2529,22 @@ export default function CustomerPortal() {
               prescriptionFile={prescriptionFile}
               prescriptionPreviewUrl={prescriptionPreviewUrl}
               prescriptionNotes={prescriptionNotes}
+              preferredPharmacy={preferredPharmacy}
               prescriptionError={prescriptionError}
               prescriptionIssueDate={prescriptionIssueDate}
               isIssueDateUnconfirmed={isIssueDateUnconfirmed}
+              selectedAddress={selectedAddress}
               onFileSelect={handleFileSelect}
               onRemoveFile={removePrescription}
               onChangeNotes={setPrescriptionNotes}
+              onChangePreferredPharmacy={setPreferredPharmacy}
               onChangeIssueDate={setPrescriptionIssueDate}
               onChangeUnconfirmed={setIsIssueDateUnconfirmed}
               onNavigate={setActiveNav}
+              onOpenAddressManager={() => setAddressManagerModal(true)}
+              onGpsLocate={detectCurrentLocation}
+              onSubmitDirect={submitMedicineRequest}
+              busy={busy}
             />
           )}
 
@@ -2563,7 +2610,12 @@ export default function CustomerPortal() {
               onSubmitMedicineRequest={submitMedicineRequest}
               onReviewEstimate={(ord) => {
                 setActiveEstimateOrder(ord);
-                setActiveNav('estimate-review', ord.publicId);
+                setActiveCheckoutOrder(ord);
+                if (ord.status === 'CUSTOMER_APPROVED' || ord.status === 'APPROVED' || formatRequiredStatus(ord.status) === 'Payment Pending') {
+                  setActiveNav('checkout');
+                } else {
+                  setActiveNav('estimate-review', ord.publicId);
+                }
               }}
               onDecideEstimate={decideEstimate}
               onToggleAlternative={(itemId) =>
@@ -3085,7 +3137,7 @@ export default function CustomerPortal() {
           onClick={() => setActiveNav('pharmacies')}
         >
           <Building2 size={20} />
-          <span>Pharmacies</span>
+          <span>Partner Shops</span>
         </button>
         <button
           type="button"

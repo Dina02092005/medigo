@@ -195,49 +195,31 @@ export const Pharmacies: React.FC<PharmaciesProps> = ({
           </div>
         </div>
 
-        {/* Pharmacy Capabilities & Order Action Cards */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 20 }}>
-          <div style={{ background: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 16, padding: 24 }}>
-            <h3 style={{ margin: '0 0 10px', fontSize: 16, fontWeight: 700, color: '#0f172a' }}>
-              Upload Prescription for {detailPharm.name}
-            </h3>
-            <p style={{ margin: '0 0 16px', fontSize: 13, color: 'var(--color-text-secondary)', lineHeight: 1.5 }}>
-              Have a doctor's prescription slip? Upload it directly for verification by the licensed pharmacist at this branch. They will prepare an itemized quote within minutes.
-            </p>
-            <button
-              type="button"
-              className="btn-primary"
-              style={{ width: '100%', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}
-              onClick={() => {
-                onSelectPharmacy(detailPharm);
-                onNavigate('upload-rx');
-              }}
-            >
-              <FileUp size={16} />
-              <span>Upload Prescription Now</span>
-              <ArrowRight size={14} />
-            </button>
-          </div>
-
-          <div style={{ background: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 16, padding: 24 }}>
-            <h3 style={{ margin: '0 0 10px', fontSize: 16, fontWeight: 700, color: '#0f172a' }}>
-              Browse Medicines Catalog
-            </h3>
-            <p style={{ margin: '0 0 16px', fontSize: 13, color: 'var(--color-text-secondary)', lineHeight: 1.5 }}>
-              Search available fever, cold, digestive, and first-aid medications to add directly to your order request for fulfillment by {detailPharm.name}.
-            </p>
+        {/* Partner Information Card */}
+        <div style={{ background: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 16, padding: 24 }}>
+          <h3 style={{ margin: '0 0 10px', fontSize: 16, fontWeight: 700, color: '#0f172a' }}>
+            About {detailPharm.name}
+          </h3>
+          <p style={{ margin: '0 0 16px', fontSize: 13, color: 'var(--color-text-secondary)', lineHeight: 1.5 }}>
+            {detailPharm.name} is a verified licensed dispensing partner in our network. All prescriptions submitted to MediGo are reviewed by MediGo Admin, who assigns fulfillment to the nearest qualified pharmacy partner.
+          </p>
+          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
             <button
               type="button"
               className="btn-outline"
-              style={{ width: '100%', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8, borderColor: 'var(--color-primary)', color: 'var(--color-primary)' }}
-              onClick={() => {
-                onSelectPharmacy(detailPharm);
-                onNavigate('medicines');
-              }}
+              style={{ width: 'auto', padding: '10px 20px' }}
+              onClick={() => onNavigate('pharmacies')}
             >
-              <Pill size={16} />
-              <span>Explore Medicine Catalog</span>
-              <ArrowRight size={14} />
+              ← Back to Partner Shops
+            </button>
+            <button
+              type="button"
+              className="btn-primary"
+              style={{ width: 'auto', padding: '10px 24px', display: 'inline-flex', alignItems: 'center', gap: 8 }}
+              onClick={() => onNavigate('upload-rx')}
+            >
+              <FileUp size={16} />
+              <span>Upload Prescription to MediGo</span>
             </button>
           </div>
         </div>
@@ -250,9 +232,9 @@ export const Pharmacies: React.FC<PharmaciesProps> = ({
     <div>
       <div className="page-header-row">
         <div>
-          <h1 className="page-heading">Select Fulfillment Pharmacy</h1>
+          <h1 className="page-heading">Our Partner Medical Shops</h1>
           <p className="page-subheading">
-            Verified licensed partner pharmacies authorized to inspect prescriptions, package medicines, and provide binding price estimates.
+            Verified licensed partner pharmacies in our dispensing network. Prescriptions are submitted directly to MediGo Admin for compliance review and assigned fulfillment.
           </p>
         </div>
       </div>
@@ -336,30 +318,7 @@ export const Pharmacies: React.FC<PharmaciesProps> = ({
           const isExpress = selectedAddress && selectedAddress.area.toLowerCase() === pharm.area.toLowerCase();
 
           return (
-            <div key={pharm.id} className={`pharmacy-card-modern ${isSelected ? 'selected' : ''}`}>
-              {isSelected && (
-                <div
-                  style={{
-                    position: 'absolute',
-                    top: -10,
-                    right: 14,
-                    backgroundColor: 'var(--color-primary)',
-                    color: '#fff',
-                    fontSize: 10,
-                    fontWeight: 600,
-                    padding: '3px 10px',
-                    borderRadius: 12,
-                    letterSpacing: 0.5,
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 4,
-                  }}
-                >
-                  <Check size={11} />
-                  <span>CURRENTLY SELECTED</span>
-                </div>
-              )}
-
+            <div key={pharm.id} className="pharmacy-card-modern">
               <div>
                 <div style={{ display: 'flex', alignItems: 'flex-start', gap: 14, marginBottom: 14 }}>
                   <div
@@ -367,15 +326,20 @@ export const Pharmacies: React.FC<PharmaciesProps> = ({
                       width: 48,
                       height: 48,
                       borderRadius: 12,
-                      backgroundColor: isSelected ? 'var(--color-primary-light)' : '#f3f4f6',
+                      backgroundColor: 'var(--color-primary-light)',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
                       flexShrink: 0,
                       color: 'var(--color-primary)',
+                      overflow: 'hidden',
                     }}
                   >
-                    <Building2 size={24} />
+                    {pharm.logoUrl ? (
+                      <img src={pharm.logoUrl} alt={pharm.name} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+                    ) : (
+                      <Building2 size={24} />
+                    )}
                   </div>
                   <div>
                     <h3 style={{ margin: '0 0 4px', fontSize: 17, fontWeight: 600, color: 'var(--color-text-primary)' }}>
@@ -420,7 +384,7 @@ export const Pharmacies: React.FC<PharmaciesProps> = ({
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                     <MapPin size={13} color="var(--color-primary)" />
-                    <span><span style={{ fontWeight: 600 }}>Address:</span> {pharm.area}, Chennai, Tamil Nadu</span>
+                    <span><span style={{ fontWeight: 600 }}>Address:</span> {pharm.addressLine1 ? `${pharm.addressLine1}, ` : ''}{pharm.area}, {pharm.city || 'Chennai'}</span>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                     <Clock size={13} color="var(--color-text-secondary)" />
@@ -436,73 +400,25 @@ export const Pharmacies: React.FC<PharmaciesProps> = ({
                     }}
                   >
                     <Truck size={13} color={isExpress ? '#15803d' : 'var(--color-text-secondary)'} />
-                    <span>{isExpress ? 'Express 30-min Delivery to your address' : 'Standard 45–60 min Delivery'}</span>
+                    <span>{isExpress ? 'Express 30-min Delivery Area' : 'Standard 45–60 min Delivery'}</span>
                   </div>
                 </div>
               </div>
 
               <div style={{ display: 'flex', gap: 10 }}>
-                {isSelected ? (
-                  <>
-                    <button
-                      type="button"
-                      className="btn-primary"
-                      style={{
-                        flex: 1,
-                        padding: '9px 14px',
-                        fontSize: 13,
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: 6,
-                      }}
-                      onClick={() => onNavigate('medicines')}
-                    >
-                      <Pill size={14} />
-                      <span>Choose Medicines</span>
-                      <ArrowRight size={13} />
-                    </button>
-                    <button
-                      type="button"
-                      className="btn-outline"
-                      style={{ padding: '9px 14px', fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                      onClick={() => onNavigate('upload-rx')}
-                    >
-                      <FileUp size={14} />
-                      <span>Upload Rx</span>
-                    </button>
-                  </>
-                ) : (
-                  <div style={{ display: 'flex', gap: 8, width: '100%' }}>
-                    <button
-                      type="button"
-                      className="btn-outline"
-                      style={{
-                        padding: '9px 12px',
-                        fontSize: 12.5,
-                        fontWeight: 600,
-                      }}
-                      onClick={() => onNavigate('pharmacy-detail', pharm.id)}
-                    >
-                      View Details
-                    </button>
-                    <button
-                      type="button"
-                      className="btn-outline"
-                      style={{
-                        flex: 1,
-                        padding: '9px 14px',
-                        fontSize: 13,
-                        fontWeight: 700,
-                        borderColor: 'var(--color-primary)',
-                        color: 'var(--color-primary)',
-                      }}
-                      onClick={() => onSelectPharmacy(pharm)}
-                    >
-                      Select This Pharmacy
-                    </button>
-                  </div>
-                )}
+                <button
+                  type="button"
+                  className="btn-outline"
+                  style={{
+                    width: '100%',
+                    padding: '9px 12px',
+                    fontSize: 12.5,
+                    fontWeight: 600,
+                  }}
+                  onClick={() => onNavigate('pharmacy-detail', pharm.id)}
+                >
+                  View Partner Details
+                </button>
               </div>
             </div>
           );

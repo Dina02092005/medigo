@@ -1,5 +1,5 @@
-import React, { useState, useMemo } from 'react';
-import type { NavItem } from '../types';
+import React, { useState, useMemo, useRef } from 'react';
+import type { NavItem, Address } from '../types';
 import {
   FileUp,
   FileText,
@@ -9,38 +9,58 @@ import {
   ArrowRight,
   Eye,
   X,
+  MapPin,
+  Camera,
+  RotateCcw,
+  Building2,
 } from '../components/Icons';
 
 export interface UploadPrescriptionProps {
   prescriptionFile: File | null;
   prescriptionPreviewUrl: string;
   prescriptionNotes: string;
+  preferredPharmacy?: string;
   prescriptionError: string;
   prescriptionIssueDate: string;
   isIssueDateUnconfirmed: boolean;
+  selectedAddress?: Address | null;
   onFileSelect: (e: React.ChangeEvent<HTMLInputElement>) => void;
   onRemoveFile: () => void;
   onChangeNotes: (notes: string) => void;
+  onChangePreferredPharmacy?: (preferred: string) => void;
   onChangeIssueDate: (date: string) => void;
   onChangeUnconfirmed: (unconfirmed: boolean) => void;
   onNavigate: (nav: NavItem) => void;
+  onOpenAddressManager?: () => void;
+  onGpsLocate?: () => void;
+  onSubmitDirect?: () => void;
+  busy?: boolean;
 }
 
 export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
   prescriptionFile,
   prescriptionPreviewUrl,
   prescriptionNotes,
+  preferredPharmacy = '',
   prescriptionError,
   prescriptionIssueDate,
   isIssueDateUnconfirmed,
+  selectedAddress,
   onFileSelect,
   onRemoveFile,
   onChangeNotes,
+  onChangePreferredPharmacy,
   onChangeIssueDate,
   onChangeUnconfirmed,
   onNavigate,
+  onOpenAddressManager,
+  onGpsLocate,
+  onSubmitDirect,
+  busy = false,
 }) => {
   const [showFullPreview, setShowFullPreview] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const cameraInputRef = useRef<HTMLInputElement>(null);
 
   // Requirement 1: Calculate 3-month expiry date from issue date
   const { expiryDate, isExpired, expiryError } = useMemo(() => {
@@ -72,20 +92,20 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
   }, [prescriptionIssueDate]);
 
   const activeError = prescriptionError || expiryError;
-  const canProceed = Boolean(prescriptionFile && prescriptionIssueDate && !isExpired && !expiryError);
+  const canProceed = Boolean(prescriptionFile && prescriptionIssueDate && !isExpired && !expiryError && selectedAddress);
 
   return (
-    <div style={{ width: '100%', margin: 0 }}>
+    <div style={{ width: '100%', margin: 0, maxWidth: 840 }}>
       <div className="page-header-row">
         <div>
           <h1 className="page-heading">Upload Doctor's Prescription</h1>
           <p className="page-subheading">
-            Attach a clear digital scan, photo, or PDF prescription for licensed pharmacist verification.
+            Submit your prescription directly to MediGo Admin. We will verify your prescription and assign an authorized partner pharmacy for quotations and delivery.
           </p>
         </div>
       </div>
 
-      {/* Requirement 2: Mandatory Medical Prescription Notice */}
+      {/* Workflow Information Notice */}
       <div
         style={{
           backgroundColor: '#eff6ff',
@@ -103,50 +123,151 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
       >
         <ShieldCheck size={20} color="#1d4ed8" style={{ flexShrink: 0, marginTop: 2 }} />
         <div>
-          <strong style={{ display: 'block', marginBottom: 2 }}>Medical Prescription Verification Requirement</strong>
+          <strong style={{ display: 'block', marginBottom: 2 }}>Centrally Managed Prescription Marketplace</strong>
           <span>
-            Please upload a valid medical prescription issued by a qualified healthcare professional. Ordinary handwritten papers, personal notes, and unrelated documents are not accepted.
+            Prescriptions are submitted directly to MediGo Admin for compliance verification. You may optionally specify a preferred pharmacy partner below. Quotations and deliveries are supervised directly by MediGo.
           </span>
         </div>
       </div>
 
-      {/* Drag and Drop Upload Zone */}
-      <div
-        style={{
-          border: '2px dashed #93c5aa',
-          borderRadius: 16,
-          padding: '36px 24px',
-          textAlign: 'center',
-          backgroundColor: '#ffffff',
-          marginBottom: 18,
-          cursor: 'pointer',
-          transition: 'all 0.2s ease',
-        }}
-        onClick={() => document.getElementById('prescriptionFileInput')?.click()}
-      >
-        <input
-          id="prescriptionFileInput"
-          type="file"
-          accept="application/pdf,image/jpeg,image/png,image/webp"
-          style={{ display: 'none' }}
-          onChange={onFileSelect}
-        />
-        <FileUp size={44} color="var(--color-primary)" style={{ display: 'block', margin: '0 auto 12px' }} />
-        <h3 style={{ margin: '0 0 6px', fontSize: 17, fontWeight: 600, color: 'var(--color-text-primary)' }}>
-          Click or drag doctor prescription here
-        </h3>
-        <p style={{ margin: '0 0 14px', fontSize: 13, color: 'var(--color-text-muted)' }}>
-          Supports PDF, JPG, PNG or WebP files (up to 10 MB)
-        </p>
-        <button
-          type="button"
-          className="btn-primary"
-          style={{ width: 'auto', margin: '0 auto', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+      {/* Hidden File Inputs */}
+      <input
+        ref={fileInputRef}
+        id="prescriptionFileInput"
+        type="file"
+        accept="application/pdf,image/jpeg,image/png,image/webp"
+        style={{ display: 'none' }}
+        onChange={onFileSelect}
+      />
+      <input
+        ref={cameraInputRef}
+        id="prescriptionCameraInput"
+        type="file"
+        accept="image/*"
+        capture="environment"
+        style={{ display: 'none' }}
+        onChange={onFileSelect}
+      />
+
+      {/* Upload & Camera Capture Zone */}
+      {!prescriptionFile ? (
+        <div
+          style={{
+            border: '2px dashed #93c5aa',
+            borderRadius: 16,
+            padding: '36px 24px',
+            textAlign: 'center',
+            backgroundColor: '#ffffff',
+            marginBottom: 18,
+            transition: 'all 0.2s ease',
+          }}
         >
-          <FileUp size={15} />
-          <span>Select Prescription File</span>
-        </button>
-      </div>
+          <FileUp size={44} color="var(--color-primary)" style={{ display: 'block', margin: '0 auto 12px' }} />
+          <h3 style={{ margin: '0 0 6px', fontSize: 17, fontWeight: 600, color: 'var(--color-text-primary)' }}>
+            Choose Prescription File or Take a Photo
+          </h3>
+          <p style={{ margin: '0 0 16px', fontSize: 13, color: 'var(--color-text-muted)' }}>
+            Supports PDF, JPG, PNG or WebP files (up to 10 MB)
+          </p>
+
+          <div style={{ display: 'flex', justifyContent: 'center', gap: 12, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn-primary"
+              style={{ width: 'auto', display: 'inline-flex', alignItems: 'center', gap: 8, padding: '10px 20px' }}
+              onClick={() => fileInputRef.current?.click()}
+            >
+              <FileUp size={16} />
+              <span>Select File / Gallery</span>
+            </button>
+            <button
+              type="button"
+              className="btn-outline"
+              style={{ width: 'auto', display: 'inline-flex', alignItems: 'center', gap: 8, padding: '10px 20px', borderColor: 'var(--color-primary)', color: 'var(--color-primary)' }}
+              onClick={() => cameraInputRef.current?.click()}
+            >
+              <Camera size={16} />
+              <span>Take Photo with Camera</span>
+            </button>
+          </div>
+        </div>
+      ) : (
+        /* Attachment Preview Card with Replace / Remove controls */
+        <div
+          style={{
+            backgroundColor: '#ffffff',
+            border: '1px solid var(--color-border)',
+            borderRadius: 14,
+            padding: 18,
+            marginBottom: 20,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+              {prescriptionPreviewUrl ? (
+                <img
+                  src={prescriptionPreviewUrl}
+                  alt="Rx Preview Thumbnail"
+                  style={{ width: 68, height: 68, objectFit: 'cover', borderRadius: 8, border: '1px solid var(--color-border)', cursor: 'pointer' }}
+                  onClick={() => setShowFullPreview(true)}
+                />
+              ) : (
+                <div
+                  style={{
+                    width: 68,
+                    height: 68,
+                    borderRadius: 8,
+                    backgroundColor: 'var(--color-primary-light)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    color: 'var(--color-primary)',
+                  }}
+                >
+                  <FileText size={32} />
+                </div>
+              )}
+              <div>
+                <strong style={{ fontSize: 14.5, color: 'var(--color-text-primary)' }}>{prescriptionFile.name}</strong>
+                <div style={{ fontSize: 12, color: 'var(--color-text-muted)', marginTop: 3, display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <span>{(prescriptionFile.size / 1024).toFixed(1)} KB · {prescriptionFile.type || 'Document'}</span>
+                  <span>•</span>
+                  <Check size={12} color="#15803d" />
+                  <span style={{ color: '#15803d', fontWeight: 600 }}>File attached securely</span>
+                </div>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="btn-outline"
+                style={{ padding: '6px 14px', fontSize: 12.5, display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                onClick={() => setShowFullPreview(true)}
+              >
+                <Eye size={13} />
+                <span>Preview</span>
+              </button>
+              <button
+                type="button"
+                className="btn-outline"
+                style={{ padding: '6px 14px', fontSize: 12.5, display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                onClick={() => fileInputRef.current?.click()}
+              >
+                <RotateCcw size={13} />
+                <span>Replace</span>
+              </button>
+              <button
+                type="button"
+                style={{ background: 'none', border: 'none', color: 'var(--color-danger)', fontWeight: 700, fontSize: 13, cursor: 'pointer', padding: '6px 10px' }}
+                onClick={onRemoveFile}
+              >
+                Remove
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Error Banner */}
       {activeError && (
@@ -171,7 +292,7 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
         </div>
       )}
 
-      {/* Requirement 1: Prescription Issue Date & Validity Calculation */}
+      {/* Prescription Issue Date Section */}
       <div
         style={{
           backgroundColor: '#ffffff',
@@ -190,7 +311,7 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
           </span>
         </div>
         <p style={{ margin: '0 0 14px', fontSize: 12.5, color: 'var(--color-text-muted)', lineHeight: 1.45 }}>
-          Enter the date your prescription was issued by your healthcare provider. MediGo calculates validity as exactly 3 months from this date. The upload date is never used as the prescription issue date.
+          Enter the date your prescription was issued by your healthcare provider. Prescriptions valid within 3 months will be approved by Admin.
         </p>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: 16, alignItems: 'start' }}>
@@ -230,15 +351,12 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
                 {expiryDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
               </div>
               <div style={{ fontSize: 11.5, color: isExpired ? '#b91c1c' : '#166534', marginTop: 3 }}>
-                {isExpired
-                  ? 'Prescriptions older than 3 months cannot be uploaded.'
-                  : 'Valid for 3 months from doctor issue date.'}
+                {isExpired ? 'Prescriptions older than 3 months cannot be uploaded.' : 'Valid for 3 months from doctor issue date.'}
               </div>
             </div>
           )}
         </div>
 
-        {/* Missing / Unclear Date Checkbox */}
         <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid #f1f5f9', display: 'flex', alignItems: 'center', gap: 10 }}>
           <input
             type="checkbox"
@@ -248,111 +366,139 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
             style={{ width: 16, height: 16, cursor: 'pointer', accentColor: 'var(--color-primary)' }}
           />
           <label htmlFor="issueDateUnconfirmedCheckbox" style={{ fontSize: 12.5, color: '#334155', cursor: 'pointer', lineHeight: 1.4 }}>
-            The issue date on my prescription is faint, handwritten, or missing. <strong>(Flag for manual pharmacy verification)</strong>
+            The issue date on my prescription is faint, handwritten, or missing. <strong>(Flag for manual verification)</strong>
           </label>
         </div>
       </div>
 
-      {/* Requirement 2: Attachment Preview Card */}
-      {prescriptionFile && (
-        <div
-          style={{
-            backgroundColor: '#ffffff',
-            border: '1px solid var(--color-border)',
-            borderRadius: 14,
-            padding: 18,
-            marginBottom: 20,
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-              {prescriptionPreviewUrl ? (
-                <img
-                  src={prescriptionPreviewUrl}
-                  alt="Rx Preview Thumbnail"
-                  style={{ width: 64, height: 64, objectFit: 'cover', borderRadius: 8, border: '1px solid var(--color-border)', cursor: 'pointer' }}
-                  onClick={() => setShowFullPreview(true)}
-                />
-              ) : (
-                <div
-                  style={{
-                    width: 64,
-                    height: 64,
-                    borderRadius: 8,
-                    backgroundColor: 'var(--color-primary-light)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    color: 'var(--color-primary)',
-                  }}
-                >
-                  <FileText size={30} />
-                </div>
-              )}
-              <div>
-                <strong style={{ fontSize: 14.5, color: 'var(--color-text-primary)' }}>{prescriptionFile.name}</strong>
-                <div style={{ fontSize: 12, color: 'var(--color-text-muted)', marginTop: 3, display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <span>{(prescriptionFile.size / 1024).toFixed(1)} KB · {prescriptionFile.type || 'Document'}</span>
-                  <span>•</span>
-                  <Check size={12} color="#15803d" />
-                  <span style={{ color: '#15803d', fontWeight: 600 }}>Ready for manual pharmacy review</span>
-                </div>
-              </div>
-            </div>
-
-            <div style={{ display: 'flex', gap: 10 }}>
+      {/* Delivery Address & GPS Location Section */}
+      <div
+        style={{
+          backgroundColor: '#ffffff',
+          border: '1px solid var(--color-border)',
+          borderRadius: 14,
+          padding: 20,
+          marginBottom: 20,
+        }}
+      >
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 10 }}>
+          <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: 'var(--color-text-primary)' }}>
+            2. Customer Delivery Address &amp; GPS Location
+          </h3>
+          <div style={{ display: 'flex', gap: 8 }}>
+            {onGpsLocate && (
               <button
                 type="button"
                 className="btn-outline"
-                style={{ padding: '6px 14px', fontSize: 12.5, display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                onClick={() => setShowFullPreview(true)}
+                style={{ padding: '6px 12px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 5, borderColor: 'var(--color-primary)', color: 'var(--color-primary)' }}
+                onClick={onGpsLocate}
               >
-                <Eye size={13} />
-                <span>Check Preview</span>
+                <MapPin size={13} />
+                <span>Use Current GPS Location</span>
               </button>
+            )}
+            {onOpenAddressManager && (
               <button
                 type="button"
-                style={{ background: 'none', border: 'none', color: 'var(--color-danger)', fontWeight: 700, fontSize: 13, cursor: 'pointer' }}
-                onClick={onRemoveFile}
+                className="btn-outline"
+                style={{ padding: '6px 12px', fontSize: 12 }}
+                onClick={onOpenAddressManager}
               >
-                Remove
+                Manage Addresses
               </button>
-            </div>
-          </div>
-
-          <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid #f1f5f9', fontSize: 12, color: '#64748b', lineHeight: 1.45 }}>
-            <em>Preview notice:</em> Please verify that doctor details, patient name, and medicines are legible before proceeding. MediGo does not use AI or automated OCR to extract details; your original document will be manually examined by the selected pharmacy.
+            )}
           </div>
         </div>
-      )}
 
-      {/* Special Dispensing Notes */}
-      <div className="form-group" style={{ marginBottom: 24 }}>
-        <label className="form-label">Special Dispensing Notes for Pharmacist (Optional)</label>
-        <textarea
-          className="form-input"
-          rows={3}
-          placeholder="e.g. Please deliver for 30 days; call me if specific brand is out of stock…"
-          value={prescriptionNotes}
-          onChange={(e) => onChangeNotes(e.target.value)}
-        />
+        {selectedAddress ? (
+          <div style={{ background: '#f8fafc', padding: '12px 16px', borderRadius: 10, border: '1px solid #e2e8f0', display: 'flex', alignItems: 'center', gap: 12 }}>
+            <MapPin size={20} color="var(--color-primary)" style={{ flexShrink: 0 }} />
+            <div>
+              <strong style={{ fontSize: 13.5, color: '#0f172a' }}>{selectedAddress.label || 'Delivery Address'} · {selectedAddress.area}, {selectedAddress.city}</strong>
+              <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
+                {selectedAddress.line1}{selectedAddress.postalCode ? `, PIN: ${selectedAddress.postalCode}` : ''}
+                {selectedAddress.latitude && selectedAddress.longitude ? ` · GPS: ${Number(selectedAddress.latitude).toFixed(4)}, ${Number(selectedAddress.longitude).toFixed(4)}` : ''}
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 10, padding: 14, color: '#92400e', fontSize: 13 }}>
+            No delivery address selected. Please click "Manage Addresses" or "Use Current GPS Location" above to set your delivery address.
+          </div>
+        )}
+      </div>
+
+      {/* Preferred Medical Shop & Special Instructions Section */}
+      <div
+        style={{
+          backgroundColor: '#ffffff',
+          border: '1px solid var(--color-border)',
+          borderRadius: 14,
+          padding: 20,
+          marginBottom: 24,
+        }}
+      >
+        <h3 style={{ margin: '0 0 8px', fontSize: 15, fontWeight: 700, color: 'var(--color-text-primary)' }}>
+          3. Preferred Medical Shop &amp; Special Instructions (Optional)
+        </h3>
+        <p style={{ margin: '0 0 14px', fontSize: 12.5, color: 'var(--color-text-muted)', lineHeight: 1.45 }}>
+          Do you have a preferred medical shop or any special instructions? MediGo Admin will review this preference when assigning a partner pharmacy.
+        </p>
+
+        <div style={{ marginBottom: 16 }}>
+          <label className="form-label" htmlFor="preferredPharmacyInput" style={{ fontSize: 12.5, fontWeight: 600 }}>
+            Preferred Medical Shop (Optional)
+          </label>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <Building2 size={16} color="var(--color-text-secondary)" style={{ flexShrink: 0 }} />
+            <input
+              id="preferredPharmacyInput"
+              type="text"
+              className="form-input"
+              placeholder="Enter your preferred medical shop name..."
+              value={preferredPharmacy}
+              onChange={(e) => onChangePreferredPharmacy?.(e.target.value)}
+              style={{ width: '100%', padding: '9px 12px', fontSize: 13.5 }}
+            />
+          </div>
+          <small style={{ color: '#64748b', fontSize: 12, marginTop: 4, display: 'block' }}>
+            Example: ABC Medicals.
+          </small>
+        </div>
+
+        <div>
+          <label className="form-label" style={{ fontSize: 12.5, fontWeight: 600 }}>
+            Special Dispensing Notes / Instructions
+          </label>
+          <textarea
+            className="form-input"
+            rows={3}
+            placeholder="e.g. Please deliver for 30 days supply; call me if specific brand is out of stock…"
+            value={prescriptionNotes}
+            onChange={(e) => onChangeNotes(e.target.value)}
+            style={{ width: '100%', fontSize: 13.5 }}
+          />
+        </div>
       </div>
 
       {/* Action Row */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
         <button type="button" className="btn-outline" onClick={() => onNavigate('dashboard')}>
-          Cancel
+          Back to Home
         </button>
-        <button
-          type="button"
-          className="btn-primary"
-          style={{ width: 'auto', padding: '10px 24px', display: 'inline-flex', alignItems: 'center', gap: 6 }}
-          disabled={!canProceed}
-          onClick={() => onNavigate('request-review')}
-        >
-          <span>Proceed to Request Review</span>
-          <ArrowRight size={14} />
-        </button>
+
+        <div style={{ display: 'flex', gap: 12 }}>
+          <button
+            type="button"
+            className="btn-primary"
+            style={{ width: 'auto', padding: '12px 32px', display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 14.5, fontWeight: 700 }}
+            disabled={!canProceed || busy}
+            onClick={onSubmitDirect || (() => onNavigate('request-review'))}
+          >
+            <span>{busy ? 'Submitting to Admin…' : 'Submit Prescription'}</span>
+            <ArrowRight size={15} />
+          </button>
+        </div>
       </div>
 
       {/* Full Size Document Preview Modal */}

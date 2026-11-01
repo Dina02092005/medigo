@@ -10,8 +10,11 @@ type Order = {
   publicId: string;
   status: string;
   createdAt: string;
+  preferredPharmacy?: string | null;
+  specialInstructions?: string | null;
+  customerNotes?: string | null;
   customer?: { name?: string; phone?: string };
-  address?: { line1: string; area: string; city: string };
+  address?: { line1: string; area: string; city: string; receiverName?: string | null; receiverPhone?: string | null };
   statusHistory?: Array<{ id: string; fromStatus?: string | null; toStatus: string; createdAt: string; note?: string | null }>;
   items?: Array<{ id: string; description: string; quantity: number; prescribedQuantity?: number | null }>;
   files?: Array<{ id: string; originalName: string; mimeType: string }>;
@@ -410,7 +413,10 @@ function DashboardApp({ application }: { application: Role }) {
       await loadOrders();
       if (selected) await openOrder(selected.id);
       setNotice(message);
-    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Update failed'); }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Update failed');
+      throw cause;
+    }
   }
 
   async function downloadPrescription(orderId: string, fileId: string, filename: string) {
@@ -684,7 +690,7 @@ function DashboardApp({ application }: { application: Role }) {
             onClick={() => navigateToPage('Order List')}
           >
             <span className="pharmacy-nav-icon" aria-hidden="true">{pharmacyNavIcon('Orders')}</span>
-            <span className="pharmacy-nav-label">Orders</span>
+            <span className="pharmacy-nav-label">Assigned Prescription Requests</span>
             {pharmacyReviewCount > 0 && !sidebarCollapsed && (
               <span className="pharmacy-nav-pill amber" title={`${pharmacyReviewCount} needing review`}>
                 {pharmacyReviewCount}
@@ -2031,430 +2037,281 @@ function OrdersPanel({
 }
 
 function PharmacyEstimateForm({ orderId, requestedItems, hasPrescription, mutate, onError }: { orderId: string; requestedItems: Array<{ description: string; quantity: number }>; hasPrescription: boolean; mutate: (path: string, body: unknown, message: string) => Promise<void>; onError: (message: string) => void }) {
-  const catalogItems = useMemo(
-    () => requestedItems.filter((i) => !i.description.toLowerCase().includes('prescription attached')),
-    [requestedItems]
-  );
-  const [catalogLines, setCatalogLines] = useState(() =>
-    catalogItems.map((item, index) => ({
-      description: item.description,
-      requestedQuantity: item.quantity,
-      prescribedQuantity: (item as any).prescribedQuantity || item.quantity,
-      confirmedQuantity: item.quantity,
-      availability: 'AVAILABLE' as 'AVAILABLE' | 'PARTIALLY_AVAILABLE' | 'UNAVAILABLE',
-      unitPrice: '',
-      rowId: `cat-${index}`,
-    }))
-  );
-  const [deliveryCharges, setDeliveryCharges] = useState<string>('30.00');
-  const [medicineSearch, setMedicineSearch] = useState('');
-  const [medicineResults, setMedicineResults] = useState<MedicineSearchResult[]>([]);
-  const [medicineSearchLoading, setMedicineSearchLoading] = useState(false);
-  const [medicineDropdownOpen, setMedicineDropdownOpen] = useState(false);
-  const [prescriptionLines, setPrescriptionLines] = useState<Array<{ id: string; description: string; quantity: number; unitPrice: string }>>([]);
-  const [pharmacistNote, setPharmacistNote] = useState('');
-  const medicineSearchRef = useRef<HTMLInputElement>(null);
-  const showPrescriptionMedicines = hasPrescription || catalogLines.length === 0;
+  const initialRows = useMemo(() => {
+    const validItems = requestedItems.filter((i) => !i.description.toLowerCase().includes('prescription attached'));
+    if (validItems.length > 0) {
+      return validItems.map((item, idx) => ({
+        id: `row-${idx}-${Date.now()}`,
+        name: item.description,
+        quantity: item.quantity || 1,
+        unitPrice: '',
+      }));
+    }
+    return [
+      { id: `row-0-${Date.now()}`, name: '', quantity: 1, unitPrice: '' }
+    ];
+  }, [requestedItems]);
 
-  useEffect(() => {
-    const query = medicineSearch.trim();
-    if (query.length < 2 && !medicineDropdownOpen) {
-      setMedicineResults([]);
-      setMedicineSearchLoading(false);
+  const [medicineRows, setMedicineRows] = useState(initialRows);
+  const [stockNotes, setStockNotes] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [localError, setLocalError] = useState<string | null>(null);
+  const [localSuccess, setLocalSuccess] = useState<string | null>(null);
+
+  // Dynamic row additions and removals
+  function addRow() {
+    setMedicineRows((curr) => [
+      ...curr,
+      { id: `row-${Date.now()}-${Math.random()}`, name: '', quantity: 1, unitPrice: '' }
+    ]);
+  }
+
+  function removeRow(index: number) {
+    if (medicineRows.length <= 1) return;
+    setMedicineRows((curr) => curr.filter((_, i) => i !== index));
+  }
+
+  function updateRow(index: number, field: 'name' | 'quantity' | 'unitPrice', val: any) {
+    setMedicineRows((curr) => curr.map((row, i) => {
+      if (i !== index) return row;
+      return { ...row, [field]: val };
+    }));
+  }
+
+  // Row total and subtotal calculations
+  const subtotal = useMemo(() => {
+    return medicineRows.reduce((acc, row) => {
+      const q = Math.max(0, Number(row.quantity) || 0);
+      const p = Math.max(0, Number(row.unitPrice) || 0);
+      return acc + (q * p);
+    }, 0);
+  }, [medicineRows]);
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (isSubmitting) return;
+    setLocalError(null);
+    setLocalSuccess(null);
+
+    // Validation of medicine name, quantity and price
+    for (let i = 0; i < medicineRows.length; i++) {
+      const row = medicineRows[i];
+      if (!row.name.trim()) {
+        const msg = `Row ${i + 1}: Medicine Name cannot be empty.`;
+        setLocalError(msg);
+        onError(msg);
+        return;
+      }
+      const qty = Number(row.quantity);
+      if (!qty || qty <= 0) {
+        const msg = `Row ${i + 1} (${row.name}): Quantity must be at least 1.`;
+        setLocalError(msg);
+        onError(msg);
+        return;
+      }
+      const price = Number(row.unitPrice);
+      if (isNaN(price) || price <= 0) {
+        const msg = `Row ${i + 1} (${row.name}): Please enter a valid Unit Price greater than ₹0.`;
+        setLocalError(msg);
+        onError(msg);
+        return;
+      }
+    }
+
+    if (subtotal <= 0) {
+      const msg = 'Quotation subtotal must be greater than ₹0.';
+      setLocalError(msg);
+      onError(msg);
       return;
     }
 
-    let active = true;
-    const timeout = window.setTimeout(() => {
-      setMedicineSearchLoading(true);
-      const searchParam = query ? `?q=${encodeURIComponent(query)}` : '';
-      void request<MedicineSearchResult[]>(`/medicines${searchParam}`)
-        .then((results) => {
-          if (active) setMedicineResults(results);
-        })
-        .catch((cause) => {
-          if (active) onError(cause instanceof Error ? cause.message : 'Could not search medicines');
-        })
-        .finally(() => {
-          if (active) setMedicineSearchLoading(false);
-        });
-    }, 250);
+    setIsSubmitting(true);
+    try {
+      const itemsPayload = medicineRows.map((r) => {
+        const q = Number(r.quantity) || 1;
+        const u = Number(r.unitPrice) || 0;
+        return {
+          description: r.name.trim(),
+          quantity: q,
+          unitPrice: u,
+          retailPrice: u,
+          lineTotal: Math.round(q * u * 100) / 100,
+        };
+      });
 
-    return () => {
-      active = false;
-      window.clearTimeout(timeout);
-    };
-  }, [medicineSearch, medicineDropdownOpen, onError]);
-
-  const catalogTotal = catalogLines.reduce((sum, item) => {
-    if (item.availability === 'UNAVAILABLE') return sum;
-    return sum + item.confirmedQuantity * (Number(item.unitPrice) || 0);
-  }, 0);
-  const prescriptionTotal = prescriptionLines.reduce(
-    (sum, item) => sum + item.quantity * (Number(item.unitPrice) || 0),
-    0
-  );
-  const deliveryTotal = Math.max(0, Number(deliveryCharges) || 0);
-  const grandTotal = catalogTotal + (showPrescriptionMedicines ? prescriptionTotal : 0) + deliveryTotal;
-
-  function addPrescriptionMedicine(medicine: MedicineSearchResult) {
-    const description = [medicine.name, medicine.strength, medicine.dosageForm].filter(Boolean).join(' ');
-    setPrescriptionLines((current) => {
-      const existing = current.find((line) => line.id === medicine.id);
-      return existing
-        ? current.map((line) => line.id === medicine.id ? { ...line, quantity: line.quantity + 1 } : line)
-        : [...current, { id: medicine.id, description, quantity: 1, unitPrice: '' }];
-    });
-    setMedicineSearch('');
-    setMedicineResults([]);
-    setMedicineDropdownOpen(false);
+      await mutate(
+        `/orders/${orderId}/pharmacy-quotation`,
+        {
+          items: itemsPayload,
+          subtotal,
+          normalRetailPrice: subtotal,
+          partnerQuotation: subtotal,
+          note: stockNotes.trim() || undefined,
+        },
+        'Quotation successfully submitted directly to Admin for pricing approval'
+      );
+      setLocalSuccess('Quotation submitted successfully to Admin for pricing approval!');
+    } catch (err: any) {
+      const msg = err instanceof Error ? err.message : 'Could not submit quotation to Admin.';
+      setLocalError(msg);
+      onError(msg);
+    } finally {
+      setIsSubmitting(false);
+    }
   }
 
   return (
-    <form
-      className="pharmacy-single-estimate-card"
-      onSubmit={(event) => {
-        event.preventDefault();
-        const items = [];
-        for (const item of catalogLines) {
-          if (item.availability === 'UNAVAILABLE') continue;
-          items.push({
-            description: item.availability === 'PARTIALLY_AVAILABLE'
-              ? `${item.description.trim()} (Partial Qty: ${item.confirmedQuantity})`
-              : item.description.trim(),
-            quantity: item.confirmedQuantity,
-            unitPrice: Number(item.unitPrice) || 0,
-          });
-        }
-        if (showPrescriptionMedicines) {
-          for (const item of prescriptionLines) {
-            items.push({
-              description: item.description,
-              quantity: item.quantity,
-              unitPrice: Number(item.unitPrice) || 0,
-            });
-          }
-        }
-        if (deliveryTotal > 0) {
-          items.push({
-            description: 'Delivery Charges (Standard)',
-            quantity: 1,
-            unitPrice: deliveryTotal,
-          });
-        }
-        if (items.length === 0) {
-          onError('Please confirm at least one available medicine or reject the request if out of stock.');
-          return;
-        }
-        void mutate(
-          `/orders/${orderId}/estimate`,
-          { items, note: pharmacistNote.trim() || undefined },
-          'Itemized quotation submitted to customer'
-        );
-      }}
-    >
-      <div className="estimate-header-block">
-        <h3>Submit Pharmacy Quotation &amp; Estimate</h3>
-        <p className="estimate-sub-text">
-          Check medicine availability, confirm available quantities, enter estimated prices and delivery charges to send the quotation.
-        </p>
+    <form className="pharmacy-single-estimate-card" onSubmit={handleSubmit} style={{ background: '#ffffff', border: '1.5px solid #cbd5e1', borderRadius: 12, padding: 22, marginTop: 20, boxShadow: '0 2px 8px rgba(0,0,0,0.04)' }}>
+      <div className="estimate-header-block" style={{ marginBottom: 16 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+          <div>
+            <h3 style={{ margin: 0, fontSize: 16.5, fontWeight: 700, color: '#0f172a' }}>Medicine Quotation Form</h3>
+            <p className="estimate-sub-text" style={{ margin: '4px 0 0', fontSize: 13, color: '#64748b' }}>
+              Enter medicine names, confirmed supply quantities, and unit prices. This quotation will be sent directly to MediGo Admin.
+            </p>
+          </div>
+          <span style={{ fontSize: 12, background: '#eff6ff', color: '#1d4ed8', border: '1px solid #bfdbfe', padding: '4px 10px', borderRadius: 6, fontWeight: 600 }}>
+            Admin Review Required
+          </span>
+        </div>
       </div>
 
-      {catalogLines.length > 0 && (
-        <div className="estimate-catalog-block">
-          <span className="estimate-section-label">Customer Requested Medicines ({catalogLines.length})</span>
-          <div className="estimate-catalog-items">
-            {catalogLines.map((item, index) => (
-              <div
-                className="estimate-catalog-row"
-                key={item.rowId}
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'minmax(0, 1.4fr) 130px 95px 110px 95px',
-                  gap: 10,
-                  alignItems: 'center',
-                  padding: '10px 0',
-                }}
-              >
-                <div className="catalog-row-info">
-                  <span className="catalog-item-name">{item.description}</span>
-                  <div className="catalog-item-qty" style={{ display: 'flex', flexDirection: 'column', gap: 2, marginTop: 3 }}>
-                    {item.prescribedQuantity && item.prescribedQuantity !== item.requestedQuantity ? (
-                      <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-                        <span style={{ fontSize: 11, color: '#475569' }}>Prescribed: <strong>{item.prescribedQuantity}</strong></span>
-                        <span style={{ fontSize: 11, color: '#0284c7' }}>Requested: <strong>{item.requestedQuantity}</strong></span>
-                        <span style={{ fontSize: 10, background: '#fef3c7', color: '#b45309', padding: '1px 5px', borderRadius: 4, fontWeight: 600 }}>
-                          Qty Difference Flagged
-                        </span>
-                      </div>
-                    ) : (
-                      <span style={{ fontSize: 11, color: '#64748b' }}>
-                        Prescribed &amp; Requested: <strong>{item.requestedQuantity}</strong> unit{item.requestedQuantity > 1 ? 's' : ''}
-                      </span>
-                    )}
-                  </div>
-                </div>
+      {/* Dynamic Medicine Rows Table */}
+      <div style={{ overflowX: 'auto', marginBottom: 16 }}>
+        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+          <thead>
+            <tr style={{ background: '#f8fafc', borderBottom: '1.5px solid #cbd5e1', color: '#475569', textAlign: 'left' }}>
+              <th style={{ padding: '10px 12px', width: '42%' }}>Medicine Name</th>
+              <th style={{ padding: '10px 12px', width: '18%', textAlign: 'center' }}>Quantity</th>
+              <th style={{ padding: '10px 12px', width: '20%', textAlign: 'right' }}>Unit Price (₹)</th>
+              <th style={{ padding: '10px 12px', width: '20%', textAlign: 'right' }}>Total Price (₹)</th>
+              <th style={{ padding: '10px 8px', width: '40px', textAlign: 'center' }}></th>
+            </tr>
+          </thead>
+          <tbody>
+            {medicineRows.map((row, index) => {
+              const qty = Number(row.quantity) || 0;
+              const unitPrice = Number(row.unitPrice) || 0;
+              const rowTotal = (qty * unitPrice).toFixed(2);
 
-                {/* 1. Medicine Availability Selector */}
-                <div>
-                  <label style={{ fontSize: 11, display: 'block', color: 'var(--ph-text-muted)', marginBottom: 2 }}>Stock Status</label>
-                  <select
-                    style={{
-                      fontSize: 12,
-                      padding: '5px 8px',
-                      borderRadius: 6,
-                      border: '1px solid var(--ph-border)',
-                      width: '100%',
-                      backgroundColor:
-                        item.availability === 'AVAILABLE' ? '#ecfdf5' : item.availability === 'PARTIALLY_AVAILABLE' ? '#fffbeb' : '#fef2f2',
-                      color:
-                        item.availability === 'AVAILABLE' ? '#065f46' : item.availability === 'PARTIALLY_AVAILABLE' ? '#92400e' : '#991b1b',
-                      fontWeight: 600,
-                    }}
-                    value={item.availability}
-                    onChange={(e) => {
-                      const newAvail = e.target.value as 'AVAILABLE' | 'PARTIALLY_AVAILABLE' | 'UNAVAILABLE';
-                      setCatalogLines((curr) =>
-                        curr.map((l, i) =>
-                          i === index
-                            ? {
-                                ...l,
-                                availability: newAvail,
-                                confirmedQuantity: newAvail === 'UNAVAILABLE' ? 0 : l.requestedQuantity,
-                                unitPrice: newAvail === 'UNAVAILABLE' ? '0.00' : l.unitPrice,
-                              }
-                            : l
-                        )
-                      );
-                    }}
-                  >
-                    <option value="AVAILABLE">✓ Available</option>
-                    <option value="PARTIALLY_AVAILABLE">~ Partial Qty</option>
-                    <option value="UNAVAILABLE">✗ Out of Stock</option>
-                  </select>
-                </div>
-
-                {/* 2. Confirmed Quantity Input */}
-                <div>
-                  <label style={{ fontSize: 11, display: 'block', color: 'var(--ph-text-muted)', marginBottom: 2 }}>Confirm Qty</label>
-                  <input
-                    type="number"
-                    min="1"
-                    max={item.requestedQuantity}
-                    step="1"
-                    required={item.availability !== 'UNAVAILABLE'}
-                    disabled={item.availability === 'UNAVAILABLE'}
-                    style={{ width: '100%', height: 32, fontSize: 12, padding: '4px 6px', borderRadius: 6, border: '1px solid var(--ph-border)' }}
-                    value={item.confirmedQuantity}
-                    onChange={(e) => {
-                      const val = Math.max(1, Math.min(item.requestedQuantity, Number(e.target.value) || 1));
-                      setCatalogLines((curr) =>
-                        curr.map((l, i) => (i === index ? { ...l, confirmedQuantity: val } : l))
-                      );
-                    }}
-                  />
-                </div>
-
-                {/* 3. Estimated Medicine Unit Price Input */}
-                <div>
-                  <label style={{ fontSize: 11, display: 'block', color: 'var(--ph-text-muted)', marginBottom: 2 }}>Unit Price (₹)</label>
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    required={item.availability !== 'UNAVAILABLE'}
-                    disabled={item.availability === 'UNAVAILABLE'}
-                    placeholder="0.00"
-                    style={{ width: '100%', height: 32, fontSize: 12, padding: '4px 6px', borderRadius: 6, border: '1px solid var(--ph-border)' }}
-                    value={item.unitPrice}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setCatalogLines((curr) =>
-                        curr.map((l, i) => (i === index ? { ...l, unitPrice: val } : l))
-                      );
-                    }}
-                  />
-                </div>
-
-                {/* 4. Subtotal */}
-                <div style={{ textAlign: 'right' }}>
-                  <label style={{ fontSize: 11, display: 'block', color: 'var(--ph-text-muted)', marginBottom: 2 }}>Item Total</label>
-                  <strong style={{ fontSize: 13, color: item.availability === 'UNAVAILABLE' ? '#dc2626' : 'var(--ph-text-primary)' }}>
-                    {item.availability === 'UNAVAILABLE' ? 'Excluded' : `₹${(item.confirmedQuantity * (Number(item.unitPrice) || 0)).toFixed(2)}`}
-                  </strong>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {showPrescriptionMedicines && (
-        <div className="estimate-catalog-block">
-          <label className="estimate-section-label" htmlFor="prescription-medicine-search">
-            {hasPrescription ? 'Prescription Medicines' : 'Add Medicines'}
-          </label>
-          <div className="estimate-medicine-search">
-            <input
-              ref={medicineSearchRef}
-              id="prescription-medicine-search"
-              type="search"
-              role="combobox"
-              aria-autocomplete="list"
-              aria-expanded={medicineDropdownOpen || medicineSearch.trim().length >= 2}
-              aria-controls="prescription-medicine-results"
-              placeholder="Search medicine name, strength, or form"
-              value={medicineSearch}
-              onFocus={() => setMedicineDropdownOpen(true)}
-              onBlur={() => window.setTimeout(() => setMedicineDropdownOpen(false), 150)}
-              onChange={(event) => setMedicineSearch(event.target.value)}
-            />
-            {(medicineDropdownOpen || medicineSearch.trim().length >= 2) && (
-              <div className="estimate-medicine-results" id="prescription-medicine-results" role="listbox">
-                {medicineSearchLoading ? (
-                  <p className="muted">Searching medicines...</p>
-                ) : medicineResults.length ? (
-                  medicineResults.map((medicine) => (
-                    <button
-                      type="button"
-                      role="option"
-                      aria-selected="false"
-                      key={medicine.id}
-                      onClick={() => addPrescriptionMedicine(medicine)}
-                    >
-                      {[medicine.name, medicine.strength, medicine.dosageForm].filter(Boolean).join(' ')}
-                    </button>
-                  ))
-                ) : (
-                  <p className="muted">{medicineSearch.trim().length >= 2 ? 'No medicines found.' : 'No medicines available.'}</p>
-                )}
-              </div>
-            )}
-          </div>
-          {prescriptionLines.length > 0 && (
-            <div className="estimate-catalog-items">
-              {prescriptionLines.map((item) => (
-                <div className="estimate-catalog-row" key={item.id}>
-                  <div className="catalog-row-info">
-                    <span className="catalog-item-name">{item.description}</span>
-                    <label className="catalog-item-qty">
-                      Qty
-                      <input
-                        type="number"
-                        min="1"
-                        step="1"
-                        required
-                        aria-label={`Quantity for ${item.description}`}
-                        value={item.quantity}
-                        onChange={(event) => setPrescriptionLines((current) =>
-                          current.map((line) => line.id === item.id
-                            ? { ...line, quantity: Math.max(1, Number(event.target.value) || 1) }
-                            : line)
-                        )}
-                      />
-                    </label>
-                  </div>
-                  <div className="catalog-row-price">
-                    <span className="currency-tag">₹</span>
+              return (
+                <tr key={row.id} style={{ borderBottom: '1px solid #e2e8f0' }}>
+                  <td style={{ padding: '10px 12px' }}>
+                    <input
+                      type="text"
+                      className="admin-input"
+                      placeholder="e.g. Paracetamol 500mg, Cough Syrup..."
+                      style={{ width: '100%', height: 36, fontSize: 13, padding: '4px 10px', borderRadius: 6, border: '1px solid #cbd5e1' }}
+                      value={row.name}
+                      onChange={(e) => updateRow(index, 'name', e.target.value)}
+                      required
+                    />
+                  </td>
+                  <td style={{ padding: '10px 12px', textAlign: 'center' }}>
                     <input
                       type="number"
+                      className="admin-input"
+                      min="1"
+                      step="1"
+                      placeholder="Qty"
+                      style={{ width: 85, height: 36, fontSize: 13, padding: '4px 8px', textAlign: 'center', borderRadius: 6, border: '1px solid #cbd5e1' }}
+                      value={row.quantity}
+                      onChange={(e) => updateRow(index, 'quantity', Math.max(1, parseInt(e.target.value, 10) || 1))}
+                      required
+                    />
+                  </td>
+                  <td style={{ padding: '10px 12px', textAlign: 'right' }}>
+                    <input
+                      type="number"
+                      className="admin-input"
                       min="0.01"
                       step="0.01"
+                      placeholder="0.00"
+                      style={{ width: 110, height: 36, fontSize: 13, padding: '4px 10px', textAlign: 'right', borderRadius: 6, border: '1px solid #cbd5e1' }}
+                      value={row.unitPrice}
+                      onChange={(e) => updateRow(index, 'unitPrice', e.target.value)}
                       required
-                      placeholder="Rate"
-                      aria-label={`Rate for ${item.description}`}
-                      value={item.unitPrice}
-                      onChange={(event) => setPrescriptionLines((current) =>
-                        current.map((line) => line.id === item.id ? { ...line, unitPrice: event.target.value } : line)
-                      )}
                     />
-                    <strong>₹{(item.quantity * (Number(item.unitPrice) || 0)).toFixed(2)}</strong>
+                  </td>
+                  <td style={{ padding: '10px 12px', textAlign: 'right', fontWeight: 700, fontSize: 14, color: '#0f172a' }}>
+                    ₹{rowTotal}
+                  </td>
+                  <td style={{ padding: '10px 8px', textAlign: 'center' }}>
                     <button
                       type="button"
-                      className="estimate-remove-medicine"
-                      aria-label={`Remove ${item.description}`}
-                      onClick={() => setPrescriptionLines((current) => current.filter((line) => line.id !== item.id))}
+                      title="Remove Row"
+                      style={{ background: 'none', border: 'none', color: medicineRows.length > 1 ? '#dc2626' : '#cbd5e1', cursor: medicineRows.length > 1 ? 'pointer' : 'not-allowed', fontSize: 16 }}
+                      disabled={medicineRows.length <= 1}
+                      onClick={() => removeRow(index)}
                     >
-                      Remove
+                      ✕
                     </button>
-                  </div>
-                </div>
-              ))}
-              <button
-                type="button"
-                className="estimate-add-medicine"
-                aria-label="Add another medicine"
-                title="Add another medicine"
-                onClick={() => medicineSearchRef.current?.focus()}
-              >
-                <span aria-hidden="true">+</span>
-              </button>
-            </div>
-          )}
-          {prescriptionLines.length > 0 && (
-            <div className="estimate-prescription-subtotal">
-              <span>Prescription medicines amount</span>
-              <strong>₹{prescriptionTotal.toFixed(2)}</strong>
-            </div>
-          )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+
+      {/* Button to add dynamic medicine rows */}
+      <div style={{ marginBottom: 18 }}>
+        <button
+          type="button"
+          className="btn-outline"
+          style={{ padding: '8px 16px', fontSize: 13, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer', borderRadius: 6, border: '1px solid #cbd5e1', background: '#f8fafc' }}
+          onClick={addRow}
+        >
+          <span>+ Add Medicine Row</span>
+        </button>
+      </div>
+
+      {/* Stock Availability Notes */}
+      <div style={{ marginBottom: 18 }}>
+        <label style={{ display: 'block', fontSize: 12.5, fontWeight: 600, color: '#334155', marginBottom: 6 }}>
+          Stock Availability &amp; Dispensing Notes (Optional)
+        </label>
+        <textarea
+          rows={2}
+          className="admin-input"
+          placeholder="e.g. All medicines in stock. Fresh batch expiry Dec 2027. Cold chain packaging included."
+          style={{ width: '100%', fontSize: 13, padding: '8px 12px', borderRadius: 6, border: '1px solid #cbd5e1' }}
+          value={stockNotes}
+          onChange={(e) => setStockNotes(e.target.value)}
+        />
+      </div>
+
+      {/* Workflow Security Notice */}
+      <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8, padding: 12, marginBottom: 18, fontSize: 12.5, color: '#475569', lineHeight: 1.45 }}>
+        <strong>IMPORTANT:</strong> This quotation is submitted directly to <strong>MediGo Admin</strong>. It will <strong>NOT</strong> be sent directly to the customer. Admin reviews pricing, adds platform margin and delivery fees, and sends the final approved quotation to the customer.
+      </div>
+
+      {/* Inline Feedback Alerts */}
+      {localError && (
+        <div style={{ background: '#fef2f2', border: '1.5px solid #f87171', color: '#991b1b', borderRadius: 8, padding: '10px 14px', marginBottom: 16, fontSize: 13, fontWeight: 600 }}>
+          ⚠️ {localError}
+        </div>
+      )}
+      {localSuccess && (
+        <div style={{ background: '#f0fdf4', border: '1.5px solid #86efac', color: '#166534', borderRadius: 8, padding: '10px 14px', marginBottom: 16, fontSize: 13, fontWeight: 600 }}>
+          ✓ {localSuccess}
         </div>
       )}
 
-      {/* Applicable Delivery Charges & Pharmacist Notes */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginTop: 14 }}>
-        <div className="estimate-note-group" style={{ margin: 0 }}>
-          <label htmlFor="delivery-charges-input">
-            <span className="estimate-note-label">Applicable Delivery Charges (₹)</span>
-          </label>
-          <input
-            id="delivery-charges-input"
-            type="number"
-            min="0"
-            step="1"
-            placeholder="30.00"
-            value={deliveryCharges}
-            onChange={(event) => setDeliveryCharges(event.target.value)}
-          />
-        </div>
-
-        <div className="estimate-note-group" style={{ margin: 0 }}>
-          <label htmlFor="prescription-estimate-note">
-            <span className="estimate-note-label">Pharmacist Instructions / Note (Optional)</span>
-          </label>
-          <input
-            id="prescription-estimate-note"
-            type="text"
-            maxLength={180}
-            placeholder="e.g. In stock, ready for immediate dispatch"
-            value={pharmacistNote}
-            onChange={(event) => setPharmacistNote(event.target.value)}
-          />
-        </div>
-      </div>
-
-      {/* Itemized Calculation Summary Footer */}
-      <div className="estimate-total-footer" style={{ marginTop: 18, borderTop: '1px solid var(--ph-border)', paddingTop: 14 }}>
-        <div style={{ display: 'flex', gap: 20, alignItems: 'center' }}>
-          <div>
-            <span style={{ fontSize: 11, color: 'var(--ph-text-muted)', display: 'block' }}>Medicines Total</span>
-            <strong style={{ fontSize: 14 }}>₹{(catalogTotal + prescriptionTotal).toFixed(2)}</strong>
-          </div>
-          <div>
-            <span style={{ fontSize: 11, color: 'var(--ph-text-muted)', display: 'block' }}>Delivery Fee</span>
-            <strong style={{ fontSize: 14 }}>₹{deliveryTotal.toFixed(2)}</strong>
-          </div>
-          <div className="estimate-summary-amount" style={{ marginLeft: 10 }}>
-            <span className="summary-label">Quotation Grand Total</span>
-            <strong className="summary-value">₹{grandTotal.toFixed(2)}</strong>
-          </div>
+      {/* Subtotal & Submit Action */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 14, borderTop: '1.5px solid #e2e8f0', paddingTop: 16 }}>
+        <div>
+          <span style={{ fontSize: 12, color: '#64748b', display: 'block' }}>Quotation Subtotal</span>
+          <strong style={{ fontSize: 22, color: '#166534' }}>₹{subtotal.toFixed(2)}</strong>
         </div>
 
         <button
           type="submit"
-          className="primary estimate-submit-button"
-          disabled={grandTotal <= 0}
+          className="primary"
+          style={{ padding: '12px 28px', fontSize: 14.5, fontWeight: 700, borderRadius: 8 }}
+          disabled={isSubmitting || subtotal <= 0}
         >
-          Submit Itemized Quotation
+          {isSubmitting ? 'Submitting to Admin…' : 'Send Quotation to Admin'}
         </button>
       </div>
     </form>
@@ -2501,10 +2358,8 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
           {formatOrderStatus(order.status, (order as any).paymentStatus, (order as any).statusHistory?.[0]?.note, (order as any).prescriptionVerificationStatus)}
         </span>
       </div>
-      {application === 'ADMIN' && <>
-        <div><span className="muted">CUSTOMER</span><strong>{order.customer?.name || order.customer?.phone || 'Customer'}</strong></div>
-        <div><span className="muted">DELIVERY ADDRESS</span><strong>{[order.address?.line1, order.address?.area, order.address?.city].filter(Boolean).join(', ') || 'Not provided'}</strong></div>
-      </>}
+      <div><span className="muted">CUSTOMER / RECIPIENT</span><strong>{order.address?.receiverName || order.customer?.name || order.customer?.phone || 'Customer'}</strong></div>
+      <div><span className="muted">DELIVERY ADDRESS</span><strong>{[order.address?.line1, order.address?.area, order.address?.city].filter(Boolean).join(', ') || 'Not provided'}</strong></div>
       <div>
         <span className="muted">PHARMACY</span>
         <strong>{order.pharmacyAssignments?.[0]?.pharmacy?.name || 'Unassigned'}</strong>
@@ -2540,6 +2395,17 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
         </div>
       )}
     </div>
+
+    {(order.customerNotes || order.specialInstructions || order.preferredPharmacy) && (
+      <div style={{ background: '#f8fafc', border: '1.5px solid #cbd5e1', borderRadius: 8, padding: '12px 16px', marginTop: 16, marginBottom: 16 }}>
+        <span style={{ fontSize: 11, fontWeight: 700, color: '#0369a1', textTransform: 'uppercase', letterSpacing: 0.5, display: 'block', marginBottom: 6 }}>
+          Customer Instructions &amp; Preference
+        </span>
+        {order.preferredPharmacy && <p style={{ margin: '0 0 6px', fontSize: 13, color: '#166534' }}>★ <strong>Customer Preferred Medical Shop:</strong> {order.preferredPharmacy}</p>}
+        {order.customerNotes && <p style={{ margin: '0 0 4px', fontSize: 13, color: '#334155' }}><strong>Customer Delivery Notes:</strong> {order.customerNotes}</p>}
+        {order.specialInstructions && order.specialInstructions !== order.customerNotes && <p style={{ margin: 0, fontSize: 13, color: '#334155' }}><strong>Special Instructions:</strong> {order.specialInstructions}</p>}
+      </div>
+    )}
 
 
     {order.files?.length ? <div className="detail-section">
@@ -2617,7 +2483,7 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
       </div>
     ) : null}
 
-    {application === 'PHARMACY' && ['ASSIGNED', 'REVIEWING', 'NEEDS_DETAILS'].includes(order.status) && (
+    {application === 'PHARMACY' && ['ASSIGNED', 'REVIEWING', 'NEEDS_DETAILS', 'PHARMACY_ASSIGNED', 'AWAITING_PHARMACY_QUOTATION'].includes(order.status) && (
       <PharmacyEstimateForm orderId={order.id} requestedItems={order.items || []} hasPrescription={Boolean(order.files?.length)} mutate={mutate} onError={onError} />
     )}
 
@@ -2635,7 +2501,7 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
     </div> : <div className="pharmacy-actions">
       <h3>Pharmacy workflow</h3>
       <div className="actions">
-        {(order.status === 'ASSIGNED' || order.status === 'NEEDS_DETAILS') && (
+        {(order.status === 'ASSIGNED' || order.status === 'NEEDS_DETAILS' || order.status === 'PHARMACY_ASSIGNED' || order.status === 'AWAITING_PHARMACY_QUOTATION') && (
           <>
             <button className="workflow-action-btn primary" onClick={() => void mutate(`/orders/${order.id}/status`, { status: 'REVIEWING' }, 'Prescription review started')}>Start Review</button>
             <button className="workflow-action-btn" style={{ borderColor: '#d97706', color: '#d97706' }} onClick={() => {
@@ -2654,8 +2520,31 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
             <button className="workflow-action-btn quiet" style={{ borderColor: '#dc2626', color: '#dc2626' }} onClick={() => setRejectionModalOpen(true)}>Reject Prescription / Request</button>
           </>
         )}
-        {order.status === 'APPROVED' && <button className="workflow-action-btn primary" onClick={() => void mutate(`/orders/${order.id}/status`, { status: 'PREPARING' }, 'Preparation started')}>Start preparation</button>}
-        {order.status === 'PREPARING' && <button className="workflow-action-btn primary" onClick={() => void mutate(`/orders/${order.id}/status`, { status: 'READY' }, 'Order ready for pickup')}>Ready for pickup</button>}
+        {order.status === 'QUOTATION_RECEIVED' && (
+          <div style={{ padding: 10, background: '#f8fafc', borderRadius: 8, fontSize: 13, color: '#475569' }}>
+            ✓ Wholesale quotation submitted. MediGo Admin is currently reviewing discount margins and approving customer pricing.
+          </div>
+        )}
+        {['ADMIN_APPROVED_QUOTATION', 'AWAITING_CUSTOMER_APPROVAL', 'CUSTOMER_APPROVED', 'PAYMENT_PENDING'].includes(order.status) && (
+          <div style={{ padding: 10, background: '#fffbeb', borderRadius: 8, fontSize: 13, color: '#92400e' }}>
+            ⏳ Pricing approved by Admin. Awaiting customer confirmation and payment. Order preparation begins once payment is verified.
+          </div>
+        )}
+        {['PAYMENT_SUCCESSFUL', 'APPROVED'].includes(order.status) && (
+          <button className="workflow-action-btn primary" onClick={() => void mutate(`/orders/${order.id}/start-preparing`, {}, 'Preparation started')}>
+            Start Medicine Preparation
+          </button>
+        )}
+        {order.status === 'PREPARING' && (
+          <button className="workflow-action-btn primary" onClick={() => void mutate(`/orders/${order.id}/ready-for-pickup`, {}, 'Order ready for pickup and published to open delivery pool')}>
+            Mark Ready for Pickup
+          </button>
+        )}
+        {['READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'READY'].includes(order.status) && (
+          <div style={{ padding: 10, background: '#eff6ff', borderRadius: 8, fontSize: 13, color: '#1e40af' }}>
+            📦 Medicines packed and ready! Order is published in open delivery pool for couriers to accept.
+          </div>
+        )}
         {order.status === 'FAILED_DELIVERY' && order.deliveryAttempts?.[0]?.outcome === 'RETURNED_TO_PHARMACY' && <>
           <p>A delivery partner recorded this package as returned. Inspect it and record the pharmacy disposition before dispatch.</p>
           <button className="workflow-action-btn" onClick={() => void mutate(`/orders/${order.id}/return-review`, { disposition: 'CLEARED_FOR_REDISPATCH', note: 'Package inspected by pharmacy and cleared for operational redispatch.' }, 'Returned package cleared for redispatch')}>Clear for redispatch after pharmacy inspection</button>
