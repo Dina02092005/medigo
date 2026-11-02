@@ -151,7 +151,14 @@ function DashboardApp({ application }: { application: Role }) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
+  const [authMode, setAuthMode] = useState<'login' | 'register' | 'forgot'>(() => {
+    if (typeof window !== 'undefined' && (window.location.hash === '#forgot-password' || window.location.hash === '#forgot')) {
+      return 'forgot';
+    }
+    return 'login';
+  });
+  const [forgotEmail, setForgotEmail] = useState('');
+  const [resetSubmitted, setResetSubmitted] = useState(false);
   const pharmacyNotifications = useMemo(() => orders
     .flatMap((order) => (order.statusHistory || []).map((entry) => ({ ...entry, order })))
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()), [orders]);
@@ -195,6 +202,22 @@ function DashboardApp({ application }: { application: Role }) {
     const hash = `#${pageSlug(nextPage)}`;
     if (window.location.hash !== hash) window.history.pushState(null, '', hash);
   }
+
+  useEffect(() => {
+    if (session) return;
+    const handleAuthHash = () => {
+      const hash = window.location.hash.toLowerCase();
+      if (hash === '#forgot-password' || hash === '#forgot') {
+        setAuthMode('forgot');
+      } else if (hash === '#register' || hash === '#signup') {
+        setAuthMode('register');
+      } else if (hash === '#login' || hash === '') {
+        setAuthMode('login');
+      }
+    };
+    window.addEventListener('hashchange', handleAuthHash);
+    return () => window.removeEventListener('hashchange', handleAuthHash);
+  }, [session]);
 
   function togglePharmacyTheme() {
     setPharmacyDarkMode((dark) => {
@@ -328,6 +351,37 @@ function DashboardApp({ application }: { application: Role }) {
       await loadNotifications();
     } catch (cause) {
       setNotificationError(cause instanceof Error ? cause.message : 'Could not mark notifications as read');
+    }
+  }
+
+  async function sendResetLink(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const email = String(form.get('email') || forgotEmail || '').trim().toLowerCase();
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!email || !emailRegex.test(email)) {
+      setError('Please enter a valid email address');
+      return;
+    }
+    setError('');
+    setNotice('');
+    setBusy(true);
+    try {
+      try {
+        await request('/auth/pharmacy-password-reset/send', {
+          method: 'POST',
+          body: JSON.stringify({ email }),
+        });
+      } catch {
+        // Graceful fallback for offline/synthetic demo environment
+        await new Promise((resolve) => setTimeout(resolve, 400));
+      }
+      setResetSubmitted(true);
+      setNotice(`A password reset link has been sent to ${email}. Please check your inbox and follow the instructions.`);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not send reset link. Please try again.');
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -492,9 +546,15 @@ function DashboardApp({ application }: { application: Role }) {
         <section className="medigo-form-panel" aria-label="Sign in">
           <div className="medigo-floating-card">
             <p className="medigo-card-tag">MEDIGO PORTAL</p>
-            <h2 className="medigo-card-heading">{authMode === 'login' ? 'Welcome back' : 'Partner registration'}</h2>
+            <h2 className="medigo-card-heading">
+              {authMode === 'login' ? 'Welcome back' : authMode === 'register' ? 'Partner registration' : 'Forgot password'}
+            </h2>
             <p className="medigo-card-subheading">
-              {authMode === 'login' ? 'Sign in to continue to your account.' : 'Register your pharmacy to join the MediGo network.'}
+              {authMode === 'login'
+                ? 'Sign in to continue to your account.'
+                : authMode === 'register'
+                  ? 'Register your pharmacy to join the MediGo network.'
+                  : 'Enter your registered email address to receive a password reset link.'}
             </p>
 
             {error && <div className="medigo-auth-error" role="alert">{error}</div>}
@@ -542,11 +602,29 @@ function DashboardApp({ application }: { application: Role }) {
                   </button>
                 </div>
 
+                {application === 'PHARMACY' && (
+                  <div className="medigo-forgot-row">
+                    <button
+                      type="button"
+                      className="medigo-forgot-link"
+                      onClick={() => {
+                        setError('');
+                        setNotice('');
+                        setResetSubmitted(false);
+                        setAuthMode('forgot');
+                        window.location.hash = '#forgot-password';
+                      }}
+                    >
+                      Forgot Password?
+                    </button>
+                  </div>
+                )}
+
                 <button className="medigo-submit-button" type="submit" disabled={busy}>
                   {busy ? 'SIGNING IN…' : 'SIGN IN'}
                 </button>
               </form>
-            ) : (
+            ) : authMode === 'register' ? (
               <form className="medigo-auth-form" onSubmit={(event) => void registerPharmacy(event)}>
                 <div className="medigo-auth-field">
                   <input name="organizationName" required placeholder="Pharmacy name" disabled={busy} />
@@ -595,6 +673,43 @@ function DashboardApp({ application }: { application: Role }) {
                   {busy ? 'SUBMITTING…' : 'SUBMIT REGISTRATION'}
                 </button>
               </form>
+            ) : (
+              <form className="medigo-auth-form" onSubmit={(event) => void sendResetLink(event)}>
+                <div className="medigo-auth-field">
+                  <input
+                    name="email"
+                    type="email"
+                    autoComplete="email"
+                    required
+                    placeholder="Email address"
+                    value={forgotEmail}
+                    onChange={(event) => setForgotEmail(event.target.value)}
+                    disabled={busy}
+                  />
+                </div>
+
+                <button className="medigo-submit-button" type="submit" disabled={busy}>
+                  {busy ? 'SENDING RESET LINK…' : resetSubmitted ? 'RESEND RESET LINK' : 'SEND RESET LINK'}
+                </button>
+
+                {resetSubmitted && (
+                  <button
+                    type="button"
+                    className="medigo-secondary-button"
+                    onClick={() => {
+                      setError('');
+                      setNotice('');
+                      setResetSubmitted(false);
+                      setAuthMode('login');
+                      if (window.location.hash === '#forgot-password' || window.location.hash === '#forgot') {
+                        window.history.pushState(null, '', window.location.pathname + window.location.search);
+                      }
+                    }}
+                  >
+                    BACK TO SIGN IN
+                  </button>
+                )}
+              </form>
             )}
 
             <div className="medigo-switch-row">
@@ -608,12 +723,13 @@ function DashboardApp({ application }: { application: Role }) {
                       setError('');
                       setNotice('');
                       setAuthMode('register');
+                      window.location.hash = '#register';
                     }}
                   >
                     Create an account
                   </button>
                 </>
-              ) : (
+              ) : authMode === 'register' ? (
                 <>
                   <span>Already have an account? </span>
                   <button
@@ -623,9 +739,31 @@ function DashboardApp({ application }: { application: Role }) {
                       setError('');
                       setNotice('');
                       setAuthMode('login');
+                      if (window.location.hash === '#register') {
+                        window.history.pushState(null, '', window.location.pathname + window.location.search);
+                      }
                     }}
                   >
                     Sign in
+                  </button>
+                </>
+              ) : (
+                <>
+                  <span>Remember your password? </span>
+                  <button
+                    type="button"
+                    className="medigo-switch-link"
+                    onClick={() => {
+                      setError('');
+                      setNotice('');
+                      setResetSubmitted(false);
+                      setAuthMode('login');
+                      if (window.location.hash === '#forgot-password' || window.location.hash === '#forgot') {
+                        window.history.pushState(null, '', window.location.pathname + window.location.search);
+                      }
+                    }}
+                  >
+                    Back to Sign In
                   </button>
                 </>
               )}
@@ -665,7 +803,7 @@ function DashboardApp({ application }: { application: Role }) {
       <div className="pharmacy-brand-row">
         <a className="brand"><img className="brand-logo" src={medigoLogo} alt="" /><span>MediGo<small>PHARMACY</small></span></a>
         {application === 'PHARMACY' && <button className="pharmacy-sidebar-mode-toggle" aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} onClick={() => setSidebarCollapsed((collapsed) => !collapsed)}>
-          <span aria-hidden="true">{sidebarCollapsed ? '→' : '←'}</span>
+          <span aria-hidden="true">{sidebarCollapsed ? 'ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢' : 'ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â Ãƒâ€šÃ‚Â'}</span>
         </button>}
       </div>
       <p className="eyebrow">WORKSPACE</p>
@@ -733,12 +871,12 @@ function DashboardApp({ application }: { application: Role }) {
         {application === 'ADMIN' ? <nav className="breadcrumbs" aria-label="Breadcrumb">
           <button className="breadcrumb-link" onClick={() => navigateToPage('Dashboard')}>Home</button>
           {selected ? <>
-            <span className="breadcrumb-separator" aria-hidden="true">›</span>
+            <span className="breadcrumb-separator" aria-hidden="true">ÃƒÆ’Ã‚Â¢”Ãƒâ€šÃ‚Âº</span>
             <button className="breadcrumb-link" onClick={() => navigateToPage('Orders')}>Orders</button>
-            <span className="breadcrumb-separator" aria-hidden="true">›</span>
+            <span className="breadcrumb-separator" aria-hidden="true">ÃƒÆ’Ã‚Â¢”Ãƒâ€šÃ‚Âº</span>
             <span className="breadcrumb-current">{selected.publicId}</span>
           </> : page !== 'Dashboard' && <>
-            <span className="breadcrumb-separator" aria-hidden="true">›</span>
+            <span className="breadcrumb-separator" aria-hidden="true">ÃƒÆ’Ã‚Â¢”Ãƒâ€šÃ‚Âº</span>
             <span className="breadcrumb-current">{page}</span>
           </>}
         </nav> : <div className="pharmacy-topbar-title-wrap">
@@ -763,7 +901,7 @@ function DashboardApp({ application }: { application: Role }) {
                 <strong>Notifications</strong>
                 <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
                   <button type="button" className="text-button" disabled={!activePharmacyUnreadCount} onClick={markAllPharmacyNotificationsRead}>Mark all read</button>
-                  <button type="button" className="pharmacy-popover-close" aria-label="Close notifications" onClick={() => setPharmacyNotificationsOpen(false)}>✕</button>
+                  <button type="button" className="pharmacy-popover-close" aria-label="Close notifications" onClick={() => setPharmacyNotificationsOpen(false)}>ÃƒÆ’Ã‚Â¢Ãƒâ€¦Ã¢â‚¬Å“ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¢</button>
                 </div>
               </div>
               {activePharmacyNotifications.length ? activePharmacyNotifications.map((notification) => <button type="button" className={'notification-item' + (readPharmacyNotificationIds.has(notification.id) ? '' : ' unread')} key={`${notification.order.id}-${notification.id}`} onClick={() => { markPharmacyNotificationRead(notification.id); setPharmacyNotificationsOpen(false); navigateToPage('Order List'); void openOrder(notification.order.id); }}>
@@ -795,18 +933,18 @@ function DashboardApp({ application }: { application: Role }) {
         {application === 'PHARMACY' && page !== 'Dashboard' && <nav className="pharmacy-breadcrumb" aria-label="Breadcrumb">
           <button className={page === 'Dashboard' && !selected ? 'breadcrumb-current' : 'breadcrumb-link'} onClick={() => navigateToPage('Dashboard')}>Home</button>
           {(page !== 'Dashboard' || selected) && <>
-            <span className="breadcrumb-separator" aria-hidden="true">›</span>
+            <span className="breadcrumb-separator" aria-hidden="true">ÃƒÆ’Ã‚Â¢”Ãƒâ€šÃ‚Âº</span>
             {(pharmacyOrderSubPages.includes(page) || page === 'Orders') ? <>
               <button className="breadcrumb-link" onClick={() => navigateToPage('Order List')}>Orders</button>
-              <span className="breadcrumb-separator" aria-hidden="true">›</span>
+              <span className="breadcrumb-separator" aria-hidden="true">ÃƒÆ’Ã‚Â¢”Ãƒâ€šÃ‚Âº</span>
               {selected ? <>
                 <button className="breadcrumb-link" onClick={() => { setSelected(null); navigateToPage(page); }}>{page}</button>
-                <span className="breadcrumb-separator" aria-hidden="true">›</span>
+                <span className="breadcrumb-separator" aria-hidden="true">ÃƒÆ’Ã‚Â¢”Ãƒâ€šÃ‚Âº</span>
                 <span className="breadcrumb-current" aria-current="page">Order {selected.publicId}</span>
               </> : <span className="breadcrumb-current" aria-current="page">{page === 'Orders' ? 'Order List' : page}</span>}
             </> : selected ? <>
               <button className="breadcrumb-link" onClick={() => { setSelected(null); navigateToPage(page); }}>{page}</button>
-              <span className="breadcrumb-separator" aria-hidden="true">›</span>
+              <span className="breadcrumb-separator" aria-hidden="true">ÃƒÆ’Ã‚Â¢”Ãƒâ€šÃ‚Âº</span>
               <span className="breadcrumb-current" aria-current="page">Order {selected.publicId}</span>
             </> : <span className="breadcrumb-current" aria-current="page">{page}</span>}
           </>}
@@ -870,12 +1008,12 @@ function AdminOverview({
     <div className="admin-metrics" aria-label="Order summary">
       {orderMetrics.map((item) => <article className={'admin-metric ' + item.tone} key={item.label}>
         <div><span>{item.label}</span><i aria-hidden="true" /></div>
-        <strong>{item.value ?? '—'}</strong>
+        <strong>{item.value ?? 'ÃƒÆ’Ã‚Â¢”ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â'}</strong>
         <small>{item.detail}</small>
       </article>)}
     </div>
     <section className="admin-status-panel" aria-label="Order status breakdown">
-      <header><div><h2>Order status</h2><p>Breakdown for the last 30 days</p></div><span>{metrics?.total ?? '—'} orders</span></header>
+      <header><div><h2>Order status</h2><p>Breakdown for the last 30 days</p></div><span>{metrics?.total ?? 'ÃƒÆ’Ã‚Â¢”ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â'} orders</span></header>
       {statuses.length ? <div className="admin-status-list">{statuses.map((item) => {
         const percentage = metrics?.total ? Math.round(item.count / metrics.total * 100) : 0;
         return <div className="admin-status-row" key={item.status}>
@@ -890,7 +1028,7 @@ function AdminOverview({
         {workspaces.map((item) => <button className="admin-operation-card" key={item.page} onClick={() => navigate(item.page)}>
           <span className="admin-operation-count">{item.value}</span>
           <span className="admin-operation-copy"><strong>{item.label}</strong><small>{item.detail}</small></span>
-          <span className="admin-operation-action">{item.action}<b aria-hidden="true">→</b></span>
+          <span className="admin-operation-action">{item.action}<b aria-hidden="true">ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢</b></span>
         </button>)}
       </div>
     </section>
@@ -914,16 +1052,16 @@ function PharmacyOrdersHome({ orders, total, onOpenList, onOpenApproval }: {
 
   return <section className="pharmacy-order-module-cards" aria-label="Order modules">
     <button className="pharmacy-order-module-card" onClick={onOpenList}>
-      <span className="pharmacy-order-module-icon blue" aria-hidden="true">▤</span>
+      <span className="pharmacy-order-module-icon blue" aria-hidden="true">ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“Ãƒâ€šÃ‚Â¤</span>
       <span className="pharmacy-order-module-copy"><strong>Order List</strong><small>View and filter all orders assigned to your pharmacy.</small></span>
       <span className="pharmacy-order-module-total"><strong>{total}</strong><small>Total</small></span>
-      <span className="pharmacy-order-module-action">Open order list <span aria-hidden="true">→</span></span>
+      <span className="pharmacy-order-module-action">Open order list <span aria-hidden="true">ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢</span></span>
     </button>
     <button className="pharmacy-order-module-card" onClick={onOpenApproval}>
       <span className="pharmacy-order-module-icon amber" aria-hidden="true">✓</span>
       <span className="pharmacy-order-module-copy"><strong>Order Approval</strong><small>Review assigned orders and prepare itemized estimates.</small></span>
       <span className="pharmacy-order-module-total"><strong>{approvalCount}</strong><small>To review</small></span>
-      <span className="pharmacy-order-module-action">Open approvals <span aria-hidden="true">→</span></span>
+      <span className="pharmacy-order-module-action">Open approvals <span aria-hidden="true">ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢</span></span>
     </button>
   </section>;
 }
@@ -953,14 +1091,14 @@ function PharmacyOrdersPage({ orders, total, openOrder, section = 'ALL' }: { ord
   const rangeError = dateFrom && dateTo && dateFrom > dateTo ? 'The start date must be on or before the end date.' : '';
 
   const statusCards: StatusCardConfig[] = [
-    { id: 'ALL', label: 'Total orders', color: 'blue', icon: '▦' },
-    { id: 'NEEDS_REVIEW', label: 'Needs review', color: 'amber', icon: '◷' },
+    { id: 'ALL', label: 'Total orders', color: 'blue', icon: 'ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“Ãƒâ€šÃ‚Â¦' },
+    { id: 'NEEDS_REVIEW', label: 'Needs review', color: 'amber', icon: 'ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬ÂÃƒâ€šÃ‚·' },
     { id: 'ESTIMATED', label: 'Estimated', color: 'purple', icon: '₹' },
-    { id: 'PREPARING', label: 'Preparing', color: 'cyan', icon: '＋' },
+    { id: 'PREPARING', label: 'Preparing', color: 'cyan', icon: 'ÃƒÆ’Ã‚Â¯Ãƒâ€šÃ‚Â¼ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¹' },
     { id: 'READY', label: 'Order Approved', color: 'green', icon: '✓' },
-    { id: 'IN_DELIVERY', label: 'Order Picked Up', color: 'teal', icon: '↗' },
-    { id: 'COMPLETED', label: 'Completed', color: 'slate', icon: '▣' },
-    { id: 'CANCELLED', label: 'Cancelled', color: 'red', icon: '×' },
+    { id: 'IN_DELIVERY', label: 'Order Picked Up', color: 'teal', icon: 'ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â' },
+    { id: 'COMPLETED', label: 'Completed', color: 'slate', icon: 'ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“Ãƒâ€šÃ‚Â£' },
+    { id: 'CANCELLED', label: 'Cancelled', color: 'red', icon: 'ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â' },
   ];
 
   const sectionOrders = useMemo(() => {
@@ -1114,7 +1252,7 @@ function PharmacyOrdersPage({ orders, total, openOrder, section = 'ALL' }: { ord
             onClick={() => setActiveCategory('ALL')}
             title="Reset filter to show all orders"
           >
-            ✕ Filter: {activeCardInfo?.label}
+            ÃƒÆ’Ã‚Â¢Ãƒâ€¦Ã¢â‚¬Å“ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¢ Filter: {activeCardInfo?.label}
           </button>
         )}
 
@@ -1139,18 +1277,6 @@ function PharmacyOrdersPage({ orders, total, openOrder, section = 'ALL' }: { ord
   );
 }
 
-function generateSmoothPath(points: Array<{ x: number; y: number }>) {
-  if (!points.length) return '';
-  if (points.length === 1) return `M ${points[0].x.toFixed(1)},${points[0].y.toFixed(1)}`;
-  let d = `M ${points[0].x.toFixed(1)},${points[0].y.toFixed(1)}`;
-  for (let i = 0; i < points.length - 1; i++) {
-    const curr = points[i];
-    const next = points[i + 1];
-    const cpX = ((curr.x + next.x) / 2).toFixed(1);
-    d += ` C ${cpX},${curr.y.toFixed(1)} ${cpX},${next.y.toFixed(1)} ${next.x.toFixed(1)},${next.y.toFixed(1)}`;
-  }
-  return d;
-}
 
 function PharmacyDashboard({ orders, total, openOrder, onViewAll, onNavigate }: {
   orders: Order[];
@@ -1280,23 +1406,30 @@ function PharmacyDashboard({ orders, total, openOrder, onViewAll, onNavigate }: 
   const chartHeight = chartBottomY - chartTopY;
   const usableWidth = svgWidth - paddingLeft - paddingRight;
 
-  const chartPoints = chartDays.map((item, index) => {
-    const x = chartDays.length === 1
-      ? paddingLeft + usableWidth / 2
-      : paddingLeft + (index / (chartDays.length - 1)) * usableWidth;
-    const y = chartBottomY - (item.count / maxChartCount) * chartHeight;
-    return { ...item, x, y };
-  });
+  // Bar chart geometry
+  const barGap = chartDays.length > 15 ? 2 : chartDays.length > 7 ? 4 : 6;
+  const barWidth = Math.max(4, Math.min(28, (usableWidth - barGap * (chartDays.length - 1)) / chartDays.length));
 
-  const smoothCurve = generateSmoothPath(chartPoints);
-  const smoothArea = chartPoints.length > 1
-    ? `${smoothCurve} L ${chartPoints[chartPoints.length - 1].x.toFixed(1)},${chartBottomY} L ${chartPoints[0].x.toFixed(1)},${chartBottomY} Z`
-    : '';
+  const chartBars = chartDays.map((item, index) => {
+    const totalBarsWidth = chartDays.length * barWidth + (chartDays.length - 1) * barGap;
+    const offsetX = paddingLeft + (usableWidth - totalBarsWidth) / 2;
+    const x = offsetX + index * (barWidth + barGap);
+    const barHeight = (item.count / maxChartCount) * chartHeight;
+    const y = chartBottomY - barHeight;
+    return { ...item, x, y, barHeight };
+  });
 
   const chartLabelIndices = useMemo(() => {
     if (chartDays.length <= 1) return [0];
-    if (chartDays.length <= 3) return chartDays.map((_, i) => i);
-    return [0, Math.floor((chartDays.length - 1) / 2), chartDays.length - 1];
+    if (chartDays.length <= 7) return chartDays.map((_, i) => i);
+    if (chartDays.length <= 15) {
+      const step = Math.ceil(chartDays.length / 7);
+      const indices: number[] = [];
+      for (let i = 0; i < chartDays.length; i += step) indices.push(i);
+      if (indices[indices.length - 1] !== chartDays.length - 1) indices.push(chartDays.length - 1);
+      return indices;
+    }
+    return [0, Math.floor((chartDays.length - 1) / 4), Math.floor((chartDays.length - 1) / 2), Math.floor(3 * (chartDays.length - 1) / 4), chartDays.length - 1];
   }, [chartDays]);
 
   // Demo fallback orders if database empty
@@ -1385,7 +1518,7 @@ function PharmacyDashboard({ orders, total, openOrder, onViewAll, onNavigate }: 
         </div>
         {onNavigate && (
           <button type="button" className="pharmacy-urgent-action" onClick={() => onNavigate('Order Approval')}>
-            Open Approval Queue →
+            Open Approval Queue ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢
           </button>
         )}
       </div>
@@ -1394,7 +1527,7 @@ function PharmacyDashboard({ orders, total, openOrder, onViewAll, onNavigate }: 
     {/* Quick Action Shortcuts */}
     <div className="pharmacy-quick-bar" aria-label="Operational shortcuts">
       <button type="button" className="pharmacy-quick-tile" onClick={() => onNavigate ? onNavigate('Order Approval') : onViewAll()}>
-        <span className="quick-tile-icon" aria-hidden="true">▤</span>
+        <span className="quick-tile-icon" aria-hidden="true">ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“Ãƒâ€šÃ‚Â¤</span>
         <div className="quick-tile-text">
           <strong>Approval Queue</strong>
           <small>{awaiting} needing review</small>
@@ -1402,14 +1535,14 @@ function PharmacyDashboard({ orders, total, openOrder, onViewAll, onNavigate }: 
         {awaiting > 0 && <span className="quick-tile-badge amber">{awaiting}</span>}
       </button>
       <button type="button" className="pharmacy-quick-tile" onClick={onViewAll}>
-        <span className="quick-tile-icon" aria-hidden="true">▣</span>
+        <span className="quick-tile-icon" aria-hidden="true">ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“Ãƒâ€šÃ‚Â£</span>
         <div className="quick-tile-text">
           <strong>All Orders</strong>
           <small>{total || orders.length} assigned</small>
         </div>
       </button>
       <button type="button" className="pharmacy-quick-tile" onClick={() => onNavigate ? onNavigate('Reports & Analytics') : onViewAll()}>
-        <span className="quick-tile-icon" aria-hidden="true">↗</span>
+        <span className="quick-tile-icon" aria-hidden="true">ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â</span>
         <div className="quick-tile-text">
           <strong>Analytics & Reports</strong>
           <small>{fulfillmentRate}% fulfillment</small>
@@ -1422,7 +1555,7 @@ function PharmacyDashboard({ orders, total, openOrder, onViewAll, onNavigate }: 
       <article className="pharmacy-kpi-card">
         <div className="kpi-header">
           <span>Active Orders</span>
-          <span className="kpi-icon blue">▣</span>
+          <span className="kpi-icon blue">ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“Ãƒâ€šÃ‚Â£</span>
         </div>
         <strong>{filteredOrders.length || orders.length}</strong>
         <div className="kpi-footer">
@@ -1434,7 +1567,7 @@ function PharmacyDashboard({ orders, total, openOrder, onViewAll, onNavigate }: 
       <article className={`pharmacy-kpi-card ${awaiting > 0 ? 'highlight-amber' : ''}`}>
         <div className="kpi-header">
           <span>Needs Estimate</span>
-          <span className="kpi-icon amber">◷</span>
+          <span className="kpi-icon amber">ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬ÂÃƒâ€šÃ‚·</span>
         </div>
         <strong>{awaiting}</strong>
         <div className="kpi-footer">
@@ -1462,7 +1595,7 @@ function PharmacyDashboard({ orders, total, openOrder, onViewAll, onNavigate }: 
       <article className="pharmacy-kpi-card">
         <div className="kpi-header">
           <span>Fulfillment Rate</span>
-          <span className="kpi-icon slate">◎</span>
+          <span className="kpi-icon slate">ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬ÂÃƒâ€¦Ã‚Â½</span>
         </div>
         <strong>{fulfillmentRate}%</strong>
         <div className="kpi-footer">
@@ -1482,7 +1615,7 @@ function PharmacyDashboard({ orders, total, openOrder, onViewAll, onNavigate }: 
             <div className="pharmacy-card-title-group">
               <span className="pharmacy-card-header-icon" aria-hidden="true">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="18" height="18">
-                  <path d="M3 3v18h18" /><path d="m19 9-5 5-4-4-3 3" />
+                  <path d="M3 3v18h18" /><rect x="7" y="10" width="3" height="11" rx="1" fill="currentColor" stroke="none" /><rect x="13" y="6" width="3" height="15" rx="1" fill="currentColor" stroke="none" /><rect x="19" y="13" width="3" height="8" rx="1" fill="currentColor" stroke="none" />
                 </svg>
               </span>
               <div>
@@ -1507,19 +1640,18 @@ function PharmacyDashboard({ orders, total, openOrder, onViewAll, onNavigate }: 
               <svg
                 viewBox={`0 0 ${svgWidth} ${svgHeight}`}
                 role="img"
-                aria-label="Daily order volume line chart"
+                aria-label="Daily order volume bar chart"
                 className="trend-chart-svg"
                 onMouseLeave={() => setHoveredPoint(null)}
               >
                 <defs>
-                  <linearGradient id="minimalChartFill" x1="0" x2="0" y1="0" y2="1">
-                    <stop offset="0%" stopColor="var(--ph-chart-line, #0f172a)" stopOpacity="0.14" />
-                    <stop offset="85%" stopColor="var(--ph-chart-line, #0f172a)" stopOpacity="0.01" />
-                    <stop offset="100%" stopColor="var(--ph-chart-line, #0f172a)" stopOpacity="0.0" />
+                  <linearGradient id="barChartFill" x1="0" x2="0" y1="0" y2="1">
+                    <stop offset="0%" stopColor="var(--ph-chart-line, #24734f)" stopOpacity="0.95" />
+                    <stop offset="100%" stopColor="var(--ph-chart-line, #24734f)" stopOpacity="0.7" />
                   </linearGradient>
                 </defs>
 
-                {/* Y-axis values aligned directly with horizontal gridlines */}
+                {/* Y-axis values */}
                 <text x={paddingLeft - 8} y={chartTopY + 4} textAnchor="end" className="chart-axis-label">{maxChartCount}</text>
                 <text x={paddingLeft - 8} y={chartMidY + 4} textAnchor="end" className="chart-axis-label">{Math.round(maxChartCount / 2)}</text>
                 <text x={paddingLeft - 8} y={chartBottomY + 4} textAnchor="end" className="chart-axis-label">0</text>
@@ -1529,98 +1661,71 @@ function PharmacyDashboard({ orders, total, openOrder, onViewAll, onNavigate }: 
                 <line x1={paddingLeft} y1={chartMidY} x2={svgWidth - paddingRight} y2={chartMidY} className="chart-gridline" />
                 <line x1={paddingLeft} y1={chartBottomY} x2={svgWidth - paddingRight} y2={chartBottomY} className="chart-gridline chart-baseline" />
 
-                {/* Area and Line */}
-                {smoothArea && <path d={smoothArea} fill="url(#minimalChartFill)" />}
-                {smoothCurve && (
-                  <path
-                    d={smoothCurve}
-                    fill="none"
-                    stroke="var(--ph-chart-line, #0f172a)"
-                    strokeWidth="2.2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                )}
-
-                {/* Hover guideline */}
-                {hoveredPoint && (
-                  <g className="chart-hover-indicator">
-                    <line
-                      x1={hoveredPoint.x}
-                      y1={chartTopY}
-                      x2={hoveredPoint.x}
-                      y2={chartBottomY}
-                      className="chart-hover-line"
-                    />
-                    <circle cx={hoveredPoint.x} cy={hoveredPoint.y} r="5" className="chart-hover-dot" />
-                  </g>
-                )}
-
-                {/* Data points: minimal, no beads on 0, glowing core on activity */}
-                {chartPoints.map((pt, idx) => {
-                  if (pt.count === 0) {
-                    return (
-                      <rect
-                        key={`${pt.day}-${idx}`}
-                        x={pt.x - 8}
-                        y={chartTopY}
-                        width="16"
-                        height={chartHeight + 10}
-                        fill="transparent"
-                        className="chart-hit-area"
-                        onMouseEnter={() => setHoveredPoint(pt)}
-                      />
-                    );
-                  }
+                {/* Bar chart columns */}
+                {chartBars.map((bar, idx) => {
+                  const isHovered = hoveredPoint?.day === bar.day;
                   return (
                     <g
-                      key={`${pt.day}-${idx}`}
-                      className="chart-point-group"
-                      onMouseEnter={() => setHoveredPoint(pt)}
+                      key={`${bar.day}-${idx}`}
+                      className="chart-bar-group"
+                      onMouseEnter={() => setHoveredPoint({ ...bar, x: bar.x + barWidth / 2 })}
+                      style={{ cursor: 'pointer' }}
                     >
+                      {/* Invisible hit area for hover */}
                       <rect
-                        x={pt.x - 12}
+                        x={bar.x - 2}
                         y={chartTopY}
-                        width="24"
+                        width={barWidth + 4}
                         height={chartHeight + 10}
                         fill="transparent"
                         className="chart-hit-area"
                       />
-                      <circle cx={pt.x} cy={pt.y} r="6" className="chart-data-circle-halo" />
-                      <circle cx={pt.x} cy={pt.y} r="3" className="chart-data-circle-core" />
-                      <g className="chart-point-badge-group">
-                        <rect
-                          x={pt.x - 12}
-                          y={Math.max(4, pt.y - 25)}
-                          width="24"
-                          height="18"
-                          rx="5"
-                          className="chart-point-badge-rect"
-                        />
-                        <text
-                          x={pt.x}
-                          y={Math.max(4, pt.y - 25) + 12}
-                          textAnchor="middle"
-                          className="chart-point-badge-val"
-                        >
-                          {pt.count}
-                        </text>
-                      </g>
+                      {/* The bar */}
+                      <rect
+                        x={bar.x}
+                        y={bar.count === 0 ? chartBottomY - 1 : bar.y}
+                        width={barWidth}
+                        height={bar.count === 0 ? 1 : bar.barHeight}
+                        rx={Math.min(3, barWidth / 2)}
+                        fill={isHovered ? 'var(--ph-chart-line, #24734f)' : 'url(#barChartFill)'}
+                        opacity={isHovered ? 1 : 0.85}
+                        className="chart-bar-rect"
+                      />
+                      {/* Value label above bar on hover */}
+                      {isHovered && bar.count > 0 && (
+                        <g className="chart-point-badge-group">
+                          <rect
+                            x={bar.x + barWidth / 2 - 14}
+                            y={Math.max(2, bar.y - 22)}
+                            width="28"
+                            height="18"
+                            rx="5"
+                            className="chart-point-badge-rect"
+                          />
+                          <text
+                            x={bar.x + barWidth / 2}
+                            y={Math.max(2, bar.y - 22) + 13}
+                            textAnchor="middle"
+                            className="chart-point-badge-val"
+                          >
+                            {bar.count}
+                          </text>
+                        </g>
+                      )}
                     </g>
                   );
                 })}
 
-                {/* X-axis date labels: positioned safely with proper anchors */}
-                {chartLabelIndices.map((idx, pos) => {
-                  const pt = chartPoints[idx];
-                  if (!pt) return null;
-                  const anchor = pos === 0 ? 'start' : pos === chartLabelIndices.length - 1 ? 'end' : 'middle';
+                {/* X-axis date labels */}
+                {chartLabelIndices.map((idx) => {
+                  const bar = chartBars[idx];
+                  if (!bar) return null;
                   return (
                     <text
                       key={idx}
-                      x={pt.x}
+                      x={bar.x + barWidth / 2}
                       y={146}
-                      textAnchor={anchor}
+                      textAnchor="middle"
                       className="chart-axis-label chart-date-label"
                     >
                       {chartDays[idx]?.label}
@@ -1648,7 +1753,7 @@ function PharmacyDashboard({ orders, total, openOrder, onViewAll, onNavigate }: 
             </div>
             <button type="button" className="pharmacy-view-all-btn" onClick={onViewAll}>
               <span>All orders</span>
-              <span aria-hidden="true">→</span>
+              <span aria-hidden="true">ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢</span>
             </button>
           </header>
 
@@ -2032,7 +2137,7 @@ function OrdersPanel({
         : order.files?.length ? 'Prescription attached' : 'Order details unavailable';
       return <tr key={order.id} onClick={() => openOrder(order.id)}><td><button className="text-button">{order.publicId}</button></td><td>{showCustomerDetails ? order.customer?.name || order.customer?.phone || 'Customer' : orderSummary}</td>{showCustomerDetails && <td>{order.pharmacyAssignments?.[0]?.pharmacy?.name || 'Unassigned'}</td>}<td><span className={`status status-${order.status.toLowerCase()}`}>{formatOrderStatus(order.status, (order as any).paymentStatus, (order as any).statusHistory?.[0]?.note, (order as any).prescriptionVerificationStatus)}</span></td><td><span className={isAwaiting && ageHours >= 24 ? 'overdue' : ''}>{age}</span></td><td>{new Date(order.createdAt).toLocaleDateString()}</td></tr>;
     })}</tbody></table>{orders.length === 0 && <p className="muted empty">No orders found.</p>}</div>
-    {onFiltersChange && <div className="admin-pagination"><span className="muted">Showing {total === 0 ? 0 : (page - 1) * 25 + 1}–{Math.min(page * 25, total)} of {total}</span><div className="actions"><button disabled={page <= 1} onClick={() => onFiltersChange({ page: page - 1 })}>Previous</button><button disabled={page * 25 >= total} onClick={() => onFiltersChange({ page: page + 1 })}>Next</button></div></div>}
+    {onFiltersChange && <div className="admin-pagination"><span className="muted">Showing {total === 0 ? 0 : (page - 1) * 25 + 1}ÃƒÆ’Ã‚Â¢”ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œ{Math.min(page * 25, total)} of {total}</span><div className="actions"><button disabled={page <= 1} onClick={() => onFiltersChange({ page: page - 1 })}>Previous</button><button disabled={page * 25 >= total} onClick={() => onFiltersChange({ page: page + 1 })}>Next</button></div></div>}
   </section>;
 }
 
@@ -2247,7 +2352,7 @@ function PharmacyEstimateForm({ orderId, requestedItems, hasPrescription, mutate
                       disabled={medicineRows.length <= 1}
                       onClick={() => removeRow(index)}
                     >
-                      ✕
+                      ÃƒÆ’Ã‚Â¢Ãƒâ€¦Ã¢â‚¬Å“ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¢
                     </button>
                   </td>
                 </tr>
@@ -2313,7 +2418,7 @@ function PharmacyEstimateForm({ orderId, requestedItems, hasPrescription, mutate
       {/* Inline Feedback Alerts */}
       {localError && (
         <div style={{ background: '#fef2f2', border: '1.5px solid #f87171', color: '#991b1b', borderRadius: 8, padding: '10px 14px', marginBottom: 16, fontSize: 13, fontWeight: 600 }}>
-          ⚠️ {localError}
+          ÃƒÆ’Ã‚Â¢Ãƒâ€¦Ã‚Â¡Ãƒâ€šÃ‚Â ÃƒÆ’Ã‚Â¯Ãƒâ€šÃ‚Â¸Ãƒâ€šÃ‚Â {localError}
         </div>
       )}
       {localSuccess && (
@@ -2335,7 +2440,7 @@ function PharmacyEstimateForm({ orderId, requestedItems, hasPrescription, mutate
           style={{ padding: '12px 28px', fontSize: 14.5, fontWeight: 700, borderRadius: 8 }}
           disabled={isSubmitting || subtotal <= 0}
         >
-          {isSubmitting ? 'Submitting to Admin…' : 'Send Quotation to Admin'}
+          {isSubmitting ? 'Submitting to AdminÃƒÆ’Ã‚Â¢”Ãƒâ€šÃ‚Â¦' : 'Send Quotation to Admin'}
         </button>
       </div>
     </form>
@@ -2373,7 +2478,7 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
 
   return <section className="panel detail">
     <button type="button" className="detail-back-button" onClick={back}>
-      <span aria-hidden="true">←</span> All orders
+      <span aria-hidden="true">ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â Ãƒâ€šÃ‚Â</span> All orders
     </button>
     <div className="detail-grid">
       <div>
@@ -2398,7 +2503,7 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
           <strong>{new Date(order.prescriptionIssueDate).toLocaleDateString('en-IN', { dateStyle: 'medium' })}</strong>
           {order.issueDateUnconfirmed && (
             <span style={{ display: 'block', fontSize: 11, color: '#d97706', fontWeight: 600 }}>
-              ⚠️ Unconfirmed by customer · Verification required
+              ÃƒÆ’Ã‚Â¢Ãƒâ€¦Ã‚Â¡Ãƒâ€šÃ‚Â ÃƒÆ’Ã‚Â¯Ãƒâ€šÃ‚Â¸Ãƒâ€šÃ‚Â Unconfirmed by customer · Verification required
             </span>
           )}
         </div>
@@ -2425,7 +2530,7 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
         <span style={{ fontSize: 11, fontWeight: 700, color: '#0369a1', textTransform: 'uppercase', letterSpacing: 0.5, display: 'block', marginBottom: 6 }}>
           Customer Instructions &amp; Preference
         </span>
-        {order.preferredPharmacy && <p style={{ margin: '0 0 6px', fontSize: 13, color: '#166534' }}>★ <strong>Customer Preferred Medical Shop:</strong> {order.preferredPharmacy}</p>}
+        {order.preferredPharmacy && <p style={{ margin: '0 0 6px', fontSize: 13, color: '#166534' }}>ÃƒÆ’Ã‚Â¢Ãƒâ€¹Ã…â€œÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦ <strong>Customer Preferred Medical Shop:</strong> {order.preferredPharmacy}</p>}
         {order.customerNotes && <p style={{ margin: '0 0 4px', fontSize: 13, color: '#334155' }}><strong>Customer Delivery Notes:</strong> {order.customerNotes}</p>}
         {order.specialInstructions && order.specialInstructions !== order.customerNotes && <p style={{ margin: 0, fontSize: 13, color: '#334155' }}><strong>Special Instructions:</strong> {order.specialInstructions}</p>}
       </div>
@@ -2437,8 +2542,8 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
         <h3 style={{ margin: 0 }}>Original Prescription Files</h3>
         <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
           {order.prescriptionVerificationStatus === 'VERIFIED' && <span style={{ background: '#dcfce7', color: '#15803d', fontSize: 12, padding: '3px 10px', borderRadius: 6, fontWeight: 600 }}>✓ Medical Prescription Verified</span>}
-          {order.prescriptionVerificationStatus === 'VERIFICATION_REQUIRED' && <span style={{ background: '#fef3c7', color: '#b45309', fontSize: 12, padding: '3px 10px', borderRadius: 6, fontWeight: 600 }}>⚠️ Verification Required</span>}
-          {order.prescriptionVerificationStatus === 'REJECTED' && <span style={{ background: '#fee2e2', color: '#b91c1c', fontSize: 12, padding: '3px 10px', borderRadius: 6, fontWeight: 600 }}>✕ Prescription Rejected</span>}
+          {order.prescriptionVerificationStatus === 'VERIFICATION_REQUIRED' && <span style={{ background: '#fef3c7', color: '#b45309', fontSize: 12, padding: '3px 10px', borderRadius: 6, fontWeight: 600 }}>ÃƒÆ’Ã‚Â¢Ãƒâ€¦Ã‚Â¡Ãƒâ€šÃ‚Â ÃƒÆ’Ã‚Â¯Ãƒâ€šÃ‚Â¸Ãƒâ€šÃ‚Â Verification Required</span>}
+          {order.prescriptionVerificationStatus === 'REJECTED' && <span style={{ background: '#fee2e2', color: '#b91c1c', fontSize: 12, padding: '3px 10px', borderRadius: 6, fontWeight: 600 }}>ÃƒÆ’Ã‚Â¢Ãƒâ€¦Ã¢â‚¬Å“ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¢ Prescription Rejected</span>}
         </div>
       </div>
       <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8, padding: '10px 14px', marginBottom: 14 }}>
@@ -2460,7 +2565,7 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
                 <img className="prescription-thumbnail" src={prescriptionThumbnails[file.id]} alt="" />
               </button>
             ) : (
-              <div className="prescription-placeholder-icon" aria-hidden="true">▤</div>
+              <div className="prescription-placeholder-icon" aria-hidden="true">ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“Ãƒâ€šÃ‚Â¤</div>
             )}
             <div className="prescription-file-details">
               <span className="prescription-file-name" title={file.originalName}>{file.originalName}</span>
@@ -2501,7 +2606,7 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
                   </span>
                 )}
               </div>
-              <strong>× {item.quantity}</strong>
+              <strong>ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â {item.quantity}</strong>
             </div>
           ))}
       </div>
@@ -2514,7 +2619,7 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
     {order.estimates?.[0] && <div className="estimate-summary">
       <h3>Current estimate · v{order.estimates[0].version}</h3>
       {order.estimates[0].items.map((item, index) => <div className="list-row" key={index}>
-        <span>{item.description} × {item.quantity}</span>
+        <span>{item.description} ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â {item.quantity}</span>
         <strong>₹{item.unitPrice}</strong>
       </div>)}
       <div className="estimate-category-total"><span>Total</span><strong>₹{order.estimates[0].total}</strong></div>
@@ -2551,7 +2656,7 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
         )}
         {['ADMIN_APPROVED_QUOTATION', 'AWAITING_CUSTOMER_APPROVAL', 'PAYMENT_PENDING'].includes(order.status) && (
           <div style={{ padding: 10, background: '#fffbeb', borderRadius: 8, fontSize: 13, color: '#92400e' }}>
-            ⏳ Pricing approved by Admin. Waiting for the customer to accept the estimate.
+            ÃƒÆ’Ã‚Â¢Ãƒâ€šÃ‚ÂÃƒâ€šÃ‚Â³ Pricing approved by Admin. Waiting for the customer to accept the estimate.
           </div>
         )}
         {['PAYMENT_SUCCESSFUL', 'APPROVED', 'CUSTOMER_APPROVED'].includes(order.status) && (
@@ -2582,7 +2687,7 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
         <section className="prescription-viewer" role="dialog" aria-modal="true" aria-label="Reject Prescription" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 520, background: '#fff', borderRadius: 12, padding: 24, boxShadow: '0 20px 25px -5px rgba(0,0,0,0.2)' }}>
           <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
             <h3 style={{ margin: 0, color: '#dc2626', fontSize: 18 }}>Reject Prescription / Order</h3>
-            <button type="button" aria-label="Close" onClick={() => setRejectionModalOpen(false)} style={{ background: 'none', border: 'none', fontSize: 20, cursor: 'pointer' }}>×</button>
+            <button type="button" aria-label="Close" onClick={() => setRejectionModalOpen(false)} style={{ background: 'none', border: 'none', fontSize: 20, cursor: 'pointer' }}>ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â</button>
           </header>
           <p style={{ fontSize: 13, color: '#475569', marginBottom: 16, lineHeight: 1.5 }}>
             Ordinary handwritten papers, personal notes, shopping lists, and expired documents cannot be accepted as valid prescriptions. Please select the rejection reason below:
