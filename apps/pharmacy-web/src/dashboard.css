@@ -527,7 +527,7 @@ tbody tr:hover { background: #f8fafc; }
 .admin-status-track i { display: block; height: 100%; min-width: 3px; border-radius: inherit; background: #0f172a; }
 
 /* ==========================================================================
-   MediGo Pharmacy Workspace â€” Minimalist Modern Theme
+  MediGo Pharmacy Workspace — Minimalist Modern Theme
    ========================================================================== */
 .pharmacy-shell {
   --ph-bg: #f8fafc;
@@ -742,7 +742,7 @@ tbody tr:hover { background: #f8fafc; }
 }
 
 /* ==========================================================================
-   Sidebar â€” Minimalist & Crisp
+  Sidebar — Minimalist & Crisp
    ========================================================================== */
 .pharmacy-shell .sidebar {
   position: fixed;
@@ -907,12 +907,18 @@ tbody tr:hover { background: #f8fafc; }
 }
 
 .pharmacy-nav-label {
-  white-space: normal;
+  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   line-height: 1.35;
   min-width: 0;
   flex: 1;
+}
+
+.pharmacy-nav-list > .nav:nth-child(2) {
+  gap: 8px;
+  padding-right: 8px;
+  padding-left: 8px;
 }
 
 /* Sidebar nav group & dropdown */
@@ -1312,7 +1318,7 @@ tbody tr:hover { background: #f8fafc; }
 }
 
 /* ==========================================================================
-   Topbar â€” Minimalist
+  Topbar — Minimalist
    ========================================================================== */
 .pharmacy-shell .topbar {
   position: sticky;
@@ -1414,6 +1420,11 @@ tbody tr:hover { background: #f8fafc; }
   border-color: var(--ph-border-hover);
 }
 
+.pharmacy-theme-toggle svg {
+  width: 15px;
+  height: 15px;
+}
+
 .pharmacy-notification-trigger {
   position: relative;
   width: 34px;
@@ -1435,20 +1446,25 @@ tbody tr:hover { background: #f8fafc; }
   border-color: var(--ph-border-hover);
 }
 
+.pharmacy-notification-trigger .notification-bell {
+  width: 15px;
+  height: 15px;
+}
+
 .pharmacy-notification-trigger .notification-count {
   position: absolute;
   top: 4px;
   right: 4px;
-  min-width: 15px;
-  height: 15px;
+  min-width: 14px;
+  height: 14px;
   border-radius: var(--ph-radius-pill);
   background: #ef4444;
   color: #ffffff;
-  font-size: 9px;
+  font-size: 8px;
   font-weight: 700;
   display: grid;
   place-items: center;
-  border: 2px solid var(--ph-surface);
+  border: 1.5px solid var(--ph-surface);
   margin: 0;
   padding: 0;
 }
@@ -1507,17 +1523,41 @@ tbody tr:hover { background: #f8fafc; }
 }
 
 .pharmacy-intro-presets {
+  position: relative;
+  isolation: isolate;
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  background: var(--ph-surface);
-  border: 1px solid var(--ph-border);
+  background: rgba(255, 255, 255, 0.42);
+  border: 1px solid rgba(15, 23, 42, 0.08);
   padding: 3px;
   border-radius: var(--ph-radius-md);
   box-shadow: var(--ph-shadow-sm);
+  -webkit-backdrop-filter: blur(14px) saturate(1.35);
+  backdrop-filter: blur(14px) saturate(1.35);
+}
+
+.pharmacy-preset-indicator {
+  position: absolute;
+  z-index: 0;
+  top: 3px;
+  bottom: 3px;
+  left: 0;
+  width: 0;
+  pointer-events: none;
+  border: 1px solid rgba(36, 115, 79, 0.2);
+  border-radius: var(--ph-radius-sm);
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.78), rgba(204, 238, 216, 0.66));
+  box-shadow: 0 2px 9px rgba(36, 115, 79, 0.12), inset 0 1px rgba(255, 255, 255, 0.88);
+  -webkit-backdrop-filter: blur(12px) saturate(1.5);
+  backdrop-filter: blur(12px) saturate(1.5);
+  transform: translateX(0);
+  transition: width 280ms ease, transform 360ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .pharmacy-preset-btn {
+  position: relative;
+  z-index: 1;
   border: none;
   background: transparent;
   color: var(--ph-text-secondary);
@@ -1530,18 +1570,31 @@ tbody tr:hover { background: #f8fafc; }
 }
 
 .pharmacy-preset-btn:hover {
+  background: transparent;
   color: var(--ph-text-primary);
 }
 
 .pharmacy-preset-btn.active {
-  background: var(--ph-accent);
-  color: #ffffff;
+  background: transparent;
+  color: var(--ph-accent);
   font-weight: 600;
 }
 
+.pharmacy-shell.pharmacy-dark .pharmacy-intro-presets {
+  background: rgba(255, 255, 255, 0.035);
+  border-color: rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 1px rgba(255, 255, 255, 0.035), 0 10px 24px rgba(0, 0, 0, 0.18);
+}
+
+.pharmacy-shell.pharmacy-dark .pharmacy-preset-indicator {
+  border-color: rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 1px rgba(255, 255, 255, 0.1), 0 2px 10px rgba(0, 0, 0, 0.18);
+}
+
 .pharmacy-shell.pharmacy-dark .pharmacy-preset-btn.active {
-  background: #27272a;
-  color: #ffffff;
+  background: transparent;
+  color: var(--ph-text-primary);
 }
 
 /* Urgent Alert Banner */
@@ -1614,6 +1667,7 @@ tbody tr:hover { background: #f8fafc; }
 .pharmacy-quick-tile {
   display: flex;
   align-items: center;
+  min-width: 0;
   gap: 12px;
   padding: 12px 16px;
   background: var(--ph-surface);
@@ -1626,13 +1680,25 @@ tbody tr:hover { background: #f8fafc; }
 }
 
 .pharmacy-quick-tile:hover {
-  border-color: var(--ph-border-hover);
+  background: var(--ph-surface);
+  border-color: var(--ph-border);
+  color: var(--ph-text-primary);
   box-shadow: var(--ph-shadow-hover);
   transform: translateY(-1px);
 }
 
+.pharmacy-shell.pharmacy-dark .pharmacy-quick-tile:hover {
+  background: var(--ph-surface-subtle);
+  border-color: var(--ph-border-hover);
+}
+
 .quick-tile-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 24px;
+  width: 24px;
   font-size: 18px;
+  line-height: 1;
 }
 
 .quick-tile-text {
@@ -1681,6 +1747,7 @@ tbody tr:hover { background: #f8fafc; }
 }
 
 .pharmacy-kpi-card {
+  min-width: 0;
   background: var(--ph-surface);
   border: 1px solid var(--ph-border);
   border-radius: var(--ph-radius-md);
@@ -1716,6 +1783,7 @@ tbody tr:hover { background: #f8fafc; }
 }
 
 .kpi-icon {
+  flex: 0 0 auto;
   font-size: 14px;
   opacity: 0.8;
 }
@@ -3043,6 +3111,72 @@ tbody tr:hover { background: #f8fafc; }
   margin: 3px 0 16px;
 }
 
+.report-status-list {
+  display: grid;
+  gap: 14px;
+  margin: 4px 0 18px;
+}
+
+.report-status-row {
+  display: grid;
+  gap: 7px;
+}
+
+.report-status-heading,
+.report-status-values {
+  display: flex;
+  align-items: center;
+}
+
+.report-status-heading {
+  justify-content: space-between;
+  gap: 16px;
+  color: var(--ph-text-secondary);
+  font-size: 12.5px;
+}
+
+.report-status-name {
+  font-weight: 600;
+}
+
+.report-status-values {
+  min-width: 62px;
+  justify-content: flex-end;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.report-status-values strong {
+  color: var(--ph-text-primary);
+  font-size: 12.5px;
+}
+
+.report-status-values small {
+  min-width: 32px;
+  color: var(--ph-text-muted);
+  text-align: right;
+}
+
+.report-status-track {
+  height: 7px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--ph-surface-subtle);
+}
+
+.report-status-track span {
+  display: block;
+  height: 100%;
+  min-width: 4px;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--ph-accent), #43a66c);
+  transition: width 0.25s ease;
+}
+
+.pharmacy-shell.pharmacy-dark .report-status-track span {
+  background: linear-gradient(90deg, var(--ph-accent), #86efac);
+}
+
 .workspace-note {
   padding: 12px 16px;
   border-radius: var(--ph-radius-sm);
@@ -4039,7 +4173,7 @@ tbody tr:hover { background: #f8fafc; }
 }
 
 .pharmacy-shell .main {
-  margin-left: 248px;
+  margin-left: 276px;
   min-width: 0;
   transition: margin-left 0.2s ease;
 }
@@ -4068,7 +4202,7 @@ tbody tr:hover { background: #f8fafc; }
 }
 
 .pharmacy-shell .sidebar {
-  width: 248px;
+  width: 276px;
   padding: 20px 14px;
   border-right-color: var(--ph-border);
   box-shadow: 4px 0 18px rgba(23, 55, 37, 0.025);
