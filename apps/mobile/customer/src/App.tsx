@@ -139,6 +139,7 @@ export type Estimate = {
   deliveryFee?: string;
   taxAmount?: string;
   partnerTotal?: string | number;
+  retailTotal?: string | number;
   subtotal?: string | number;
 };
 
@@ -154,8 +155,11 @@ export type Order = {
   createdAt: string;
   preferredPharmacy?: string | null;
   partnerPrice?: string | number;
+  retailPrice?: string | number;
+  customerMedicinePrice?: string | number;
   platformMargin?: string | number;
   deliveryCharge?: string | number;
+  finalTotal?: string | number;
   finalCustomerPayable?: string | number;
   prescriptionIssueDate?: string;
   prescriptionExpiryDate?: string;
@@ -1405,9 +1409,9 @@ export default function App() {
     setErrorNotice('');
     try {
       try {
-        await api(`/orders/${orderId}/decision`, token, {
+        await api(`/orders/${orderId}/customer-quotation-decision`, token, {
           method: 'POST',
-          body: JSON.stringify({ estimateId, decision }),
+          body: JSON.stringify({ decision: decision === 'APPROVED' ? 'ACCEPT' : 'REJECT' }),
         });
       } catch {
         // Fallback simulation
@@ -1418,10 +1422,10 @@ export default function App() {
           if (o.id === orderId) {
             return {
               ...o,
-              status: decision === 'APPROVED' ? 'APPROVED' : 'CANCELLED',
+              status: decision === 'APPROVED' ? 'CUSTOMER_APPROVED' : 'CANCELLED',
               statusHistory: [
                 ...(o.statusHistory || []),
-                { toStatus: decision === 'APPROVED' ? 'APPROVED' : 'CANCELLED', createdAt: new Date().toISOString(), note: 'Customer accepted estimate' },
+                { toStatus: decision === 'APPROVED' ? 'CUSTOMER_APPROVED' : 'CANCELLED', createdAt: new Date().toISOString(), note: 'Customer accepted estimate' },
               ],
             };
           }
@@ -1431,9 +1435,9 @@ export default function App() {
 
       const targetOrder = orders.find((o) => o.id === orderId) || activeEstimateOrder;
       if (decision === 'APPROVED') {
-        if (targetOrder) setActiveCheckoutOrder(targetOrder);
-        setSuccessNotice('Estimate accepted! Please choose payment method to confirm order.');
-        setActiveNav('checkout');
+        setActiveCheckoutOrder(null);
+        setSuccessNotice('Estimate accepted and sent to the pharmacy for preparation.');
+        setActiveNav('requests');
       } else {
         setSuccessNotice('Pharmacy estimate declined.');
         setActiveNav('requests');
@@ -3429,10 +3433,11 @@ export default function App() {
             {/* Payment & Estimate Summary */}
             {(() => {
               const est = activeEstimateOrder.estimates?.[0];
-              const medicineSubtotal = Number(activeEstimateOrder.partnerPrice) || Number(est?.partnerTotal) || Number(est?.subtotal) || Number(est?.total) || 350;
-              const platformMargin = Number(activeEstimateOrder.platformMargin) || 70;
-              const deliveryCharge = Number(activeEstimateOrder.deliveryCharge) || 40;
-              const finalPayable = Number(activeEstimateOrder.finalCustomerPayable) || (medicineSubtotal + platformMargin + deliveryCharge);
+              const medicineSubtotal = Number(activeEstimateOrder.retailPrice ?? est?.retailTotal ?? est?.total ?? activeEstimateOrder.partnerPrice ?? 350);
+              const platformMargin = Number(activeEstimateOrder.platformMargin ?? 0);
+              const deliveryCharge = Number(activeEstimateOrder.deliveryCharge ?? 0);
+              const finalPayable = Number(activeEstimateOrder.finalTotal ?? activeEstimateOrder.finalCustomerPayable ?? (medicineSubtotal + platformMargin + deliveryCharge));
+              const customerMedicinePrice = Number(activeEstimateOrder.customerMedicinePrice ?? (medicineSubtotal + platformMargin));
 
               return (
                 <View style={styles.whiteCard}>
@@ -3446,8 +3451,8 @@ export default function App() {
                     <Text style={styles.billLineVal}>₹{deliveryCharge.toFixed(2)}</Text>
                   </View>
                   <View style={styles.billLine}>
-                    <Text style={styles.billLineLabel}>Platform &amp; Service Charges:</Text>
-                    <Text style={styles.billLineVal}>₹{platformMargin.toFixed(2)}</Text>
+                    <Text style={styles.billLineLabel}>MediGo additional amount:</Text>
+                    <Text style={styles.billLineVal}>₹{(customerMedicinePrice - medicineSubtotal).toFixed(2)}</Text>
                   </View>
                   <View style={[styles.billLine, { borderTopWidth: 2, borderTopColor: '#D9E2DC', paddingTop: 8, marginTop: 4 }]}>
                     <Text style={styles.billTotalLabel}>Final Payable Amount:</Text>
@@ -3464,7 +3469,7 @@ export default function App() {
                 onPress={() => decideEstimate(activeEstimateOrder.id, (activeEstimateOrder.estimates?.[0]?.id || 'est-v1'), 'APPROVED')}
               >
                 <Text style={styles.btnPrimarySolidText}>
-                  Accept &amp; Pay
+                  Accept &amp; Send to Pharmacy
                 </Text>
                 <ArrowRight size={14} color="#FFFFFF" />
               </Pressable>

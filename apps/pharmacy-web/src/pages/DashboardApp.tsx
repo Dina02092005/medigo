@@ -173,7 +173,7 @@ function DashboardApp({ application }: { application: Role }) {
     [orders]
   );
   const pharmacyApprovedCount = useMemo(
-    () => orders.filter((order) => ['APPROVED', 'READY'].includes(order.status)).length,
+    () => orders.filter((order) => ['APPROVED', 'CUSTOMER_APPROVED', 'READY'].includes(order.status)).length,
     [orders]
   );
   const pharmacyPickedUpCount = useMemo(
@@ -965,7 +965,7 @@ function PharmacyOrdersPage({ orders, total, openOrder, section = 'ALL' }: { ord
 
   const sectionOrders = useMemo(() => {
     if (section === 'ORDER_APPROVAL') {
-      return orders.filter((o) => ['APPROVED', 'READY'].includes(o.status));
+      return orders.filter((o) => ['APPROVED', 'CUSTOMER_APPROVED', 'READY'].includes(o.status));
     }
     if (section === 'ORDER_PICKED_UP') {
       return orders.filter((o) => o.status === 'IN_DELIVERY');
@@ -983,7 +983,7 @@ function PharmacyOrdersPage({ orders, total, openOrder, section = 'ALL' }: { ord
     ALL: total || orders.length,
     NEEDS_REVIEW: orders.filter((o) => ['NEW', 'NEEDS_DETAILS', 'ASSIGNED', 'REVIEWING'].includes(o.status)).length,
     ESTIMATED: orders.filter((o) => o.status === 'ESTIMATED').length,
-    PREPARING: orders.filter((o) => ['APPROVED', 'PREPARING'].includes(o.status)).length,
+    PREPARING: orders.filter((o) => ['APPROVED', 'CUSTOMER_APPROVED', 'PREPARING'].includes(o.status)).length,
     READY: orders.filter((o) => ['APPROVED', 'READY'].includes(o.status)).length,
     IN_DELIVERY: orders.filter((o) => o.status === 'IN_DELIVERY').length,
     COMPLETED: orders.filter((o) => ['DELIVERED', 'FAILED_DELIVERY'].includes(o.status)).length,
@@ -999,7 +999,7 @@ function PharmacyOrdersPage({ orders, total, openOrder, section = 'ALL' }: { ord
         } else if (activeCategory === 'ESTIMATED') {
           if (order.status !== 'ESTIMATED') return false;
         } else if (activeCategory === 'PREPARING') {
-          if (!['APPROVED', 'PREPARING'].includes(order.status)) return false;
+          if (!['APPROVED', 'CUSTOMER_APPROVED', 'PREPARING'].includes(order.status)) return false;
         } else if (activeCategory === 'READY') {
           if (!['APPROVED', 'READY'].includes(order.status)) return false;
         } else if (activeCategory === 'IN_DELIVERY') {
@@ -1202,7 +1202,7 @@ function PharmacyDashboard({ orders, total, openOrder, onViewAll, onNavigate }: 
   const awaiting = filteredOrders.filter((order) =>
     ['NEEDS_DETAILS', 'ASSIGNED', 'REVIEWING'].includes(order.status)
   ).length;
-  const preparing = filteredOrders.filter((order) => ['APPROVED', 'PREPARING'].includes(order.status)).length;
+  const preparing = filteredOrders.filter((order) => ['APPROVED', 'CUSTOMER_APPROVED', 'PREPARING'].includes(order.status)).length;
   const ready = filteredOrders.filter((order) => order.status === 'READY').length;
   const inDelivery = filteredOrders.filter((order) => order.status === 'IN_DELIVERY').length;
   const delivered = filteredOrders.filter((order) => order.status === 'DELIVERED').length;
@@ -2053,6 +2053,7 @@ function PharmacyEstimateForm({ orderId, requestedItems, hasPrescription, mutate
   }, [requestedItems]);
 
   const [medicineRows, setMedicineRows] = useState(initialRows);
+  const [partnerDiscountPercent, setPartnerDiscountPercent] = useState('');
   const [stockNotes, setStockNotes] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
@@ -2086,6 +2087,8 @@ function PharmacyEstimateForm({ orderId, requestedItems, hasPrescription, mutate
       return acc + (q * p);
     }, 0);
   }, [medicineRows]);
+  const discountAmount = subtotal * (Number(partnerDiscountPercent) || 0) / 100;
+  const pharmacySettlement = subtotal - discountAmount;
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -2145,7 +2148,7 @@ function PharmacyEstimateForm({ orderId, requestedItems, hasPrescription, mutate
           items: itemsPayload,
           subtotal,
           normalRetailPrice: subtotal,
-          partnerQuotation: subtotal,
+          partnerDiscountPercent: Number(partnerDiscountPercent) || 0,
           note: stockNotes.trim() || undefined,
         },
         'Quotation successfully submitted directly to Admin for pricing approval'
@@ -2269,6 +2272,27 @@ function PharmacyEstimateForm({ orderId, requestedItems, hasPrescription, mutate
       {/* Stock Availability Notes */}
       <div style={{ marginBottom: 18 }}>
         <label style={{ display: 'block', fontSize: 12.5, fontWeight: 600, color: '#334155', marginBottom: 6 }}>
+          Discount for MediGo (%)
+          <input
+            type="number"
+            className="admin-input"
+            min="0"
+            max="100"
+            step="0.01"
+            value={partnerDiscountPercent}
+            placeholder="0"
+            onChange={(event) => setPartnerDiscountPercent(event.target.value)}
+            style={{ display: 'block', width: 140, marginTop: 4 }}
+            required
+          />
+        </label>
+        <div style={{ marginTop: 8, fontSize: 13, color: '#475569' }}>
+          Pharmacy price: ₹{subtotal.toFixed(2)} · MediGo discount: ₹{discountAmount.toFixed(2)} · Amount payable to pharmacy: <strong>₹{pharmacySettlement.toFixed(2)}</strong>
+        </div>
+      </div>
+
+      <div style={{ marginBottom: 18 }}>
+        <label style={{ display: 'block', fontSize: 12.5, fontWeight: 600, color: '#334155', marginBottom: 6 }}>
           Stock Availability &amp; Dispensing Notes (Optional)
         </label>
         <textarea
@@ -2283,7 +2307,7 @@ function PharmacyEstimateForm({ orderId, requestedItems, hasPrescription, mutate
 
       {/* Workflow Security Notice */}
       <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8, padding: 12, marginBottom: 18, fontSize: 12.5, color: '#475569', lineHeight: 1.45 }}>
-        <strong>IMPORTANT:</strong> This quotation is submitted directly to <strong>MediGo Admin</strong>. It will <strong>NOT</strong> be sent directly to the customer. Admin reviews pricing, adds platform margin and delivery fees, and sends the final approved quotation to the customer.
+        <strong>IMPORTANT:</strong> This quotation is submitted to <strong>MediGo Admin</strong>. The pharmacy discount is for MediGo and is not a customer discount. Admin adds a customer-facing amount and delivery charge before sending the final quotation to the customer.
       </div>
 
       {/* Inline Feedback Alerts */}
@@ -2525,12 +2549,12 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
             ✓ Wholesale quotation submitted. MediGo Admin is currently reviewing discount margins and approving customer pricing.
           </div>
         )}
-        {['ADMIN_APPROVED_QUOTATION', 'AWAITING_CUSTOMER_APPROVAL', 'CUSTOMER_APPROVED', 'PAYMENT_PENDING'].includes(order.status) && (
+        {['ADMIN_APPROVED_QUOTATION', 'AWAITING_CUSTOMER_APPROVAL', 'PAYMENT_PENDING'].includes(order.status) && (
           <div style={{ padding: 10, background: '#fffbeb', borderRadius: 8, fontSize: 13, color: '#92400e' }}>
-            ⏳ Pricing approved by Admin. Awaiting customer confirmation and payment. Order preparation begins once payment is verified.
+            ⏳ Pricing approved by Admin. Waiting for the customer to accept the estimate.
           </div>
         )}
-        {['PAYMENT_SUCCESSFUL', 'APPROVED'].includes(order.status) && (
+        {['PAYMENT_SUCCESSFUL', 'APPROVED', 'CUSTOMER_APPROVED'].includes(order.status) && (
           <button className="workflow-action-btn primary" onClick={() => void mutate(`/orders/${order.id}/start-preparing`, {}, 'Preparation started')}>
             Start Medicine Preparation
           </button>
