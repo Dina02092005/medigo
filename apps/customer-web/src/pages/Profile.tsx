@@ -18,7 +18,7 @@ export interface ProfileProps {
   busy?: boolean;
   onChangeName: (val: string) => void;
   onChangePhone: (val: string) => void;
-  onUploadAvatar?: (url: string) => void;
+  onUploadAvatar?: (url: string, file?: File) => void;
   onSaveProfile: () => void;
   onLogout: () => void;
   onOpenAddAddressModal: () => void;
@@ -46,6 +46,11 @@ export const Profile: React.FC<ProfileProps> = ({
   onDeleteAddress,
 }) => {
   const fileInputRef = React.useRef<HTMLInputElement>(null);
+  const [imgError, setImgError] = React.useState(false);
+
+  React.useEffect(() => {
+    setImgError(false);
+  }, [avatarUrl]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -53,7 +58,8 @@ export const Profile: React.FC<ProfileProps> = ({
       const reader = new FileReader();
       reader.onload = () => {
         if (typeof reader.result === 'string') {
-          onUploadAvatar(reader.result);
+          setImgError(false);
+          onUploadAvatar(reader.result, file);
         }
       };
       reader.readAsDataURL(file);
@@ -92,8 +98,13 @@ export const Profile: React.FC<ProfileProps> = ({
                 border: '2px solid #E5E7EB',
               }}
             >
-              {avatarUrl ? (
-                <img src={avatarUrl} alt={name || 'User'} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+              {avatarUrl && !imgError ? (
+                <img
+                  src={avatarUrl}
+                  alt=""
+                  style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                  onError={() => setImgError(true)}
+                />
               ) : (
                 name ? name.charAt(0).toUpperCase() : 'U'
               )}

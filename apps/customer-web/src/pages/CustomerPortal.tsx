@@ -27,7 +27,6 @@ import {
 import {
   House,
   Building2,
-  Pill,
   FileUp,
   ClipboardList,
   Package,
@@ -60,7 +59,6 @@ import {
 // Individual Modular Page Components
 import { Dashboard } from './Dashboard';
 import { Pharmacies } from './Pharmacies';
-import { Medicines } from './Medicines';
 import { UploadPrescription } from './UploadPrescription';
 import { Cart } from './Cart';
 import { Checkout } from './Checkout';
@@ -74,6 +72,26 @@ import { Profile } from './Profile';
 
 const apiUrl = import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 'http://localhost:3000/api' : '/api');
 const tokenKey = 'medigo_customer_token';
+
+export function resolveAvatarUrl(url?: string | null): string {
+  if (!url) return '';
+  if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('data:') || url.startsWith('blob:')) {
+    return url;
+  }
+  const cleanUrl = url.startsWith('/') ? url : `/${url}`;
+  if (typeof window !== 'undefined' && cleanUrl.startsWith('/api')) {
+    return cleanUrl;
+  }
+  if (apiUrl.startsWith('http://') || apiUrl.startsWith('https://')) {
+    try {
+      const baseOrigin = new URL(apiUrl).origin;
+      return `${baseOrigin}${cleanUrl.startsWith('/api') ? cleanUrl : `/api${cleanUrl}`}`;
+    } catch {
+      return `${apiUrl.replace(/\/api$/, '')}${cleanUrl.startsWith('/api') ? cleanUrl : `/api${cleanUrl}`}`;
+    }
+  }
+  return cleanUrl.startsWith('/api') ? cleanUrl : `/api${cleanUrl}`;
+}
 
 // =========================================================================
 // API REQUEST HELPER
@@ -183,6 +201,13 @@ export default function CustomerPortal() {
     }
   }, []);
 
+  // Redirect away from removed medicines page if accessed
+  useEffect(() => {
+    if (activeNav === 'medicines') {
+      setActiveNav('dashboard', true);
+    }
+  }, [activeNav, setActiveNav]);
+
   // Sync document.title with the active screen
   useEffect(() => {
     const titles: Record<NavItem, string> = {
@@ -261,24 +286,59 @@ export default function CustomerPortal() {
     }
   });
 
-  const handleUploadAvatar = (url: string) => {
+  const handleUploadAvatar = async (url: string, file?: File) => {
     setAvatarUrl(url);
-    try {
-      const currentUid = userId || localStorage.getItem('medigo_customer_user_id') || '';
-      if (currentUid) {
-        if (url) {
-          localStorage.setItem(`medigo_avatar_${currentUid}`, url);
-        } else {
-          localStorage.removeItem(`medigo_avatar_${currentUid}`);
-        }
+    const currentUid = userId || localStorage.getItem('medigo_customer_user_id') || '';
+    if (currentUid) {
+      if (url) {
+        localStorage.setItem(`medigo_avatar_${currentUid}`, url);
+      } else {
+        localStorage.removeItem(`medigo_avatar_${currentUid}`);
       }
-      localStorage.removeItem('medigo_avatar_url');
-    } catch {}
+    }
+    localStorage.removeItem('medigo_avatar_url');
 
     if (token) {
-      void request('/customer/profile', token, {
+      if (!url) {
+        void request('/customer/profile/photo', token, { method: 'DELETE' }).catch(() => {});
+        void request('/customer/profile', token, {
+          method: 'PATCH',
+          body: JSON.stringify({ avatarUrl: '' }),
+        }).catch(() => {});
+        return;
+      }
+
+      if (file) {
+        try {
+          const form = new FormData();
+          form.append('photo', file);
+          const res = await request<{ avatarUrl?: string; profilePhotoUrl?: string }>('/customer/profile/photo', token, {
+            method: 'POST',
+            body: form,
+          });
+          const persistentUrl = res.avatarUrl || res.profilePhotoUrl;
+          if (persistentUrl) {
+            setAvatarUrl(persistentUrl);
+            if (currentUid) {
+              localStorage.setItem(`medigo_avatar_${currentUid}`, persistentUrl);
+            }
+          }
+          return;
+        } catch {
+          // If multipart fails, fallback to PATCH
+        }
+      }
+
+      void request<{ avatarUrl?: string }>('/customer/profile', token, {
         method: 'PATCH',
         body: JSON.stringify({ avatarUrl: url || '' }),
+      }).then((res) => {
+        if (res?.avatarUrl) {
+          setAvatarUrl(res.avatarUrl);
+          if (currentUid) {
+            localStorage.setItem(`medigo_avatar_${currentUid}`, res.avatarUrl);
+          }
+        }
       }).catch(() => {});
     }
   };
@@ -442,16 +502,7 @@ export default function CustomerPortal() {
     return () => { current = false; window.clearInterval(timer); };
   }, [token]);
 
-  useEffect(() => {
-    if (activeNav !== 'medicines' || !token) return;
-    let cancelled = false;
-    void request<Medicine[]>('/medicines', token)
-      .then((freshMedicines) => {
-        if (!cancelled && Array.isArray(freshMedicines)) setMedicines(freshMedicines);
-      })
-      .catch(() => {});
-    return () => { cancelled = true; };
-  }, [activeNav, token]);
+
 
   // Clean up prescription preview URL
   useEffect(() => {
@@ -1204,11 +1255,17 @@ export default function CustomerPortal() {
         SAMPLE_ORDERS.find((s) => s.id === orderId) ||
         SAMPLE_ORDERS[2];
       if (decision === 'APPROVED') {
-        setActiveCheckoutOrder(null);
-        setGlobalNotice('Quotation accepted and sent to the pharmacy for preparation.');
-        setActiveNav('requests');
+        const approvedOrder: Order = {
+          ...targetOrder,
+          status: 'CUSTOMER_APPROVED',
+          prescriptionVerificationStatus: 'VERIFIED',
+        };
+        setActiveCheckoutOrder(approvedOrder);
+        setActiveEstimateOrder(approvedOrder);
+        setGlobalNotice('Quotation accepted! Choose your payment method to complete order confirmation.');
+        setActiveNav('checkout');
       } else {
-        setGlobalNotice('Quotation rejected. The request has been closed and admin notified.');
+        setGlobalNotice('Quotation rejected. The request has been closed.');
         setActiveNav('requests');
       }
     } catch (cause: any) {
@@ -1217,6 +1274,18 @@ export default function CustomerPortal() {
       setBusy(false);
     }
   }
+
+  // Direct Navigation to Checkout and Payment
+  const handleProceedToPayment = useCallback((ord: Order) => {
+    const payableOrder: Order = {
+      ...ord,
+      status: ord.status === 'ESTIMATED' || ord.status === 'AWAITING_CUSTOMER_APPROVAL' ? 'CUSTOMER_APPROVED' : ord.status,
+      prescriptionVerificationStatus: 'VERIFIED',
+    };
+    setActiveEstimateOrder(payableOrder);
+    setActiveCheckoutOrder(payableOrder);
+    setActiveNav('checkout');
+  }, [setActiveNav]);
 
   // Checkout and Order Confirmation
   async function handleConfirmCheckout(e?: FormEvent | React.MouseEvent) {
@@ -2212,15 +2281,6 @@ export default function CustomerPortal() {
 
           <button
             type="button"
-            className={`sidebar-nav-item ${activeNav === 'medicines' ? 'active' : ''}`}
-            onClick={() => { setActiveNav('medicines'); setMobileDrawerOpen(false); }}
-          >
-            <span className="sidebar-nav-icon"><Pill size={18} /></span>
-            <span className="sidebar-nav-label">Medicine</span>
-          </button>
-
-          <button
-            type="button"
             className={`sidebar-nav-item ${activeNav === 'requests' || activeNav === 'request-detail' || activeNav === 'estimate-review' || activeNav === 'request-review' || activeNav === 'checkout' ? 'active' : ''}`}
             onClick={() => { setActiveNav('requests'); setMobileDrawerOpen(false); }}
           >
@@ -2238,14 +2298,6 @@ export default function CustomerPortal() {
             <span className="sidebar-nav-label">My Orders</span>
           </button>
 
-          <button
-            type="button"
-            className={`sidebar-nav-item ${activeNav === 'addresses' ? 'active' : ''}`}
-            onClick={() => { setActiveNav('addresses'); setMobileDrawerOpen(false); }}
-          >
-            <span className="sidebar-nav-icon"><MapPin size={18} /></span>
-            <span className="sidebar-nav-label">Addresses</span>
-          </button>
 
           <button
             type="button"
@@ -2275,7 +2327,7 @@ export default function CustomerPortal() {
           >
             <div className="sidebar-user-avatar" style={{ overflow: 'hidden' }}>
               {avatarUrl ? (
-                <img src={avatarUrl} alt={name || 'User'} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                <img src={resolveAvatarUrl(avatarUrl)} alt="" onError={(e) => { e.currentTarget.style.display = 'none'; }} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
               ) : (
                 name ? name.charAt(0).toUpperCase() : (email ? email.charAt(0).toUpperCase() : 'U')
               )}
@@ -2343,7 +2395,6 @@ export default function CustomerPortal() {
                     {(activeNav === 'orders' || activeNav === 'order-tracking') && (routeState.param ? `Order ${routeState.param}` : 'Orders')}
                     {activeNav === 'profile' && 'Profile'}
                     {(activeNav === 'pharmacies' || activeNav === 'pharmacy-detail') && (routeState.param ? 'Pharmacy Details' : 'Pharmacies')}
-                    {activeNav === 'medicines' && 'Medicines'}
                     {activeNav === 'upload-rx' && 'Prescription'}
                     {(activeNav === 'requests' || activeNav === 'request-detail') && (routeState.param ? `Request ${routeState.param}` : 'Requests')}
                     {activeNav === 'estimate-review' && 'Estimate Review'}
@@ -2408,7 +2459,7 @@ export default function CustomerPortal() {
               >
                 <div className="topbar-user-avatar" style={{ overflow: 'hidden' }}>
                   {avatarUrl ? (
-                    <img src={avatarUrl} alt={name || 'User'} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                    <img src={resolveAvatarUrl(avatarUrl)} alt="" onError={(e) => { e.currentTarget.style.display = 'none'; }} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                   ) : (
                     name ? name.charAt(0).toUpperCase() : (email ? email.charAt(0).toUpperCase() : 'U')
                   )}
@@ -2474,15 +2525,17 @@ export default function CustomerPortal() {
               selectedPharmacy={selectedPharmacy}
               selectedAddress={selectedAddress}
               onNavigate={setActiveNav}
-              onSelectCategory={(cat) => {
-                setSelectedCategory(cat);
-                setActiveNav('medicines');
-              }}
               onOpenAddressManager={() => setAddressManagerModal(true)}
               onReviewEstimate={(ord) => {
                 setActiveEstimateOrder(ord);
-                setActiveNav('estimate-review', ord.publicId);
+                setActiveCheckoutOrder(ord);
+                if (ord.status === 'CUSTOMER_APPROVED' || ord.status === 'APPROVED' || ord.status === 'AWAITING_PAYMENT') {
+                  setActiveNav('checkout');
+                } else {
+                  setActiveNav('estimate-review', ord.publicId);
+                }
               }}
+              onProceedToPayment={handleProceedToPayment}
               onTrackOrder={(ord) => {
                 setActiveTrackingOrder(ord);
                 setActiveNav('order-tracking', ord.publicId);
@@ -2509,19 +2562,7 @@ export default function CustomerPortal() {
             />
           )}
 
-          {/* VIEW 3: SEARCH MEDICINES */}
-          {activeNav === 'medicines' && (
-            <Medicines
-              medicines={medicines}
-              selectedPharmacy={selectedPharmacy}
-              cart={medicineCart}
-              selectedCategory={selectedCategory}
-              onSelectCategory={setSelectedCategory}
-              onUpdateCartQuantity={updateCartQuantity}
-              onClearCart={() => setMedicineCart([])}
-              onNavigate={setActiveNav}
-            />
-          )}
+
 
           {/* VIEW 4: UPLOAD PRESCRIPTION */}
           {activeNav === 'upload-rx' && (
@@ -2608,10 +2649,25 @@ export default function CustomerPortal() {
               onOpenAddressManager={() => setAddressManagerModal(true)}
               onUpdateCartQuantity={updateCartQuantity}
               onSubmitMedicineRequest={submitMedicineRequest}
+              onProceedToPayment={handleProceedToPayment}
               onReviewEstimate={(ord) => {
                 setActiveEstimateOrder(ord);
                 setActiveCheckoutOrder(ord);
-                if (ord.status === 'CUSTOMER_APPROVED' || ord.status === 'APPROVED' || formatRequiredStatus(ord.status) === 'Payment Pending') {
+                const display = formatRequiredStatus(
+                  ord.status,
+                  ord.paymentStatus,
+                  ord.decisions?.[0]?.decision,
+                  ord.statusHistory?.[0]?.note,
+                  (ord as any).prescriptionVerificationStatus
+                );
+                if (
+                  ord.status === 'CUSTOMER_APPROVED' ||
+                  ord.status === 'APPROVED' ||
+                  ord.status === 'AWAITING_PAYMENT' ||
+                  ord.status === 'PAYMENT_PENDING' ||
+                  display === 'Payment Pending' ||
+                  display === 'Awaiting Payment'
+                ) {
                   setActiveNav('checkout');
                 } else {
                   setActiveNav('estimate-review', ord.publicId);
@@ -2736,7 +2792,7 @@ export default function CustomerPortal() {
               name={name}
               phone={phone}
               email={email}
-              avatarUrl={avatarUrl}
+              avatarUrl={resolveAvatarUrl(avatarUrl)}
               onUploadAvatar={handleUploadAvatar}
               savedAddresses={savedAddresses}
               selectedAddress={selectedAddress}
