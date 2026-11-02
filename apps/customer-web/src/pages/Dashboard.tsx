@@ -30,9 +30,10 @@ export interface DashboardProps {
   selectedPharmacy?: Pharmacy;
   selectedAddress?: Address | null;
   onNavigate: (nav: NavItem) => void;
-  onSelectCategory: (category: string) => void;
+  onSelectCategory?: (category: string) => void;
   onOpenAddressManager: () => void;
   onReviewEstimate: (order: Order) => void;
+  onProceedToPayment?: (order: Order) => void;
   onTrackOrder: (order: Order) => void;
   onSetPreferredPharmacy?: (pharmacyName: string) => void;
 }
@@ -45,6 +46,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
   onNavigate,
   onSelectCategory,
   onReviewEstimate,
+  onProceedToPayment,
   onTrackOrder,
   onSetPreferredPharmacy,
 }) => {
@@ -85,10 +87,6 @@ export const Dashboard: React.FC<DashboardProps> = ({
             <button type="button" className="hero-btn-light" onClick={() => onNavigate('pharmacies')}>
               <Building2 size={16} />
               <span>Partner Pharmacies</span>
-            </button>
-            <button type="button" className="hero-btn-ghost" onClick={() => onNavigate('medicines')}>
-              <Pill size={16} />
-              <span>Search Medicines</span>
             </button>
             <button type="button" className="hero-btn-ghost" onClick={() => onNavigate('upload-rx')}>
               <FileUp size={16} />
@@ -215,9 +213,16 @@ export const Dashboard: React.FC<DashboardProps> = ({
               <button
                 type="button"
                 className="btn-alert-action amber"
-                onClick={() => onReviewEstimate(pendingEstimate)}
+                onClick={() => {
+                  if (pendingEstimate.status === 'CUSTOMER_APPROVED' || pendingEstimate.status === 'APPROVED') {
+                    if (onProceedToPayment) onProceedToPayment(pendingEstimate);
+                    else onReviewEstimate(pendingEstimate);
+                  } else {
+                    onReviewEstimate(pendingEstimate);
+                  }
+                }}
               >
-                <span>Review Estimate</span>
+                <span>{pendingEstimate.status === 'CUSTOMER_APPROVED' ? 'Proceed to Payment' : 'Review Estimate'}</span>
                 <ArrowRight size={14} />
               </button>
             </div>
@@ -311,48 +316,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
             </div>
           )}
 
-          {/* Browse Medicine Categories */}
-          <div className="category-section-card">
-            <div className="section-card-header">
-              <h3 className="section-card-title">Browse Medicine Categories</h3>
-              <button
-                type="button"
-                className="section-card-link"
-                onClick={() => {
-                  onSelectCategory('All');
-                  onNavigate('medicines');
-                }}
-              >
-                <span>View All Catalogue</span>
-                <ArrowRight size={13} />
-              </button>
-            </div>
 
-            <div className="category-grid-container">
-              {[
-                { name: 'Fever & Pain Relief', icon: <Thermometer size={18} /> },
-                { name: 'Cold & Cough', icon: <Wind size={18} /> },
-                { name: 'Digestive Care', icon: <Activity size={18} /> },
-                { name: 'First Aid', icon: <Bandage size={18} /> },
-                { name: 'Vitamins & Supplements', icon: <Sparkles size={18} /> },
-                { name: 'Personal Care', icon: <Heart size={18} /> },
-                { name: 'Cardiac Care', icon: <Activity size={18} /> },
-                { name: 'Other Medicines', icon: <Pill size={18} /> },
-              ].map((catItem) => (
-                <div
-                  key={catItem.name}
-                  className="category-pill-card"
-                  onClick={() => {
-                    onSelectCategory(catItem.name);
-                    onNavigate('medicines');
-                  }}
-                >
-                  <div className="category-pill-icon">{catItem.icon}</div>
-                  <span className="category-pill-name">{catItem.name}</span>
-                </div>
-              ))}
-            </div>
-          </div>
         </div>
 
         {/* Right Column: Selected Pharmacy, Recent Orders, Helpline */}
@@ -437,7 +401,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                     {new Date(ord.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
                   </div>
                   <div style={{ display: 'flex', gap: 6, marginTop: 4 }}>
-                    {ord.status === 'ESTIMATED' ? (
+                    {ord.status === 'ESTIMATED' || ord.status === 'AWAITING_CUSTOMER_APPROVAL' ? (
                       <button
                         type="button"
                         className="btn-primary"
@@ -445,6 +409,15 @@ export const Dashboard: React.FC<DashboardProps> = ({
                         onClick={() => onReviewEstimate(ord)}
                       >
                         Review Estimate
+                      </button>
+                    ) : ord.status === 'CUSTOMER_APPROVED' || ord.status === 'APPROVED' ? (
+                      <button
+                        type="button"
+                        className="btn-primary"
+                        style={{ flex: 1, padding: '5px 10px', fontSize: 11.5 }}
+                        onClick={() => (onProceedToPayment ? onProceedToPayment(ord) : onReviewEstimate(ord))}
+                      >
+                        Proceed to Payment
                       </button>
                     ) : ['IN_DELIVERY', 'READY', 'PREPARING'].includes(ord.status) ? (
                       <button

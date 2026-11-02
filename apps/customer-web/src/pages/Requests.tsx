@@ -39,6 +39,7 @@ export interface RequestsProps {
   onUpdateCartQuantity: (medicine: any, delta: number) => void;
   onSubmitMedicineRequest: () => void;
   onReviewEstimate: (order: Order) => void;
+  onProceedToPayment?: (order: Order) => void;
   onDecideEstimate: (orderId: string, estimateId: string, decision: 'APPROVED' | 'CANCELLED') => void;
   onToggleAlternative: (itemId: string) => void;
   onSetPaymentMethod: (method: 'COD' | 'ONLINE') => void;
@@ -67,6 +68,7 @@ export const Requests: React.FC<RequestsProps> = ({
   onUpdateCartQuantity,
   onSubmitMedicineRequest,
   onReviewEstimate,
+  onProceedToPayment,
   onDecideEstimate,
   onToggleAlternative,
   onSetPaymentMethod,
@@ -173,13 +175,6 @@ export const Requests: React.FC<RequestsProps> = ({
         <div style={{ backgroundColor: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 14, padding: 18, marginBottom: 16 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
             <h3 style={{ margin: 0, fontSize: 15, fontWeight: 600 }}>Requested Medications</h3>
-            <button
-              type="button"
-              style={{ background: 'none', border: 'none', color: 'var(--color-primary)', fontWeight: 700, fontSize: 12.5, cursor: 'pointer' }}
-              onClick={() => onNavigate('medicines')}
-            >
-              + Add More Medicines
-            </button>
           </div>
 
           {medicineCart.length > 0 ? (
@@ -261,8 +256,8 @@ export const Requests: React.FC<RequestsProps> = ({
           </p>
 
           <div style={{ display: 'flex', gap: 12 }}>
-            <button type="button" className="btn-outline" onClick={() => onNavigate('medicines')}>
-              Back to Catalogue
+            <button type="button" className="btn-outline" onClick={() => onNavigate('dashboard')}>
+              Back to Dashboard
             </button>
             <button
               type="button"
@@ -404,7 +399,7 @@ export const Requests: React.FC<RequestsProps> = ({
                 </div>
               )}
             </div>
-            {(effectiveOrder as any).issueDateUnconfirmed && (
+            {!hasEstimate && (effectiveOrder as any).issueDateUnconfirmed && (
               <div style={{ marginTop: 8, fontSize: 12, color: '#d97706', fontWeight: 600 }}>
                 ⚠️ Issue date was flagged as missing/unclear on upload — pharmacy verification in progress
               </div>
@@ -413,7 +408,7 @@ export const Requests: React.FC<RequestsProps> = ({
         )}
 
         {/* Verification Required Banner */}
-        {(displayStatus === 'Verification Required' || (effectiveOrder as any).prescriptionVerificationStatus === 'VERIFICATION_REQUIRED') && (
+        {!hasEstimate && (displayStatus === 'Verification Required' || (effectiveOrder as any).prescriptionVerificationStatus === 'VERIFICATION_REQUIRED') && (
           <div style={{ backgroundColor: '#fffbeb', border: '1px solid #fde68a', borderRadius: 14, padding: 18, marginBottom: 20, display: 'flex', gap: 14, alignItems: 'center' }}>
             <div style={{ width: 44, height: 44, borderRadius: 10, backgroundColor: '#fef3c7', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#b45309', flexShrink: 0 }}>
               <Clock size={22} />
@@ -515,7 +510,7 @@ export const Requests: React.FC<RequestsProps> = ({
               type="button"
               className="btn-primary"
               style={{ width: 'auto', padding: '10px 20px', whiteSpace: 'nowrap' }}
-              onClick={() => onReviewEstimate(effectiveOrder)}
+              onClick={() => (onProceedToPayment ? onProceedToPayment(effectiveOrder) : onReviewEstimate(effectiveOrder))}
             >
               <span>Proceed to Payment</span>
               <ArrowRight size={14} />
@@ -724,7 +719,7 @@ export const Requests: React.FC<RequestsProps> = ({
                       gap: 8,
                     }}
                     disabled={busy}
-                    onClick={() => onReviewEstimate(effectiveOrder)}
+                    onClick={() => (onProceedToPayment ? onProceedToPayment(effectiveOrder) : onReviewEstimate(effectiveOrder))}
                   >
                     <span>Proceed to Payment (₹{Number(totalAmount).toFixed(2)})</span>
                     <ArrowRight size={16} />
@@ -763,7 +758,7 @@ export const Requests: React.FC<RequestsProps> = ({
                       disabled={busy}
                       onClick={() => onDecideEstimate(effectiveOrder.id, currentEstimate?.id || 'approved-quote', 'APPROVED')}
                     >
-                      <span>Accept &amp; Send to Pharmacy</span>
+                      <span>Accept &amp; Pay (₹{Number(totalAmount).toFixed(2)})</span>
                       <ArrowRight size={16} />
                     </button>
                   </>
@@ -843,7 +838,7 @@ export const Requests: React.FC<RequestsProps> = ({
                     type="button"
                     className="btn-primary"
                     style={{ width: 'auto', padding: '10px 24px', fontSize: 14 }}
-                    onClick={() => onReviewEstimate(effectiveOrder)}
+                    onClick={() => (onProceedToPayment ? onProceedToPayment(effectiveOrder) : onReviewEstimate(effectiveOrder))}
                   >
                     <span>Proceed to Payment</span>
                     <ArrowRight size={14} />
@@ -1042,7 +1037,7 @@ export const Requests: React.FC<RequestsProps> = ({
             Track requests awaiting pharmacy review, estimates ready for your approval, and prescription updates.
           </p>
         </div>
-        <button type="button" className="btn-primary" style={{ width: 'auto' }} onClick={() => onNavigate('medicines')}>
+        <button type="button" className="btn-primary" style={{ width: 'auto' }} onClick={() => onNavigate('upload-rx')}>
           + New Medicine Request
         </button>
       </div>
@@ -1084,11 +1079,11 @@ export const Requests: React.FC<RequestsProps> = ({
               : 'Try selecting a different filter tab above or start a new medicine request.'}
           </p>
           <div style={{ display: 'flex', justifyContent: 'center', gap: 12 }}>
-            <button type="button" className="btn-primary" style={{ width: 'auto' }} onClick={() => onNavigate('medicines')}>
-              Browse Medicines
-            </button>
-            <button type="button" className="btn-outline" style={{ width: 'auto' }} onClick={() => onNavigate('upload-rx')}>
+            <button type="button" className="btn-primary" style={{ width: 'auto' }} onClick={() => onNavigate('upload-rx')}>
               Upload Prescription
+            </button>
+            <button type="button" className="btn-outline" style={{ width: 'auto' }} onClick={() => onNavigate('pharmacies')}>
+              Partner Shops
             </button>
           </div>
         </div>
@@ -1198,7 +1193,7 @@ export const Requests: React.FC<RequestsProps> = ({
                       type="button"
                       className="btn-primary"
                       style={{ padding: '8px 20px', width: 'auto', display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                      onClick={() => onReviewEstimate(reqOrd)}
+                      onClick={() => (onProceedToPayment ? onProceedToPayment(reqOrd) : onReviewEstimate(reqOrd))}
                     >
                       <span>Proceed to Payment</span>
                       <ArrowRight size={14} />

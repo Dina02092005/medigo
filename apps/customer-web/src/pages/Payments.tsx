@@ -40,8 +40,8 @@ export const Payments: React.FC<PaymentsProps> = ({
           <p style={{ margin: '0 auto 20px', maxWidth: 440, fontSize: 13.5, color: '#66716B', lineHeight: 1.5 }}>
             When you approve a pharmacy price estimate and confirm an order, your official tax invoices, payment receipts, and billing history will appear here.
           </p>
-          <button type="button" className="btn-primary" style={{ width: 'auto', margin: '0 auto' }} onClick={() => onNavigate('medicines')}>
-            Browse Medicines to Order
+          <button type="button" className="btn-primary" style={{ width: 'auto', margin: '0 auto' }} onClick={() => onNavigate('upload-rx')}>
+            Upload Prescription to Order
           </button>
         </div>
       ) : (

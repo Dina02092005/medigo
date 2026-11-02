@@ -50,9 +50,24 @@ export const Checkout: React.FC<CheckoutProps> = ({
   const isRejected =
     activeEstimateOrder?.prescriptionVerificationStatus === 'REJECTED' ||
     activeEstimateOrder?.status === 'UNAVAILABLE';
+
+  const hasApprovedEstimate =
+    activeEstimateOrder != null &&
+    (
+      activeEstimateOrder.status === 'APPROVED' ||
+      activeEstimateOrder.status === 'CUSTOMER_APPROVED' ||
+      activeEstimateOrder.status === 'ESTIMATED' ||
+      activeEstimateOrder.status === 'ADMIN_APPROVED_QUOTATION' ||
+      activeEstimateOrder.status === 'AWAITING_CUSTOMER_APPROVAL' ||
+      activeEstimateOrder.status === 'AWAITING_PAYMENT' ||
+      activeEstimateOrder.status === 'PAYMENT_PENDING' ||
+      Boolean(activeEstimateOrder.estimates && activeEstimateOrder.estimates.length > 0)
+    );
+
   const isVerificationRequired =
-    activeEstimateOrder?.prescriptionVerificationStatus === 'VERIFICATION_REQUIRED' ||
-    activeEstimateOrder?.status === 'NEEDS_DETAILS';
+    !hasApprovedEstimate &&
+    (activeEstimateOrder?.prescriptionVerificationStatus === 'VERIFICATION_REQUIRED' ||
+     activeEstimateOrder?.status === 'NEEDS_DETAILS');
 
   // REJECTED PRESCRIPTION PAYMENT GUARD
   if (isRejected) {
@@ -124,16 +139,10 @@ export const Checkout: React.FC<CheckoutProps> = ({
   }
 
   const isApprovedEstimate =
-    activeEstimateOrder != null &&
-    (
-      activeEstimateOrder.status === 'APPROVED' ||
-      activeEstimateOrder.status === 'CUSTOMER_APPROVED' ||
-      activeEstimateOrder.status === 'ESTIMATED' ||
-      activeEstimateOrder.status === 'ADMIN_APPROVED_QUOTATION' ||
-      (activeEstimateOrder.estimates && activeEstimateOrder.estimates.length > 0)
-    ) &&
+    hasApprovedEstimate &&
     !isRejected &&
     !isVerificationRequired;
+
 
   // CASE 1: No approved estimate ready for payment
   if (!isApprovedEstimate) {
@@ -182,9 +191,9 @@ export const Checkout: React.FC<CheckoutProps> = ({
               type="button"
               className="btn-outline"
               style={{ width: 'auto', padding: '11px 24px' }}
-              onClick={() => onNavigate('medicines')}
+              onClick={() => onNavigate('pharmacies')}
             >
-              Browse Medicines
+              Partner Shops
             </button>
           </div>
         </div>
