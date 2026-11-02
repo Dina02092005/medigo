@@ -3,6 +3,20 @@ import { formatOrderStatus, orderStatuses } from '../services/order-statuses';
 
 type Request = <T>(path: string, options?: RequestInit) => Promise<T>;
 type AdminNotification = { id: string; type: string; title: string; message: string; resourceType?: string | null; resourceId?: string | null; readAt?: string | null; createdAt: string };
+type QuotedMedicine = { quantity?: string | number | null; unitPrice?: string | number | null; retailPrice?: string | number | null };
+type PharmacyEstimate = { items?: QuotedMedicine[] | null; retailTotal?: string | number | null; total?: string | number | null };
+
+function pharmacyRetailSubtotal(order: { retailPrice?: string | number | null }, estimate?: PharmacyEstimate) {
+  const items = estimate?.items ?? [];
+  const itemSubtotal = items.reduce((sum, item) => {
+    const quantity = Number(item.quantity) || 0;
+    const unitPrice = Number(item.retailPrice ?? item.unitPrice) || 0;
+    return sum + quantity * unitPrice;
+  }, 0);
+  if (items.length && itemSubtotal > 0) return itemSubtotal;
+  return Number(estimate?.retailTotal ?? order.retailPrice ?? estimate?.total ?? 0);
+}
+
 type DirectoryRecord = {
   id: string;
   name: string;
@@ -99,12 +113,14 @@ export default function AdminOperations({
   openOrder,
   navigate,
   openNotification,
+  onWorkflowCountsChange,
 }: {
   page: string;
   request: Request;
   openOrder: (id: string) => void;
   navigate: (page: string) => void;
   openNotification: (notification: AdminNotification) => Promise<void>;
+  onWorkflowCountsChange: () => Promise<void>;
 }) {
   if (page === 'Prescriptions' || page === 'Prescription Requests' || page === 'Pharmacy Quotations') {
     return (
@@ -112,6 +128,8 @@ export default function AdminOperations({
         request={request}
         openOrder={openOrder}
         navigate={navigate}
+        onWorkflowCountsChange={onWorkflowCountsChange}
+        view={page === 'Pharmacy Quotations' ? 'quotations' : 'requests'}
         initialTab={page === 'Pharmacy Quotations' ? 'QUOTATION' : 'UNASSIGNED'}
       />
     );
@@ -1471,11 +1489,15 @@ function PrescriptionManagement({
   request,
   openOrder,
   navigate,
+  onWorkflowCountsChange,
+  view,
   initialTab = 'UNASSIGNED',
 }: {
   request: Request;
   openOrder: (id: string) => void;
   navigate: (page: string) => void;
+  onWorkflowCountsChange: () => Promise<void>;
+  view: 'requests' | 'quotations';
   initialTab?: 'ALL' | 'UNASSIGNED' | 'ASSIGNED' | 'QUOTATION' | 'DELIVERY';
 }) {
   const [requests, setRequests] = useState<any[]>([]);
@@ -1485,7 +1507,7 @@ function PrescriptionManagement({
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [selectedPharmacyIds, setSelectedPharmacyIds] = useState<Record<string, string>>({});
-  const [pricingInputs, setPricingInputs] = useState<Record<string, { margin: number; delivery: number }>>({});
+  const [pricingInputs, setPricingInputs] = useState<Record<string, { margin: string; delivery: string }>>({});
 
   useEffect(() => {
     setTab(initialTab);
@@ -1543,10 +1565,20 @@ function PrescriptionManagement({
     return false;
   };
 
-  const quotationStatuses = ['QUOTATION_RECEIVED'];
+  const quotationStatuses = ['QUOTATION_RECEIVED', 'ESTIMATED'];
   const deliveryStatuses = ['ADMIN_APPROVED_QUOTATION', 'AWAITING_CUSTOMER_APPROVAL', 'CUSTOMER_APPROVED', 'PAYMENT_PENDING', 'PAYMENT_SUCCESSFUL', 'PREPARING', 'READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'DELIVERY_ACCEPTED', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'DELIVERED'];
 
   const requestList = Array.isArray(requests) ? requests : [];
+  const tabs = view === 'requests'
+    ? [
+      { id: 'UNASSIGNED' as const, label: 'New / Under Review', count: requestList.filter(r => isReqUnassigned(r)).length },
+      { id: 'ASSIGNED' as const, label: 'Assigned to Pharmacy', count: requestList.filter(r => isReqAssigned(r)).length },
+      { id: 'ALL' as const, label: 'All Requests', count: requestList.length },
+    ]
+    : [
+      { id: 'QUOTATION' as const, label: 'Pharmacy Quotations', count: requestList.filter(r => quotationStatuses.includes(r.status)).length },
+      { id: 'DELIVERY' as const, label: 'Approved & In Fulfillment', count: requestList.filter(r => deliveryStatuses.includes(r.status)).length },
+    ];
   const filtered = requestList.filter((r) => {
     if (tab === 'UNASSIGNED') return isReqUnassigned(r);
     if (tab === 'ASSIGNED') return isReqAssigned(r);
@@ -1568,18 +1600,25 @@ function PrescriptionManagement({
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ pharmacyId }),
       });
-      setNotice(`Prescription ${orderId} successfully assigned to pharmacy.`);
+      setNotice('Pharmacy assigned successfully.');
       await loadData();
+      await onWorkflowCountsChange();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Failed to assign pharmacy');
     }
   }
 
   async function approvePricing(order: any) {
-    const inputs = pricingInputs[order.id] || { margin: Number(order.platformMargin) || 70, delivery: Number(order.deliveryCharge) || 40 };
     const estimate = order.estimates?.[0];
-    const pharmacySubtotal = Number(order.partnerPrice) || Number(estimate?.partnerTotal) || Number(estimate?.subtotal) || Number(order.retailPrice) || 350;
-    const customerTotal = pharmacySubtotal + inputs.margin + inputs.delivery;
+    const pharmacySubtotal = pharmacyRetailSubtotal(order, estimate);
+    const partnerSettlement = Number(order.partnerPrice ?? estimate?.partnerTotal ?? pharmacySubtotal);
+    const inputs = pricingInputs[order.id] || {
+      margin: String(order.platformMargin ?? Math.max(0, pharmacySubtotal - partnerSettlement)),
+      delivery: String(order.deliveryCharge ?? 40),
+    };
+    const margin = Number(inputs.margin) || 0;
+    const delivery = Number(inputs.delivery) || 0;
+    const customerTotal = partnerSettlement + margin + delivery;
 
     setError('');
     try {
@@ -1587,49 +1626,49 @@ function PrescriptionManagement({
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
-          platformMargin: inputs.margin,
-          deliveryCharge: inputs.delivery,
+          platformMargin: margin,
+          deliveryCharge: delivery,
+          customerMedicinePrice: partnerSettlement + margin,
           finalCustomerPayable: customerTotal,
           customerTotal,
         }),
       });
-      setNotice(`Final quotation approved and sent to customer for order ${order.publicId || order.id}!`);
+      setNotice('Quotation approved and sent to customer.');
       await loadData();
+      await onWorkflowCountsChange();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Failed to approve quotation pricing');
     }
   }
 
-  return <section className="workspace">
+  return <section className="workspace admin-prescription-workspace">
     <header className="support-section-heading">
       <span className="eyebrow">CENTRAL PRESCRIPTION &amp; QUOTATION MANAGEMENT</span>
-      <h2>{tab === 'QUOTATION' ? 'Pharmacy Quotations' : 'Prescription Requests'}</h2>
-      <p>Centrally review doctor prescriptions, assign registered pharmacy partners, evaluate itemized quotations, and configure final customer pricing.</p>
+      <h2>{view === 'quotations' ? 'Pharmacy Quotations' : 'Prescription Requests'}</h2>
+      <p>{view === 'quotations'
+        ? 'Review pharmacy quotations, approve customer pricing, and track orders through fulfillment.'
+        : 'Review new prescription requests, assign pharmacy partners, and view all requests.'}</p>
     </header>
 
     {error && <p className="error" role="alert">{error}</p>}
-    {notice && <p className="success" role="status">{notice}</p>}
+    {notice && <p className="success admin-workflow-feedback" role="status">{notice}</p>}
 
-    <div style={{ display: 'flex', gap: 8, marginBottom: 20, flexWrap: 'wrap' }}>
-      {[
-        { id: 'UNASSIGNED', label: 'New / Under Review', count: requestList.filter(r => isReqUnassigned(r)).length },
-        { id: 'ASSIGNED', label: 'Assigned to Pharmacy', count: requestList.filter(r => isReqAssigned(r)).length },
-        { id: 'QUOTATION', label: 'Pharmacy Quotations', count: requestList.filter(r => quotationStatuses.includes(r.status)).length },
-        { id: 'DELIVERY', label: 'Approved & In Fulfillment', count: requestList.filter(r => deliveryStatuses.includes(r.status)).length },
-        { id: 'ALL', label: 'All Requests', count: requestList.length },
-      ].map(t => <button
+    <div className="admin-prescription-tabs" role="group" aria-label={view === 'quotations' ? 'Quotation workflow filters' : 'Prescription request filters'}>
+      {tabs.map(t => <button
         key={t.id}
         type="button"
         className={`category-tab-btn ${tab === t.id ? 'active' : ''}`}
-        style={{ padding: '8px 16px', borderRadius: 8, fontWeight: tab === t.id ? 700 : 500 }}
-        onClick={() => setTab(t.id as any)}
+        aria-pressed={tab === t.id}
+        onClick={() => setTab(t.id)}
       >
-        {t.label} ({t.count})
+        <span>{t.label}</span><strong>{t.count}</strong>
       </button>)}
     </div>
 
     {loading && <p className="muted">Loading requests…</p>}
-    {!loading && !filtered.length && <p className="muted empty">No requests found in this section.</p>}
+    {!loading && !filtered.length && <p className="muted empty admin-prescription-empty">
+      {tab === 'UNASSIGNED' ? 'No new prescription requests need review.' : tab === 'ASSIGNED' ? 'No requests are currently assigned to a pharmacy.' : tab === 'QUOTATION' ? 'No pharmacy quotations are waiting for review.' : tab === 'DELIVERY' ? 'No approved orders are in fulfillment.' : 'No prescription requests found.'}
+    </p>}
 
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       {filtered.map((req) => {
@@ -1637,37 +1676,46 @@ function PrescriptionManagement({
         const isQuotation = quotationStatuses.includes(req.status);
         const estimate = req.estimates?.[0];
         const assignedPharmacyName = req.pharmacyAssignments?.[0]?.pharmacy?.name || (req.assignedPharmacyId ? pharmacies.find(p => p.id === req.assignedPharmacyId)?.name : null) || 'Assigned Pharmacy';
-        const pharmacySubtotal = Number(req.partnerPrice) || Number(estimate?.partnerTotal) || Number(estimate?.subtotal) || Number(req.retailPrice) || 350;
-        const pricing = pricingInputs[req.id] || { margin: Number(req.platformMargin) || 70, delivery: Number(req.deliveryCharge) || 40 };
-        const customerTotalVal = pharmacySubtotal + pricing.margin + pricing.delivery;
+        const pharmacySubtotal = pharmacyRetailSubtotal(req, estimate);
+        const partnerSettlement = Number(req.partnerPrice ?? estimate?.partnerTotal ?? pharmacySubtotal);
+        const partnerDiscount = Math.max(0, pharmacySubtotal - partnerSettlement);
+        const discountPercent = Number(req.partnerDiscountPercent ?? 0);
+        const pricing = pricingInputs[req.id] || {
+          margin: String(req.platformMargin ?? partnerDiscount),
+          delivery: String(req.deliveryCharge ?? 40),
+        };
+        const customerTotalVal = partnerSettlement + (Number(pricing.margin) || 0) + (Number(pricing.delivery) || 0);
 
-        return <div key={req.id} style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 20, boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12, marginBottom: 12 }}>
-            <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        return <div key={req.id} className="admin-prescription-request" style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 20, boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
+          <div className="admin-prescription-request-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12, marginBottom: 12 }}>
+            <div className="admin-prescription-request-identity">
+              <div className="admin-prescription-request-title">
                 <strong style={{ fontSize: 16, color: '#0f172a' }}>{req.publicId || req.id}</strong>
                 <span className={`status-badge status-${req.status}`}>{formatOrderStatus(req.status)}</span>
               </div>
-              <div style={{ fontSize: 12.5, color: '#64748b', marginTop: 4 }}>
-                Customer: <strong>{req.customer?.name || req.customer?.phone || 'Customer'}</strong> · Phone: {req.customer?.phone || '—'} · Submitted: {new Date(req.createdAt).toLocaleString()}
+              <div className="admin-prescription-request-meta">
+                <span>Customer <strong>{req.customer?.name || req.customer?.phone || 'Customer'}</strong></span>
+                {isQuotation && <span>Pharmacy <strong>{assignedPharmacyName}</strong></span>}
+                {!isQuotation && <span>Phone <strong>{req.customer?.phone || '—'}</strong></span>}
+                <span>Submitted <strong>{new Date(req.createdAt).toLocaleString()}</strong></span>
               </div>
             </div>
-            <button type="button" className="quiet" onClick={() => openOrder(req.id)}>
+            <button type="button" className="admin-prescription-details quiet" onClick={() => openOrder(req.id)}>
               View Full Details →
             </button>
           </div>
 
-          {req.preferredPharmacy && <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 8, padding: '8px 12px', fontSize: 13, color: '#166534', marginBottom: 12 }}>
+          {!isQuotation && req.preferredPharmacy && <div className="admin-prescription-preference" style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 8, padding: '8px 12px', fontSize: 13, color: '#166534', marginBottom: 12 }}>
             ★ <strong>Preferred Medical Shop:</strong> {req.preferredPharmacy}
             {req.specialInstructions && <span style={{ marginLeft: 8 }}>· <em>{req.specialInstructions}</em></span>}
           </div>}
 
-          <div style={{ fontSize: 13, color: '#334155', marginBottom: 12 }}>
-            <strong>Delivery Address:</strong> {[req.address?.line1, req.address?.area, req.address?.city].filter(Boolean).join(', ') || 'Not specified'}
-          </div>
+          {!isQuotation && <div className="admin-prescription-address" style={{ fontSize: 13, color: '#334155', marginBottom: 12 }}>
+            <strong>Delivery Address</strong><span>{[req.address?.line1, req.address?.area, req.address?.city].filter(Boolean).join(', ') || 'Not specified'}</span>
+          </div>}
 
-          {req.files && req.files.length > 0 && <div style={{ marginBottom: 14 }}>
-            <span style={{ fontSize: 12.5, color: '#64748b', marginRight: 8 }}>Prescription Document:</span>
+          {!isQuotation && req.files && req.files.length > 0 && <div className="admin-prescription-files" style={{ marginBottom: 14 }}>
+            <span>Prescription document</span>
             {req.files.map((f: any) => <button key={f.id} type="button" className="text-button" style={{ fontSize: 12.5, background: '#f1f5f9', padding: '4px 10px', borderRadius: 4, marginRight: 6, border: '1px solid #cbd5e1', cursor: 'pointer' }} onClick={() => void downloadPrescription(req.id, f.id, f.originalName || 'Prescription.pdf')}>
               📄 {f.originalName || 'Prescription Document'} (Download)
             </button>)}
@@ -1684,7 +1732,7 @@ function PrescriptionManagement({
             >
               <option value="">Select registered partner pharmacy...</option>
               {pharmacies.filter(p => p.active !== false).map(p => <option key={p.id} value={p.id}>
-                {p.name} ({p.area || 'Partner'}{p.agreementDiscountPercent ? ` · ${p.agreementDiscountPercent}% discount agreement` : ''})
+                {p.name} ({p.area || 'Partner'})
               </option>)}
             </select>
             <button type="button" className="primary" onClick={() => void assignPharmacy(req.id)}>
@@ -1693,19 +1741,20 @@ function PrescriptionManagement({
           </div>}
 
           {/* ACTION 2: PHARMACY QUOTATION REVIEW & FINAL PRICE MANAGEMENT */}
-          {isQuotation && <div style={{ background: '#f0fdf4', border: '1.5px solid #86efac', borderRadius: 10, padding: 18, marginTop: 12 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-              <h4 style={{ margin: 0, fontSize: 15, color: '#14532d', fontWeight: 700 }}>
-                Quotation Received from {assignedPharmacyName}
-              </h4>
+          {isQuotation && <div className="admin-ops-quotation" style={{ background: '#f0fdf4', border: '1.5px solid #86efac', borderRadius: 10, padding: 18, marginTop: 12 }}>
+            <div className="admin-ops-quotation-heading" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <div className="admin-ops-quotation-title">
+                <h4 style={{ margin: 0, fontSize: 15, color: '#14532d', fontWeight: 700 }}>Pharmacy quotation</h4>
+                <span>Received from {assignedPharmacyName}</span>
+              </div>
               <span style={{ fontSize: 12, background: '#dcfce7', color: '#15803d', border: '1px solid #86efac', padding: '3px 8px', borderRadius: 6, fontWeight: 700 }}>
                 Pharmacy Quotation
               </span>
             </div>
 
             {/* Itemized Medicine Breakdown from Pharmacy */}
-            <div style={{ background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: 8, padding: 14, marginBottom: 14 }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+            <div className="admin-ops-quotation-items" style={{ background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: 8, padding: 14, marginBottom: 14 }}>
+              <table className="admin-ops-quotation-table" style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
                 <thead>
                   <tr style={{ background: '#f8fafc', borderBottom: '1.5px solid #cbd5e1', color: '#475569', textAlign: 'left' }}>
                     <th style={{ padding: '8px 10px' }}>Medicine Name</th>
@@ -1730,25 +1779,44 @@ function PrescriptionManagement({
                   })}
                 </tbody>
               </table>
+              <div className="admin-ops-quotation-mobile-list">
+                {((estimate?.items && estimate.items.length > 0 ? estimate.items : req.items) || []).map((item: any, index: number) => {
+                  const quantity = Number(item.quantity) || 1;
+                  const unitPrice = Number(item.unitPrice) || Number(item.retailPrice) || 0;
+                  const lineTotal = Number(item.lineTotal) || quantity * unitPrice;
+                  return <article className="admin-ops-quotation-mobile-item" key={item.id || index}>
+                    <div className="admin-ops-quotation-mobile-title">
+                      <strong>{item.description}</strong><span>Qty {quantity}</span>
+                    </div>
+                    <div className="admin-ops-quotation-mobile-prices">
+                      <span>Unit price<strong>₹{unitPrice.toFixed(2)}</strong></span>
+                      <span>Retail total<strong>₹{lineTotal.toFixed(2)}</strong></span>
+                    </div>
+                  </article>;
+                })}
+              </div>
 
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 12, paddingTop: 10, borderTop: '1px solid #e2e8f0', flexWrap: 'wrap', gap: 8 }}>
-                <div style={{ fontSize: 12.5, color: '#475569' }}>
+              <div className="admin-ops-quotation-summary" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 12, paddingTop: 10, borderTop: '1px solid #e2e8f0', flexWrap: 'wrap', gap: 8 }}>
+                <div className="admin-ops-quotation-notes" style={{ fontSize: 12.5, color: '#475569' }}>
                   <strong>Pharmacy Notes:</strong> {estimate?.note || req.customerNotes || req.specialInstructions || 'Stock availability confirmed.'}
                 </div>
-                <div style={{ fontSize: 14, fontWeight: 700, color: '#0f172a' }}>
-                  Pharmacy Subtotal: <span style={{ color: '#166534', fontSize: 16 }}>₹{pharmacySubtotal.toFixed(2)}</span>
+                <div className="admin-ops-quotation-total" style={{ fontSize: 14, fontWeight: 700, color: '#0f172a' }}>
+                  Pharmacy price: <span style={{ color: '#166534', fontSize: 16 }}>₹{pharmacySubtotal.toFixed(2)}</span>
+                  <span style={{ display: 'block', marginTop: 4, fontSize: 12, color: '#475569' }}>
+                    MediGo discount ({discountPercent.toFixed(2)}%): −₹{partnerDiscount.toFixed(2)} · Pharmacy settlement: ₹{partnerSettlement.toFixed(2)}
+                  </span>
                 </div>
               </div>
             </div>
 
             {/* Editable Final Pricing Section */}
-            <div style={{ background: '#ffffff', border: '1px solid #86efac', borderRadius: 8, padding: 16, display: 'flex', gap: 16, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+            <div className="admin-ops-final-pricing" style={{ background: '#ffffff', border: '1px solid #86efac', borderRadius: 8, padding: 16, display: 'flex', gap: 16, alignItems: 'flex-end', flexWrap: 'wrap' }}>
               <div>
-                <span className="muted" style={{ fontSize: 12, display: 'block', marginBottom: 2 }}>Pharmacy Subtotal</span>
-                <strong style={{ fontSize: 17, color: '#0f172a' }}>₹{pharmacySubtotal.toFixed(2)}</strong>
+                <span className="muted" style={{ fontSize: 12, display: 'block', marginBottom: 2 }}>Pharmacy Subtotal (after discount)</span>
+                <strong style={{ fontSize: 17, color: '#0f172a' }}>₹{partnerSettlement.toFixed(2)}</strong>
               </div>
               <label style={{ fontSize: 12.5, fontWeight: 600 }}>
-                Platform Margin (₹):
+                Platform margin (₹):
                 <input
                   className="admin-input"
                   style={{ width: 110, display: 'block', marginTop: 4 }}
@@ -1756,7 +1824,8 @@ function PrescriptionManagement({
                   min="0"
                   step="1"
                   value={pricing.margin}
-                  onChange={(e) => setPricingInputs(prev => ({ ...prev, [req.id]: { ...pricing, margin: Number(e.target.value) || 0 } }))}
+                  placeholder="0"
+                  onChange={(e) => setPricingInputs(prev => ({ ...prev, [req.id]: { ...pricing, margin: e.target.value } }))}
                 />
               </label>
               <label style={{ fontSize: 12.5, fontWeight: 600 }}>
@@ -1768,14 +1837,15 @@ function PrescriptionManagement({
                   min="0"
                   step="1"
                   value={pricing.delivery}
-                  onChange={(e) => setPricingInputs(prev => ({ ...prev, [req.id]: { ...pricing, delivery: Number(e.target.value) || 0 } }))}
+                  placeholder="0"
+                  onChange={(e) => setPricingInputs(prev => ({ ...prev, [req.id]: { ...pricing, delivery: e.target.value } }))}
                 />
               </label>
-              <div style={{ background: '#dcfce7', padding: '8px 16px', borderRadius: 8, border: '1px solid #86efac' }}>
-                <span style={{ fontSize: 11, color: '#166534', fontWeight: 600 }}>Final Customer Amount:</span>
+              <div className="admin-ops-customer-total" style={{ background: '#dcfce7', padding: '8px 16px', borderRadius: 8, border: '1px solid #86efac' }}>
+                <span style={{ fontSize: 11, color: '#166534', fontWeight: 600 }}>Customer total (delivery included):</span>
                 <strong style={{ display: 'block', fontSize: 19, color: '#14532d' }}>₹{customerTotalVal.toFixed(2)}</strong>
               </div>
-              <button type="button" className="primary" style={{ padding: '9px 22px', fontWeight: 700, borderRadius: 8 }} onClick={() => void approvePricing(req)}>
+              <button type="button" className="admin-ops-approve-quotation primary" style={{ padding: '9px 22px', fontWeight: 700, borderRadius: 8 }} onClick={() => void approvePricing(req)}>
                 Save and Approve Final Quotation
               </button>
             </div>
@@ -1788,8 +1858,6 @@ function PrescriptionManagement({
 
 function FinancialManagement({ request, openOrder }: { request: Request; openOrder: (id: string) => void }) {
   const [financials, setFinancials] = useState<any>(null);
-  const [pharmacies, setPharmacies] = useState<any[]>([]);
-  const [agreementInputs, setAgreementInputs] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -1798,12 +1866,8 @@ function FinancialManagement({ request, openOrder }: { request: Request; openOrd
     setLoading(true);
     setError('');
     try {
-      const [finRes, pharmRes] = await Promise.all([
-        request<any>('/admin/financials').catch(() => null),
-        request<any[]>('/admin/pharmacies').catch(() => []),
-      ]);
+      const finRes = await request<any>('/admin/financials');
       setFinancials(finRes);
-      setPharmacies(Array.isArray(pharmRes) ? pharmRes : []);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not load financials');
     } finally {
@@ -1812,26 +1876,6 @@ function FinancialManagement({ request, openOrder }: { request: Request; openOrd
   }
 
   useEffect(() => { void loadData(); }, []);
-
-  async function updateAgreement(pharmacyId: string) {
-    const percent = agreementInputs[pharmacyId];
-    if (percent === undefined || isNaN(percent) || percent < 0 || percent > 100) {
-      setError('Please enter a valid agreement discount percentage between 0 and 100.');
-      return;
-    }
-    setError('');
-    try {
-      await request(`/admin/pharmacies/${pharmacyId}/agreement`, {
-        method: 'PATCH',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ agreementDiscountPercent: percent }),
-      });
-      setNotice('Pharmacy partnership discount agreement successfully updated.');
-      await loadData();
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not update partnership agreement');
-    }
-  }
 
   async function settlePharmacy(orderId: string, partnerPrice: number) {
     setError('');
@@ -1849,21 +1893,23 @@ function FinancialManagement({ request, openOrder }: { request: Request; openOrd
   }
 
   const summary = financials?.summary || {
-    platformGrossMargin: 0,
-    platformRevenue: 0,
-    totalCustomerAmount: 0,
+    totalMargin: 0,
+    totalPlatformRevenue: 0,
+    totalPartnerPrice: 0,
+    totalCustomerRevenue: 0,
     totalDeliveryCharges: 0,
-    settledSettlements: 0,
-    pendingSettlements: 0,
+    settledAmount: 0,
+    pendingSettlementAmount: 0,
   };
+  const customerMedicineSales = Number(summary.totalPartnerPrice || 0) + Number(summary.totalMargin || 0);
 
-  const settlementsList = financials?.settlements || [];
+  const settlementsList = financials?.orders || [];
 
   return <section className="workspace">
     <header className="support-section-heading">
-      <span className="eyebrow">FINANCIAL &amp; PROFIT MANAGEMENT</span>
-      <h2>Platform Financials &amp; Settlements</h2>
-      <p>Configure partnership discount agreements, monitor gross margins, and track pharmacy settlements.</p>
+      <span className="eyebrow">PROJECT MONEY OVERVIEW</span>
+      <h2>Money Overview</h2>
+      <p>See order totals, the platform’s earnings before expenses, and pharmacy payments.</p>
     </header>
 
     {error && <p className="error" role="alert">{error}</p>}
@@ -1872,76 +1918,31 @@ function FinancialManagement({ request, openOrder }: { request: Request; openOrd
     {/* METRICS ROW */}
     <div className="admin-metrics" style={{ marginBottom: 24 }}>
       <article className="admin-metric green">
-        <div><span>Platform Gross Margin</span><i aria-hidden="true" /></div>
-        <strong>₹{Number(summary.platformGrossMargin || 0).toFixed(2)}</strong>
-        <small>Margin retained by platform</small>
-      </article>
-      <article className="admin-metric green">
-        <div><span>Net Platform Revenue</span><i aria-hidden="true" /></div>
-        <strong>₹{Number(summary.platformRevenue || 0).toFixed(2)}</strong>
-        <small>Margin + Delivery Fees</small>
+        <div><span>Our Earnings (Before Expenses)</span><i aria-hidden="true" /></div>
+        <strong>₹{Number(summary.totalMargin || 0).toFixed(2)}</strong>
+        <small>Amount added to medicine prices; not net profit</small>
       </article>
       <article className="admin-metric neutral">
-        <div><span>Customer Medicine Sales</span><i aria-hidden="true" /></div>
-        <strong>₹{Number(summary.totalCustomerAmount || 0).toFixed(2)}</strong>
-        <small>Total customer payables</small>
+        <div><span>Total Order Value</span><i aria-hidden="true" /></div>
+        <strong>₹{Number(summary.totalCustomerRevenue || 0).toFixed(2)}</strong>
+        <small>Customer totals across orders, including delivery</small>
+      </article>
+      <article className="admin-metric neutral">
+        <div><span>Medicine Total</span><i aria-hidden="true" /></div>
+        <strong>₹{customerMedicineSales.toFixed(2)}</strong>
+        <small>Customer medicine amounts, excluding delivery</small>
       </article>
       <article className="admin-metric amber">
-        <div><span>Pharmacy Settlements</span><i aria-hidden="true" /></div>
-        <strong>₹{Number(summary.pendingSettlements || 0).toFixed(2)}</strong>
-        <small>Pending payout · Settled: ₹{Number(summary.settledSettlements || 0).toFixed(2)}</small>
+        <div><span>Pharmacy Payments</span><i aria-hidden="true" /></div>
+        <strong>₹{Number(summary.pendingSettlementAmount || 0).toFixed(2)}</strong>
+        <small>Still to pay · Already paid: ₹{Number(summary.settledAmount || 0).toFixed(2)}</small>
       </article>
-    </div>
-
-    {/* PARTNERSHIP DISCOUNT AGREEMENTS */}
-    <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 20, marginBottom: 24 }}>
-      <h3 style={{ margin: '0 0 8px', fontSize: 16 }}>Pharmacy Partnership Discount Agreements</h3>
-      <p style={{ margin: '0 0 16px', fontSize: 13, color: '#64748b' }}>Configure the contracted discount percentage for each registered pharmacy partner. This rate is used when calculating quotations and platform revenue.</p>
-
-      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
-        <thead>
-          <tr style={{ textAlign: 'left', borderBottom: '2px solid #e2e8f0', color: '#64748b' }}>
-            <th style={{ padding: '8px 12px' }}>Pharmacy Name</th>
-            <th style={{ padding: '8px 12px' }}>Locality</th>
-            <th style={{ padding: '8px 12px' }}>License Reference</th>
-            <th style={{ padding: '8px 12px' }}>Agreed Discount Rate (%)</th>
-            <th style={{ padding: '8px 12px', textAlign: 'right' }}>Action</th>
-          </tr>
-        </thead>
-        <tbody>
-          {pharmacies.map((pharm) => {
-            const currentDiscount = agreementInputs[pharm.id] !== undefined ? agreementInputs[pharm.id] : (pharm.agreementDiscountPercent || 20);
-            return <tr key={pharm.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
-              <td style={{ padding: '12px', fontWeight: 600 }}>{pharm.name}</td>
-              <td style={{ padding: '12px', color: '#64748b' }}>{pharm.area || 'Adyar'}, Chennai</td>
-              <td style={{ padding: '12px', color: '#64748b' }}>{pharm.licenseRef || 'State Licensed'}</td>
-              <td style={{ padding: '12px' }}>
-                <input
-                  type="number"
-                  min="0"
-                  max="100"
-                  className="admin-input"
-                  style={{ width: 80, padding: '4px 8px' }}
-                  value={currentDiscount}
-                  onChange={(e) => setAgreementInputs(prev => ({ ...prev, [pharm.id]: Number(e.target.value) || 0 }))}
-                />
-                <span style={{ marginLeft: 6, fontWeight: 600 }}>%</span>
-              </td>
-              <td style={{ padding: '12px', textAlign: 'right' }}>
-                <button type="button" className="primary" style={{ padding: '5px 14px', fontSize: 12 }} onClick={() => void updateAgreement(pharm.id)}>
-                  Save Agreement
-                </button>
-              </td>
-            </tr>;
-          })}
-        </tbody>
-      </table>
     </div>
 
     {/* ORDERS SETTLEMENT AND RECONCILIATION */}
     <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 20 }}>
-      <h3 style={{ margin: '0 0 8px', fontSize: 16 }}>Orders Settlement &amp; Reconciliation</h3>
-      <p style={{ margin: '0 0 16px', fontSize: 13, color: '#64748b' }}>Individual order revenue calculations, partner price settlements, and payout status.</p>
+      <h3 style={{ margin: '0 0 8px', fontSize: 16 }}>Order Totals &amp; Pharmacy Payments</h3>
+      <p style={{ margin: '0 0 16px', fontSize: 13, color: '#64748b' }}>Review each order’s amounts and mark pharmacy payments as paid.</p>
 
       {settlementsList.length === 0 ? (
         <p className="muted empty">No orders requiring settlement found.</p>
@@ -2010,4 +2011,3 @@ function FinancialManagement({ request, openOrder }: { request: Request; openOrd
     </div>
   </section>;
 }
-

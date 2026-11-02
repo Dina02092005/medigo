@@ -9,8 +9,6 @@ const OFFERABLE_ORDER_STATUSES: OrderStatus[] = [
   'READY_FOR_PICKUP',
   'WAITING_FOR_DELIVERY_PARTNER',
   'READY',
-  'PREPARING',
-  'APPROVED'
 ];
 
 @Injectable()

@@ -356,7 +356,7 @@ export const Requests: React.FC<RequestsProps> = ({
                 : displayStatus === 'Verification Required'
                 ? `Prescription requires verification before quotation can proceed.`
                 : displayStatus === 'Payment Pending' || displayStatus === 'Awaiting Payment'
-                ? `Quotation accepted. Complete checkout to begin medicine packaging.`
+                ? `Quotation accepted and sent to the pharmacy. The pharmacy will prepare the order and mark it ready before delivery is assigned.`
                 : `Medicine request fulfillment status with ${pharmacy.name}.`}
             </p>
           </div>
@@ -677,7 +677,7 @@ export const Requests: React.FC<RequestsProps> = ({
               </div>
               {platformMarginNumber > 0 && (
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13.5, marginBottom: 8 }}>
-                  <span>Platform Fee &amp; Healthcare Handling:</span>
+                  <span>MediGo additional amount:</span>
                   <span style={{ fontWeight: 600 }}>₹{platformMarginNumber.toFixed(2)}</span>
                 </div>
               )}
@@ -763,7 +763,7 @@ export const Requests: React.FC<RequestsProps> = ({
                       disabled={busy}
                       onClick={() => onDecideEstimate(effectiveOrder.id, currentEstimate?.id || 'approved-quote', 'APPROVED')}
                     >
-                      <span>Accept &amp; Pay</span>
+                      <span>Accept &amp; Send to Pharmacy</span>
                       <ArrowRight size={16} />
                     </button>
                   </>
@@ -1245,4 +1245,3 @@ export const Requests: React.FC<RequestsProps> = ({
 };
 
 export default Requests;
-

@@ -1204,9 +1204,9 @@ export default function CustomerPortal() {
         SAMPLE_ORDERS.find((s) => s.id === orderId) ||
         SAMPLE_ORDERS[2];
       if (decision === 'APPROVED') {
-        setActiveCheckoutOrder({ ...targetOrder, status: 'CUSTOMER_APPROVED' });
-        setGlobalNotice('Quotation accepted! Please proceed to payment to confirm preparation.');
-        setActiveNav('checkout');
+        setActiveCheckoutOrder(null);
+        setGlobalNotice('Quotation accepted and sent to the pharmacy for preparation.');
+        setActiveNav('requests');
       } else {
         setGlobalNotice('Quotation rejected. The request has been closed and admin notified.');
         setActiveNav('requests');

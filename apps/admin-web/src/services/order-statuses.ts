@@ -1,41 +1,39 @@
 export const orderStatuses = [
   'PRESCRIPTION_SUBMITTED',
-  'ADMIN_REVIEW',
+  'NEEDS_DETAILS',
   'PHARMACY_ASSIGNED',
-  'AWAITING_PHARMACY_QUOTATION',
-  'QUOTATION_RECEIVED',
-  'ADMIN_APPROVED_QUOTATION',
-  'AWAITING_CUSTOMER_APPROVAL',
-  'CUSTOMER_APPROVED',
-  'PAYMENT_PENDING',
-  'PAYMENT_SUCCESSFUL',
-  'PREPARING',
-  'READY_FOR_PICKUP',
-  'WAITING_FOR_DELIVERY_PARTNER',
-  'DELIVERY_ACCEPTED',
-  'PICKED_UP',
-  'OUT_FOR_DELIVERY',
-  'DELIVERED',
-  'CUSTOMER_REJECTED',
-  'ADMIN_REJECTED',
-  'PHARMACY_UNAVAILABLE',
-  'PAYMENT_FAILED',
-  'CANCELLED',
-  'REFUND_PENDING',
-  'REFUNDED',
-  'READY',
-  'NEW',
-  'ASSIGNED',
   'ESTIMATED',
+  'READY',
   'IN_DELIVERY',
+  'DELIVERED',
   'FAILED_DELIVERY',
+  'UNAVAILABLE',
+  'CANCELLED',
 ] as const;
+
+const statusGroups: Record<(typeof orderStatuses)[number], readonly string[]> = {
+  PRESCRIPTION_SUBMITTED: ['PRESCRIPTION_SUBMITTED', 'NEW', 'ADMIN_REVIEW'],
+  NEEDS_DETAILS: ['NEEDS_DETAILS'],
+  PHARMACY_ASSIGNED: ['PHARMACY_ASSIGNED', 'AWAITING_PHARMACY_QUOTATION', 'ASSIGNED', 'REVIEWING'],
+  ESTIMATED: ['ESTIMATED', 'QUOTATION_RECEIVED', 'ADMIN_APPROVED_QUOTATION', 'AWAITING_CUSTOMER_APPROVAL'],
+  READY: ['READY', 'READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'DELIVERY_ACCEPTED'],
+  IN_DELIVERY: ['IN_DELIVERY', 'PICKED_UP', 'OUT_FOR_DELIVERY'],
+  DELIVERED: ['DELIVERED'],
+  FAILED_DELIVERY: ['FAILED_DELIVERY'],
+  UNAVAILABLE: ['UNAVAILABLE', 'PHARMACY_UNAVAILABLE'],
+  CANCELLED: ['CANCELLED', 'CUSTOMER_REJECTED', 'ADMIN_REJECTED'],
+};
+
+export function statusesForFilter(status: string) {
+  return statusGroups[status as keyof typeof statusGroups];
+}
 
 export function formatOrderStatus(status: string) {
   const labels: Record<string, string> = {
     PRESCRIPTION_SUBMITTED: 'Prescription Submitted',
+    NEEDS_DETAILS: 'Needs Details',
     ADMIN_REVIEW: 'Admin Review',
-    PHARMACY_ASSIGNED: 'Pharmacy Assigned',
+    PHARMACY_ASSIGNED: 'Assigned to Pharmacy',
     AWAITING_PHARMACY_QUOTATION: 'Awaiting Pharmacy Quotation',
     QUOTATION_RECEIVED: 'Quotation Received',
     ADMIN_APPROVED_QUOTATION: 'Admin Approved Quotation',
@@ -58,15 +56,14 @@ export function formatOrderStatus(status: string) {
     REFUND_PENDING: 'Refund Pending',
     REFUNDED: 'Refunded',
     NEW: 'New Request',
-    NEEDS_DETAILS: 'Needs Details',
     ASSIGNED: 'Assigned',
     REVIEWING: 'Reviewing',
     ESTIMATED: 'Estimated',
     APPROVED: 'Approved',
-    READY: 'Ready',
+    READY: 'Ready for Delivery',
     IN_DELIVERY: 'In Delivery',
     FAILED_DELIVERY: 'Delivery Failed',
-    UNAVAILABLE: 'Unavailable'
+    UNAVAILABLE: 'Unavailable',
   };
   return labels[status] || status.replaceAll('_', ' ');
 }
