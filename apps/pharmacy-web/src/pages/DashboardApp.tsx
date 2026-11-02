@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import AdminOperations from './AdminOperations';
 import { formatOrderStatus, orderStatuses } from '../services/order-statuses';
 import '../dashboard.css';
@@ -803,7 +803,7 @@ function DashboardApp({ application }: { application: Role }) {
       <div className="pharmacy-brand-row">
         <a className="brand"><img className="brand-logo" src={medigoLogo} alt="" /><span>MediGo<small>PHARMACY</small></span></a>
         {application === 'PHARMACY' && <button className="pharmacy-sidebar-mode-toggle" aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} onClick={() => setSidebarCollapsed((collapsed) => !collapsed)}>
-          <span aria-hidden="true">{sidebarCollapsed ? 'ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢' : 'ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â Ãƒâ€šÃ‚Â'}</span>
+          <span aria-hidden="true">{sidebarCollapsed ? '→' : '←'}</span>
         </button>}
       </div>
       <p className="eyebrow">WORKSPACE</p>
@@ -823,12 +823,12 @@ function DashboardApp({ application }: { application: Role }) {
           <button
             type="button"
             className={`nav ${['Orders', ...pharmacyOrderSubPages].includes(page) ? 'active' : ''}`}
-            aria-label="Orders"
-            data-tooltip={sidebarCollapsed ? 'Orders' : undefined}
+            aria-label="Prescription Requests"
+            data-tooltip={sidebarCollapsed ? 'Prescription Requests' : undefined}
             onClick={() => navigateToPage('Order List')}
           >
             <span className="pharmacy-nav-icon" aria-hidden="true">{pharmacyNavIcon('Orders')}</span>
-            <span className="pharmacy-nav-label">Assigned Prescription Requests</span>
+            <span className="pharmacy-nav-label">Prescription Requests</span>
             {pharmacyReviewCount > 0 && !sidebarCollapsed && (
               <span className="pharmacy-nav-pill amber" title={`${pharmacyReviewCount} needing review`}>
                 {pharmacyReviewCount}
@@ -871,12 +871,12 @@ function DashboardApp({ application }: { application: Role }) {
         {application === 'ADMIN' ? <nav className="breadcrumbs" aria-label="Breadcrumb">
           <button className="breadcrumb-link" onClick={() => navigateToPage('Dashboard')}>Home</button>
           {selected ? <>
-            <span className="breadcrumb-separator" aria-hidden="true">ÃƒÆ’Ã‚Â¢”Ãƒâ€šÃ‚Âº</span>
+            <span className="breadcrumb-separator" aria-hidden="true">›</span>
             <button className="breadcrumb-link" onClick={() => navigateToPage('Orders')}>Orders</button>
-            <span className="breadcrumb-separator" aria-hidden="true">ÃƒÆ’Ã‚Â¢”Ãƒâ€šÃ‚Âº</span>
+            <span className="breadcrumb-separator" aria-hidden="true">›</span>
             <span className="breadcrumb-current">{selected.publicId}</span>
           </> : page !== 'Dashboard' && <>
-            <span className="breadcrumb-separator" aria-hidden="true">ÃƒÆ’Ã‚Â¢”Ãƒâ€šÃ‚Âº</span>
+            <span className="breadcrumb-separator" aria-hidden="true">›</span>
             <span className="breadcrumb-current">{page}</span>
           </>}
         </nav> : <div className="pharmacy-topbar-title-wrap">
@@ -901,7 +901,7 @@ function DashboardApp({ application }: { application: Role }) {
                 <strong>Notifications</strong>
                 <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
                   <button type="button" className="text-button" disabled={!activePharmacyUnreadCount} onClick={markAllPharmacyNotificationsRead}>Mark all read</button>
-                  <button type="button" className="pharmacy-popover-close" aria-label="Close notifications" onClick={() => setPharmacyNotificationsOpen(false)}>ÃƒÆ’Ã‚Â¢Ãƒâ€¦Ã¢â‚¬Å“ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¢</button>
+                  <button type="button" className="pharmacy-popover-close" aria-label="Close notifications" onClick={() => setPharmacyNotificationsOpen(false)}>×</button>
                 </div>
               </div>
               {activePharmacyNotifications.length ? activePharmacyNotifications.map((notification) => <button type="button" className={'notification-item' + (readPharmacyNotificationIds.has(notification.id) ? '' : ' unread')} key={`${notification.order.id}-${notification.id}`} onClick={() => { markPharmacyNotificationRead(notification.id); setPharmacyNotificationsOpen(false); navigateToPage('Order List'); void openOrder(notification.order.id); }}>
@@ -933,18 +933,18 @@ function DashboardApp({ application }: { application: Role }) {
         {application === 'PHARMACY' && page !== 'Dashboard' && <nav className="pharmacy-breadcrumb" aria-label="Breadcrumb">
           <button className={page === 'Dashboard' && !selected ? 'breadcrumb-current' : 'breadcrumb-link'} onClick={() => navigateToPage('Dashboard')}>Home</button>
           {(page !== 'Dashboard' || selected) && <>
-            <span className="breadcrumb-separator" aria-hidden="true">ÃƒÆ’Ã‚Â¢”Ãƒâ€šÃ‚Âº</span>
+            <span className="breadcrumb-separator" aria-hidden="true">›</span>
             {(pharmacyOrderSubPages.includes(page) || page === 'Orders') ? <>
               <button className="breadcrumb-link" onClick={() => navigateToPage('Order List')}>Orders</button>
-              <span className="breadcrumb-separator" aria-hidden="true">ÃƒÆ’Ã‚Â¢”Ãƒâ€šÃ‚Âº</span>
+              <span className="breadcrumb-separator" aria-hidden="true">›</span>
               {selected ? <>
                 <button className="breadcrumb-link" onClick={() => { setSelected(null); navigateToPage(page); }}>{page}</button>
-                <span className="breadcrumb-separator" aria-hidden="true">ÃƒÆ’Ã‚Â¢”Ãƒâ€šÃ‚Âº</span>
+                <span className="breadcrumb-separator" aria-hidden="true">›</span>
                 <span className="breadcrumb-current" aria-current="page">Order {selected.publicId}</span>
               </> : <span className="breadcrumb-current" aria-current="page">{page === 'Orders' ? 'Order List' : page}</span>}
             </> : selected ? <>
               <button className="breadcrumb-link" onClick={() => { setSelected(null); navigateToPage(page); }}>{page}</button>
-              <span className="breadcrumb-separator" aria-hidden="true">ÃƒÆ’Ã‚Â¢”Ãƒâ€šÃ‚Âº</span>
+              <span className="breadcrumb-separator" aria-hidden="true">›</span>
               <span className="breadcrumb-current" aria-current="page">Order {selected.publicId}</span>
             </> : <span className="breadcrumb-current" aria-current="page">{page}</span>}
           </>}
@@ -1008,12 +1008,12 @@ function AdminOverview({
     <div className="admin-metrics" aria-label="Order summary">
       {orderMetrics.map((item) => <article className={'admin-metric ' + item.tone} key={item.label}>
         <div><span>{item.label}</span><i aria-hidden="true" /></div>
-        <strong>{item.value ?? 'ÃƒÆ’Ã‚Â¢”ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â'}</strong>
+        <strong>{item.value ?? '—'}</strong>
         <small>{item.detail}</small>
       </article>)}
     </div>
     <section className="admin-status-panel" aria-label="Order status breakdown">
-      <header><div><h2>Order status</h2><p>Breakdown for the last 30 days</p></div><span>{metrics?.total ?? 'ÃƒÆ’Ã‚Â¢”ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â'} orders</span></header>
+      <header><div><h2>Order status</h2><p>Breakdown for the last 30 days</p></div><span>{metrics?.total ?? '—'} orders</span></header>
       {statuses.length ? <div className="admin-status-list">{statuses.map((item) => {
         const percentage = metrics?.total ? Math.round(item.count / metrics.total * 100) : 0;
         return <div className="admin-status-row" key={item.status}>
@@ -1028,7 +1028,7 @@ function AdminOverview({
         {workspaces.map((item) => <button className="admin-operation-card" key={item.page} onClick={() => navigate(item.page)}>
           <span className="admin-operation-count">{item.value}</span>
           <span className="admin-operation-copy"><strong>{item.label}</strong><small>{item.detail}</small></span>
-          <span className="admin-operation-action">{item.action}<b aria-hidden="true">ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢</b></span>
+          <span className="admin-operation-action">{item.action}<b aria-hidden="true">→</b></span>
         </button>)}
       </div>
     </section>
@@ -1052,16 +1052,16 @@ function PharmacyOrdersHome({ orders, total, onOpenList, onOpenApproval }: {
 
   return <section className="pharmacy-order-module-cards" aria-label="Order modules">
     <button className="pharmacy-order-module-card" onClick={onOpenList}>
-      <span className="pharmacy-order-module-icon blue" aria-hidden="true">ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“Ãƒâ€šÃ‚Â¤</span>
+      <span className="pharmacy-order-module-icon blue" aria-hidden="true">▤</span>
       <span className="pharmacy-order-module-copy"><strong>Order List</strong><small>View and filter all orders assigned to your pharmacy.</small></span>
       <span className="pharmacy-order-module-total"><strong>{total}</strong><small>Total</small></span>
-      <span className="pharmacy-order-module-action">Open order list <span aria-hidden="true">ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢</span></span>
+      <span className="pharmacy-order-module-action">Open order list <span aria-hidden="true">→</span></span>
     </button>
     <button className="pharmacy-order-module-card" onClick={onOpenApproval}>
       <span className="pharmacy-order-module-icon amber" aria-hidden="true">✓</span>
       <span className="pharmacy-order-module-copy"><strong>Order Approval</strong><small>Review assigned orders and prepare itemized estimates.</small></span>
       <span className="pharmacy-order-module-total"><strong>{approvalCount}</strong><small>To review</small></span>
-      <span className="pharmacy-order-module-action">Open approvals <span aria-hidden="true">ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢</span></span>
+      <span className="pharmacy-order-module-action">Open approvals <span aria-hidden="true">→</span></span>
     </button>
   </section>;
 }
@@ -1091,14 +1091,14 @@ function PharmacyOrdersPage({ orders, total, openOrder, section = 'ALL' }: { ord
   const rangeError = dateFrom && dateTo && dateFrom > dateTo ? 'The start date must be on or before the end date.' : '';
 
   const statusCards: StatusCardConfig[] = [
-    { id: 'ALL', label: 'Total orders', color: 'blue', icon: 'ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“Ãƒâ€šÃ‚Â¦' },
-    { id: 'NEEDS_REVIEW', label: 'Needs review', color: 'amber', icon: 'ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬ÂÃƒâ€šÃ‚·' },
+    { id: 'ALL', label: 'Total orders', color: 'blue', icon: '▣' },
+    { id: 'NEEDS_REVIEW', label: 'Needs review', color: 'amber', icon: '!' },
     { id: 'ESTIMATED', label: 'Estimated', color: 'purple', icon: '₹' },
-    { id: 'PREPARING', label: 'Preparing', color: 'cyan', icon: 'ÃƒÆ’Ã‚Â¯Ãƒâ€šÃ‚Â¼ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¹' },
+    { id: 'PREPARING', label: 'Preparing', color: 'cyan', icon: '◷' },
     { id: 'READY', label: 'Order Approved', color: 'green', icon: '✓' },
-    { id: 'IN_DELIVERY', label: 'Order Picked Up', color: 'teal', icon: 'ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â' },
-    { id: 'COMPLETED', label: 'Completed', color: 'slate', icon: 'ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“Ãƒâ€šÃ‚Â£' },
-    { id: 'CANCELLED', label: 'Cancelled', color: 'red', icon: 'ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â' },
+    { id: 'IN_DELIVERY', label: 'Order Picked Up', color: 'teal', icon: '→' },
+    { id: 'COMPLETED', label: 'Completed', color: 'slate', icon: '✓' },
+    { id: 'CANCELLED', label: 'Cancelled', color: 'red', icon: '×' },
   ];
 
   const sectionOrders = useMemo(() => {
@@ -1252,7 +1252,7 @@ function PharmacyOrdersPage({ orders, total, openOrder, section = 'ALL' }: { ord
             onClick={() => setActiveCategory('ALL')}
             title="Reset filter to show all orders"
           >
-            ÃƒÆ’Ã‚Â¢Ãƒâ€¦Ã¢â‚¬Å“ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¢ Filter: {activeCardInfo?.label}
+            × Filter: {activeCardInfo?.label}
           </button>
         )}
 
@@ -1286,6 +1286,8 @@ function PharmacyDashboard({ orders, total, openOrder, onViewAll, onNavigate }: 
   onNavigate?: (page: string) => void;
 }) {
   const [activePreset, setActivePreset] = useState('Last 30 Days');
+  const presetButtonRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const presetIndicatorRef = useRef<HTMLSpanElement>(null);
   const [dateFrom, setDateFrom] = useState(() => {
     const date = new Date();
     date.setDate(date.getDate() - 29);
@@ -1295,6 +1297,21 @@ function PharmacyDashboard({ orders, total, openOrder, onViewAll, onNavigate }: 
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'PENDING' | 'COMPLETED'>('ALL');
   const [statusView, setStatusView] = useState<'list' | 'bars'>('list');
   const [hoveredPoint, setHoveredPoint] = useState<{ day: string; label: string; count: number; x: number; y: number } | null>(null);
+
+  useLayoutEffect(() => {
+    const updatePresetIndicator = () => {
+      const presetIndex = ['Today', 'Last 7 Days', 'Last 30 Days', 'This Month'].indexOf(activePreset);
+      const activeButton = presetButtonRefs.current[presetIndex];
+      const indicator = presetIndicatorRef.current;
+      if (!activeButton || !indicator) return;
+      indicator.style.width = `${activeButton.offsetWidth}px`;
+      indicator.style.transform = `translateX(${activeButton.offsetLeft}px)`;
+    };
+
+    updatePresetIndicator();
+    window.addEventListener('resize', updatePresetIndicator);
+    return () => window.removeEventListener('resize', updatePresetIndicator);
+  }, [activePreset]);
 
   function setPreset(name: string) {
     setActivePreset(name);
@@ -1491,11 +1508,14 @@ function PharmacyDashboard({ orders, total, openOrder, onViewAll, onNavigate }: 
         <p>Real-time order fulfillment, prescription queue & operational metrics</p>
       </div>
       <div className="pharmacy-intro-presets" role="group" aria-label="Date range presets">
-        {['Today', 'Last 7 Days', 'Last 30 Days', 'This Month'].map((preset) => (
+        <span ref={presetIndicatorRef} className="pharmacy-preset-indicator" aria-hidden="true" />
+        {['Today', 'Last 7 Days', 'Last 30 Days', 'This Month'].map((preset, index) => (
           <button
             key={preset}
+            ref={(button) => { presetButtonRefs.current[index] = button; }}
             type="button"
             className={`pharmacy-preset-btn ${activePreset === preset ? 'active' : ''}`}
+            aria-pressed={activePreset === preset}
             onClick={() => setPreset(preset)}
           >
             {preset}
@@ -1518,7 +1538,7 @@ function PharmacyDashboard({ orders, total, openOrder, onViewAll, onNavigate }: 
         </div>
         {onNavigate && (
           <button type="button" className="pharmacy-urgent-action" onClick={() => onNavigate('Order Approval')}>
-            Open Approval Queue ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢
+            Open Approval Queue →
           </button>
         )}
       </div>
@@ -1527,7 +1547,7 @@ function PharmacyDashboard({ orders, total, openOrder, onViewAll, onNavigate }: 
     {/* Quick Action Shortcuts */}
     <div className="pharmacy-quick-bar" aria-label="Operational shortcuts">
       <button type="button" className="pharmacy-quick-tile" onClick={() => onNavigate ? onNavigate('Order Approval') : onViewAll()}>
-        <span className="quick-tile-icon" aria-hidden="true">ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“Ãƒâ€šÃ‚Â¤</span>
+        <span className="quick-tile-icon" aria-hidden="true">▤</span>
         <div className="quick-tile-text">
           <strong>Approval Queue</strong>
           <small>{awaiting} needing review</small>
@@ -1535,14 +1555,14 @@ function PharmacyDashboard({ orders, total, openOrder, onViewAll, onNavigate }: 
         {awaiting > 0 && <span className="quick-tile-badge amber">{awaiting}</span>}
       </button>
       <button type="button" className="pharmacy-quick-tile" onClick={onViewAll}>
-        <span className="quick-tile-icon" aria-hidden="true">ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“Ãƒâ€šÃ‚Â£</span>
+        <span className="quick-tile-icon" aria-hidden="true">▣</span>
         <div className="quick-tile-text">
           <strong>All Orders</strong>
           <small>{total || orders.length} assigned</small>
         </div>
       </button>
       <button type="button" className="pharmacy-quick-tile" onClick={() => onNavigate ? onNavigate('Reports & Analytics') : onViewAll()}>
-        <span className="quick-tile-icon" aria-hidden="true">ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â</span>
+        <span className="quick-tile-icon" aria-hidden="true">↗</span>
         <div className="quick-tile-text">
           <strong>Analytics & Reports</strong>
           <small>{fulfillmentRate}% fulfillment</small>
@@ -1555,7 +1575,7 @@ function PharmacyDashboard({ orders, total, openOrder, onViewAll, onNavigate }: 
       <article className="pharmacy-kpi-card">
         <div className="kpi-header">
           <span>Active Orders</span>
-          <span className="kpi-icon blue">ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“Ãƒâ€šÃ‚Â£</span>
+          <span className="kpi-icon blue" aria-hidden="true">▣</span>
         </div>
         <strong>{filteredOrders.length || orders.length}</strong>
         <div className="kpi-footer">
@@ -1567,7 +1587,7 @@ function PharmacyDashboard({ orders, total, openOrder, onViewAll, onNavigate }: 
       <article className={`pharmacy-kpi-card ${awaiting > 0 ? 'highlight-amber' : ''}`}>
         <div className="kpi-header">
           <span>Needs Estimate</span>
-          <span className="kpi-icon amber">ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬ÂÃƒâ€šÃ‚·</span>
+          <span className="kpi-icon amber" aria-hidden="true">!</span>
         </div>
         <strong>{awaiting}</strong>
         <div className="kpi-footer">
@@ -1595,7 +1615,7 @@ function PharmacyDashboard({ orders, total, openOrder, onViewAll, onNavigate }: 
       <article className="pharmacy-kpi-card">
         <div className="kpi-header">
           <span>Fulfillment Rate</span>
-          <span className="kpi-icon slate">ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬ÂÃƒâ€¦Ã‚Â½</span>
+          <span className="kpi-icon slate" aria-hidden="true">%</span>
         </div>
         <strong>{fulfillmentRate}%</strong>
         <div className="kpi-footer">
@@ -1753,7 +1773,7 @@ function PharmacyDashboard({ orders, total, openOrder, onViewAll, onNavigate }: 
             </div>
             <button type="button" className="pharmacy-view-all-btn" onClick={onViewAll}>
               <span>All orders</span>
-              <span aria-hidden="true">ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢</span>
+              <span aria-hidden="true">→</span>
             </button>
           </header>
 
@@ -2051,6 +2071,13 @@ function PharmacyWorkspacePage({ page, orders, accountEmail, openOrder, onViewOr
   }
   const delivered = statusCounts.get('DELIVERED') || 0;
   const deliveredRate = orders.length ? Math.round((delivered / orders.length) * 100) : 0;
+  const reportStatusEntries = [...statusCounts]
+    .sort(([, firstCount], [, secondCount]) => secondCount - firstCount)
+    .map(([status, count]) => ({
+      status,
+      count,
+      percentage: orders.length ? Math.round((count / orders.length) * 100) : 0,
+    }));
 
   return <div className="pharmacy-workspace-page">
     {page === 'Medicine Inventory' && <>
@@ -2071,7 +2098,15 @@ function PharmacyWorkspacePage({ page, orders, accountEmail, openOrder, onViewOr
       </section>
       <section className="pharmacy-panel workspace-info">
         <header><div><h2>Orders by status</h2><p>Summary of the latest loaded assigned orders</p></div></header>
-        {statusCounts.size ? [...statusCounts].sort(([, a], [, b]) => b - a).map(([status, count]) => <div className="list-row" key={status}><span>{status.replaceAll('_', ' ')}</span><strong>{count}</strong></div>) : <p className="pharmacy-empty">No order data available for reporting.</p>}
+        {reportStatusEntries.length ? <div className="report-status-list" role="list" aria-label="Order counts by status">
+          {reportStatusEntries.map(({ status, count, percentage }) => <div className="report-status-row" key={status} role="listitem">
+            <div className="report-status-heading">
+              <span className="report-status-name">{formatOrderStatus(status)}</span>
+              <span className="report-status-values"><strong>{count}</strong><small>{percentage}%</small></span>
+            </div>
+            <div className="report-status-track" aria-hidden="true"><span style={{ width: `${percentage}%` }} /></div>
+          </div>)}
+        </div> : <p className="pharmacy-empty">No order data available for reporting.</p>}
         <p className="workspace-note">Reports are based on the latest 100 assigned orders available to this workspace.</p>
       </section>
     </>}
@@ -2137,7 +2172,7 @@ function OrdersPanel({
         : order.files?.length ? 'Prescription attached' : 'Order details unavailable';
       return <tr key={order.id} onClick={() => openOrder(order.id)}><td><button className="text-button">{order.publicId}</button></td><td>{showCustomerDetails ? order.customer?.name || order.customer?.phone || 'Customer' : orderSummary}</td>{showCustomerDetails && <td>{order.pharmacyAssignments?.[0]?.pharmacy?.name || 'Unassigned'}</td>}<td><span className={`status status-${order.status.toLowerCase()}`}>{formatOrderStatus(order.status, (order as any).paymentStatus, (order as any).statusHistory?.[0]?.note, (order as any).prescriptionVerificationStatus)}</span></td><td><span className={isAwaiting && ageHours >= 24 ? 'overdue' : ''}>{age}</span></td><td>{new Date(order.createdAt).toLocaleDateString()}</td></tr>;
     })}</tbody></table>{orders.length === 0 && <p className="muted empty">No orders found.</p>}</div>
-    {onFiltersChange && <div className="admin-pagination"><span className="muted">Showing {total === 0 ? 0 : (page - 1) * 25 + 1}ÃƒÆ’Ã‚Â¢”ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œ{Math.min(page * 25, total)} of {total}</span><div className="actions"><button disabled={page <= 1} onClick={() => onFiltersChange({ page: page - 1 })}>Previous</button><button disabled={page * 25 >= total} onClick={() => onFiltersChange({ page: page + 1 })}>Next</button></div></div>}
+    {onFiltersChange && <div className="admin-pagination"><span className="muted">Showing {total === 0 ? 0 : (page - 1) * 25 + 1}–{Math.min(page * 25, total)} of {total}</span><div className="actions"><button disabled={page <= 1} onClick={() => onFiltersChange({ page: page - 1 })}>Previous</button><button disabled={page * 25 >= total} onClick={() => onFiltersChange({ page: page + 1 })}>Next</button></div></div>}
   </section>;
 }
 
@@ -2352,7 +2387,7 @@ function PharmacyEstimateForm({ orderId, requestedItems, hasPrescription, mutate
                       disabled={medicineRows.length <= 1}
                       onClick={() => removeRow(index)}
                     >
-                      ÃƒÆ’Ã‚Â¢Ãƒâ€¦Ã¢â‚¬Å“ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¢
+                      ×
                     </button>
                   </td>
                 </tr>
@@ -2418,7 +2453,7 @@ function PharmacyEstimateForm({ orderId, requestedItems, hasPrescription, mutate
       {/* Inline Feedback Alerts */}
       {localError && (
         <div style={{ background: '#fef2f2', border: '1.5px solid #f87171', color: '#991b1b', borderRadius: 8, padding: '10px 14px', marginBottom: 16, fontSize: 13, fontWeight: 600 }}>
-          ÃƒÆ’Ã‚Â¢Ãƒâ€¦Ã‚Â¡Ãƒâ€šÃ‚Â ÃƒÆ’Ã‚Â¯Ãƒâ€šÃ‚Â¸Ãƒâ€šÃ‚Â {localError}
+          ⚠ {localError}
         </div>
       )}
       {localSuccess && (
@@ -2440,7 +2475,7 @@ function PharmacyEstimateForm({ orderId, requestedItems, hasPrescription, mutate
           style={{ padding: '12px 28px', fontSize: 14.5, fontWeight: 700, borderRadius: 8 }}
           disabled={isSubmitting || subtotal <= 0}
         >
-          {isSubmitting ? 'Submitting to AdminÃƒÆ’Ã‚Â¢”Ãƒâ€šÃ‚Â¦' : 'Send Quotation to Admin'}
+          {isSubmitting ? 'Submitting to Admin…' : 'Send Quotation to Admin'}
         </button>
       </div>
     </form>
@@ -2478,7 +2513,7 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
 
   return <section className="panel detail">
     <button type="button" className="detail-back-button" onClick={back}>
-      <span aria-hidden="true">ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â Ãƒâ€šÃ‚Â</span> All orders
+      <span aria-hidden="true">←</span> All orders
     </button>
     <div className="detail-grid">
       <div>
@@ -2503,7 +2538,7 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
           <strong>{new Date(order.prescriptionIssueDate).toLocaleDateString('en-IN', { dateStyle: 'medium' })}</strong>
           {order.issueDateUnconfirmed && (
             <span style={{ display: 'block', fontSize: 11, color: '#d97706', fontWeight: 600 }}>
-              ÃƒÆ’Ã‚Â¢Ãƒâ€¦Ã‚Â¡Ãƒâ€šÃ‚Â ÃƒÆ’Ã‚Â¯Ãƒâ€šÃ‚Â¸Ãƒâ€šÃ‚Â Unconfirmed by customer · Verification required
+              ⚠ Unconfirmed by customer · Verification required
             </span>
           )}
         </div>
@@ -2530,7 +2565,7 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
         <span style={{ fontSize: 11, fontWeight: 700, color: '#0369a1', textTransform: 'uppercase', letterSpacing: 0.5, display: 'block', marginBottom: 6 }}>
           Customer Instructions &amp; Preference
         </span>
-        {order.preferredPharmacy && <p style={{ margin: '0 0 6px', fontSize: 13, color: '#166534' }}>ÃƒÆ’Ã‚Â¢Ãƒâ€¹Ã…â€œÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦ <strong>Customer Preferred Medical Shop:</strong> {order.preferredPharmacy}</p>}
+        {order.preferredPharmacy && <p style={{ margin: '0 0 6px', fontSize: 13, color: '#166534' }}>✓ <strong>Customer Preferred Medical Shop:</strong> {order.preferredPharmacy}</p>}
         {order.customerNotes && <p style={{ margin: '0 0 4px', fontSize: 13, color: '#334155' }}><strong>Customer Delivery Notes:</strong> {order.customerNotes}</p>}
         {order.specialInstructions && order.specialInstructions !== order.customerNotes && <p style={{ margin: 0, fontSize: 13, color: '#334155' }}><strong>Special Instructions:</strong> {order.specialInstructions}</p>}
       </div>
@@ -2542,8 +2577,8 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
         <h3 style={{ margin: 0 }}>Original Prescription Files</h3>
         <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
           {order.prescriptionVerificationStatus === 'VERIFIED' && <span style={{ background: '#dcfce7', color: '#15803d', fontSize: 12, padding: '3px 10px', borderRadius: 6, fontWeight: 600 }}>✓ Medical Prescription Verified</span>}
-          {order.prescriptionVerificationStatus === 'VERIFICATION_REQUIRED' && <span style={{ background: '#fef3c7', color: '#b45309', fontSize: 12, padding: '3px 10px', borderRadius: 6, fontWeight: 600 }}>ÃƒÆ’Ã‚Â¢Ãƒâ€¦Ã‚Â¡Ãƒâ€šÃ‚Â ÃƒÆ’Ã‚Â¯Ãƒâ€šÃ‚Â¸Ãƒâ€šÃ‚Â Verification Required</span>}
-          {order.prescriptionVerificationStatus === 'REJECTED' && <span style={{ background: '#fee2e2', color: '#b91c1c', fontSize: 12, padding: '3px 10px', borderRadius: 6, fontWeight: 600 }}>ÃƒÆ’Ã‚Â¢Ãƒâ€¦Ã¢â‚¬Å“ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¢ Prescription Rejected</span>}
+          {order.prescriptionVerificationStatus === 'VERIFICATION_REQUIRED' && <span style={{ background: '#fef3c7', color: '#b45309', fontSize: 12, padding: '3px 10px', borderRadius: 6, fontWeight: 600 }}>⚠ Verification Required</span>}
+          {order.prescriptionVerificationStatus === 'REJECTED' && <span style={{ background: '#fee2e2', color: '#b91c1c', fontSize: 12, padding: '3px 10px', borderRadius: 6, fontWeight: 600 }}>× Prescription Rejected</span>}
         </div>
       </div>
       <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8, padding: '10px 14px', marginBottom: 14 }}>
@@ -2565,7 +2600,7 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
                 <img className="prescription-thumbnail" src={prescriptionThumbnails[file.id]} alt="" />
               </button>
             ) : (
-              <div className="prescription-placeholder-icon" aria-hidden="true">ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“Ãƒâ€šÃ‚Â¤</div>
+              <div className="prescription-placeholder-icon" aria-hidden="true">▤</div>
             )}
             <div className="prescription-file-details">
               <span className="prescription-file-name" title={file.originalName}>{file.originalName}</span>
@@ -2606,7 +2641,7 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
                   </span>
                 )}
               </div>
-              <strong>ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â {item.quantity}</strong>
+              <strong>× {item.quantity}</strong>
             </div>
           ))}
       </div>
@@ -2619,7 +2654,7 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
     {order.estimates?.[0] && <div className="estimate-summary">
       <h3>Current estimate · v{order.estimates[0].version}</h3>
       {order.estimates[0].items.map((item, index) => <div className="list-row" key={index}>
-        <span>{item.description} ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â {item.quantity}</span>
+        <span>{item.description} × {item.quantity}</span>
         <strong>₹{item.unitPrice}</strong>
       </div>)}
       <div className="estimate-category-total"><span>Total</span><strong>₹{order.estimates[0].total}</strong></div>
@@ -2656,7 +2691,7 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
         )}
         {['ADMIN_APPROVED_QUOTATION', 'AWAITING_CUSTOMER_APPROVAL', 'PAYMENT_PENDING'].includes(order.status) && (
           <div style={{ padding: 10, background: '#fffbeb', borderRadius: 8, fontSize: 13, color: '#92400e' }}>
-            ÃƒÆ’Ã‚Â¢Ãƒâ€šÃ‚ÂÃƒâ€šÃ‚Â³ Pricing approved by Admin. Waiting for the customer to accept the estimate.
+            ⏳ Pricing approved by Admin. Waiting for the customer to accept the estimate.
           </div>
         )}
         {['PAYMENT_SUCCESSFUL', 'APPROVED', 'CUSTOMER_APPROVED'].includes(order.status) && (
@@ -2687,7 +2722,7 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
         <section className="prescription-viewer" role="dialog" aria-modal="true" aria-label="Reject Prescription" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 520, background: '#fff', borderRadius: 12, padding: 24, boxShadow: '0 20px 25px -5px rgba(0,0,0,0.2)' }}>
           <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
             <h3 style={{ margin: 0, color: '#dc2626', fontSize: 18 }}>Reject Prescription / Order</h3>
-            <button type="button" aria-label="Close" onClick={() => setRejectionModalOpen(false)} style={{ background: 'none', border: 'none', fontSize: 20, cursor: 'pointer' }}>ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â</button>
+            <button type="button" aria-label="Close" onClick={() => setRejectionModalOpen(false)} style={{ background: 'none', border: 'none', fontSize: 20, cursor: 'pointer' }}>×</button>
           </header>
           <p style={{ fontSize: 13, color: '#475569', marginBottom: 16, lineHeight: 1.5 }}>
             Ordinary handwritten papers, personal notes, shopping lists, and expired documents cannot be accepted as valid prescriptions. Please select the rejection reason below:
