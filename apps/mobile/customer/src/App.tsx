@@ -845,6 +845,20 @@ function getApiBase(): string {
 
 const apiBase = getApiBase();
 
+function resolveAvatarUrl(url?: string | null): string {
+  if (!url) return '';
+  if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('data:') || url.startsWith('blob:') || url.startsWith('file:')) {
+    return url;
+  }
+  const cleanUrl = url.startsWith('/') ? url : `/${url}`;
+  try {
+    const baseOrigin = new URL(apiBase).origin;
+    return `${baseOrigin}${cleanUrl.startsWith('/api') ? cleanUrl : `/api${cleanUrl}`}`;
+  } catch {
+    return `${apiBase.replace(/\/api$/, '')}${cleanUrl.startsWith('/api') ? cleanUrl : `/api${cleanUrl}`}`;
+  }
+}
+
 async function api<T>(path: string, token: string, options: RequestInit = {}): Promise<T> {
   const headers = new Headers(options.headers);
   if (token) headers.set('authorization', `Bearer ${token}`);
@@ -917,6 +931,12 @@ export default function App() {
   });
   const [activeNav, setActiveNav] = useState<NavItem>('dashboard');
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+
+  useEffect(() => {
+    if (activeNav === 'medicines') {
+      setActiveNav('dashboard');
+    }
+  }, [activeNav]);
 
   // Core Data
   const [orders, setOrders] = useState<Order[]>(SAMPLE_ORDERS);
@@ -1753,12 +1773,38 @@ export default function App() {
   async function handlePickAvatarFromDevice() {
     try {
       const result = await DocumentPicker.getDocumentAsync({
-        type: ['image/jpeg', 'image/png'],
+        type: ['image/jpeg', 'image/png', 'image/webp'],
         copyToCacheDirectory: true,
       });
       if (!result.canceled && result.assets?.[0]?.uri) {
-        const newUri = result.assets[0].uri;
-        await applyUserAvatar(newUri);
+        const asset = result.assets[0];
+        setBusy(true);
+        try {
+          if (token) {
+            const form = new FormData();
+            form.append('photo', {
+              uri: asset.uri,
+              name: asset.name || 'avatar.jpg',
+              type: asset.mimeType || 'image/jpeg',
+            } as any);
+            const res = await api<{ avatarUrl?: string; profilePhotoUrl?: string }>('/customer/profile/photo', token, {
+              method: 'POST',
+              body: form,
+            });
+            const persistentUrl = res.avatarUrl || res.profilePhotoUrl;
+            if (persistentUrl) {
+              await applyUserAvatar(persistentUrl);
+              setAvatarPickerModal(false);
+              setSuccessNotice('Profile photo updated.');
+              return;
+            }
+          }
+        } catch {
+          // If multipart upload fails, fallback to applyUserAvatar with asset.uri
+        } finally {
+          setBusy(false);
+        }
+        await applyUserAvatar(asset.uri);
         setAvatarPickerModal(false);
         setSuccessNotice('Profile photo updated.');
       }
@@ -1780,10 +1826,17 @@ export default function App() {
     await safeStorage.deleteItem('medigo_customer_avatar');
     if (token) {
       try {
-        await api('/customer/profile', token, {
+        if (!newUri) {
+          await api('/customer/profile/photo', token, { method: 'DELETE' }).catch(() => {});
+        }
+        const updated = await api<{ avatarUrl?: string }>('/customer/profile', token, {
           method: 'PATCH',
           body: JSON.stringify({ avatarUrl: newUri || '' }),
         });
+        if (updated?.avatarUrl) {
+          setAvatarUrl(updated.avatarUrl);
+          if (uid) await safeStorage.setItem(`medigo_customer_avatar_${uid}`, updated.avatarUrl);
+        }
       } catch {}
     }
   }
@@ -1883,16 +1936,6 @@ export default function App() {
         </Pressable>
 
         <View style={styles.topBarRight}>
-          {/* Search Icon */}
-          <Pressable
-            style={styles.navSearchBtn}
-            onPress={() => setActiveNav('medicines')}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            accessibilityLabel="Search Medicines"
-          >
-            <Search size={22} color="#111827" />
-          </Pressable>
-
           {/* User Profile Squircle Avatar */}
           <Pressable
             style={styles.navAvatarBtn}
@@ -1902,7 +1945,7 @@ export default function App() {
           >
             {avatarUrl ? (
               <Image
-                source={{ uri: avatarUrl }}
+                source={{ uri: resolveAvatarUrl(avatarUrl) }}
                 style={styles.navAvatarImg}
               />
             ) : (
@@ -1968,7 +2011,6 @@ export default function App() {
               {[
                 { nav: 'dashboard' as NavItem, label: 'Dashboard', icon: <House size={18} color={activeNav === 'dashboard' ? '#146C43' : '#66716B'} /> },
                 { nav: 'pharmacies' as NavItem, label: 'Partner Shops', icon: <Building2 size={18} color={activeNav === 'pharmacies' ? '#146C43' : '#66716B'} /> },
-                { nav: 'medicines' as NavItem, label: 'Search Medicines', icon: <Pill size={18} color={activeNav === 'medicines' ? '#146C43' : '#66716B'} /> },
                 { nav: 'upload-rx' as NavItem, label: 'Upload Prescription', icon: <FileUp size={18} color={activeNav === 'upload-rx' ? '#146C43' : '#66716B'} /> },
                 { nav: 'requests' as NavItem, label: 'Medicine Requests', icon: <ClipboardList size={18} color={activeNav === 'requests' || activeNav === 'estimate-review' ? '#146C43' : '#66716B'} />, badge: pendingActionCount },
                 { nav: 'orders' as NavItem, label: 'Order History', icon: <Package size={18} color={activeNav === 'orders' || activeNav === 'order-tracking' ? '#146C43' : '#66716B'} /> },
@@ -2003,7 +2045,7 @@ export default function App() {
             <View style={styles.drawerFooter}>
               <View style={styles.drawerUserAvatar}>
                 {avatarUrl ? (
-                  <Image source={{ uri: avatarUrl }} style={{ width: 34, height: 34, borderRadius: 17 }} />
+                  <Image source={{ uri: resolveAvatarUrl(avatarUrl) }} style={{ width: 34, height: 34, borderRadius: 17 }} />
                 ) : (
                   <Text style={styles.drawerUserAvatarText}>{name ? name.charAt(0).toUpperCase() : (email ? email.charAt(0).toUpperCase() : 'U')}</Text>
                 )}
@@ -2059,10 +2101,6 @@ export default function App() {
                 <Pressable style={styles.heroActionCard} onPress={() => setActiveNav('pharmacies')}>
                   <Building2 size={22} color="#007a50" />
                   <Text style={styles.heroActionCardText}>Choose Pharmacy</Text>
-                </Pressable>
-                <Pressable style={styles.heroActionCard} onPress={() => setActiveNav('medicines')}>
-                  <Search size={22} color="#007a50" />
-                  <Text style={styles.heroActionCardText}>Search Medicines</Text>
                 </Pressable>
                 <Pressable style={styles.heroActionCard} onPress={() => setActiveNav('upload-rx')}>
                   <FileUp size={22} color="#007a50" />
@@ -2180,39 +2218,7 @@ export default function App() {
               </View>
             )}
 
-            {/* Browse Medicine Categories Card */}
-            <View style={styles.whiteCard}>
-              <View style={styles.cardHeaderRow}>
-                <Text style={styles.cardHeaderTitle}>Browse Medicine Categories</Text>
-                <Pressable onPress={() => { setSelectedCategory('All'); setActiveNav('medicines'); }}>
-                  <Text style={styles.linkText}>View All Catalogue →</Text>
-                </Pressable>
-              </View>
-              <View style={styles.categoryGrid}>
-                {[
-                  { name: 'Fever & Pain Relief', icon: <Thermometer size={18} color="#146C43" /> },
-                  { name: 'Cold & Cough', icon: <Wind size={18} color="#146C43" /> },
-                  { name: 'Digestive Care', icon: <Activity size={18} color="#146C43" /> },
-                  { name: 'First Aid', icon: <Bandage size={18} color="#146C43" /> },
-                  { name: 'Vitamins & Supplements', icon: <Sparkles size={18} color="#146C43" /> },
-                  { name: 'Personal Care', icon: <Heart size={18} color="#146C43" /> },
-                  { name: 'Cardiac Care', icon: <Activity size={18} color="#146C43" /> },
-                  { name: 'Other Medicines', icon: <Pill size={18} color="#146C43" /> },
-                ].map((cat) => (
-                  <Pressable
-                    key={cat.name}
-                    style={styles.categoryCardItem}
-                    onPress={() => {
-                      setSelectedCategory(cat.name);
-                      setActiveNav('medicines');
-                    }}
-                  >
-                    <View style={styles.categoryIconWrap}>{cat.icon}</View>
-                    <Text style={styles.categoryCardLabel}>{cat.name}</Text>
-                  </Pressable>
-                ))}
-              </View>
-            </View>
+
 
             {/* Our Partner Medical Shops - Informational Only */}
             <View style={styles.whiteCard}>
@@ -2459,138 +2465,7 @@ export default function App() {
           </View>
         )}
 
-        {/* =========================================================================
-            VIEW 3: SEARCH MEDICINES (CATALOGUE & SEARCH)
-            ========================================================================= */}
-        {activeNav === 'medicines' && (
-          <View style={{ gap: 14 }}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.pageHeading}>Search & Select Medicines</Text>
-                <Text style={styles.pageSubheading}>
-                  Browse verified medications, specify quantities, and add them directly to your request draft for {selectedPharmacy.name}.
-                </Text>
-              </View>
-              {medicineCart.length > 0 && (
-                <Pressable style={styles.btnTopReviewDraft} onPress={() => setActiveNav('request-review')}>
-                  <Text style={styles.btnTopReviewDraftText}>Review ({medicineCart.length}) →</Text>
-                </Pressable>
-              )}
-            </View>
 
-            {/* Search Input */}
-            <View style={styles.searchBar}>
-              <Search size={16} color="#66716B" />
-              <TextInput
-                style={styles.searchInput}
-                placeholder="Search medicines by commercial name, active ingredient or generic name…"
-                placeholderTextColor="#8F9A94"
-                value={medicineSearchQuery}
-                onChangeText={setMedicineSearchQuery}
-              />
-            </View>
-
-            {/* Category Filter Pills */}
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 2 }}>
-              {CATEGORIES.map((cat) => (
-                <Pressable
-                  key={cat}
-                  style={[styles.areaFilterPill, selectedCategory === cat && styles.areaFilterPillActive]}
-                  onPress={() => setSelectedCategory(cat)}
-                >
-                  <Text style={[styles.areaFilterPillText, selectedCategory === cat && styles.areaFilterPillTextActive]}>
-                    {cat}
-                  </Text>
-                </Pressable>
-              ))}
-            </ScrollView>
-
-            {/* Medicine Cards */}
-            <View style={{ gap: 12 }}>
-              {filteredMedicines.map((med) => {
-                const qty = getCartItemQuantity(med.id);
-                return (
-                  <View key={med.id} style={styles.medicineCardModern}>
-                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                      <View style={styles.medCategoryTag}>
-                        <Text style={styles.medCategoryTagText}>{med.category || 'Medicine'}</Text>
-                      </View>
-                      {med.requiresPrescription && (
-                        <View style={styles.rxBadge}>
-                          <Text style={styles.rxBadgeText}>Rx Required</Text>
-                        </View>
-                      )}
-                    </View>
-
-                    <Text style={styles.medicineNameTitle}>{med.name}</Text>
-                    <Text style={styles.medicineStrengthText}>
-                      Strength: <Text style={{ fontWeight: '700' }}>{med.strength}</Text> · Form: {med.dosageForm}
-                    </Text>
-                    {med.genericName && (
-                      <Text style={styles.medicineGenericText}>Generic: {med.genericName}</Text>
-                    )}
-                    {med.price && (
-                      <Text style={styles.medicinePriceTag}>
-                        ₹{med.price}{' '}
-                        <Text style={{ fontSize: 11, color: '#8F9A94', fontWeight: '500' }}>per {med.packSize || 'pack'}</Text>
-                      </Text>
-                    )}
-
-                    <View style={styles.medicineCardBottomRow}>
-                      {qty > 0 ? (
-                        <View style={styles.qtyStepper}>
-                          <Pressable style={styles.qtyStepperBtn} onPress={() => updateCartQuantity(med, -1)}>
-                            <Text style={styles.qtyStepperBtnText}>–</Text>
-                          </Pressable>
-                          <Text style={styles.qtyStepperCount}>{qty}</Text>
-                          <Pressable style={styles.qtyStepperBtn} onPress={() => updateCartQuantity(med, 1)}>
-                            <Text style={styles.qtyStepperBtnText}>+</Text>
-                          </Pressable>
-                        </View>
-                      ) : (
-                        <Pressable style={styles.btnAddDraftBtn} onPress={() => updateCartQuantity(med, 1)}>
-                          <Text style={styles.btnAddDraftBtnText}>+ Add to Request</Text>
-                        </Pressable>
-                      )}
-
-                      {qty > 0 && (
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                          <Check size={14} color="#16a34a" />
-                          <Text style={{ fontSize: 12, color: '#16a34a', fontWeight: '700' }}>In Draft</Text>
-                        </View>
-                      )}
-                    </View>
-                  </View>
-                );
-              })}
-            </View>
-
-            {/* Floating Draft Drawer at bottom */}
-            {medicineCart.length > 0 && (
-              <View style={styles.floatingDraftCard}>
-                <View style={{ flex: 1 }}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                    <ShoppingBag size={18} color="#146C43" />
-                    <Text style={{ fontSize: 14, fontWeight: '800', color: '#146C43' }}>
-                      {medicineCart.length} Medicine(s) in Draft
-                    </Text>
-                  </View>
-                  <Text style={{ fontSize: 11.5, color: '#66716B', marginTop: 2 }}>
-                    Est. Medicines: ₹{cartTotalAmount.toFixed(2)}
-                  </Text>
-                </View>
-                <View style={{ flexDirection: 'row', gap: 8 }}>
-                  <Pressable style={styles.btnClearDraft} onPress={() => setMedicineCart([])}>
-                    <Text style={styles.btnClearDraftText}>Clear</Text>
-                  </Pressable>
-                  <Pressable style={styles.btnProceedReview} onPress={() => setActiveNav('request-review')}>
-                    <Text style={styles.btnProceedReviewText}>Review & Submit →</Text>
-                  </Pressable>
-                </View>
-              </View>
-            )}
-          </View>
-        )}
 
         {/* =========================================================================
             VIEW 4: UPLOAD PRESCRIPTION
@@ -2920,9 +2795,6 @@ export default function App() {
             <View style={styles.whiteCard}>
               <View style={styles.cardHeaderRow}>
                 <Text style={styles.cardHeaderTitle}>Requested Medications & Quantities</Text>
-                <Pressable onPress={() => setActiveNav('medicines')}>
-                  <Text style={styles.linkText}>+ Add More</Text>
-                </Pressable>
               </View>
 
               {medicineCart.length > 0 ? (
@@ -3082,8 +2954,8 @@ export default function App() {
             </View>
 
             <View style={{ flexDirection: 'row', gap: 12 }}>
-              <Pressable style={[styles.btnSecondary, { flex: 1 }]} onPress={() => setActiveNav('medicines')}>
-                <Text style={styles.btnSecondaryText}>Back to Catalogue</Text>
+              <Pressable style={[styles.btnSecondary, { flex: 1 }]} onPress={() => setActiveNav('dashboard')}>
+                <Text style={styles.btnSecondaryText}>Back to Dashboard</Text>
               </Pressable>
               <Pressable
                 style={[styles.btnPrimarySolid, { flex: 2 }]}
@@ -3119,7 +2991,7 @@ export default function App() {
                 </Pressable>
                 <Pressable
                   style={styles.btnNewRequestTop}
-                  onPress={() => setActiveNav('medicines')}
+                  onPress={() => setActiveNav('upload-rx')}
                 >
                   <Text style={styles.btnNewRequestTopText}>+ New Request</Text>
                 </Pressable>
@@ -4464,7 +4336,7 @@ export default function App() {
                         style={styles.btnOrderActionOutline}
                         onPress={() => {
                           setSuccessNotice(`Reordering items from ${ord.publicId}...`);
-                          setActiveNav('medicines');
+                          setActiveNav('upload-rx');
                         }}
                       >
                         <RotateCcw size={14} color="#1e293b" />
@@ -4775,7 +4647,7 @@ export default function App() {
                   accessibilityLabel="Change Profile Photo"
                 >
                   {avatarUrl ? (
-                    <Image source={{ uri: avatarUrl }} style={styles.profileAvatarLargeImg} />
+                    <Image source={{ uri: resolveAvatarUrl(avatarUrl) }} style={styles.profileAvatarLargeImg} />
                   ) : (
                     <View style={styles.profileAvatarLarge}>
                       <Text style={styles.profileAvatarLargeText}>{name ? name.charAt(0).toUpperCase() : (email ? email.charAt(0).toUpperCase() : 'U')}</Text>

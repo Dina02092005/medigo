@@ -95,8 +95,8 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
   const canProceed = Boolean(prescriptionFile && prescriptionIssueDate && !isExpired && !expiryError && selectedAddress);
 
   return (
-    <div style={{ width: '100%', margin: 0, maxWidth: 840 }}>
-      <div className="page-header-row">
+    <div style={{ width: '100%', maxWidth: 1040, margin: '0 auto' }}>
+      <div className="page-header-row" style={{ marginBottom: 16 }}>
         <div>
           <h1 className="page-heading">Upload Doctor's Prescription</h1>
           <p className="page-subheading">
@@ -111,11 +111,11 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
           backgroundColor: '#eff6ff',
           border: '1px solid #bfdbfe',
           borderRadius: 12,
-          padding: 16,
+          padding: '12px 16px',
           marginBottom: 16,
           fontSize: 13,
           color: '#1e40af',
-          lineHeight: 1.5,
+          lineHeight: 1.45,
           display: 'flex',
           alignItems: 'flex-start',
           gap: 12,
@@ -155,18 +155,18 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
           style={{
             border: '2px dashed #93c5aa',
             borderRadius: 16,
-            padding: '36px 24px',
+            padding: '24px 20px',
             textAlign: 'center',
             backgroundColor: '#ffffff',
-            marginBottom: 18,
+            marginBottom: 16,
             transition: 'all 0.2s ease',
           }}
         >
-          <FileUp size={44} color="var(--color-primary)" style={{ display: 'block', margin: '0 auto 12px' }} />
-          <h3 style={{ margin: '0 0 6px', fontSize: 17, fontWeight: 600, color: 'var(--color-text-primary)' }}>
+          <FileUp size={36} color="var(--color-primary)" style={{ display: 'block', margin: '0 auto 8px' }} />
+          <h3 style={{ margin: '0 0 4px', fontSize: 16, fontWeight: 700, color: 'var(--color-text-primary)' }}>
             Choose Prescription File or Take a Photo
           </h3>
-          <p style={{ margin: '0 0 16px', fontSize: 13, color: 'var(--color-text-muted)' }}>
+          <p style={{ margin: '0 0 14px', fontSize: 12.5, color: 'var(--color-text-muted)' }}>
             Supports PDF, JPG, PNG or WebP files (up to 10 MB)
           </p>
 
@@ -174,19 +174,19 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
             <button
               type="button"
               className="btn-primary"
-              style={{ width: 'auto', display: 'inline-flex', alignItems: 'center', gap: 8, padding: '10px 20px' }}
+              style={{ width: 'auto', display: 'inline-flex', alignItems: 'center', gap: 8, padding: '8px 18px', fontSize: 13 }}
               onClick={() => fileInputRef.current?.click()}
             >
-              <FileUp size={16} />
+              <FileUp size={15} />
               <span>Select File / Gallery</span>
             </button>
             <button
               type="button"
               className="btn-outline"
-              style={{ width: 'auto', display: 'inline-flex', alignItems: 'center', gap: 8, padding: '10px 20px', borderColor: 'var(--color-primary)', color: 'var(--color-primary)' }}
+              style={{ width: 'auto', display: 'inline-flex', alignItems: 'center', gap: 8, padding: '8px 18px', fontSize: 13, borderColor: 'var(--color-primary)', color: 'var(--color-primary)' }}
               onClick={() => cameraInputRef.current?.click()}
             >
-              <Camera size={16} />
+              <Camera size={15} />
               <span>Take Photo with Camera</span>
             </button>
           </div>
@@ -198,8 +198,8 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
             backgroundColor: '#ffffff',
             border: '1px solid var(--color-border)',
             borderRadius: 14,
-            padding: 18,
-            marginBottom: 20,
+            padding: '14px 18px',
+            marginBottom: 16,
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
@@ -208,14 +208,14 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
                 <img
                   src={prescriptionPreviewUrl}
                   alt="Rx Preview Thumbnail"
-                  style={{ width: 68, height: 68, objectFit: 'cover', borderRadius: 8, border: '1px solid var(--color-border)', cursor: 'pointer' }}
+                  style={{ width: 60, height: 60, objectFit: 'cover', borderRadius: 8, border: '1px solid var(--color-border)', cursor: 'pointer' }}
                   onClick={() => setShowFullPreview(true)}
                 />
               ) : (
                 <div
                   style={{
-                    width: 68,
-                    height: 68,
+                    width: 60,
+                    height: 60,
                     borderRadius: 8,
                     backgroundColor: 'var(--color-primary-light)',
                     display: 'flex',
@@ -224,12 +224,12 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
                     color: 'var(--color-primary)',
                   }}
                 >
-                  <FileText size={32} />
+                  <FileText size={28} />
                 </div>
               )}
               <div>
-                <strong style={{ fontSize: 14.5, color: 'var(--color-text-primary)' }}>{prescriptionFile.name}</strong>
-                <div style={{ fontSize: 12, color: 'var(--color-text-muted)', marginTop: 3, display: 'flex', alignItems: 'center', gap: 6 }}>
+                <strong style={{ fontSize: 14, color: 'var(--color-text-primary)' }}>{prescriptionFile.name}</strong>
+                <div style={{ fontSize: 12, color: 'var(--color-text-muted)', marginTop: 2, display: 'flex', alignItems: 'center', gap: 6 }}>
                   <span>{(prescriptionFile.size / 1024).toFixed(1)} KB · {prescriptionFile.type || 'Document'}</span>
                   <span>•</span>
                   <Check size={12} color="#15803d" />
@@ -274,11 +274,11 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
         <div
           className="error-banner"
           style={{
-            marginBottom: 18,
+            marginBottom: 16,
             display: 'flex',
             alignItems: 'flex-start',
             gap: 10,
-            padding: '12px 16px',
+            padding: '10px 14px',
             backgroundColor: '#fef2f2',
             border: '1px solid #fecaca',
             borderRadius: 10,
@@ -298,11 +298,11 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
           backgroundColor: '#ffffff',
           border: '1px solid var(--color-border)',
           borderRadius: 14,
-          padding: 20,
-          marginBottom: 20,
+          padding: '18px 22px',
+          marginBottom: 16,
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
           <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: 'var(--color-text-primary)' }}>
             1. Prescription Issue Date (Required)
           </h3>
@@ -310,7 +310,7 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
             3 Months Validity Rule
           </span>
         </div>
-        <p style={{ margin: '0 0 14px', fontSize: 12.5, color: 'var(--color-text-muted)', lineHeight: 1.45 }}>
+        <p style={{ margin: '0 0 12px', fontSize: 12.5, color: 'var(--color-text-muted)', lineHeight: 1.45 }}>
           Enter the date your prescription was issued by your healthcare provider. Prescriptions valid within 3 months will be approved by Admin.
         </p>
 
@@ -328,7 +328,7 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
               onChange={(e) => onChangeIssueDate(e.target.value)}
               style={{
                 width: '100%',
-                padding: '9px 12px',
+                padding: '8px 12px',
                 fontSize: 14,
                 borderColor: isExpired ? '#ef4444' : undefined,
               }}
@@ -341,7 +341,7 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
                 background: isExpired ? '#fef2f2' : '#f0fdf4',
                 border: `1px solid ${isExpired ? '#fca5a5' : '#86efac'}`,
                 borderRadius: 10,
-                padding: '12px 16px',
+                padding: '10px 14px',
               }}
             >
               <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.5, color: isExpired ? '#991b1b' : '#166534' }}>
@@ -357,7 +357,7 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
           )}
         </div>
 
-        <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid #f1f5f9', display: 'flex', alignItems: 'center', gap: 10 }}>
+        <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid #f1f5f9', display: 'flex', alignItems: 'center', gap: 10 }}>
           <input
             type="checkbox"
             id="issueDateUnconfirmedCheckbox"
@@ -377,11 +377,11 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
           backgroundColor: '#ffffff',
           border: '1px solid var(--color-border)',
           borderRadius: 14,
-          padding: 20,
-          marginBottom: 20,
+          padding: '18px 22px',
+          marginBottom: 16,
         }}
       >
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 10 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, flexWrap: 'wrap', gap: 10 }}>
           <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: 'var(--color-text-primary)' }}>
             2. Customer Delivery Address &amp; GPS Location
           </h3>
@@ -411,7 +411,7 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
         </div>
 
         {selectedAddress ? (
-          <div style={{ background: '#f8fafc', padding: '12px 16px', borderRadius: 10, border: '1px solid #e2e8f0', display: 'flex', alignItems: 'center', gap: 12 }}>
+          <div style={{ background: '#f8fafc', padding: '10px 14px', borderRadius: 10, border: '1px solid #e2e8f0', display: 'flex', alignItems: 'center', gap: 12 }}>
             <MapPin size={20} color="var(--color-primary)" style={{ flexShrink: 0 }} />
             <div>
               <strong style={{ fontSize: 13.5, color: '#0f172a' }}>{selectedAddress.label || 'Delivery Address'} · {selectedAddress.area}, {selectedAddress.city}</strong>
@@ -434,18 +434,18 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
           backgroundColor: '#ffffff',
           border: '1px solid var(--color-border)',
           borderRadius: 14,
-          padding: 20,
-          marginBottom: 24,
+          padding: '18px 22px',
+          marginBottom: 20,
         }}
       >
-        <h3 style={{ margin: '0 0 8px', fontSize: 15, fontWeight: 700, color: 'var(--color-text-primary)' }}>
+        <h3 style={{ margin: '0 0 6px', fontSize: 15, fontWeight: 700, color: 'var(--color-text-primary)' }}>
           3. Preferred Medical Shop &amp; Special Instructions (Optional)
         </h3>
-        <p style={{ margin: '0 0 14px', fontSize: 12.5, color: 'var(--color-text-muted)', lineHeight: 1.45 }}>
+        <p style={{ margin: '0 0 12px', fontSize: 12.5, color: 'var(--color-text-muted)', lineHeight: 1.45 }}>
           Do you have a preferred medical shop or any special instructions? MediGo Admin will review this preference when assigning a partner pharmacy.
         </p>
 
-        <div style={{ marginBottom: 16 }}>
+        <div style={{ marginBottom: 14 }}>
           <label className="form-label" htmlFor="preferredPharmacyInput" style={{ fontSize: 12.5, fontWeight: 600 }}>
             Preferred Medical Shop (Optional)
           </label>
@@ -458,7 +458,7 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
               placeholder="Enter your preferred medical shop name..."
               value={preferredPharmacy}
               onChange={(e) => onChangePreferredPharmacy?.(e.target.value)}
-              style={{ width: '100%', padding: '9px 12px', fontSize: 13.5 }}
+              style={{ width: '100%', padding: '8px 12px', fontSize: 13.5 }}
             />
           </div>
           <small style={{ color: '#64748b', fontSize: 12, marginTop: 4, display: 'block' }}>
@@ -476,14 +476,19 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
             placeholder="e.g. Please deliver for 30 days supply; call me if specific brand is out of stock…"
             value={prescriptionNotes}
             onChange={(e) => onChangeNotes(e.target.value)}
-            style={{ width: '100%', fontSize: 13.5 }}
+            style={{ width: '100%', padding: '10px 12px', fontSize: 13.5 }}
           />
         </div>
       </div>
 
       {/* Action Row */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-        <button type="button" className="btn-outline" onClick={() => onNavigate('dashboard')}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', paddingBottom: 28 }}>
+        <button
+          type="button"
+          className="btn-outline"
+          style={{ padding: '10px 20px', fontSize: 13.5 }}
+          onClick={() => onNavigate('dashboard')}
+        >
           Back to Home
         </button>
 
@@ -491,7 +496,7 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
           <button
             type="button"
             className="btn-primary"
-            style={{ width: 'auto', padding: '12px 32px', display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 14.5, fontWeight: 700 }}
+            style={{ width: 'auto', padding: '11px 28px', display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 14, fontWeight: 700 }}
             disabled={!canProceed || busy}
             onClick={onSubmitDirect || (() => onNavigate('request-review'))}
           >

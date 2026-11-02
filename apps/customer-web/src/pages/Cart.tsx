@@ -86,20 +86,20 @@ export const Cart: React.FC<CartProps> = ({
             <button
               type="button"
               className="btn-primary"
-              style={{ width: 'auto', padding: '10px 24px', display: 'inline-flex', alignItems: 'center', gap: 8 }}
-              onClick={() => onNavigate('medicines')}
-            >
-              <Pill size={16} />
-              <span>Browse Medicines</span>
-            </button>
-            <button
-              type="button"
-              className="btn-outline"
               style={{ width: 'auto', padding: '10px 22px', display: 'inline-flex', alignItems: 'center', gap: 8 }}
               onClick={() => onNavigate('upload-rx')}
             >
               <FileUp size={16} />
               <span>Upload Prescription</span>
+            </button>
+            <button
+              type="button"
+              className="btn-outline"
+              style={{ width: 'auto', padding: '10px 24px', display: 'inline-flex', alignItems: 'center', gap: 8 }}
+              onClick={() => onNavigate('pharmacies')}
+            >
+              <Building2 size={16} />
+              <span>Partner Shops</span>
             </button>
           </div>
         </div>
@@ -213,17 +213,7 @@ export const Cart: React.FC<CartProps> = ({
                 </tbody>
               </table>
 
-              <div style={{ marginTop: 16, paddingTop: 14, borderTop: '1px solid #f5f8f5', display: 'flex', justifyContent: 'flex-start' }}>
-                <button
-                  type="button"
-                  className="btn-outline"
-                  style={{ padding: '7px 16px', fontSize: 12.5, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                  onClick={() => onNavigate('medicines')}
-                >
-                  <Pill size={14} />
-                  <span>+ Add More Medicines</span>
-                </button>
-              </div>
+
             </div>
 
             {/* 2. Prescription Slip Section */}
@@ -407,9 +397,9 @@ export const Cart: React.FC<CartProps> = ({
                 type="button"
                 className="btn-outline"
                 style={{ width: '100%', padding: '10px 16px', fontSize: 13 }}
-                onClick={() => onNavigate('medicines')}
+                onClick={() => onNavigate('pharmacies')}
               >
-                Continue Browsing Medicines
+                View Partner Shops
               </button>
             </div>
           </div>

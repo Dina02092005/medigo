@@ -636,6 +636,7 @@ export class AppController {
  @Public() @Throttle({default:{limit:30,ttl:60000}}) @Post('auth/login') async login(@Body() dto:LoginDto){
   const user=await this.db.user.findUnique({where:{email:dto.email.toLowerCase()},select:{
    id:true,email:true,passwordHash:true,role:true,active:true,pharmacyId:true,customerId:true,deliveryPartnerId:true,avatarUrl:true,
+   customer:{select:{avatarUrl:true}},
    registration:{select:{role:true,status:true,name:true,phone:true,addressLine1:true,area:true,city:true,state:true,postalCode:true,identityDocumentType:true,identityDocumentRefEncrypted:true,panNumberEncrypted:true,drivingLicenseRefEncrypted:true,identityDocumentFileKey:true,panDocumentFileKey:true,drivingLicenseFileKey:true,ageConfirmed:true,vehicleType:true}}
   }});
   if(!user||!(await bcrypt.compare(dto.password,user.passwordHash)))throw new UnauthorizedException('Invalid email or password');
@@ -646,7 +647,8 @@ export class AppController {
    deliveryPartnerId:user.deliveryPartnerId,...(registrationSetup?{registrationSetup:true}:{})
   },{expiresIn:dto.rememberMe&&user.role===Role.ADMIN?'30d':'8h'});
   await this.db.auditLog.create({data:{actorId:user.id,action:registrationSetup?'REGISTRATION_SETUP_LOGIN':'AUTH_LOGIN',resourceType:'User',resourceId:user.id}});
-  return {accessToken,user:{id:user.id,email:user.email,role:user.role,customerId:user.customerId,avatarUrl:user.avatarUrl||null,...(registrationSetup?{registrationRequired:true,registration:{name:user.registration!.name,phone:user.registration!.phone}}:{})}};
+  const resolvedAvatarUrl=user.avatarUrl||user.customer?.avatarUrl||null;
+  return {accessToken,user:{id:user.id,email:user.email,role:user.role,customerId:user.customerId,avatarUrl:resolvedAvatarUrl,...(registrationSetup?{registrationRequired:true,registration:{name:user.registration!.name,phone:user.registration!.phone}}:{})}};
  }
  @Public() @Throttle({default:{limit:3,ttl:300000}}) @Post('auth/admin-password-reset/send') async sendAdminPasswordReset(@Body() dto:EmailOtpDto){
   const email=dto.email.trim().toLowerCase();
@@ -1477,10 +1479,110 @@ export class AppController {
    const resolvedAvatarUrl=user?.avatarUrl||customer.avatarUrl||null;
    return {customer:{...profile,email:userEmail,avatarUrl:resolvedAvatarUrl},userId:user?.id||userId,id:user?.id||userId,email:userEmail,avatarUrl:resolvedAvatarUrl,addresses,address:defaultAddress};
   }
+  private customerAvatarStorageKey(userId:string){
+   return createHash('md5').update(`medigo_customer_avatar_${userId}`).digest('hex');
+  }
+  @Public() @Get('customer/profile/photo/:userId') @Header('Cache-Control','public, max-age=86400') @Header('Cross-Origin-Resource-Policy','cross-origin') async customerProfilePhotoById(@Param('userId') userId:string){
+   const user=await this.db.user.findUnique({where:{id:userId},select:{id:true,avatarUrl:true,customer:{select:{avatarUrl:true}}}});
+   if(!user)throw new NotFoundException('User not found');
+   const avatar=user.avatarUrl||user.customer?.avatarUrl;
+   if(!avatar)throw new NotFoundException('Profile photo not found');
+   const key=this.customerAvatarStorageKey(userId);
+   const contents=await this.prescriptionStorage.read(key);
+   if(!contents)throw new NotFoundException('Profile photo content is unavailable');
+   const mimeType=profileImageMime(contents)||'image/jpeg';
+   return new StreamableFile(contents,{type:mimeType,disposition:'inline'});
+  }
+  @Get('customer/profile/photo') @Roles('CUSTOMER') @Header('Cache-Control','private, no-cache') @Header('Cross-Origin-Resource-Policy','cross-origin') async customerProfilePhotoSelf(@Req() req:any){
+   const userId=principal(req).sub;
+   const key=this.customerAvatarStorageKey(userId);
+   const contents=await this.prescriptionStorage.read(key);
+   if(!contents)throw new NotFoundException('Profile photo not found');
+   const mimeType=profileImageMime(contents)||'image/jpeg';
+   return new StreamableFile(contents,{type:mimeType,disposition:'inline'});
+  }
+  @Post('customer/profile/photo') @Roles('CUSTOMER') @UseInterceptors(FileInterceptor('photo',{
+   limits:{fileSize:10*1024*1024},
+   fileFilter:(_req,file,callback)=>{
+    if(['image/jpeg','image/png','image/webp'].includes(file.mimetype))callback(null,true);
+    else callback(new BadRequestException('Profile photo must be a JPG, PNG, or WebP image.'),false);
+   }
+  })) async uploadCustomerProfilePhoto(@UploadedFile() file:UploadedPrescription|undefined,@Body() body:any,@Req() req:any){
+   const userId=principal(req).sub;
+   const customerId=principal(req).customerId;
+   if(!customerId)throw new NotFoundException('Customer profile not found');
+   let buffer:Buffer|null=null;
+   if(file?.buffer){
+    buffer=file.buffer;
+   }else if(typeof body?.photo==='string'||typeof body?.avatarUrl==='string'){
+    const raw=body.photo||body.avatarUrl;
+    const match=raw.match(/^data:image\/([a-zA-Z0-9+]+);base64,(.+)$/);
+    try{
+     buffer=Buffer.from(match?match[2]:raw,'base64');
+    }catch{
+     throw new BadRequestException('Invalid base64 image data');
+    }
+   }
+   if(!buffer||!buffer.length)throw new BadRequestException('Choose a JPG, PNG, or WebP profile photo (maximum 10 MB).');
+   const detectedMime=profileImageMime(buffer);
+   if(!detectedMime)throw new BadRequestException('The selected file is not a valid JPG, PNG, or WebP image.');
+   const key=this.customerAvatarStorageKey(userId);
+   await this.prescriptionStorage.remove(key);
+   await this.prescriptionStorage.write(key,buffer);
+   const persistentUrl=`/api/customer/profile/photo/${userId}?t=${Date.now()}`;
+   await this.db.$transaction(async tx=>{
+    await tx.customer.update({where:{id:customerId},data:{avatarUrl:persistentUrl}});
+    await tx.user.update({where:{id:userId},data:{avatarUrl:persistentUrl}});
+    await tx.auditLog.create({data:{actorId:userId,action:'CUSTOMER_PROFILE_PHOTO_UPDATE',resourceType:'Customer',resourceId:customerId}});
+   });
+   return {avatarUrl:persistentUrl,profilePhotoUrl:persistentUrl,userId,customerId};
+  }
+  @Delete('customer/profile/photo') @Roles('CUSTOMER') async removeCustomerProfilePhoto(@Req() req:any){
+   const userId=principal(req).sub;
+   const customerId=principal(req).customerId;
+   if(!customerId)throw new NotFoundException('Customer profile not found');
+   const key=this.customerAvatarStorageKey(userId);
+   await this.prescriptionStorage.remove(key);
+   await this.db.$transaction(async tx=>{
+    await tx.customer.update({where:{id:customerId},data:{avatarUrl:null}});
+    await tx.user.update({where:{id:userId},data:{avatarUrl:null}});
+    await tx.auditLog.create({data:{actorId:userId,action:'CUSTOMER_PROFILE_PHOTO_REMOVE',resourceType:'Customer',resourceId:customerId}});
+   });
+   return {removed:true,avatarUrl:null};
+  }
   @Patch('customer/profile') @Roles('CUSTOMER') async updateCustomerProfile(@Body() dto:UpdateSelfProfileDto,@Req() req:any){
    const customerId=principal(req).customerId;
    const userId=principal(req).sub;
    if(!customerId)throw new NotFoundException('Customer profile not found');
+   let resolvedAvatar:string|null|undefined=undefined;
+   if(dto.avatarUrl!==undefined){
+    const trimmed=dto.avatarUrl?dto.avatarUrl.trim():'';
+    if(!trimmed){
+     const key=this.customerAvatarStorageKey(userId);
+     await this.prescriptionStorage.remove(key);
+     resolvedAvatar=null;
+    }else if(trimmed.startsWith('data:image/')){
+     const match=trimmed.match(/^data:image\/([a-zA-Z0-9+]+);base64,(.+)$/);
+     if(match){
+      try{
+       const imageBuffer=Buffer.from(match[2],'base64');
+       const detectedMime=profileImageMime(imageBuffer);
+       if(detectedMime){
+        const key=this.customerAvatarStorageKey(userId);
+        await this.prescriptionStorage.remove(key);
+        await this.prescriptionStorage.write(key,imageBuffer);
+        resolvedAvatar=`/api/customer/profile/photo/${userId}?t=${Date.now()}`;
+       }
+      }catch{}
+     }
+    }else if(trimmed.startsWith('http://')||trimmed.startsWith('https://')){
+     const key=this.customerAvatarStorageKey(userId);
+     await this.prescriptionStorage.remove(key);
+     resolvedAvatar=trimmed;
+    }else{
+     resolvedAvatar=trimmed;
+    }
+   }
    return this.db.$transaction(async tx=>{
     const current=await tx.customer.findUnique({where:{id:customerId},include:{addresses:{orderBy:[{isDefault:'desc'},{createdAt:'desc'}]}}});
     if(!current)throw new NotFoundException('Customer profile not found');
@@ -1493,13 +1595,13 @@ export class AppController {
       data:{
         ...(dto.name!==undefined?{name:dto.name.trim()}:{}),
         ...(dto.phone!==undefined?{phone:dto.phone.replace(/[ ()-]/g,'')}:{}),
-        ...(dto.avatarUrl!==undefined?{avatarUrl:dto.avatarUrl?dto.avatarUrl.trim():null}:{})
+        ...(resolvedAvatar!==undefined?{avatarUrl:resolvedAvatar}:(dto.avatarUrl!==undefined?{avatarUrl:dto.avatarUrl?dto.avatarUrl.trim():null}:{}))
       }
     });
-    if(dto.avatarUrl!==undefined){
+    if(resolvedAvatar!==undefined||dto.avatarUrl!==undefined){
       await tx.user.update({
         where:{id:userId},
-        data:{avatarUrl:dto.avatarUrl?dto.avatarUrl.trim():null}
+        data:{avatarUrl:resolvedAvatar!==undefined?resolvedAvatar:(dto.avatarUrl?dto.avatarUrl.trim():null)}
       });
     }
     const hasAddress=dto.line1!==undefined||dto.area!==undefined||dto.city!==undefined||dto.postalCode!==undefined;
@@ -1520,7 +1622,7 @@ export class AppController {
     const finalAvatar=updatedUser?.avatarUrl||customer.avatarUrl||null;
     return {customer:{...customer,avatarUrl:finalAvatar},userId,id:userId,avatarUrl:finalAvatar,address};
    });
- }
+  }
  @Get('customer/addresses') @Roles('CUSTOMER') async customerAddresses(@Req() req:any){
   const customerId=principal(req).customerId;
   if(!customerId)throw new NotFoundException('Customer profile not found');

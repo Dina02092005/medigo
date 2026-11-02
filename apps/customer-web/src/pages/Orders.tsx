@@ -900,8 +900,8 @@ export const Orders: React.FC<OrdersProps> = ({
               ? 'Once your request estimate is approved and payment is recorded, your confirmed orders and live tracking will appear here.'
               : 'Try changing the filter tabs above or place a new request.'}
           </p>
-          <button type="button" className="btn-primary" style={{ width: 'auto', margin: '0 auto' }} onClick={() => onNavigate('medicines')}>
-            Browse Medicines to Order
+          <button type="button" className="btn-primary" style={{ width: 'auto', margin: '0 auto' }} onClick={() => onNavigate('upload-rx')}>
+            Upload Prescription to Order
           </button>
         </div>
       ) : (
