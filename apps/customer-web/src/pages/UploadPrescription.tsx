@@ -21,15 +21,15 @@ export interface UploadPrescriptionProps {
   prescriptionNotes: string;
   preferredPharmacy?: string;
   prescriptionError: string;
-  prescriptionIssueDate: string;
-  isIssueDateUnconfirmed: boolean;
+  prescriptionIssueDate?: string;
+  isIssueDateUnconfirmed?: boolean;
   selectedAddress?: Address | null;
   onFileSelect: (e: React.ChangeEvent<HTMLInputElement>) => void;
   onRemoveFile: () => void;
   onChangeNotes: (notes: string) => void;
   onChangePreferredPharmacy?: (preferred: string) => void;
-  onChangeIssueDate: (date: string) => void;
-  onChangeUnconfirmed: (unconfirmed: boolean) => void;
+  onChangeIssueDate?: (date: string) => void;
+  onChangeUnconfirmed?: (unconfirmed: boolean) => void;
   onNavigate: (nav: NavItem) => void;
   onOpenAddressManager?: () => void;
   onGpsLocate?: () => void;
@@ -43,8 +43,8 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
   prescriptionNotes,
   preferredPharmacy = '',
   prescriptionError,
-  prescriptionIssueDate,
-  isIssueDateUnconfirmed,
+  prescriptionIssueDate = '',
+  isIssueDateUnconfirmed = false,
   selectedAddress,
   onFileSelect,
   onRemoveFile,
@@ -62,37 +62,8 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
 
-  // Requirement 1: Calculate 3-month expiry date from issue date
-  const { expiryDate, isExpired, expiryError } = useMemo(() => {
-    if (!prescriptionIssueDate) {
-      return { expiryDate: null, isExpired: false, expiryError: '' };
-    }
-    const issue = new Date(prescriptionIssueDate);
-    if (isNaN(issue.getTime())) {
-      return { expiryDate: null, isExpired: false, expiryError: 'Invalid issue date format' };
-    }
-    const now = new Date();
-    if (issue.getTime() > now.getTime() + 24 * 3600 * 1000) {
-      return { expiryDate: null, isExpired: false, expiryError: 'Prescription issue date cannot be in the future.' };
-    }
-    const exp = new Date(issue);
-    exp.setMonth(exp.getMonth() + 3);
-
-    const todayStart = new Date();
-    todayStart.setHours(0, 0, 0, 0);
-
-    const expired = exp.getTime() < todayStart.getTime();
-    return {
-      expiryDate: exp,
-      isExpired: expired,
-      expiryError: expired
-        ? 'This prescription has expired. Prescriptions older than 3 months cannot be uploaded. Please upload a valid prescription.'
-        : '',
-    };
-  }, [prescriptionIssueDate]);
-
-  const activeError = prescriptionError || expiryError;
-  const canProceed = Boolean(prescriptionFile && prescriptionIssueDate && !isExpired && !expiryError && selectedAddress);
+  const activeError = prescriptionError;
+  const canProceed = Boolean(prescriptionFile && selectedAddress);
 
   return (
     <div style={{ width: '100%', maxWidth: 1040, margin: '0 auto' }}>
@@ -292,85 +263,6 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
         </div>
       )}
 
-      {/* Prescription Issue Date Section */}
-      <div
-        style={{
-          backgroundColor: '#ffffff',
-          border: '1px solid var(--color-border)',
-          borderRadius: 14,
-          padding: '18px 22px',
-          marginBottom: 16,
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-          <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: 'var(--color-text-primary)' }}>
-            1. Prescription Issue Date (Required)
-          </h3>
-          <span style={{ fontSize: 11, background: '#ecfdf5', color: '#047857', padding: '2px 8px', borderRadius: 4, fontWeight: 600 }}>
-            3 Months Validity Rule
-          </span>
-        </div>
-        <p style={{ margin: '0 0 12px', fontSize: 12.5, color: 'var(--color-text-muted)', lineHeight: 1.45 }}>
-          Enter the date your prescription was issued by your healthcare provider. Prescriptions valid within 3 months will be approved by Admin.
-        </p>
-
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: 16, alignItems: 'start' }}>
-          <div>
-            <label className="form-label" htmlFor="prescriptionIssueDateInput" style={{ fontSize: 12, fontWeight: 600 }}>
-              Prescription Issue Date *
-            </label>
-            <input
-              id="prescriptionIssueDateInput"
-              type="date"
-              className="form-input"
-              max={new Date().toISOString().slice(0, 10)}
-              value={prescriptionIssueDate}
-              onChange={(e) => onChangeIssueDate(e.target.value)}
-              style={{
-                width: '100%',
-                padding: '8px 12px',
-                fontSize: 14,
-                borderColor: isExpired ? '#ef4444' : undefined,
-              }}
-            />
-          </div>
-
-          {expiryDate && (
-            <div
-              style={{
-                background: isExpired ? '#fef2f2' : '#f0fdf4',
-                border: `1px solid ${isExpired ? '#fca5a5' : '#86efac'}`,
-                borderRadius: 10,
-                padding: '10px 14px',
-              }}
-            >
-              <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.5, color: isExpired ? '#991b1b' : '#166534' }}>
-                {isExpired ? 'Status: Prescription Expired' : 'Calculated Expiry Date'}
-              </div>
-              <div style={{ fontSize: 15, fontWeight: 700, color: isExpired ? '#dc2626' : '#15803d', marginTop: 2 }}>
-                {expiryDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
-              </div>
-              <div style={{ fontSize: 11.5, color: isExpired ? '#b91c1c' : '#166534', marginTop: 3 }}>
-                {isExpired ? 'Prescriptions older than 3 months cannot be uploaded.' : 'Valid for 3 months from doctor issue date.'}
-              </div>
-            </div>
-          )}
-        </div>
-
-        <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid #f1f5f9', display: 'flex', alignItems: 'center', gap: 10 }}>
-          <input
-            type="checkbox"
-            id="issueDateUnconfirmedCheckbox"
-            checked={isIssueDateUnconfirmed}
-            onChange={(e) => onChangeUnconfirmed(e.target.checked)}
-            style={{ width: 16, height: 16, cursor: 'pointer', accentColor: 'var(--color-primary)' }}
-          />
-          <label htmlFor="issueDateUnconfirmedCheckbox" style={{ fontSize: 12.5, color: '#334155', cursor: 'pointer', lineHeight: 1.4 }}>
-            The issue date on my prescription is faint, handwritten, or missing. <strong>(Flag for manual verification)</strong>
-          </label>
-        </div>
-      </div>
-
       {/* Delivery Address & GPS Location Section */}
       <div
         style={{
@@ -383,7 +275,7 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, flexWrap: 'wrap', gap: 10 }}>
           <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: 'var(--color-text-primary)' }}>
-            2. Customer Delivery Address &amp; GPS Location
+            1. Customer Delivery Address &amp; GPS Location
           </h3>
           <div style={{ display: 'flex', gap: 8 }}>
             {onGpsLocate && (
@@ -439,7 +331,7 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
         }}
       >
         <h3 style={{ margin: '0 0 6px', fontSize: 15, fontWeight: 700, color: 'var(--color-text-primary)' }}>
-          3. Preferred Medical Shop &amp; Special Instructions (Optional)
+          2. Preferred Medical Shop &amp; Special Instructions (Optional)
         </h3>
         <p style={{ margin: '0 0 12px', fontSize: 12.5, color: 'var(--color-text-muted)', lineHeight: 1.45 }}>
           Do you have a preferred medical shop or any special instructions? MediGo Admin will review this preference when assigning a partner pharmacy.
@@ -569,7 +461,7 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
 
             <div style={{ padding: '12px 20px', borderTop: '1px solid #e2e8f0', background: '#f8fafc', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <span style={{ fontSize: 12, color: '#64748b' }}>
-                Issue Date: {prescriptionIssueDate || 'Not specified'} {expiryDate ? `· Valid until: ${expiryDate.toLocaleDateString('en-IN')}` : ''}
+                Document: {prescriptionFile.name} ({(prescriptionFile.size / 1024).toFixed(1)} KB)
               </span>
               <button type="button" className="btn-primary" style={{ padding: '6px 16px', fontSize: 13 }} onClick={() => setShowFullPreview(false)}>
                 Done Checking

@@ -1033,33 +1033,9 @@ export default function CustomerPortal() {
       setGlobalError('Please select at least one medicine or attach a prescription document.');
       return;
     }
-    if (prescriptionFile) {
-      if (!prescriptionIssueDate.trim()) {
-        setPrescriptionError('Prescription issue date is required. Please provide the date issued by the healthcare professional.');
-        setActiveNav('upload-rx');
-        return;
-      }
-      const issue = new Date(prescriptionIssueDate.trim());
-      if (isNaN(issue.getTime())) {
-        setPrescriptionError('Invalid prescription issue date format.');
-        setActiveNav('upload-rx');
-        return;
-      }
-      const now = new Date();
-      if (issue.getTime() > now.getTime() + 24 * 3600 * 1000) {
-        setPrescriptionError('Prescription issue date cannot be in the future.');
-        setActiveNav('upload-rx');
-        return;
-      }
-      const exp = new Date(issue);
-      exp.setMonth(exp.getMonth() + 3);
-      const todayStart = new Date();
-      todayStart.setHours(0, 0, 0, 0);
-      if (exp.getTime() < todayStart.getTime()) {
-        setPrescriptionError('This prescription has expired. Prescriptions older than 3 months cannot be uploaded. Please upload a valid prescription.');
-        setActiveNav('upload-rx');
-        return;
-      }
+    if (prescriptionFile && !prescriptionIssueDate.trim()) {
+      setPrescriptionIssueDate(new Date().toISOString().slice(0, 10));
+      setIsIssueDateUnconfirmed(true);
     }
     if (!selectedAddress) {
       setGlobalError('Please specify a delivery address.');
@@ -1165,8 +1141,9 @@ export default function CustomerPortal() {
       body.set('items', JSON.stringify(itemsPayload));
       if (prescriptionFile) {
         body.set('prescription', prescriptionFile);
-        body.set('prescriptionIssueDate', prescriptionIssueDate);
-        if (isIssueDateUnconfirmed) body.set('isIssueDateUnconfirmed', 'true');
+        const issueDate = prescriptionIssueDate.trim() || new Date().toISOString().slice(0, 10);
+        body.set('prescriptionIssueDate', issueDate);
+        body.set('isIssueDateUnconfirmed', 'true');
       }
 
       let createdOrder: Order;
