@@ -82,7 +82,7 @@ export function formatOrderStatus(
     DELIVERY_ACCEPTED: 'Delivery Partner Assigned',
     PICKED_UP: 'Package Picked Up',
     OUT_FOR_DELIVERY: 'Out for Delivery',
-    DELIVERED: 'Delivered',
+    DELIVERED: 'Delivery Completed',
     CUSTOMER_REJECTED: 'Customer Declined Quotation',
     ADMIN_REJECTED: 'Admin Rejected',
     PAYMENT_FAILED: 'Payment Failed',

@@ -1,17 +1,17 @@
-# Graph Report - medigo  (2026-10-24)
+# Graph Report - medigo  (2026-11-04)
 
 ## Corpus Check
-- 122 files · ~438,695 words
+- 144 files · ~939,832 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 14 file(s) not represented in the graph (top: .css 6, (none) 2, .Dockerfile 2)
 
 ## Summary
-- 1425 nodes · 2682 edges · 105 communities (75 shown, 15 thin omitted)
-- Extraction: 98% EXTRACTED · 2% INFERRED · 0% AMBIGUOUS · INFERRED: 45 edges (avg confidence: 0.81)
+- 1668 nodes · 3381 edges · 123 communities (84 shown, 18 thin omitted)
+- Extraction: 98% EXTRACTED · 2% INFERRED · 0% AMBIGUOUS · INFERRED: 66 edges (avg confidence: 0.81)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `f7cbd54f`
+- Built from commit: `71de2539`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -21,8 +21,8 @@
 - pharmacy-web/src/pages/DashboardApp.tsx
 - app.controller.ts
 - DeliveryPortal
-- customer/src/components/Icons.tsx
 - customer/src/App.tsx
+- customer-web/src/components/Icons.tsx
 - customer/package.json
 - 20261020000000_init/migration.sql
 - api/package.json
@@ -47,8 +47,8 @@
 - admin-web/src/pages/AdminOperations.tsx
 - PrismaService
 - delivery/package.json
-- devDependencies
-- scripts
+- Pharmacies.tsx
+- Address
 - PushNotificationService
 - JobsService
 - OutboundOtpService
@@ -61,7 +61,7 @@
 - expo
 - ensure-db.mjs
 - DashboardApp
-- "DeliveryEarning"
+- patch_customer_web.js
 - DeliveryDispatchService
 - MediGo Platform
 - package.json
@@ -83,7 +83,7 @@
 - withGradleWrapperTimeout.js
 - api.ts
 - dependencies
-- getPharmacyReadNotificationIds
+- load
 - "Conversation"
 - load
 - 20261022210000_phone_verification_tokens/migration.sql
@@ -103,21 +103,33 @@
 - Prisma Migration Enforcement Rule
 - Email OTP Verification and Notification
 - "EmailVerification"
+- types/index.ts
+- Core Business Workflows
 - rules/graphify.md
 - workflows/graphify.md
 - getPharmacyReadNotificationIds
+- Orders.tsx
+- PrescriptionManagement
+- main.ts
+- Dashboard.tsx
+- Profile.tsx
+- ErrorBoundary
+- 20261031120001_updated_business_workflow/migration.sql
+- AuthScreen
+- PharmacyEstimateForm
+- delivery-web/src/env.d.ts
 
 ## God Nodes (most connected - your core abstractions)
-1. `AppController` - 111 edges
-2. `Roles()` - 86 edges
-3. `principal` - 66 edges
-4. `DeliveryPortal()` - 32 edges
-5. `scripts` - 23 edges
-6. `DashboardApp()` - 22 edges
-7. `App()` - 21 edges
-8. `CustomerPortal()` - 20 edges
-9. `DeliveryApp()` - 20 edges
-10. `DashboardApp()` - 19 edges
+1. `AppController` - 140 edges
+2. `Roles()` - 111 edges
+3. `principal` - 79 edges
+4. `DeliveryPortal()` - 40 edges
+5. `App()` - 32 edges
+6. `CustomerPortal()` - 29 edges
+7. `DashboardApp()` - 26 edges
+8. `Address` - 24 edges
+9. `NavItem` - 24 edges
+10. `DeliveryApp()` - 24 edges
 
 ## Surprising Connections (you probably didn't know these)
 - `JWT Authentication and Role Guards` --implements--> `MediGo Platform`  [INFERRED]
@@ -128,41 +140,41 @@
   docs/IMPLEMENTATION.md → README.md
 - `Prisma Migration Enforcement Rule` --rationale_for--> `PostgreSQL Container Setup`  [INFERRED]
   AGENTS.md → docker-compose.yml
-- `Reports()` --calls--> `formatOrderStatus()`  [EXTRACTED]
-  apps/admin-web/src/pages/AdminOperations.tsx → apps/admin-web/src/services/order-statuses.ts
+- `Order_assignedDeliveryPartnerId_idx` --indexes--> `"Order"`  [EXTRACTED]
+  apps/api/prisma/migrations/20261031120001_updated_business_workflow/migration.sql → apps/api/prisma/migrations/20261020000000_init/migration.sql
 
 ## Import Cycles
 - None detected.
 
-## Communities (105 total, 15 thin omitted)
+## Communities (123 total, 18 thin omitted)
 
 ### Community 0 - "AppController"
-Cohesion: 0.07
-Nodes (19): AppController, normalizePartnerPhone(), profileImageMime(), principal, Public(), Roles(), Body, Controller (+11 more)
+Cohesion: 0.06
+Nodes (25): AppController, hasCompleteDeliveryRegistration(), normalizePartnerPhone(), profileImageMime(), registrationDocumentMime(), validDrivingLicenseNumber(), validIdentityDocumentNumber(), principal (+17 more)
 
 ### Community 1 - "CustomerPortal.tsx"
-Cohesion: 0.05
-Nodes (87): Activity(), AlertTriangle(), ArrowRight(), Bandage(), Bell(), Building2(), Check(), CheckCircle2() (+79 more)
+Cohesion: 0.16
+Nodes (21): Bell(), CheckCircle2(), ChevronRight(), ClipboardList(), MessageCircle(), CATEGORIES, getNavFromPath(), getPathForNav() (+13 more)
 
 ### Community 2 - "pharmacy-web/src/pages/DashboardApp.tsx"
 Cohesion: 0.11
-Nodes (18): AdminNotification, adminPages, Choice, generateSmoothPath(), Order, OrderFilters, PharmacyDashboard(), setPreset() (+10 more)
+Nodes (18): AdminNotification, adminPages, Choice, MedicineSearchResult, Order, OrderFilters, PharmacyDashboard(), setPreset() (+10 more)
 
 ### Community 3 - "app.controller.ts"
-Cohesion: 0.13
-Nodes (59): AssignDto, CheckoutOrderDto, CreateAddressDto, CreateCustomerOrderDto, CreateDeliveryPartnerDto, CreateDeliveryRegistrationDto, CreateDisputeDto, CreateOrderDto (+51 more)
+Cohesion: 0.11
+Nodes (69): adminActionableNotificationTypes, AdminPricingDto, AssignDto, CheckoutOrderDto, CompleteDeliveryRegistrationDto, CreateAddressDto, CreateCustomerOrderDto, CreateDeliveryPartnerDto (+61 more)
 
 ### Community 4 - "DeliveryPortal"
-Cohesion: 0.06
-Nodes (43): dateTime(), DeliveryNotification, DeliveryPortal(), completeHandoverPickup(), confirmAssignmentStage(), decideAssignment(), load(), loadSupportTickets() (+35 more)
-
-### Community 5 - "customer/src/components/Icons.tsx"
 Cohesion: 0.05
-Nodes (36): Activity(), Bandage(), Bell(), Check(), CheckCircle2(), ChevronDown(), ChevronRight(), ClipboardList() (+28 more)
+Nodes (49): dateTime(), DeliveryNotification, DeliveryPortal(), completeHandoverPickup(), completeRegistration(), confirmAssignmentStage(), decideAssignment(), load() (+41 more)
 
-### Community 6 - "customer/src/App.tsx"
-Cohesion: 0.06
-Nodes (32): Address, apiBase, CATEGORIES, CustomerNotification, DEFAULT_ADDRESSES, DeliveryAssignment, DeliveryLocation, DeliveryPartner (+24 more)
+### Community 5 - "customer/src/App.tsx"
+Cohesion: 0.04
+Nodes (72): Address, apiBase, AVATAR_PRESETS, CATEGORIES, CustomerNotification, DEFAULT_ADDRESSES, DeliveryAssignment, DeliveryLocation (+64 more)
+
+### Community 6 - "customer-web/src/components/Icons.tsx"
+Cohesion: 0.10
+Nodes (21): AlertTriangle(), Camera(), Eye(), EyeOff(), FileText(), FileUp(), GoogleIcon(), IconProps (+13 more)
 
 ### Community 7 - "customer/package.json"
 Cohesion: 0.06
@@ -174,7 +186,7 @@ Nodes (37): "Address", Address_customerId_idx, "AuditLog", AuditLog_resourceType
 
 ### Community 9 - "api/package.json"
 Cohesion: 0.08
-Nodes (24): dotenv, @nestjs/common, @nestjs/core, @nestjs/platform-express, typescript, name, private, version (+16 more)
+Nodes (25): dotenv, @nestjs/common, @nestjs/core, @nestjs/platform-express, typescript, name, private, version (+17 more)
 
 ### Community 10 - "admin-web/package.json"
 Cohesion: 0.08
@@ -182,7 +194,7 @@ Nodes (23): dependencies, react, react-dom, devDependencies, @types/react, @type
 
 ### Community 11 - "DashboardApp"
 Cohesion: 0.12
-Nodes (19): clearStoredAuth(), DashboardApp(), downloadPrescription(), login(), markAllNotificationsRead(), mutate(), navigateToPage(), openNotification() (+11 more)
+Nodes (22): clearStoredAuth(), DashboardApp(), downloadPrescription(), login(), markAllPharmacyNotificationsRead(), markPharmacyNotificationRead(), navigateToPage(), openNotification() (+14 more)
 
 ### Community 12 - "customer-web/package.json"
 Cohesion: 0.08
@@ -193,44 +205,44 @@ Cohesion: 0.08
 Nodes (23): dependencies, react, react-dom, devDependencies, @types/react, @types/react-dom, typescript, vite (+15 more)
 
 ### Community 14 - "App"
-Cohesion: 0.11
-Nodes (14): api(), App(), decideEstimate(), handleCancelRequest(), handleConfirmCheckout(), handleLoginSuccess(), loadData(), removePrescription() (+6 more)
+Cohesion: 0.09
+Nodes (22): api(), App(), applyUserAvatar(), decideEstimate(), handleCancelRequest(), handleConfirmCheckout(), handleDeleteAddress(), handleLoginSuccess() (+14 more)
 
 ### Community 15 - "delivery/src/App.tsx"
 Cohesion: 0.07
-Nodes (21): App(), C, DeliveryNotification, DisputeRecord, EarningsRecord, EarningsStatus, Filter, IdentityDocumentType (+13 more)
+Nodes (27): App(), C, dateTime(), DeliveryNotification, DisputeRecord, EarningsRecord, EarningsStatus, Filter (+19 more)
 
 ### Community 16 - "pharmacy-web/package.json"
 Cohesion: 0.08
 Nodes (23): dependencies, react, react-dom, devDependencies, @types/react, @types/react-dom, typescript, vite (+15 more)
 
 ### Community 17 - "admin-web/src/pages/DashboardApp.tsx"
-Cohesion: 0.13
-Nodes (19): adminInternalPages, AdminNotification, AdminOverview(), adminPages, Choice, openOrder(), Order, OrderFilters (+11 more)
+Cohesion: 0.11
+Nodes (24): adminBreadcrumbParents, adminInternalPages, AdminNotification, AdminOverview(), adminPages, Choice, mutate(), openOrder() (+16 more)
 
 ### Community 18 - "scripts"
 Cohesion: 0.09
 Nodes (23): scripts, android:customer, android:delivery, build, db:generate, db:migrate, db:seed, db:setup (+15 more)
 
 ### Community 19 - "NetworkDirectory"
-Cohesion: 0.19
-Nodes (17): AuditLog(), load(), DeliverySupport(), update(), MedicineCatalog(), save(), toggleActive(), NetworkDirectory() (+9 more)
+Cohesion: 0.28
+Nodes (13): NetworkDirectory(), checkDeliveryPhone(), contactEmailValue(), continueForm(), emailIsVerified(), load(), openEditor(), reportDirectoryError() (+5 more)
 
 ### Community 20 - "20261023180000_delivery_safeguards_and_payouts/migration.sql"
-Cohesion: 0.26
-Nodes (13): "DeliveryEarningsDispute", DeliveryEarningsDispute_earningId_idx, DeliveryEarningsDispute_partnerId_status_createdAt_idx, DeliveryEarningsDispute_payoutId_idx, "DeliveryPayout", DeliveryPayout_partnerId_createdAt_idx, DeliveryPayout_partnerId_status_idx, DeliveryPayout_payoutReference_key (+5 more)
+Cohesion: 0.18
+Nodes (18): "DeliveryEarning", DeliveryEarning_orderId_key, DeliveryEarning_partnerId_createdAt_idx, DeliveryEarning_partnerId_status_idx, DeliveryEarning_payoutId_idx, "DeliveryEarningsDispute", DeliveryEarningsDispute_earningId_idx, DeliveryEarningsDispute_partnerId_status_createdAt_idx (+10 more)
 
 ### Community 21 - "compilerOptions"
 Cohesion: 0.11
 Nodes (18): compilerOptions, allowSyntheticDefaultImports, declaration, emitDecoratorMetadata, esModuleInterop, experimentalDecorators, incremental, module (+10 more)
 
 ### Community 22 - "dependencies"
-Cohesion: 0.11
-Nodes (18): dependencies, bcrypt, bullmq, class-transformer, class-validator, dotenv, helmet, @nestjs/common (+10 more)
+Cohesion: 0.04
+Nodes (47): dependencies, bcrypt, bullmq, class-transformer, class-validator, dotenv, es-toolkit, helmet (+39 more)
 
 ### Community 23 - "CustomerPortal"
-Cohesion: 0.16
-Nodes (10): CustomerPortal(), decideEstimate(), handleAuth(), handleCancelRequest(), handleConfirmCheckout(), loadData(), removePrescription(), submitMedicineRequest() (+2 more)
+Cohesion: 0.11
+Nodes (14): CustomerPortal(), decideEstimate(), handleCancelRequest(), handleConfirmCheckout(), handleDeleteAddress(), handleSaveProfile(), handleSetDefaultAddress(), loadData() (+6 more)
 
 ### Community 24 - "compilerOptions"
 Cohesion: 0.12
@@ -249,24 +261,24 @@ Cohesion: 0.12
 Nodes (16): compilerOptions, allowImportingTsExtensions, isolatedModules, jsx, lib, module, moduleResolution, noEmit (+8 more)
 
 ### Community 28 - "admin-web/src/pages/AdminOperations.tsx"
-Cohesion: 0.12
-Nodes (11): AddMedicinePage(), AdminOperations(), AuditEvent, Customer, CustomerDirectory(), DeliverySupportTicket, DirectoryRecord, Medicine (+3 more)
+Cohesion: 0.08
+Nodes (17): AddMedicinePage(), AdminNotification, AdminOperations(), AuditEvent, Customer, CustomerDirectory(), CustomerSupportQuery, DeliveryEarningsDispute (+9 more)
 
 ### Community 29 - "PrismaService"
 Cohesion: 0.14
-Nodes (5): JwtGuard, RolesGuard, Injectable, PrismaService, Injectable
+Nodes (6): JwtGuard, RolesGuard, Injectable, PrismaService, Injectable, @nestjs/jwt
 
 ### Community 30 - "delivery/package.json"
 Cohesion: 0.10
 Nodes (19): dotenv, expo, expo-build-properties, expo-constants, expo-secure-store, react, react-native, @types/react (+11 more)
 
-### Community 31 - "devDependencies"
-Cohesion: 0.14
-Nodes (14): devDependencies, jest, @nestjs/cli, @nestjs/schematics, @nestjs/testing, prisma, ts-jest, ts-node (+6 more)
+### Community 31 - "Pharmacies.tsx"
+Cohesion: 0.16
+Nodes (17): ArrowRight(), Building2(), Clock(), MapPin(), Pill(), ShieldCheck(), Truck(), DeliveryBanner() (+9 more)
 
-### Community 32 - "scripts"
-Cohesion: 0.14
-Nodes (14): scripts, build, dev, predev, preprisma:migrate, preprisma:migrate:deploy, preprisma:seed, prisma:generate (+6 more)
+### Community 32 - "Address"
+Cohesion: 0.21
+Nodes (20): Check(), ShoppingBag(), PharmacyCardProps, RequestReviewProps, Cart(), CartProps, CheckoutProps, DashboardProps (+12 more)
 
 ### Community 33 - "PushNotificationService"
 Cohesion: 0.20
@@ -282,7 +294,7 @@ Nodes (5): OtpDeliveryResult, OutboundOtpService, SmsOtpProvider, Injectable, Wh
 
 ### Community 36 - "DeliveryApp"
 Cohesion: 0.14
-Nodes (13): api(), dateTime(), DeliveryApp(), removeProfilePhoto(), returnDamagedPackage(), saveProfilePhoto(), sendRegistrationCode(), signOut() (+5 more)
+Nodes (13): api(), DeliveryApp(), chooseRegistrationDocument(), completeRegistration(), markDeliveryNotificationRead(), removeProfilePhoto(), returnDamagedPackage(), saveProfilePhoto() (+5 more)
 
 ### Community 37 - ""RegistrationApplication""
 Cohesion: 0.83
@@ -297,8 +309,8 @@ Cohesion: 0.17
 Nodes (12): dependencies, expo, expo-build-properties, expo-constants, expo-image-picker, expo-location, expo-secure-store, expo-task-manager (+4 more)
 
 ### Community 40 - "shared-types/src/index.ts"
-Cohesion: 0.18
-Nodes (10): DISPUTE_REASONS, DISPUTE_STATUSES, DisputeReason, DisputeStatus, ORDER_STATUSES, OrderStatus, PAYOUT_STATUSES, PayoutStatus (+2 more)
+Cohesion: 0.11
+Nodes (16): AdminPricingPayload, DISPUTE_REASONS, DISPUTE_STATUSES, DisputeReason, DisputeStatus, ORDER_STATUSES, OrderStatus, PaymentVerificationPayload (+8 more)
 
 ### Community 42 - "expo"
 Cohesion: 0.20
@@ -309,12 +321,16 @@ Cohesion: 0.33
 Nodes (9): __dirname, __filename, getDatabaseConfig(), isPortOpen(), main(), probePort(), rootDir, startLocalPostgres() (+1 more)
 
 ### Community 44 - "DashboardApp"
-Cohesion: 0.21
-Nodes (10): DashboardApp(), markAllNotificationsRead(), navigateToPage(), openNotification(), registerPharmacy(), signOut(), pageFromLocation(), pageSlug() (+2 more)
+Cohesion: 0.20
+Nodes (11): DashboardApp(), markAllNotificationsRead(), navigateToPage(), openNotification(), registerPharmacy(), sendResetLink(), signOut(), pageFromLocation() (+3 more)
 
-### Community 45 - ""DeliveryEarning""
-Cohesion: 0.53
-Nodes (5): "DeliveryEarning", DeliveryEarning_orderId_key, DeliveryEarning_partnerId_createdAt_idx, DeliveryEarning_partnerId_status_idx, DeliveryEarning_payoutId_idx
+### Community 45 - "patch_customer_web.js"
+Cohesion: 0.09
+Nodes (22): fs, isCrlf, isReqCrlf, newBtnLines, newBtnStr, newConfirmLines, newConfirmStr, newDecideLines (+14 more)
+
+### Community 46 - "DeliveryDispatchService"
+Cohesion: 0.27
+Nodes (3): DeliveryDispatchService, OFFERABLE_ORDER_STATUSES, Injectable
 
 ### Community 47 - "MediGo Platform"
 Cohesion: 0.14
@@ -341,8 +357,8 @@ Cohesion: 0.32
 Nodes (6): "DeliveryPartner", DeliveryPartner_phone_key, "DeliveryPartnerNotification", DeliveryPartnerNotification_partnerId_readAt_createdAt_idx, "DeliveryPartnerSupportTicket", DeliveryPartnerSupportTicket_partnerId_status_createdAt_idx
 
 ### Community 53 - "app.module.ts"
-Cohesion: 0.13
-Nodes (11): AppModule, OnboardingDataService, PrescriptionStorageService, Injectable, Module, Optional, helmet, @nestjs/config (+3 more)
+Cohesion: 0.22
+Nodes (6): OnboardingDataService, PrescriptionStorageService, Injectable, Optional, @nestjs/config, @nestjs/throttler
 
 ### Community 55 - "allowScripts"
 Cohesion: 0.29
@@ -373,8 +389,8 @@ Cohesion: 0.33
 Nodes (5): main, name, private, type, version
 
 ### Community 62 - "pharmacy-web/src/pages/AdminOperations.tsx"
-Cohesion: 0.17
-Nodes (9): AdminOperations(), AuditEvent, Customer, CustomerDirectory(), DirectoryRecord, Medicine, Metrics, Request (+1 more)
+Cohesion: 0.20
+Nodes (9): AdminOperations(), AuditEvent, Customer, DirectoryRecord, Medicine, Metrics, Request, orderStatuses (+1 more)
 
 ### Community 63 - "metro.config.js"
 Cohesion: 0.40
@@ -388,17 +404,17 @@ Nodes (3): fs, path, { withDangerousMod }
 Cohesion: 0.40
 Nodes (5): dependencies, js-yaml, @nestjs/common, @nestjs/core, @nestjs/platform-express
 
-### Community 67 - "getPharmacyReadNotificationIds"
-Cohesion: 0.83
-Nodes (4): markAllPharmacyNotificationsRead(), markPharmacyNotificationRead(), getPharmacyReadNotificationIds(), pharmacyReadNotificationsKey()
+### Community 67 - "load"
+Cohesion: 0.14
+Nodes (13): AuditLog(), load(), DeliveryDisputes(), update(), MedicineCatalog(), save(), toggleActive(), toggleActive() (+5 more)
 
 ### Community 68 - ""Conversation""
 Cohesion: 0.50
 Nodes (4): "Conversation", Conversation_waId_key, "WhatsAppMessage", WhatsAppMessage_providerId_key
 
 ### Community 69 - "load"
-Cohesion: 0.31
-Nodes (8): AuditLog(), load(), MedicineCatalog(), save(), toggleActive(), NetworkDirectory(), save(), toggleActive()
+Cohesion: 0.22
+Nodes (9): AuditLog(), load(), CustomerDirectory(), MedicineCatalog(), save(), toggleActive(), NetworkDirectory(), save() (+1 more)
 
 ### Community 70 - "20261022210000_phone_verification_tokens/migration.sql"
 Cohesion: 0.83
@@ -409,8 +425,8 @@ Cohesion: 0.83
 Nodes (3): "DeliveryVerification", DeliveryVerification_expiresAt_idx, DeliveryVerification_orderId_key
 
 ### Community 72 - "partner-messaging.service.ts"
-Cohesion: 0.20
-Nodes (7): db, MessageResult, VerificationPurpose, bcrypt, @nestjs/jwt, nodemailer, @prisma/client
+Cohesion: 0.24
+Nodes (5): db, MessageResult, VerificationPurpose, nodemailer, @prisma/client
 
 ### Community 73 - "tsconfig.build.json"
 Cohesion: 0.50
@@ -429,32 +445,64 @@ Cohesion: 0.50
 Nodes (4): scripts, android, start, typecheck
 
 ### Community 77 - "formatOrderStatus"
-Cohesion: 0.22
-Nodes (9): Reports(), AdminOverview(), mutate(), openOrder(), OrderDetails(), OrdersPanel(), PharmacyEstimateForm(), PharmacyWorkspacePage() (+1 more)
+Cohesion: 0.24
+Nodes (9): Reports(), AdminOverview(), mutate(), openOrder(), OrderDetails(), OrdersPanel(), handleSubmit(), PharmacyWorkspacePage() (+1 more)
+
+### Community 101 - "types/index.ts"
+Cohesion: 0.13
+Nodes (16): CreditCard(), Package(), Checkout(), Requests(), DeliveryAssignment, DeliveryLocation, DeliveryPartner, Estimate (+8 more)
+
+### Community 102 - "Core Business Workflows"
+Cohesion: 0.12
+Nodes (15): Business Rules & Decision Logic, Business Workflow Sequence, Core Business Workflows, Cross-Service Data Flows, Domain Entities, Other Workflows, Primary Workflows, Service-to-Domain Mapping (+7 more)
 
 ### Community 106 - "getPharmacyReadNotificationIds"
 Cohesion: 0.83
 Nodes (4): markAllPharmacyNotificationsRead(), markPharmacyNotificationRead(), getPharmacyReadNotificationIds(), pharmacyReadNotificationsKey()
 
+### Community 107 - "Orders.tsx"
+Cohesion: 0.18
+Nodes (9): ChevronDown(), Heart(), House(), Navigation(), Receipt(), RotateCcw(), Sparkles(), Orders() (+1 more)
+
+### Community 108 - "PrescriptionManagement"
+Cohesion: 0.33
+Nodes (7): FinancialManagement(), loadData(), settlePharmacy(), pharmacyRetailSubtotal(), PrescriptionManagement(), approvePricing(), assignPharmacy()
+
+### Community 109 - "main.ts"
+Cohesion: 0.25
+Nodes (5): AppModule, Module, helmet, @nestjs/swagger, reflect-metadata
+
+### Community 110 - "Dashboard.tsx"
+Cohesion: 0.25
+Nodes (7): Activity(), Bandage(), Thermometer(), Wind(), MedigoAnimatedMascot(), MedigoAnimatedMascotProps, Dashboard()
+
+### Community 111 - "Profile.tsx"
+Cohesion: 0.22
+Nodes (7): Phone(), Plus(), Trash2(), Addresses(), AddressesProps, Profile(), ProfileProps
+
+### Community 113 - "20261031120001_updated_business_workflow/migration.sql"
+Cohesion: 0.50
+Nodes (4): Order_assignedDeliveryPartnerId_idx, Order_assignedPharmacyId_idx, "PharmacyNotification", PharmacyNotification_pharmacyId_readAt_createdAt_idx
+
 ## Knowledge Gaps
-- **530 isolated node(s):** `name`, `version`, `private`, `type`, `dev` (+525 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 657 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **15 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **596 isolated node(s):** `name`, `version`, `private`, `type`, `dev` (+591 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 758 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **18 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `AppController` connect `AppController` to `OutboundOtpService`, `app.controller.ts`, `app.module.ts`, `PushNotificationService`?**
-  _High betweenness centrality (0.024) - this node is a cross-community bridge._
-- **Why does `dependencies` connect `dependencies` to `api/package.json`?**
-  _High betweenness centrality (0.011) - this node is a cross-community bridge._
+  _High betweenness centrality (0.020) - this node is a cross-community bridge._
 - **Why does `Roles()` connect `AppController` to `app.controller.ts`, `PrismaService`?**
-  _High betweenness centrality (0.009) - this node is a cross-community bridge._
+  _High betweenness centrality (0.008) - this node is a cross-community bridge._
+- **Why does `scripts` connect `dependencies` to `api/package.json`?**
+  _High betweenness centrality (0.007) - this node is a cross-community bridge._
 - **What connects `name`, `version`, `private` to the rest of the system?**
-  _530 weakly-connected nodes found - possible documentation gaps or missing edges._
+  _596 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `AppController` be split into smaller, more focused modules?**
-  _Cohesion score 0.07167561121049493 - nodes in this community are weakly interconnected._
-- **Should `CustomerPortal.tsx` be split into smaller, more focused modules?**
-  _Cohesion score 0.05448774466584377 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.06046002190580504 - nodes in this community are weakly interconnected._
 - **Should `pharmacy-web/src/pages/DashboardApp.tsx` be split into smaller, more focused modules?**
-  _Cohesion score 0.11428571428571428 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.10952380952380952 - nodes in this community are weakly interconnected._
+- **Should `app.controller.ts` be split into smaller, more focused modules?**
+  _Cohesion score 0.11227364185110664 - nodes in this community are weakly interconnected._
