@@ -90,6 +90,8 @@ type Order = {
   deliveryCharge?: number | null;
   deliveryFee?: number | null;
   deliveryDistanceKm?: number | null;
+  paymentMethod?: string | null;
+  finalTotal?: string | number | null;
 };
 type Profile = {
   id: string;
@@ -142,7 +144,11 @@ const mascotLogo = new URL('../assets/medigo-mascot.png', import.meta.url).href;
 const tokenKey = 'medigo-delivery-web-token';
 const registrationSetupKey = 'medigo-delivery-registration-setup';
 const text = (value: unknown, fallback = '—') => typeof value === 'string' && value.trim() ? value : fallback;
-const statusLabel = (status: unknown) => text(status, 'Unknown').replaceAll('_', ' ').toLowerCase().replace(/^./, (letter) => letter.toUpperCase());
+const statusLabel = (status: unknown) => {
+  const s = text(status, 'Unknown').toUpperCase();
+  if (s === 'DELIVERED') return 'Delivery completed';
+  return text(status, 'Unknown').replaceAll('_', ' ').toLowerCase().replace(/^./, (letter) => letter.toUpperCase());
+};
 const dateTime = (value: unknown) => {
   const date = typeof value === 'string' || typeof value === 'number' ? new Date(value) : null;
   return date && !Number.isNaN(date.getTime()) ? date.toLocaleString() : 'Date unavailable';
@@ -284,6 +290,22 @@ export default function DeliveryPortal() {
   // Earnings dispute state
   const [disputeModalTarget, setDisputeModalTarget] = useState<{ earningId?: string; payoutId?: string; reference: string } | null>(null);
   const [disputeReason, setDisputeReason] = useState<'INCORRECT_AMOUNT' | 'MISSING_PAYOUT' | 'DELAYED_SETTLEMENT' | 'OTHER'>('INCORRECT_AMOUNT');
+
+  // Complete Delivery (OTP verification) Modal state
+  const [completeDeliveryOrder, setCompleteDeliveryOrder] = useState<Order | null>(null);
+  const [deliveryOtpInput, setDeliveryOtpInput] = useState('');
+  const [completionError, setCompletionError] = useState('');
+  const [resendOtpSuccess, setResendOtpSuccess] = useState('');
+  const [refreshingOtp, setRefreshingOtp] = useState(false);
+
+  // Delivery Issue Modal state
+  const [issueOrder, setIssueOrder] = useState<Order | null>(null);
+  const [issueReason, setIssueReason] = useState('CUSTOMER_UNAVAILABLE');
+  const [issueNote, setIssueNote] = useState('');
+  const [issueError, setIssueError] = useState('');
+
+  // Return Damaged Package Modal state
+  const [returnOrder, setReturnOrder] = useState<Order | null>(null);
   const [disputeDescription, setDisputeDescription] = useState('');
 
   useEffect(() => {
@@ -322,7 +344,6 @@ export default function DeliveryPortal() {
         ? 'Your delivery partner verification has been approved. Sign in again to access delivery features.'
         : 'Your delivery partner application was declined. Please contact MediGo support for assistance.';
       setNotice(message);
-      window.alert(message);
     }
     lastRegistrationStatus.current = { token, status };
   }, [profile?.registrationStatus, registrationSetup, token]);
@@ -823,40 +844,83 @@ export default function DeliveryPortal() {
       }
       return;
     }
-    let failureReason: string | undefined;
-    let verificationCode: string | undefined;
-    if (status === 'FAILED_DELIVERY') {
-      const input = window.prompt(`Select failure reason for ${order.publicId}:\n1. CUSTOMER_UNAVAILABLE\n2. INCORRECT_ADDRESS\n3. CUSTOMER_REFUSED\n4. OTP_FAILURE\n5. PACKAGE_DAMAGED\n6. PACKAGE_MISSING\n7. OTHER\n\nType the reason exactly as shown above:`);
-      if (!input) return;
-      failureReason = input.trim().toUpperCase();
-      if (!['CUSTOMER_UNAVAILABLE', 'INCORRECT_ADDRESS', 'CUSTOMER_REFUSED', 'OTP_FAILURE', 'PACKAGE_DAMAGED', 'PACKAGE_MISSING', 'OTHER'].includes(failureReason)) {
-        setError('Enter one of the valid failure reasons.');
-        return;
-      }
-    }
     if (status === 'DELIVERED') {
-      verificationCode = window.prompt(`Enter the six-digit customer delivery code for ${order.publicId}:`)?.trim();
-      if (!verificationCode) return;
-      if (!/^\d{6}$/.test(verificationCode)) {
-        setError('Enter the six-digit code shown in the customer app.');
-        return;
-      }
+      setCompleteDeliveryOrder(order);
+      setDeliveryOtpInput('');
+      setCompletionError('');
+      setResendOtpSuccess('');
+      return;
     }
-    const prompt = status === 'DELIVERED' ? `Confirm ${order.publicId} has been handed to the customer?` : `Report a delivery issue for ${order.publicId}?`;
-    if (!window.confirm(prompt)) return;
+    if (status === 'FAILED_DELIVERY') {
+      setIssueOrder(order);
+      setIssueReason('CUSTOMER_UNAVAILABLE');
+      setIssueNote('');
+      setIssueError('');
+      return;
+    }
+  }
+
+  async function resendCustomerDeliveryCode(orderId: string) {
+    setRefreshingOtp(true);
+    setCompletionError('');
+    setResendOtpSuccess('');
+    try {
+      await request<{ sent?: boolean; delivered?: boolean }>(`/delivery/orders/${orderId}/delivery-code`, token, {
+        method: 'POST',
+        body: '{}',
+      });
+      setResendOtpSuccess('A fresh delivery verification code was sent to the customer.');
+    } catch (cause) {
+      setCompletionError(cause instanceof Error ? cause.message : 'Could not resend verification code');
+    } finally {
+      setRefreshingOtp(false);
+    }
+  }
+
+  async function submitCompleteDelivery(event: FormEvent) {
+    event.preventDefault();
+    if (!completeDeliveryOrder || busy) return;
+    const order = completeDeliveryOrder;
+    const code = deliveryOtpInput.trim();
+    if (!/^\d{6}$/.test(code)) {
+      setCompletionError('Please enter a valid 6-digit numeric verification code.');
+      return;
+    }
     setBusy(true);
-    setError('');
-    setNotice('');
+    setCompletionError('');
     try {
       await request(`/orders/${order.id}/status`, token, {
         method: 'POST',
-        body: JSON.stringify({ status, failureReason, verificationCode, note: status === 'DELIVERED' ? 'Customer handoff code verified' : undefined }),
+        body: JSON.stringify({ status: 'DELIVERED', verificationCode: code, note: 'Customer handoff code verified' }),
       });
-      if (trackingOrderId) stopTracking();
-      setNotice(status === 'DELIVERED' ? 'Handoff code verified and delivery completed.' : 'Delivery issue reported and saved.');
+      if (trackingOrderId === order.id) stopTracking();
+      setCompleteDeliveryOrder(null);
+      setNotice(`Order ${order.publicId} delivered successfully!`);
       await load();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not update delivery status');
+      setCompletionError(cause instanceof Error ? cause.message : 'Could not complete delivery. Please check the code.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submitDeliveryIssue(event: FormEvent) {
+    event.preventDefault();
+    if (!issueOrder || busy) return;
+    const order = issueOrder;
+    setBusy(true);
+    setIssueError('');
+    try {
+      await request(`/orders/${order.id}/status`, token, {
+        method: 'POST',
+        body: JSON.stringify({ status: 'FAILED_DELIVERY', failureReason: issueReason, note: issueNote.trim() || undefined }),
+      });
+      if (trackingOrderId === order.id) stopTracking();
+      setIssueOrder(null);
+      setNotice(`Delivery issue recorded for ${order.publicId}.`);
+      await load();
+    } catch (cause) {
+      setIssueError(cause instanceof Error ? cause.message : 'Could not report delivery issue');
     } finally {
       setBusy(false);
     }
@@ -948,17 +1012,23 @@ export default function DeliveryPortal() {
     }
   }
 
-  async function returnDamagedPackage(order: Order) {
-    if (!window.confirm(`Confirm that ${order.publicId} has been physically handed back to the pharmacy? Pharmacy review is required before another dispatch.`)) return;
+  function returnDamagedPackage(order: Order) {
+    setReturnOrder(order);
+  }
+
+  async function confirmReturnDamagedPackage(order: Order) {
+    if (busy) return;
     setBusy(true);
     setError('');
     setNotice('');
     try {
       await request(`/delivery/orders/${order.id}/return`, token, { method: 'POST', body: '{}' });
+      setReturnOrder(null);
       setNotice('Package return recorded. Pharmacy review is required before any further dispatch.');
       await load();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not record the package return');
+      setReturnOrder(null);
     } finally {
       setBusy(false);
     }
@@ -2025,6 +2095,266 @@ export default function DeliveryPortal() {
               </section>
             </div>
           )}
+
+          {/* Complete Delivery (OTP verification) Modal */}
+          {completeDeliveryOrder && (
+            <div
+              className="delivery-modal-backdrop"
+              onMouseDown={(event) => {
+                if (event.target === event.currentTarget && !busy) setCompleteDeliveryOrder(null);
+              }}
+            >
+              <section className="delivery-detail-modal">
+                <button
+                  className="delivery-close"
+                  onClick={() => setCompleteDeliveryOrder(null)}
+                  disabled={busy}
+                  aria-label="Close"
+                >
+                  ×
+                </button>
+                <span className="delivery-eyebrow">CONFIRM CUSTOMER HANDOFF</span>
+                <h2>Complete delivery · {completeDeliveryOrder.publicId}</h2>
+                <p>Enter the six-digit delivery code from the customer's Medigo order tracking screen to verify handoff.</p>
+
+                <div style={{ background: '#f8fafc', padding: '12px 16px', borderRadius: 8, margin: '12px 0', fontSize: 13, border: '1px solid #e2e8f0' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
+                    <span style={{ color: '#64748b' }}>Customer</span>
+                    <strong style={{ color: '#0f172a' }}>{completeDeliveryOrder.customer?.name || 'Customer'}</strong>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
+                    <span style={{ color: '#64748b' }}>Drop-off Address</span>
+                    <span style={{ color: '#334155', textAlign: 'right', maxWidth: '60%' }}>
+                      {[completeDeliveryOrder.address?.line1, completeDeliveryOrder.address?.area, completeDeliveryOrder.address?.city].filter(Boolean).join(', ') || 'Customer address'}
+                    </span>
+                  </div>
+                  {completeDeliveryOrder.customer?.phone && (
+                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
+                      <span style={{ color: '#64748b' }}>Contact Phone</span>
+                      <strong style={{ color: '#0f172a' }}>{completeDeliveryOrder.customer.phone}</strong>
+                    </div>
+                  )}
+                  {completeDeliveryOrder.paymentMethod === 'COD' && (
+                    <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 6, paddingTop: 6, borderTop: '1px dashed #cbd5e1', color: '#b45309', fontWeight: 700 }}>
+                      <span>Collect Cash on Delivery (COD):</span>
+                      <span>₹{completeDeliveryOrder.finalTotal || '0'}</span>
+                    </div>
+                  )}
+                </div>
+
+                {completionError && (
+                  <p className="delivery-error delivery-message" role="alert" style={{ margin: '10px 0' }}>
+                    {completionError}
+                  </p>
+                )}
+                {resendOtpSuccess && (
+                  <p className="delivery-notice delivery-message" role="status" style={{ margin: '10px 0', background: '#ecfdf5', borderColor: '#a7f3d0', color: '#065f46' }}>
+                    ✓ {resendOtpSuccess}
+                  </p>
+                )}
+
+                <form onSubmit={(event) => void submitCompleteDelivery(event)} style={{ display: 'grid', gap: 14 }}>
+                  <label style={{ display: 'grid', gap: 6 }}>
+                    <span style={{ fontSize: 12, fontWeight: 700, color: '#334155' }}>
+                      6-Digit Customer Delivery Code (OTP)
+                    </span>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      maxLength={6}
+                      placeholder="••••••"
+                      value={deliveryOtpInput}
+                      onChange={(e) => {
+                        const val = e.target.value.replace(/\D/g, '').slice(0, 6);
+                        setDeliveryOtpInput(val);
+                        if (completionError) setCompletionError('');
+                      }}
+                      autoFocus
+                      required
+                      style={{
+                        padding: '12px 16px',
+                        borderRadius: 8,
+                        border: '2px solid #94a3b8',
+                        fontSize: 24,
+                        letterSpacing: 8,
+                        fontWeight: 800,
+                        textAlign: 'center',
+                        color: '#0f172a',
+                        outline: 'none',
+                        background: '#fff',
+                      }}
+                    />
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 2 }}>
+                      <small style={{ color: '#64748b', fontSize: 11 }}>
+                        Ask the customer for the 6-digit code shown in their app or SMS.
+                      </small>
+                      <button
+                        type="button"
+                        onClick={() => void resendCustomerDeliveryCode(completeDeliveryOrder.id)}
+                        disabled={refreshingOtp || busy}
+                        style={{
+                          background: 'none',
+                          border: 'none',
+                          color: '#059669',
+                          fontSize: 11,
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                          padding: 0,
+                          textDecoration: 'underline',
+                        }}
+                      >
+                        {refreshingOtp ? 'Sending code…' : '🔄 Resend OTP to customer'}
+                      </button>
+                    </div>
+                  </label>
+
+                  <div style={{ display: 'flex', gap: 10, marginTop: 4 }}>
+                    <button
+                      type="submit"
+                      className="delivery-primary"
+                      disabled={busy || deliveryOtpInput.length !== 6}
+                      style={{ flex: 1, minHeight: 44, fontWeight: 700 }}
+                    >
+                      {busy ? 'Verifying OTP…' : 'Confirm & complete delivery'}
+                    </button>
+                    <button
+                      type="button"
+                      className="delivery-secondary"
+                      disabled={busy}
+                      onClick={() => setCompleteDeliveryOrder(null)}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </form>
+              </section>
+            </div>
+          )}
+
+          {/* Report Delivery Issue Modal */}
+          {issueOrder && (
+            <div
+              className="delivery-modal-backdrop"
+              onMouseDown={(event) => {
+                if (event.target === event.currentTarget && !busy) setIssueOrder(null);
+              }}
+            >
+              <section className="delivery-detail-modal">
+                <button
+                  className="delivery-close"
+                  onClick={() => setIssueOrder(null)}
+                  disabled={busy}
+                  aria-label="Close"
+                >
+                  ×
+                </button>
+                <span className="delivery-eyebrow">DELIVERY EXCEPTION</span>
+                <h2>Report delivery issue · {issueOrder.publicId}</h2>
+                <p>Record an issue preventing this order from being delivered to the customer.</p>
+
+                {issueError && (
+                  <p className="delivery-error delivery-message" role="alert" style={{ margin: '10px 0' }}>
+                    {issueError}
+                  </p>
+                )}
+
+                <form onSubmit={(event) => void submitDeliveryIssue(event)} style={{ display: 'grid', gap: 14 }}>
+                  <label style={{ display: 'grid', gap: 6, fontSize: 12, fontWeight: 700, color: '#334155' }}>
+                    <span>Reason for Failure</span>
+                    <select
+                      value={issueReason}
+                      onChange={(e) => setIssueReason(e.target.value)}
+                      required
+                      style={{ padding: '10px 12px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13, background: '#fff' }}
+                    >
+                      <option value="CUSTOMER_UNAVAILABLE">Customer unavailable / unreachable</option>
+                      <option value="INCORRECT_ADDRESS">Incorrect / incomplete delivery address</option>
+                      <option value="CUSTOMER_REFUSED">Customer refused delivery</option>
+                      <option value="OTP_FAILURE">OTP failure / customer cannot provide code</option>
+                      <option value="PACKAGE_DAMAGED">Package damaged (return to pharmacy)</option>
+                      <option value="PACKAGE_MISSING">Package missing</option>
+                      <option value="OTHER">Other exception</option>
+                    </select>
+                  </label>
+
+                  <label style={{ display: 'grid', gap: 6, fontSize: 12, fontWeight: 700, color: '#334155' }}>
+                    <span>Additional Notes (Optional)</span>
+                    <textarea
+                      value={issueNote}
+                      onChange={(e) => setIssueNote(e.target.value)}
+                      placeholder="Add details about the delivery issue..."
+                      rows={3}
+                      style={{ padding: '10px 12px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13, resize: 'vertical' }}
+                    />
+                  </label>
+
+                  <div style={{ display: 'flex', gap: 10, marginTop: 4 }}>
+                    <button
+                      type="submit"
+                      className="delivery-primary"
+                      disabled={busy}
+                      style={{ flex: 1, minHeight: 44, background: '#dc2626', borderColor: '#dc2626', color: '#fff', fontWeight: 700 }}
+                    >
+                      {busy ? 'Reporting…' : 'Submit issue report'}
+                    </button>
+                    <button
+                      type="button"
+                      className="delivery-secondary"
+                      disabled={busy}
+                      onClick={() => setIssueOrder(null)}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </form>
+              </section>
+            </div>
+          )}
+
+          {/* Return Damaged Package Modal */}
+          {returnOrder && (
+            <div
+              className="delivery-modal-backdrop"
+              onMouseDown={(event) => {
+                if (event.target === event.currentTarget && !busy) setReturnOrder(null);
+              }}
+            >
+              <section className="delivery-detail-modal">
+                <button
+                  className="delivery-close"
+                  onClick={() => setReturnOrder(null)}
+                  disabled={busy}
+                  aria-label="Close"
+                >
+                  ×
+                </button>
+                <span className="delivery-eyebrow">RETURN TO PHARMACY</span>
+                <h2>Confirm return · {returnOrder.publicId}</h2>
+                <p>Confirm that this package has been physically handed back to the pharmacy staff. A pharmacy review will take place before any further dispatch.</p>
+
+                <div style={{ display: 'flex', gap: 10, marginTop: 14 }}>
+                  <button
+                    type="button"
+                    className="delivery-primary"
+                    disabled={busy}
+                    onClick={() => void confirmReturnDamagedPackage(returnOrder)}
+                    style={{ flex: 1, minHeight: 44, fontWeight: 700 }}
+                  >
+                    {busy ? 'Recording return…' : 'Confirm return to pharmacy'}
+                  </button>
+                  <button
+                    type="button"
+                    className="delivery-secondary"
+                    disabled={busy}
+                    onClick={() => setReturnOrder(null)}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </section>
+            </div>
+          )}
           </div>
           {registrationSetup && tab !== 'profile' && (
             <div className="delivery-feature-lock" role="status" aria-label="Feature locked until profile approval">
@@ -2124,6 +2454,8 @@ function OrderCard({
   onDecision,
   onStartOutForDelivery,
   history = false,
+  hasActiveDelivery = false,
+  activeOrderPublicId,
 }: {
   order: Order;
   busy: boolean;
@@ -2134,6 +2466,8 @@ function OrderCard({
   onDecision: (order: Order, decision: 'accept' | 'reject') => void;
   onStartOutForDelivery?: (order: Order) => void;
   history?: boolean;
+  hasActiveDelivery?: boolean;
+  activeOrderPublicId?: string;
 }) {
   const pickup = order.pharmacyAssignments?.[0]?.pharmacy;
   const pickupAddress = [pickup?.name, pickup?.addressLine1, pickup?.area, pickup?.city, pickup?.state, pickup?.postalCode].filter(Boolean).join(', ');
@@ -2199,19 +2533,31 @@ function OrderCard({
           </button>
         )}
         {!history && isOpenPoolRequest && (
-          <button className="delivery-primary" disabled={busy} onClick={() => onDecision(order, 'accept')} style={{ fontWeight: 700 }}>
-            ACCEPT DELIVERY
+          <button
+            className="delivery-primary"
+            disabled={busy || hasActiveDelivery}
+            onClick={() => onDecision(order, 'accept')}
+            title={hasActiveDelivery ? `Complete active delivery (${activeOrderPublicId}) first` : undefined}
+            style={{ fontWeight: 700, opacity: hasActiveDelivery ? 0.65 : 1, cursor: hasActiveDelivery ? 'not-allowed' : 'pointer' }}
+          >
+            {hasActiveDelivery ? 'Complete active delivery first' : 'ACCEPT DELIVERY'}
           </button>
         )}
         {!history && !isOpenPoolRequest && ['APPROVED', 'PREPARING', 'READY'].includes(order.status) && assignmentStatus === 'ASSIGNED' && (
           <>
-            <button className="delivery-primary" disabled={busy} onClick={() => onDecision(order, 'accept')} style={{ fontWeight: 700 }}>
-              ACCEPT DELIVERY
+            <button
+              className="delivery-primary"
+              disabled={busy || hasActiveDelivery}
+              onClick={() => onDecision(order, 'accept')}
+              title={hasActiveDelivery ? `Complete active delivery (${activeOrderPublicId}) first` : undefined}
+              style={{ fontWeight: 700, opacity: hasActiveDelivery ? 0.65 : 1, cursor: hasActiveDelivery ? 'not-allowed' : 'pointer' }}
+            >
+              {hasActiveDelivery ? 'Complete active delivery first' : 'ACCEPT DELIVERY'}
             </button>
             <button className="delivery-secondary" disabled={busy} onClick={() => onDecision(order, 'reject')}>Decline</button>
           </>
         )}
-        {!history && (['READY', 'DELIVERY_ACCEPTED', 'WAITING_FOR_DELIVERY_PARTNER'].includes(order.status) || assignmentStatus === 'ACCEPTED' || assignmentStatus === 'ARRIVED_AT_PHARMACY') && !['PICKED_UP', 'OUT_FOR_DELIVERY', 'IN_DELIVERY', 'DELIVERED'].includes(order.status) && (
+        {!history && (assignmentStatus === 'ACCEPTED' || assignmentStatus === 'ARRIVED_AT_PHARMACY') && !['PICKED_UP', 'OUT_FOR_DELIVERY', 'IN_DELIVERY', 'DELIVERED'].includes(order.status) && (
           <button className="delivery-primary" disabled={busy} onClick={() => onStatus(order, 'IN_DELIVERY')}>
             {assignmentStatus === 'ACCEPTED' ? 'Confirm arrival at pharmacy' : 'Inspect & confirm handover'}
           </button>

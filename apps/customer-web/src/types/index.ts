@@ -145,6 +145,7 @@ export const REQUIRED_STATUSES = [
   'Payment Successful',
   'Preparing Order',
   'Out for Delivery',
+  'Delivery Completed',
   'Delivered',
   'Cancelled',
 ] as const;
@@ -205,7 +206,7 @@ export function formatRequiredStatus(
     return 'Out for Delivery';
   }
   if (normStatus === 'DELIVERED') {
-    return 'Delivered';
+    return 'Delivery Completed';
   }
   if (normStatus === 'CANCELLED' || normStatus === 'CUSTOMER_REJECTED') {
     if (normNotes.includes('expired')) {
