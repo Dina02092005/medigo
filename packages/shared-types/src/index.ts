@@ -30,6 +30,7 @@ export const REQUIRED_WORKFLOW_STATUSES = [
   'Delivery Accepted',
   'Picked Up',
   'Out for Delivery',
+  'Delivery Completed',
   'Delivered',
   'Customer Rejected',
   'Admin Rejected',
@@ -109,7 +110,7 @@ export function formatWorkflowStatus(
     return 'Out for Delivery';
   }
   if (normStatus === 'DELIVERED') {
-    return 'Delivered';
+    return 'Delivery Completed';
   }
   if (normStatus === 'CUSTOMER_REJECTED') {
     return 'Customer Rejected';

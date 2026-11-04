@@ -75,6 +75,16 @@ export const Orders: React.FC<OrdersProps> = ({
     }
   }
 
+  useEffect(() => {
+    if (
+      effectiveTrackingOrder &&
+      ['IN_DELIVERY', 'OUT_FOR_DELIVERY', 'PICKED_UP', 'DELIVERY_ACCEPTED'].includes(effectiveTrackingOrder.status) &&
+      !deliveryCode
+    ) {
+      void requestDeliveryCode();
+    }
+  }, [effectiveTrackingOrder?.id, effectiveTrackingOrder?.status]);
+
   // Swiggy / Blinkit Live Tracking Interactive States
   const [selectedTip, setSelectedTip] = useState<number | null>(null);
   const [activeInstructions, setActiveInstructions] = useState<string[]>(['doorstep']);
@@ -223,7 +233,7 @@ export const Orders: React.FC<OrdersProps> = ({
                 {!partner.name && effectiveTrackingOrder.status !== 'DELIVERED' ? (
                   <span>Finding a Delivery Partner</span>
                 ) : effectiveTrackingOrder.status === 'DELIVERED' ? (
-                  <span>Delivered 🎉</span>
+                  <span>Delivery Completed 🎉</span>
                 ) : (
                   <>
                     <span>Arriving in {etaMinutes} mins</span>
@@ -237,7 +247,7 @@ export const Orders: React.FC<OrdersProps> = ({
                 {!partner.name && effectiveTrackingOrder.status !== 'DELIVERED'
                   ? 'Your order is ready and we are finding a delivery partner.'
                   : effectiveTrackingOrder.status === 'DELIVERED'
-                  ? 'Your medicine package was safely delivered to your doorstep.'
+                  ? 'Your medicine package was safely delivered to your doorstep. Delivery completed.'
                   : `${partner.name} has picked up your temperature-controlled medicine package and is speeding towards ${effectiveTrackingOrder.address?.area || 'your delivery address'}.`}
               </p>
             </div>
@@ -268,7 +278,7 @@ export const Orders: React.FC<OrdersProps> = ({
               { num: 1, label: 'Order Placed', done: currentPhase >= 1, active: currentPhase === 1 },
               { num: 2, label: 'Packed & Sealed', done: currentPhase >= 2, active: currentPhase === 2 },
               { num: 3, label: 'On The Way', done: currentPhase >= 3, active: currentPhase === 3 },
-              { num: 4, label: 'Delivered', done: currentPhase >= 4, active: currentPhase === 4 },
+              { num: 4, label: 'Delivery Completed', done: currentPhase >= 4, active: currentPhase === 4 },
             ].map((node) => (
               <div key={node.num} className={`swiggy-phase-node ${node.active ? 'active' : ''}`}>
                 <div className={`swiggy-phase-circle ${node.done ? 'done' : ''} ${node.active ? 'active' : ''}`}>
@@ -719,7 +729,7 @@ export const Orders: React.FC<OrdersProps> = ({
                 { key: 'ASSIGNED', label: '4. Delivery Partner Assigned', desc: 'A delivery partner accepted this order.' },
                 { key: 'PICKED_UP', label: '5. Package Picked Up', desc: 'Delivery partner has collected sealed medicines package.' },
                 { key: 'IN_DELIVERY', label: '6. Out for Delivery', desc: 'Partner is currently en route to your delivery address.' },
-                { key: 'DELIVERED', label: '7. Delivered', desc: 'Delivered safely to destination.' },
+                { key: 'DELIVERED', label: '7. Delivery Completed', desc: 'Delivered safely to destination. Delivery completed.' },
               ].map((step, idx) => {
                 const stepWeights: Record<string, number> = {
                   CONFIRMED: 1,
@@ -982,7 +992,7 @@ export const Orders: React.FC<OrdersProps> = ({
                   onClick={() => onTrackOrder(ord)}
                 >
                   <Truck size={14} />
-                  <span>{ord.status === 'DELIVERED' ? 'Delivery Details' : 'Track Order & Follow-ups'}</span>
+                  <span>{ord.status === 'DELIVERED' ? 'Delivery Completed (Details)' : 'Track Order & Follow-ups'}</span>
                 </button>
                 <button
                   type="button"

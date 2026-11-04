@@ -97,7 +97,7 @@ export const Requests: React.FC<RequestsProps> = ({
       if (requestFilter === 'ESTIMATED') return ['Estimate Ready', 'Awaiting Customer Confirmation', 'Estimate Sent'].includes(displayStatus);
       if (requestFilter === 'AWAITING_PAYMENT') return ['Payment Pending', 'Awaiting Payment', 'Estimate Accepted', 'Confirmed'].includes(displayStatus);
       if (requestFilter === 'PREPARING') return displayStatus === 'Preparing Order' || displayStatus === 'Payment Successful' || displayStatus === 'Out for Delivery';
-      if (requestFilter === 'DELIVERED') return displayStatus === 'Delivered';
+      if (requestFilter === 'DELIVERED') return displayStatus === 'Delivery Completed' || displayStatus === 'Delivered';
       if (requestFilter === 'CANCELLED') return displayStatus === 'Cancelled' || displayStatus === 'Estimate Rejected' || displayStatus === 'Rejected by Pharmacy';
       return true;
     });
@@ -1050,7 +1050,7 @@ export const Requests: React.FC<RequestsProps> = ({
           { key: 'ESTIMATED', label: `Quotation Ready (${pendingActionCount})` },
           { key: 'AWAITING_PAYMENT', label: 'Awaiting Payment' },
           { key: 'PREPARING', label: 'Preparing / Active' },
-          { key: 'DELIVERED', label: 'Delivered' },
+          { key: 'DELIVERED', label: 'Delivery Completed' },
           { key: 'CANCELLED', label: 'Cancelled / Rejected' },
         ].map((flt) => (
           <button

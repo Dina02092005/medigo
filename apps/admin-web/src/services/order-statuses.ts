@@ -47,7 +47,7 @@ export function formatOrderStatus(status: string) {
     DELIVERY_ACCEPTED: 'Delivery Accepted',
     PICKED_UP: 'Picked Up',
     OUT_FOR_DELIVERY: 'Out for Delivery',
-    DELIVERED: 'Delivered',
+    DELIVERED: 'Delivery Completed',
     CUSTOMER_REJECTED: 'Customer Rejected',
     ADMIN_REJECTED: 'Admin Rejected',
     PHARMACY_UNAVAILABLE: 'Pharmacy Unavailable',
