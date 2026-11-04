@@ -1377,10 +1377,13 @@ export default function DeliveryPortal() {
     );
   }
 
-  const pickupCount = assignedOrders.filter((order) => order.status === 'READY').length;
-  const inProgressCount = orders.filter((order) => order.status === 'IN_DELIVERY').length;
+  const pickupCount = assignedOrders.filter((order) => ['READY', 'READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER'].includes(order.status)).length;
+  const inProgressCount = assignedOrders.filter((order) => ['DELIVERY_ACCEPTED', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'IN_DELIVERY'].includes(order.status)).length;
   const completedToday = orders.filter((order) => order.status === 'DELIVERED' && new Date(order.updatedAt).toDateString() === new Date().toDateString()).length;
   const attentionCount = orders.filter((order) => order.status === 'FAILED_DELIVERY').length;
+  const currentHour = new Date().getHours();
+  const greeting = currentHour < 12 ? 'Good morning' : currentHour < 17 ? 'Good afternoon' : 'Good evening';
+  const todayLabel = new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric' }).format(new Date());
 
   return (
     <div className="delivery-shell">
@@ -1461,26 +1464,29 @@ export default function DeliveryPortal() {
           {!online && <p className="delivery-offline-note">You’re offline. Showing the latest assignments loaded in this session. Actions need a connection.</p>}
 
           {tab === 'home' && (
-            <>
-              <div className="delivery-page-heading">
-                <div>
-                  <span className="delivery-eyebrow">YOUR WORKSPACE</span>
-                  <h1>Hello, {profile?.name || 'Partner'}</h1>
-                  <p>Here’s what’s happening with your deliveries today.</p>
+            <div className="delivery-home">
+              <section className="delivery-home-hero">
+                <div className="delivery-home-welcome">
+                  <span className="delivery-eyebrow">YOUR DELIVERY DASHBOARD</span>
+                  <h1>{greeting}, {profile?.name || 'Partner'}</h1>
+                  <p>Your daily overview and next delivery are here.</p>
                 </div>
-                <button className="delivery-secondary" onClick={() => void load()} disabled={loading}>↻ &nbsp;Refresh</button>
-              </div>
-              <section className="delivery-availability">
+                <div className="delivery-home-hero-actions">
+                  <span className="delivery-home-date">{todayLabel}</span>
+                  <button className="delivery-secondary" onClick={() => void load()} disabled={loading}>{loading ? 'Refreshing…' : '↻  Refresh'}</button>
+                </div>
+              </section>
+              <section className={`delivery-availability delivery-home-availability${profile?.available ? ' is-available' : ''}`}>
                 <div>
                   <span className={`delivery-online-dot ${profile?.available ? 'is-online' : ''}`} />
                   <div>
                     <b>{profile?.available ? 'You’re online' : 'You’re offline'}</b>
-                    <small>{profile?.available ? 'You can receive new delivery assignments.' : 'You won’t receive new assignments while offline.'}</small>
+                    <small>{!profile?.active ? 'Your account is inactive. Contact support for help.' : profile?.available ? 'You’re visible and can receive new delivery offers.' : 'Go online when you’re ready to receive delivery offers.'}</small>
                   </div>
                 </div>
                 <button
                   className={profile?.available ? 'delivery-toggle is-on' : 'delivery-toggle'}
-                  aria-label="Toggle availability"
+                  aria-label={profile?.available ? 'Go offline' : 'Go online'}
                   aria-pressed={!!profile?.available}
                   disabled={busy || !profile?.active}
                   onClick={() => void setAvailability(!profile?.available)}
@@ -1488,7 +1494,7 @@ export default function DeliveryPortal() {
                   <i />
                 </button>
               </section>
-              <div className="delivery-stats">
+              <section className="delivery-home-stats" aria-label="Today’s delivery summary">
                 {[[pickupCount, 'Ready for pickup', 'Current assigned orders'], [inProgressCount, 'In progress', 'Currently on the way'], [completedToday, 'Completed today', 'Confirmed handoffs'], [attentionCount, 'Needs attention', 'Failed deliveries']].map(([value, label, hint]) => (
                   <article key={String(label)} className="delivery-stat">
                     <span>{label}</span>
@@ -1496,48 +1502,53 @@ export default function DeliveryPortal() {
                     <small>{hint}</small>
                   </article>
                 ))}
+              </section>
+              <div className="delivery-home-work">
+                <section className="delivery-panel">
+                  <div className="delivery-panel-heading">
+                    <div>
+                      <span className="delivery-eyebrow">NEW OFFERS</span>
+                      <h2>Available deliveries</h2>
+                    </div>
+                    <span className="delivery-status">{loading ? '…' : `${availableOrders.length} available`}</span>
+                  </div>
+                  {!profile?.available && <p className="delivery-profile-note">Go online to accept a delivery offer.</p>}
+                  {loading && !orders.length ? <div className="delivery-empty">Checking for new delivery offers…</div> : availableOrders.length ? <>
+                    <div className="delivery-order-list">
+                      {availableOrders.slice(0, 2).map((order) => (
+                        <OrderCard key={order.id} order={order} busy={busy || !profile?.available} tracking={false} onOpen={() => setSelectedOrderId(order.id)} onStatus={updateStatus} onTrack={startTracking} onDecision={decideAssignment} onStartOutForDelivery={startOutForDelivery} />
+                      ))}
+                    </div>
+                    <button className="delivery-text-button delivery-home-view-all" onClick={() => navigateTo('deliveries')}>View all available deliveries →</button>
+                  </> : <div className="delivery-empty"><b>No new offers right now</b><p>We’ll show new delivery offers here as soon as they’re available.</p></div>}
+                </section>
+                <section className="delivery-panel">
+                  <div className="delivery-panel-heading">
+                    <div>
+                      <span className="delivery-eyebrow">ACTIVE WORK</span>
+                      <h2>Continue a delivery</h2>
+                    </div>
+                    <button className="delivery-text-button" onClick={() => navigateTo('deliveries')}>All deliveries →</button>
+                  </div>
+                  {loading && !orders.length ? (
+                    <div className="delivery-empty">Loading your assignments…</div>
+                  ) : activeOrders.length ? (
+                    <div className="delivery-order-list">
+                      {activeOrders.slice(0, 2).map((order) => (
+                        <OrderCard key={order.id} order={order} busy={busy} tracking={trackingOrderId === order.id} onOpen={() => setSelectedOrderId(order.id)} onStatus={updateStatus} onTrack={startTracking} onDecision={decideAssignment} onStartOutForDelivery={startOutForDelivery} />
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="delivery-empty">
+                      <span>✓</span>
+                      <b>You’re all caught up</b>
+                      <p>Accepted deliveries will appear here so you can pick up where you left off.</p>
+                      <button className="delivery-secondary" onClick={() => navigateTo('deliveries')}>Browse deliveries</button>
+                    </div>
+                  )}
+                </section>
               </div>
-              <section className="delivery-panel">
-                <div className="delivery-panel-heading">
-                  <div>
-                    <span className="delivery-eyebrow">NEW OFFERS</span>
-                    <h2>Delivery offers to accept</h2>
-                  </div>
-                  <span className="delivery-status">{availableOrders.length} available</span>
-                </div>
-                {!profile?.available && <p className="delivery-profile-note">Go online to accept a delivery offer.</p>}
-                {availableOrders.length ? <div className="delivery-order-list">
-                  {availableOrders.slice(0, 3).map((order) => (
-                    <OrderCard key={order.id} order={order} busy={busy || !profile?.available} tracking={false} onOpen={() => setSelectedOrderId(order.id)} onStatus={updateStatus} onTrack={startTracking} onDecision={decideAssignment} onStartOutForDelivery={startOutForDelivery} />
-                  ))}
-                </div> : <div className="delivery-empty"><b>No new offers</b><p>New delivery offers will appear here and in your notifications.</p></div>}
-              </section>
-              <section className="delivery-panel">
-                <div className="delivery-panel-heading">
-                  <div>
-                    <span className="delivery-eyebrow">ACTIVE WORK</span>
-                    <h2>Continue a delivery</h2>
-                  </div>
-                  <button className="delivery-text-button" onClick={() => navigateTo('deliveries')}>All deliveries →</button>
-                </div>
-                {loading && !orders.length ? (
-                  <div className="delivery-empty">Loading your assignments…</div>
-                ) : activeOrders.length ? (
-                  <div className="delivery-order-list">
-                    {activeOrders.slice(0, 2).map((order) => (
-                      <OrderCard key={order.id} order={order} busy={busy} tracking={trackingOrderId === order.id} onOpen={() => setSelectedOrderId(order.id)} onStatus={updateStatus} onTrack={startTracking} onDecision={decideAssignment} onStartOutForDelivery={startOutForDelivery} />
-                    ))}
-                  </div>
-                ) : (
-                  <div className="delivery-empty">
-                    <span>✓</span>
-                    <b>No active deliveries</b>
-                    <p>New assignments will appear here when available.</p>
-                    <button className="delivery-secondary" onClick={() => void load()}>Refresh assignments</button>
-                  </div>
-                )}
-              </section>
-            </>
+            </div>
           )}
 
           {tab === 'deliveries' && (
