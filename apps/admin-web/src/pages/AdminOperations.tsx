@@ -136,6 +136,7 @@ export default function AdminOperations({
   }
   if (page === 'Financials') return <FinancialManagement request={request} openOrder={openOrder} />;
   if (page === 'Notification history') return <NotificationHistory request={request} openNotification={openNotification} />;
+  if (page === 'Masters') return <MastersHome navigate={navigate} />;
   if (page === 'Pharmacies' || page === 'Delivery partners') {
     return <PartnerOperationsHome page={page} navigate={navigate} />;
   }
@@ -152,6 +153,25 @@ export default function AdminOperations({
   if (page === 'Audit log') return <AuditLog request={request} />;
   if (page === 'Support queries') return <SupportQueries request={request} />;
   return null;
+}
+
+function MastersHome({ navigate }: { navigate: (page: string) => void }) {
+  const masters = [
+    { title: 'Customers', description: 'Browse and manage customer records.', action: 'Open customers', page: 'Customers' },
+    { title: 'Pharmacies', description: 'Manage pharmacy access and pharmacy records.', action: 'Open pharmacies', page: 'Pharmacies' },
+    { title: 'Delivery partners', description: 'Manage delivery partner access and records.', action: 'Open delivery partners', page: 'Delivery partners' },
+  ];
+  return <section className="workspace">
+    <header className="support-section-heading">
+      <p>Choose a directory to manage.</p>
+    </header>
+    <div className="admin-partner-operation-cards admin-master-cards">
+      {masters.map((master) => <button key={master.page} type="button" className="admin-partner-operation-card" onClick={() => navigate(master.page)}>
+        <span className="admin-partner-operation-copy"><strong>{master.title}</strong><small>{master.description}</small></span>
+        <span className="admin-partner-operation-action">{master.action} <span aria-hidden="true">→</span></span>
+      </button>)}
+    </div>
+  </section>;
 }
 
 function NotificationHistory({ request, openNotification }: { request: Request; openNotification: (notification: AdminNotification) => Promise<void> }) {
@@ -223,8 +243,6 @@ function PartnerOperationsHome({ page, navigate }: { page: 'Pharmacies' | 'Deliv
   const entity = pharmacy ? 'pharmacy' : 'delivery partner';
   return <section className="workspace">
     <header className="support-section-heading">
-      <span className="eyebrow">{pharmacy ? 'PHARMACY OPERATIONS' : 'DELIVERY OPERATIONS'}</span>
-      <h2>{pharmacy ? 'Pharmacies' : 'Delivery partners'}</h2>
       <p>Choose an operation to manage {pharmacy ? 'pharmacies' : 'delivery partners'}.</p>
     </header>
     <div className="admin-partner-operation-cards">
@@ -1644,7 +1662,7 @@ function PrescriptionManagement({
   return <section className="workspace admin-prescription-workspace">
     <header className="support-section-heading">
       <span className="eyebrow">CENTRAL PRESCRIPTION &amp; QUOTATION MANAGEMENT</span>
-      <h2>{view === 'quotations' ? 'Pharmacy Quotations' : 'Prescription Requests'}</h2>
+      <h2>{view === 'quotations' ? 'Quotations' : 'Requests'}</h2>
       <p>{view === 'quotations'
         ? 'Review pharmacy quotations, approve customer pricing, and track orders through fulfillment.'
         : 'Review new prescription requests, assign pharmacy partners, and view all requests.'}</p>
