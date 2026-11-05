@@ -17,6 +17,15 @@ function pharmacyRetailSubtotal(order: { retailPrice?: string | number | null },
   return Number(estimate?.retailTotal ?? order.retailPrice ?? estimate?.total ?? 0);
 }
 
+function formatINR(value: string | number) {
+  return new Intl.NumberFormat('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(Number(value) || 0);
+}
+
 type DirectoryRecord = {
   id: string;
   name: string;
@@ -123,6 +132,7 @@ export default function AdminOperations({
   onWorkflowCountsChange: () => Promise<void>;
 }) {
   if (page === 'Prescriptions' || page === 'Prescription Requests' || page === 'Pharmacy Quotations') {
+    const activeTab = new URLSearchParams(window.location.hash.split('?')[1] || '').get('tab');
     return (
       <PrescriptionManagement
         request={request}
@@ -130,7 +140,9 @@ export default function AdminOperations({
         navigate={navigate}
         onWorkflowCountsChange={onWorkflowCountsChange}
         view={page === 'Pharmacy Quotations' ? 'quotations' : 'requests'}
-        initialTab={page === 'Pharmacy Quotations' ? 'QUOTATION' : 'UNASSIGNED'}
+        initialTab={page === 'Pharmacy Quotations'
+          ? activeTab === 'DELIVERY' ? 'DELIVERY' : 'QUOTATION'
+          : 'UNASSIGNED'}
       />
     );
   }
@@ -618,6 +630,7 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
   const [identityDocumentType, setIdentityDocumentType] = useState('');
   const openedPartnerId = useRef('');
   const isNew = editor === 'new';
+  const isSimpleProfileEdit = !isNew;
   const steps = pharmacy
     ? [
         { title: 'Business', caption: 'Name and contacts' },
@@ -929,30 +942,30 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
       {error && <p className="error">{error}</p>}
       {editor && (
         <div className={isCreatePage ? 'partner-create-layout' : undefined}>
-        <form className="admin-editor onboarding-form" noValidate onSubmit={(event) => formStep < steps.length - 1 ? continueForm(event) : void save(event)}>
+        <form className={`admin-editor onboarding-form${isSimpleProfileEdit ? ' partner-edit-simple' : ''}`} noValidate onSubmit={(event) => isSimpleProfileEdit || formStep >= steps.length - 1 ? void save(event) : continueForm(event)}>
           <header className="onboarding-header">
             <div>
               <p className="eyebrow">{editor === 'new' ? 'NEW NETWORK PROFILE' : 'PROFILE DETAILS'}</p>
               <h3>{editor === 'new' ? 'Add' : 'Edit'} {pharmacy ? 'pharmacy' : 'delivery partner'}</h3>
-              <p className="muted">Complete each section to {editor === 'new' ? 'create the profile' : 'update the profile'}. You can revisit completed sections before saving.</p>
+              <p className="muted">{isSimpleProfileEdit ? `Update the ${pharmacy ? 'pharmacy' : 'delivery partner'} details below, then save your changes.` : `Complete each section to create the profile. You can revisit completed sections before saving.`}</p>
             </div>
             <button type="button" className="onboarding-close" aria-label="Close form" onClick={() => { setEditor(null); setError(''); if (isCreatePage) navigate(page); }}>×</button>
           </header>
-          <nav className="onboarding-steps" aria-label="Profile form progress">
+          {!isSimpleProfileEdit && <nav className="onboarding-steps" aria-label="Profile form progress">
             {steps.map((step, index) => (
               <button type="button" className={'onboarding-step' + (formStep === index ? ' active' : '') + (formStep > index ? ' complete' : '')} key={step.title} aria-current={formStep === index ? 'step' : undefined} disabled={index > formStep} onClick={() => setFormStep(index)}>
                 <span className="onboarding-step-number">{formStep > index ? '✓' : index + 1}</span>
                 <span><strong>{step.title}</strong><small>{step.caption}</small></span>
               </button>
             ))}
-          </nav>
-          <div className="onboarding-progress" role="progressbar" aria-valuemin={1} aria-valuemax={steps.length} aria-valuenow={formStep + 1}>
+          </nav>}
+          {!isSimpleProfileEdit && <div className="onboarding-progress" role="progressbar" aria-valuemin={1} aria-valuemax={steps.length} aria-valuenow={formStep + 1}>
             <span style={{ width: `${((formStep + 1) / steps.length) * 100}%` }} />
-          </div>
+          </div>}
           <div className="onboarding-form-body">
-            <p className="onboarding-note"><span className="onboarding-secure-icon" aria-hidden="true">✓</span> Sensitive identity numbers are encrypted before storage. New delivery partner applications require PDF, JPG, or PNG document scans up to 5 MB each. Payout details can be added later if needed.</p>
+            {!isSimpleProfileEdit && <p className="onboarding-note"><span className="onboarding-secure-icon" aria-hidden="true">✓</span> Sensitive identity numbers are encrypted before storage. New delivery partner applications require PDF, JPG, or PNG document scans up to 5 MB each. Payout details can be added later if needed.</p>}
             {pharmacy ? <>
-              <section className="onboarding-step-panel" data-onboarding-step="0" hidden={formStep !== 0}>
+              <section className="onboarding-step-panel" data-onboarding-step="0" hidden={!isSimpleProfileEdit && formStep !== 0}>
                 <div className="onboarding-section-heading"><span>01</span><div><h4>Business and contact</h4><p>Tell us how this pharmacy will appear in the MediGo network.</p></div></div>
                 <div className="onboarding-fields">
                   <label>Outlet name<input className={inputClass} name="name" required maxLength={160} defaultValue={editor === 'new' ? '' : editor.name} /></label>
@@ -969,7 +982,7 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
                   </div>}
                 </div>
               </section>
-              <section className="onboarding-step-panel" data-onboarding-step="1" hidden={formStep !== 1}>
+              <section className="onboarding-step-panel" data-onboarding-step="1" hidden={!isSimpleProfileEdit && formStep !== 1}>
                 <div className="onboarding-section-heading"><span>02</span><div><h4>Pharmacy location</h4><p>Provide the outlet address used for customer orders and delivery.</p></div></div>
                 <div className="onboarding-fields">
                   <label className="wide">Street address<input className={inputClass} name="addressLine1" required maxLength={200} autoComplete="street-address" defaultValue={editor === 'new' ? '' : editor.addressLine1 || ''} /></label>
@@ -979,7 +992,7 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
                   <label>PIN code<input className={inputClass} name="postalCode" required inputMode="numeric" pattern="[0-9]{6}" maxLength={6} autoComplete="postal-code" placeholder="6-digit PIN" defaultValue={editor === 'new' ? '' : editor.postalCode || ''} /></label>
                 </div>
               </section>
-              <section className="onboarding-step-panel" data-onboarding-step="2" hidden={formStep !== 2}>
+              <section className="onboarding-step-panel" data-onboarding-step="2" hidden={!isSimpleProfileEdit && formStep !== 2}>
                 <div className="onboarding-section-heading"><span>03</span><div><h4>License and tax information</h4><p>Enter the pharmacy license and registered pharmacist details for verification.</p></div></div>
                 <div className="onboarding-fields">
                   <label>Drug license type<select className={inputClass} name="licenseType" required defaultValue={editor === 'new' ? '' : editor.licenseType || ''}><option value="" disabled>Select license type</option><option value="RETAIL">Retail</option><option value="WHOLESALE">Wholesale</option><option value="RETAIL_AND_WHOLESALE">Retail and wholesale</option><option value="OTHER">Other</option></select></label>
@@ -990,7 +1003,7 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
                   <label>GSTIN <span className="onboarding-optional">Optional</span><input className={inputClass} name="gstin" pattern="[A-Za-z0-9]{15}" maxLength={15} placeholder="15-character GSTIN" defaultValue={editor === 'new' ? '' : editor.gstin || ''} /></label>
                 </div>
               </section>
-              <section className="onboarding-step-panel" data-onboarding-step="3" hidden={formStep !== 3}>
+              <section className="onboarding-step-panel" data-onboarding-step="3" hidden={!isSimpleProfileEdit && formStep !== 3}>
                 <div className="onboarding-section-heading"><span>04</span><div><h4>Operating hours</h4><p>Set the pharmacy’s usual opening and closing time.</p></div></div>
                 <div className="onboarding-fields onboarding-hours">
                   <label>Opening time<input className={inputClass} name="openingTime" type="time" required defaultValue={editor === 'new' ? '' : editor.openingTime || ''} /></label>
@@ -999,7 +1012,7 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
                 </div>
               </section>
             </> : <>
-              <section className="onboarding-step-panel" data-onboarding-step="0" hidden={formStep !== 0}>
+              <section className="onboarding-step-panel" data-onboarding-step="0" hidden={!isSimpleProfileEdit && formStep !== 0}>
                 <div className="onboarding-section-heading"><span>01</span><div><h4>Personal and contact details</h4><p>Enter the delivery partner’s legal name and primary contact information.</p></div></div>
                 <div className="onboarding-fields">
                   <label>Full name<input className={inputClass} name="name" required maxLength={120} autoComplete="name" defaultValue={editor === 'new' ? '' : editor.name} /></label>
@@ -1014,7 +1027,7 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
                   </div>}
                 </div>
               </section>
-              <section className="onboarding-step-panel" data-onboarding-step="1" hidden={formStep !== 1}>
+              <section className="onboarding-step-panel" data-onboarding-step="1" hidden={!isSimpleProfileEdit && formStep !== 1}>
                 <div className="onboarding-section-heading"><span>02</span><div><h4>Home address</h4><p>Collect the partner’s current address for account records.</p></div></div>
                 <div className="onboarding-fields">
                   <label className="wide">Street address<input className={inputClass} name="addressLine1" required maxLength={200} autoComplete="street-address" defaultValue={editor === 'new' ? '' : editor.addressLine1 || ''} /></label>
@@ -1024,7 +1037,7 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
                   <label>PIN code<input className={inputClass} name="postalCode" required inputMode="numeric" pattern="[0-9]{6}" maxLength={6} autoComplete="postal-code" placeholder="6-digit PIN" defaultValue={editor === 'new' ? '' : editor.postalCode || ''} /></label>
                 </div>
               </section>
-              <section className="onboarding-step-panel" data-onboarding-step="2" hidden={formStep !== 2}>
+              <section className="onboarding-step-panel" data-onboarding-step="2" hidden={!isSimpleProfileEdit && formStep !== 2}>
                 <div className="onboarding-section-heading"><span>03</span><div><h4>Identity and tax details</h4><p>Document numbers are protected and encrypted before they are stored.</p></div></div>
                 <div className="onboarding-fields">
                   <label>Identity document<select className={inputClass} name="identityDocumentType" required value={identityDocumentType} onChange={(event) => setIdentityDocumentType(event.target.value)}><option value="" disabled>Select document</option><option value="AADHAAR">Aadhaar</option><option value="VOTER_ID">Voter ID</option><option value="PASSPORT">Passport</option></select></label>
@@ -1040,7 +1053,7 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
                   </div>}
                 </div>
               </section>
-              <section className="onboarding-step-panel" data-onboarding-step="3" hidden={formStep !== 3}>
+              <section className="onboarding-step-panel" data-onboarding-step="3" hidden={!isSimpleProfileEdit && formStep !== 3}>
                 <div className="onboarding-section-heading"><span>04</span><div><h4>Vehicle and eligibility</h4><p>Confirm the delivery vehicle and required licence.</p></div></div>
                 <div className="onboarding-fields">
                   <label>Vehicle type<select className={inputClass} name="vehicleType" required defaultValue={editor === 'new' ? '' : editor.vehicleType || ''}><option value="" disabled>Select vehicle type</option>{editor !== 'new' && editor.vehicleType === 'CYCLE' && <option value="CYCLE">Legacy cycle (choose a replacement)</option>}<option value="TWO_WHEELER">Two-wheeler</option><option value="E_BIKE">E-bike</option></select></label>
@@ -1071,10 +1084,14 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
           <footer className="onboarding-footer">
             <button type="button" className="quiet" onClick={() => { setEditor(null); setError(''); if (isCreatePage) navigate(page); }}>Cancel</button>
             <div className="onboarding-footer-actions">
+              {isSimpleProfileEdit
+                ? <button type="submit" className="primary" disabled={saving}>{saving ? 'Saving…' : 'Save changes'}</button>
+                : <>
               {formStep > 0 && <button type="button" onClick={() => { setError(''); setFormStep((current) => Math.max(0, current - 1)); }}>Back</button>}
               {formStep < steps.length - 1
                 ? <button type="submit" className="primary">Continue <span aria-hidden="true">→</span></button>
                 : <button type="submit" className="primary" disabled={saving}>{saving ? 'Saving…' : isNew ? 'Create profile' : 'Save changes'}</button>}
+                  </>}
             </div>
           </footer>
         </form>
@@ -1376,12 +1393,47 @@ function CustomerDirectory({ request, openOrder }: { request: Request; openOrder
 
   return <section className="panel admin-panel">
     {selected ? <>
-      <button className="quiet" onClick={() => setSelected(null)}>← All customers</button>
-      <h2>{selected.name}</h2>
-      <p className="muted">{selected.phone} · {selected.users?.map((user) => user.email).join(', ') || 'No email account'} · {selected._count?.orders ?? selected.orders?.length ?? 0} orders</p>
-      <h3>Recent orders</h3>
-      {(selected.orders || []).map((order) => <div className="list-row" key={order.id}><span>{order.publicId} · {order.status.replaceAll('_', ' ')} · {new Date(order.createdAt).toLocaleDateString()}</span><button className="text-button" onClick={() => openOrder(order.id)}>View order</button></div>)}
-      {!selected.orders?.length && <p className="muted">No orders for this customer.</p>}
+      <div className="customer-detail-toolbar">
+        <button className="customer-back-button" onClick={() => setSelected(null)}>← <span>All customers</span></button>
+      </div>
+      <div className="customer-profile-card">
+        <div className="customer-profile-avatar" aria-hidden="true">
+          {(selected.name || 'Customer').trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('')}
+        </div>
+        <div className="customer-profile-main">
+          <span className="customer-profile-eyebrow">CUSTOMER PROFILE</span>
+          <h2>{selected.name || 'Customer'}</h2>
+          <div className="customer-contact-list">
+            <span><i aria-hidden="true">☎</i>{selected.phone || 'No phone number'}</span>
+            <span><i aria-hidden="true">✉</i>{selected.users?.map((user) => user.email).join(', ') || 'No email account'}</span>
+          </div>
+        </div>
+        <div className="customer-order-count">
+          <strong>{selected._count?.orders ?? selected.orders?.length ?? 0}</strong>
+          <span>Total orders</span>
+        </div>
+      </div>
+
+      <section className="customer-order-section">
+        <header className="customer-order-heading">
+          <div><h3>Recent orders</h3><p>Order history for this customer</p></div>
+          {!!selected.orders?.length && <span>{selected.orders.length} {selected.orders.length === 1 ? 'order' : 'orders'}</span>}
+        </header>
+        {(selected.orders || []).map((order) => <article className="customer-order-row" key={order.id}>
+          <div className="customer-order-icon" aria-hidden="true">↗</div>
+          <div className="customer-order-main">
+            <strong>{order.publicId}</strong>
+            <span>{new Date(order.createdAt).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}</span>
+          </div>
+          <span className="customer-order-status">{formatOrderStatus(order.status)}</span>
+          <button className="customer-order-open" onClick={() => openOrder(order.id)}>View order <span aria-hidden="true">→</span></button>
+        </article>)}
+        {!selected.orders?.length && <div className="customer-empty-orders">
+          <span className="customer-empty-icon" aria-hidden="true">▤</span>
+          <strong>No orders yet</strong>
+          <p>When this customer places an order, it will appear here.</p>
+        </div>}
+      </section>
     </> : <>
       <div className="admin-toolbar"><input className={inputClass} aria-label="Search customers" placeholder="Search name, phone, ID, or email" value={query} onChange={(event) => setQuery(event.target.value)} /></div>
       {error && <p className="error">{error}</p>}
@@ -1631,7 +1683,9 @@ function PrescriptionManagement({
     const pharmacySubtotal = pharmacyRetailSubtotal(order, estimate);
     const partnerSettlement = Number(order.partnerPrice ?? estimate?.partnerTotal ?? pharmacySubtotal);
     const inputs = pricingInputs[order.id] || {
-      margin: String(order.platformMargin ?? Math.max(0, pharmacySubtotal - partnerSettlement)),
+      margin: order.platformMargin != null
+        ? String(order.platformMargin)
+        : Math.max(0, pharmacySubtotal - partnerSettlement).toFixed(2),
       delivery: String(order.deliveryCharge ?? 40),
     };
     const margin = Number(inputs.margin) || 0;
@@ -1677,7 +1731,17 @@ function PrescriptionManagement({
         type="button"
         className={`category-tab-btn ${tab === t.id ? 'active' : ''}`}
         aria-pressed={tab === t.id}
-        onClick={() => setTab(t.id)}
+        onClick={() => {
+          setTab(t.id);
+          if (view === 'quotations') {
+            const params = new URLSearchParams(window.location.hash.split('?')[1] || '');
+            if (t.id === 'DELIVERY') params.set('tab', 'DELIVERY');
+            else params.delete('tab');
+            const query = params.toString();
+            const hash = `#pharmacy-quotations${query ? `?${query}` : ''}`;
+            window.history.replaceState(window.history.state, '', hash);
+          }
+        }}
       >
         <span>{t.label}</span><strong>{t.count}</strong>
       </button>)}
@@ -1699,10 +1763,12 @@ function PrescriptionManagement({
         const partnerDiscount = Math.max(0, pharmacySubtotal - partnerSettlement);
         const discountPercent = Number(req.partnerDiscountPercent ?? 0);
         const pricing = pricingInputs[req.id] || {
-          margin: String(req.platformMargin ?? partnerDiscount),
+          margin: Number(req.platformMargin ?? partnerDiscount).toFixed(2),
           delivery: String(req.deliveryCharge ?? 40),
         };
         const customerTotalVal = partnerSettlement + (Number(pricing.margin) || 0) + (Number(pricing.delivery) || 0);
+        const customerTotal = Number(req.finalTotal ?? (Number(req.customerMedicinePrice ?? (partnerSettlement + Number(req.platformMargin ?? 0))) + Number(req.deliveryCharge ?? 0)));
+        const deliveryPartnerName = req.deliveryAssignments?.[0]?.partner?.name;
 
         return <div key={req.id} className="admin-prescription-request" style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 20, boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
           <div className="admin-prescription-request-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12, marginBottom: 12 }}>
@@ -1722,6 +1788,14 @@ function PrescriptionManagement({
               View Full Details →
             </button>
           </div>
+
+          {tab === 'DELIVERY' && <div className="admin-fulfillment-summary">
+            <div className="admin-fulfillment-total">
+              <span>Customer total</span>
+              <strong>{formatINR(customerTotal)}</strong>
+            </div>
+            <div><span>Delivery partner</span><strong>{deliveryPartnerName || 'Not assigned'}</strong></div>
+          </div>}
 
           {!isQuotation && req.preferredPharmacy && <div className="admin-prescription-preference" style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 8, padding: '8px 12px', fontSize: 13, color: '#166534', marginBottom: 12 }}>
             ★ <strong>Preferred Medical Shop:</strong> {req.preferredPharmacy}
@@ -1840,10 +1914,15 @@ function PrescriptionManagement({
                   style={{ width: 110, display: 'block', marginTop: 4 }}
                   type="number"
                   min="0"
-                  step="1"
+                  step="0.01"
                   value={pricing.margin}
                   placeholder="0"
-                  onChange={(e) => setPricingInputs(prev => ({ ...prev, [req.id]: { ...pricing, margin: e.target.value } }))}
+                  onChange={(e) => {
+                    const margin = e.target.value;
+                    if (/^\d*(?:\.\d{0,2})?$/.test(margin)) {
+                      setPricingInputs(prev => ({ ...prev, [req.id]: { ...pricing, margin } }));
+                    }
+                  }}
                 />
               </label>
               <label style={{ fontSize: 12.5, fontWeight: 600 }}>

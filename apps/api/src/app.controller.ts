@@ -2149,7 +2149,7 @@ export class AppController {
     return sum+quantity*unitPrice;
    },0)||0;
    const subtotal = Number((itemRetailSubtotal||Number(latestEstimate?.retailTotal)||Number(o.retailPrice)||Number(latestEstimate?.total)||0).toFixed(2));
-   const platformMargin = new Prisma.Decimal(Number(dto.platformMargin) || 0);
+   const platformMargin = new Prisma.Decimal((Number(dto.platformMargin) || 0).toFixed(2));
    const deliveryCharge = new Prisma.Decimal(Number(dto.deliveryCharge) || 0);
    const pharmacySettlement = o.partnerPrice ?? o.estimates[0]?.partnerTotal ?? o.retailPrice ?? new Prisma.Decimal(subtotal);
    const customerMedicinePrice = new Prisma.Decimal((Number(pharmacySettlement) + Number(platformMargin)).toFixed(2));
