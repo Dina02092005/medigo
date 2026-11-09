@@ -1712,19 +1712,19 @@ describe('prescription upload and validation workflow', () => {
       ).rejects.toThrow();
 
       // Pharmacy retail ₹500 less ₹50 discount gives ₹450 settlement.
-      // A ₹50 editable platform margin restores customer medicines to ₹500;
-      // adding ₹40 delivery makes the final amount ₹540.
+      // The platform margin is rounded to ₹37.35 before calculating totals.
       const res = await controller.adminPricing(
         'order-rx-1',
-        { platformMargin: 50, deliveryCharge: 40 },
+        { platformMargin: 37.349999999999994, deliveryCharge: 40 },
         { user: { role: 'ADMIN', sub: 'u-admin' } }
       );
 
       expect(res.status).toBe('AWAITING_CUSTOMER_APPROVAL');
-      expect(Number(finalPayableSaved)).toBe(540);
-      expect(Number(pricingSaved.customerMedicinePrice)).toBe(500);
+      expect(Number(pricingSaved.platformMargin)).toBe(37.35);
+      expect(Number(finalPayableSaved)).toBe(527.35);
+      expect(Number(pricingSaved.customerMedicinePrice)).toBe(487.35);
       expect(Number(pricingSaved.pharmacySettlementAmount)).toBe(450);
-      expect(Number(pricingSaved.platformRevenue)).toBe(50);
+      expect(Number(pricingSaved.platformRevenue)).toBe(37.35);
       expect(tx.customerNotification.create).toHaveBeenCalled();
     });
 
