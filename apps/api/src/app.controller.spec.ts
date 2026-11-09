@@ -1,4 +1,12 @@
-import { AppController, transitions } from './app.controller';
+import {
+ AppController,
+ classifyOrderToBucket,
+ isOrderCancelled,
+ isOrderRejected,
+ pharmacyFilterWhere,
+ pharmacyOrderScope,
+ transitions,
+} from './app.controller';
 import { createHash } from 'crypto';
 import * as bcrypt from 'bcrypt';
 describe('order transition rules',()=>{
@@ -1802,6 +1810,234 @@ describe('prescription upload and validation workflow', () => {
           resourceId: 'order-rx-1',
         }),
       });
+    });
+  });
+});
+
+describe('pharmacy 10-status workflow, counts, isolation, and dashboard', () => {
+  it('classifies all 10 pharmacy workflow states accurately and keeps rejected separate from cancelled', () => {
+    expect(classifyOrderToBucket({ status: 'PHARMACY_ASSIGNED' })).toBe('NEW_REQUESTS');
+    expect(classifyOrderToBucket({ status: 'AWAITING_PHARMACY_QUOTATION' })).toBe('NEW_REQUESTS');
+    expect(classifyOrderToBucket({ status: 'REVIEWING' })).toBe('REVIEWING');
+    expect(classifyOrderToBucket({ status: 'NEEDS_DETAILS' })).toBe('VERIFICATION_REQUIRED');
+    expect(classifyOrderToBucket({ status: 'REVIEWING', prescriptionVerificationStatus: 'VERIFICATION_REQUIRED' })).toBe('VERIFICATION_REQUIRED');
+    expect(classifyOrderToBucket({ status: 'QUOTATION_RECEIVED' })).toBe('ESTIMATE_SENT');
+    expect(classifyOrderToBucket({ status: 'AWAITING_CUSTOMER_APPROVAL' })).toBe('AWAITING_CUSTOMER_APPROVAL');
+    expect(classifyOrderToBucket({ status: 'ESTIMATED' })).toBe('AWAITING_CUSTOMER_APPROVAL');
+    expect(classifyOrderToBucket({ status: 'CUSTOMER_APPROVED', paymentStatus: null })).toBe('AWAITING_CUSTOMER_APPROVAL');
+    expect(classifyOrderToBucket({ status: 'CUSTOMER_APPROVED', paymentStatus: 'PAID' })).toBe('PREPARING_MEDICINES');
+    expect(classifyOrderToBucket({ status: 'PAYMENT_SUCCESSFUL', paymentStatus: 'PAID' })).toBe('PREPARING_MEDICINES');
+    expect(classifyOrderToBucket({ status: 'PREPARING', paymentStatus: 'COD_PENDING' })).toBe('PREPARING_MEDICINES');
+    expect(classifyOrderToBucket({ status: 'READY_FOR_PICKUP' })).toBe('READY_FOR_PICKUP');
+    expect(classifyOrderToBucket({ status: 'WAITING_FOR_DELIVERY_PARTNER' })).toBe('READY_FOR_PICKUP');
+    expect(classifyOrderToBucket({ status: 'DELIVERY_ACCEPTED' })).toBe('READY_FOR_PICKUP');
+    expect(classifyOrderToBucket({ status: 'DELIVERED' })).toBe('COMPLETED');
+    expect(classifyOrderToBucket({ status: 'PHARMACY_UNAVAILABLE' })).toBe('REJECTED_CANCELLED');
+    expect(classifyOrderToBucket({ status: 'CANCELLED' })).toBe('REJECTED_CANCELLED');
+    expect(classifyOrderToBucket({ status: 'CUSTOMER_REJECTED' })).toBe('REJECTED_CANCELLED');
+    expect(classifyOrderToBucket({ status: 'REVIEWING', prescriptionVerificationStatus: 'REJECTED' })).toBe('REJECTED_CANCELLED');
+
+    expect(isOrderRejected({ status: 'PHARMACY_UNAVAILABLE' })).toBe(true);
+    expect(isOrderRejected({ status: 'ADMIN_REJECTED' })).toBe(true);
+    expect(isOrderRejected({ status: 'CUSTOMER_REJECTED' })).toBe(true);
+    expect(isOrderRejected({ status: 'CANCELLED' })).toBe(false);
+    expect(isOrderCancelled({ status: 'CANCELLED' })).toBe(true);
+    expect(isOrderCancelled({ status: 'PHARMACY_UNAVAILABLE' })).toBe(false);
+  });
+
+  it('enforces per-pharmacy scoping and builds combined filter clauses cleanly', () => {
+    expect(pharmacyOrderScope('pharm-a')).toEqual({
+      OR: [
+        { assignedPharmacyId: 'pharm-a' },
+        { pharmacyAssignments: { some: { pharmacyId: 'pharm-a', active: true } } },
+      ],
+    });
+    expect(pharmacyFilterWhere('ALL')).toEqual({});
+    expect(pharmacyFilterWhere('ESTIMATE_SENT')).toMatchObject({
+      AND: expect.arrayContaining([{ status: 'QUOTATION_RECEIVED' }]),
+    });
+    expect(pharmacyFilterWhere('REJECTED_CANCELLED')).toMatchObject({
+      OR: expect.arrayContaining([
+        { status: { in: ['PHARMACY_UNAVAILABLE', 'UNAVAILABLE', 'ADMIN_REJECTED', 'CUSTOMER_REJECTED', 'CANCELLED'] } },
+      ]),
+    });
+  });
+
+  it('denies cross-pharmacy access when another pharmacy requests getOrder or listOrders', async () => {
+    const orderOwnedByApollo = {
+      id: 'order-apollo-1',
+      publicId: 'MG-APOLLO',
+      status: 'PHARMACY_ASSIGNED',
+      customerId: 'cust-1',
+      assignedPharmacyId: 'seed-apollo',
+      pharmacyAssignments: [{ pharmacyId: 'seed-apollo', active: true }],
+      deliveryAssignments: [],
+    };
+    const db: any = {
+      order: {
+        findUnique: jest.fn().mockResolvedValue(orderOwnedByApollo),
+        findMany: jest.fn().mockResolvedValue([]),
+        count: jest.fn().mockResolvedValue(0),
+      },
+      $transaction: jest.fn((ops: any[]) => Promise.all(ops)),
+    };
+    const controller = new AppController(db, {} as any, {} as any, {} as any, {} as any, {} as any);
+
+    await expect(
+      controller.getOrder('order-apollo-1', { user: { role: 'PHARMACY', sub: 'u-wellness', pharmacyId: 'seed-wellness' } })
+    ).rejects.toThrow();
+
+    await expect(
+      controller.listOrders({ user: { role: 'PHARMACY', sub: 'u-wellness', pharmacyId: 'seed-wellness' } }, '1', '25', undefined, '', 'NEW_REQUESTS')
+    ).resolves.toMatchObject({ data: [], total: 0 });
+    expect(db.order.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({
+        AND: expect.arrayContaining([pharmacyOrderScope('seed-wellness')]),
+      }),
+    }));
+  });
+
+  it('prevents pharmacy preparation when customer approved estimate but payment is still unpaid', async () => {
+    const unpaidApprovedOrder = {
+      id: 'order-unpaid-1',
+      status: 'CUSTOMER_APPROVED',
+      paymentStatus: null,
+      assignedPharmacyId: 'seed-apollo',
+      pharmacyAssignments: [{ pharmacyId: 'seed-apollo', active: true }],
+    };
+    const tx: any = {
+      order: { findUnique: jest.fn().mockResolvedValue(unpaidApprovedOrder) },
+    };
+    const db: any = { $transaction: jest.fn((cb: any) => cb(tx)) };
+    const controller = new AppController(db, {} as any, {} as any, {} as any, {} as any, {} as any);
+
+    await expect(
+      controller.startPreparing('order-unpaid-1', { user: { role: 'PHARMACY', sub: 'u-pharm', pharmacyId: 'seed-apollo' } })
+    ).rejects.toThrow('Customer payment must be confirmed before preparation can begin');
+  });
+
+  it('allows pharmacy preparation after payment confirmation via PAYMENT_SUCCESSFUL or COD_PENDING', async () => {
+    const codApprovedOrder = {
+      id: 'order-cod-1',
+      status: 'CUSTOMER_APPROVED',
+      paymentStatus: 'COD_PENDING',
+      customerId: 'cust-1',
+      assignedPharmacyId: 'seed-apollo',
+      pharmacyAssignments: [{ pharmacyId: 'seed-apollo', active: true }],
+    };
+    const tx: any = {
+      order: {
+        findUnique: jest.fn().mockResolvedValue(codApprovedOrder),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        findUniqueOrThrow: jest.fn().mockResolvedValue({ ...codApprovedOrder, status: 'PREPARING' }),
+      },
+      orderStatusHistory: { create: jest.fn().mockResolvedValue({}) },
+      auditLog: { create: jest.fn().mockResolvedValue({}) },
+      customerNotification: { create: jest.fn().mockResolvedValue({}) },
+    };
+    const db: any = { $transaction: jest.fn((cb: any) => cb(tx)) };
+    const controller = new AppController(db, {} as any, {} as any, {} as any, {} as any, {} as any);
+
+    const updated = await controller.startPreparing('order-cod-1', {
+      user: { role: 'PHARMACY', sub: 'u-pharm', pharmacyId: 'seed-apollo' },
+    });
+    expect(updated.status).toBe('PREPARING');
+  });
+
+  it('returns live pharmacy workflow counts with separate internal rejected and cancelled breakdowns', async () => {
+    const countMock = jest.fn();
+    [12, 2, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 0, 0].forEach((n) => countMock.mockResolvedValueOnce(n));
+    const db: any = { order: { count: countMock } };
+    const controller = new AppController(db, {} as any, {} as any, {} as any, {} as any, {} as any);
+
+    const counts = await controller.getPharmacyWorkflowCounts({
+      user: { role: 'PHARMACY', sub: 'u-pharm', pharmacyId: 'seed-apollo' },
+    });
+
+    expect(counts).toEqual({
+      ALL: 12,
+      NEW_REQUESTS: 2,
+      REVIEWING: 1,
+      VERIFICATION_REQUIRED: 1,
+      ESTIMATE_SENT: 1,
+      AWAITING_CUSTOMER_APPROVAL: 2,
+      PREPARING_MEDICINES: 1,
+      READY_FOR_PICKUP: 1,
+      COMPLETED: 1,
+      REJECTED_CANCELLED: 2,
+      breakdown: {
+        rejected: 1,
+        cancelled: 1,
+        inTransit: 0,
+        failedDelivery: 0,
+      },
+    });
+    expect(countMock).toHaveBeenCalledTimes(14);
+  });
+
+  it('builds pharmacy dashboard KPIs, top medicines, daily activity, and turnaround analytics from DB orders', async () => {
+    const countMock = jest.fn();
+    [2, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0].forEach((n) => countMock.mockResolvedValueOnce(n));
+    const now = new Date();
+    const assignedAt = new Date(now.getTime() - 20 * 60_000);
+    const estAt = new Date(now.getTime() - 5 * 60_000);
+    const db: any = {
+      pharmacy: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'seed-apollo',
+          name: 'Apollo Pharmacy Adyar',
+          licenseRef: 'TN-CHN-2024-001',
+        }),
+      },
+      order: {
+        count: countMock,
+        findMany: jest.fn().mockResolvedValue([
+          {
+            id: 'ord-1',
+            status: 'DELIVERED',
+            prescriptionVerificationStatus: 'VERIFIED',
+            paymentStatus: 'PAID',
+            partnerPrice: 400,
+            retailPrice: 450,
+            pharmacySettlementAmount: 400,
+            createdAt: now,
+            items: [{ description: 'Dolo 650mg', quantity: 3 }],
+            estimates: [{ createdAt: estAt, partnerTotal: 400, retailTotal: 450 }],
+            statusHistory: [{ toStatus: 'PHARMACY_ASSIGNED', createdAt: assignedAt }],
+          },
+          {
+            id: 'ord-2',
+            status: 'PHARMACY_UNAVAILABLE',
+            prescriptionVerificationStatus: 'REJECTED',
+            paymentStatus: null,
+            partnerPrice: null,
+            retailPrice: null,
+            pharmacySettlementAmount: null,
+            createdAt: now,
+            items: [{ description: 'Prescription attached - awaiting pharmacist review', quantity: 1 }],
+            estimates: [],
+            statusHistory: [{ toStatus: 'PHARMACY_ASSIGNED', createdAt: assignedAt }],
+          },
+        ]),
+      },
+    };
+    const controller = new AppController(db, {} as any, {} as any, {} as any, {} as any, {} as any);
+
+    const dashboard = await controller.getPharmacyDashboard(
+      { user: { role: 'PHARMACY', sub: 'u-pharm', pharmacyId: 'seed-apollo' } },
+      '7d'
+    );
+
+    expect(dashboard.pharmacy?.name).toBe('Apollo Pharmacy Adyar');
+    expect(dashboard.fulfillmentRate).toBe(50);
+    expect(dashboard.topMedicines).toEqual([{ name: 'Dolo 650mg', units: 3 }]);
+    expect(dashboard.dailyActivity).toHaveLength(7);
+    expect(dashboard.analytics).toMatchObject({
+      avgPricingTurnaroundMins: 15,
+      customerApprovalRate: 100,
+      totalRevenue: 400,
+      quotedOrdersCount: 1,
+      decidedOrdersCount: 1,
     });
   });
 });

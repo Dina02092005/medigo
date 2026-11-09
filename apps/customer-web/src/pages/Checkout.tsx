@@ -49,7 +49,7 @@ export const Checkout: React.FC<CheckoutProps> = ({
   // Check whether an approved estimate is ready for payment
   const isRejected =
     activeEstimateOrder?.prescriptionVerificationStatus === 'REJECTED' ||
-    activeEstimateOrder?.status === 'UNAVAILABLE';
+    ['UNAVAILABLE', 'PHARMACY_UNAVAILABLE', 'ADMIN_REJECTED', 'CUSTOMER_REJECTED'].includes(activeEstimateOrder?.status || '');
 
   const hasApprovedEstimate =
     activeEstimateOrder != null &&
@@ -61,6 +61,7 @@ export const Checkout: React.FC<CheckoutProps> = ({
       activeEstimateOrder.status === 'AWAITING_CUSTOMER_APPROVAL' ||
       activeEstimateOrder.status === 'AWAITING_PAYMENT' ||
       activeEstimateOrder.status === 'PAYMENT_PENDING' ||
+      activeEstimateOrder.status === 'PAYMENT_FAILED' ||
       Boolean(activeEstimateOrder.estimates && activeEstimateOrder.estimates.length > 0)
     );
 
@@ -79,7 +80,7 @@ export const Checkout: React.FC<CheckoutProps> = ({
             <p className="page-subheading">Prescription rejected by licensed pharmacy staff.</p>
           </div>
         </div>
-        <div style={{ textAlign: 'center', padding: '60px 24px', background: '#FFFFFF', borderRadius: 16, border: '1px solid #fecaca', maxWidth: 680, margin: '20px auto' }}>
+        <div style={{ textAlign: 'center', padding: '60px 24px', background: 'var(--color-card)', borderRadius: 16, border: '1px solid #fecaca', maxWidth: 680, margin: '20px auto' }}>
           <div style={{ width: 64, height: 64, borderRadius: '50%', background: '#fee2e2', color: '#b91c1c', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 18px', fontSize: 28 }}>
             ✕
           </div>
@@ -118,7 +119,7 @@ export const Checkout: React.FC<CheckoutProps> = ({
             <p className="page-subheading">Prescription must be verified by pharmacy staff before payment.</p>
           </div>
         </div>
-        <div style={{ textAlign: 'center', padding: '60px 24px', background: '#FFFFFF', borderRadius: 16, border: '1px solid #fde68a', maxWidth: 680, margin: '20px auto' }}>
+        <div style={{ textAlign: 'center', padding: '60px 24px', background: 'var(--color-card)', borderRadius: 16, border: '1px solid #fde68a', maxWidth: 680, margin: '20px auto' }}>
           <div style={{ width: 64, height: 64, borderRadius: '50%', background: '#fef3c7', color: '#b45309', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 18px', fontSize: 28 }}>
             ⚠️
           </div>
@@ -155,7 +156,7 @@ export const Checkout: React.FC<CheckoutProps> = ({
           </div>
         </div>
 
-        <div style={{ textAlign: 'center', padding: '60px 24px', background: '#FFFFFF', borderRadius: 16, border: '1px solid #D9E2DC', maxWidth: 680, margin: '20px auto' }}>
+        <div style={{ textAlign: 'center', padding: '60px 24px', background: 'var(--color-card)', borderRadius: 16, border: '1px solid var(--color-border)', maxWidth: 680, margin: '20px auto' }}>
           <div style={{ width: 64, height: 64, borderRadius: '50%', background: '#FEF3C7', color: '#B45309', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 18px' }}>
             <ShieldCheck size={32} />
           </div>
@@ -264,7 +265,7 @@ export const Checkout: React.FC<CheckoutProps> = ({
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 380px', gap: 24, alignItems: 'start' }}>
           <div>
             {/* Delivery Destination */}
-            <div style={{ backgroundColor: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 14, padding: 20, marginBottom: 18 }}>
+            <div style={{ backgroundColor: 'var(--color-card)', border: '1px solid var(--color-border)', borderRadius: 14, padding: 20, marginBottom: 18 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                 <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--color-primary)', letterSpacing: 0.5 }}>
                   DELIVERY DESTINATION
@@ -292,7 +293,7 @@ export const Checkout: React.FC<CheckoutProps> = ({
             </div>
 
             {/* Fulfilling Pharmacy */}
-            <div style={{ backgroundColor: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 14, padding: 20, marginBottom: 18 }}>
+            <div style={{ backgroundColor: 'var(--color-card)', border: '1px solid var(--color-border)', borderRadius: 14, padding: 20, marginBottom: 18 }}>
               <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--color-primary)', letterSpacing: 0.5, display: 'block', marginBottom: 8 }}>
                 DISPENSING PHARMACY
               </span>
@@ -310,7 +311,7 @@ export const Checkout: React.FC<CheckoutProps> = ({
             </div>
 
             {/* Payment Method Selection */}
-            <div style={{ backgroundColor: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 14, padding: 20, marginBottom: 18 }}>
+            <div style={{ backgroundColor: 'var(--color-card)', border: '1px solid var(--color-border)', borderRadius: 14, padding: 20, marginBottom: 18 }}>
               <h3 style={{ margin: '0 0 14px', fontSize: 15, fontWeight: 700 }}>Select Payment Method</h3>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                 <label
@@ -368,7 +369,7 @@ export const Checkout: React.FC<CheckoutProps> = ({
             </div>
 
             {/* Delivery Note for Delivery Partner */}
-            <div style={{ backgroundColor: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 14, padding: 20 }}>
+            <div style={{ backgroundColor: 'var(--color-card)', border: '1px solid var(--color-border)', borderRadius: 14, padding: 20 }}>
               <label className="form-label" style={{ fontWeight: 600, fontSize: 13.5, marginBottom: 8, display: 'block' }}>
                 Delivery Note for Partner (Optional)
               </label>
@@ -383,7 +384,7 @@ export const Checkout: React.FC<CheckoutProps> = ({
           </div>
 
           {/* Right Column: Itemized Estimate Summary */}
-          <div style={{ backgroundColor: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 14, padding: 22 }}>
+          <div style={{ backgroundColor: 'var(--color-card)', border: '1px solid var(--color-border)', borderRadius: 14, padding: 22 }}>
             <h3 style={{ margin: '0 0 14px', fontSize: 16, fontWeight: 700 }}>Approved Estimate Breakdown</h3>
 
             {medicineItems.length > 0 ? (

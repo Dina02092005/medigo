@@ -16,9 +16,14 @@ export const Payments: React.FC<PaymentsProps> = ({
   onReorder,
   onNavigate,
 }) => {
-  const paidOrders = orders.filter(
-    (o) => o.estimates?.[0] && ['CONFIRMED', 'PREPARING', 'READY', 'IN_DELIVERY', 'DELIVERED'].includes(o.status)
-  );
+  const paidOrders = orders.filter((o) => {
+    if (!o.estimates?.[0]) return false;
+    const pay = (o.paymentStatus || '').toUpperCase();
+    return (
+      ['CONFIRMED', 'PAYMENT_SUCCESSFUL', 'PREPARING', 'READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'READY', 'DELIVERY_ACCEPTED', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'IN_DELIVERY', 'DELIVERED'].includes(o.status) ||
+      (['CUSTOMER_APPROVED', 'APPROVED'].includes(o.status) && ['PAID', 'COD_PENDING'].includes(pay))
+    );
+  });
 
   return (
     <div>
@@ -32,7 +37,7 @@ export const Payments: React.FC<PaymentsProps> = ({
       </div>
 
       {paidOrders.length === 0 ? (
-        <div style={{ textAlign: 'center', padding: '60px 20px', background: '#fff', borderRadius: 16, border: '1px solid #D9E2DC' }}>
+        <div style={{ textAlign: 'center', padding: '60px 20px', background: 'var(--color-card)', borderRadius: 16, border: '1px solid var(--color-border)' }}>
           <div style={{ width: 56, height: 56, borderRadius: '50%', background: '#EBF5EE', color: '#146C43', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}>
             <Receipt size={28} />
           </div>
@@ -47,7 +52,7 @@ export const Payments: React.FC<PaymentsProps> = ({
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           {paidOrders.map((paidOrd) => (
-            <div key={paidOrd.id} style={{ backgroundColor: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 14, padding: 20 }}>
+            <div key={paidOrd.id} style={{ backgroundColor: 'var(--color-card)', border: '1px solid var(--color-border)', borderRadius: 14, padding: 20 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12, marginBottom: 14 }}>
                 <div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -65,7 +70,7 @@ export const Payments: React.FC<PaymentsProps> = ({
                 <div style={{ textAlign: 'right' }}>
                   <span style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>Amount Paid</span>
                   <div style={{ fontSize: 20, fontWeight: 600, color: 'var(--color-primary)' }}>
-                    ₹{paidOrd.estimates[0]?.total}
+                    ₹{Number(paidOrd.finalTotal || paidOrd.customerPayable || paidOrd.estimates[0]?.customerTotal || paidOrd.estimates[0]?.total || 0).toFixed(2)}
                   </div>
                 </div>
               </div>

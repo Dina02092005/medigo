@@ -1538,10 +1538,10 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
   const latestAttempt = order.deliveryAttempts?.[0];
   const latestUpdate = order.statusHistory?.[0];
   const deliveredAt = order.statusHistory?.find((event) => event.toStatus === 'DELIVERED')?.createdAt;
-  const deliveryStatuses = ['READY', 'READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'DELIVERY_ACCEPTED', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'FAILED_DELIVERY', 'DELIVERED'];
+  const deliveryStatuses = ['READY', 'READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'DELIVERY_ACCEPTED', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'IN_DELIVERY', 'FAILED_DELIVERY', 'DELIVERED'];
   const showPrescription = true;
   const showAddress = true;
-  const showPayment = ['PAYMENT_SUCCESSFUL', 'PREPARING', 'READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'DELIVERY_ACCEPTED', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'DELIVERED'].includes(order.status)
+  const showPayment = ['PAYMENT_SUCCESSFUL', 'PREPARING', 'READY', 'READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'DELIVERY_ACCEPTED', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'IN_DELIVERY', 'DELIVERED'].includes(order.status)
     || !!(order.paymentMethod || (order.paymentStatus && order.paymentStatus !== 'PENDING'));
   const estimate = order.estimates?.[0];
 
@@ -1691,7 +1691,7 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
     </div>}
 
     {/* ADMIN ACTION 1: ASSIGN PRESCRIPTION TO REGISTERED PHARMACY */}
-    {application === 'ADMIN' && ['PRESCRIPTION_SUBMITTED', 'ADMIN_REVIEW', 'NEW'].includes(order.status) && <div style={{ background: '#f8faf9', border: '1px solid #e2e8f0', borderRadius: 12, padding: 20, marginTop: 20 }}>
+    {application === 'ADMIN' && (['PRESCRIPTION_SUBMITTED', 'ADMIN_REVIEW', 'NEW'].includes(order.status) || (order.status === 'NEEDS_DETAILS' && !order.assignedPharmacyId && !order.pharmacyAssignments?.length)) && <div style={{ background: '#f8faf9', border: '1px solid #e2e8f0', borderRadius: 12, padding: 20, marginTop: 20 }}>
       <h3 style={{ margin: '0 0 8px', fontSize: 16 }}>Assign Registered Pharmacy Partner</h3>
       <p style={{ margin: '0 0 14px', fontSize: 13, color: '#64748b' }}>Select a qualified pharmacy to review this prescription and provide a wholesale quotation.</p>
       <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -1864,7 +1864,7 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
     </div>}
 
     {/* PHARMACY ACTION 2: PREPARATION & READY FOR PICKUP */}
-    {application === 'PHARMACY' && ['PAYMENT_SUCCESSFUL', 'APPROVED'].includes(order.status) && <div style={{ background: '#f0fdf4', border: '1px solid #86efac', borderRadius: 12, padding: 20, marginTop: 20 }}>
+    {application === 'PHARMACY' && (order.status === 'PAYMENT_SUCCESSFUL' || (['APPROVED', 'CUSTOMER_APPROVED'].includes(order.status) && ['PAID', 'COD_PENDING'].includes((order.paymentStatus || '').toUpperCase()))) && <div style={{ background: '#f0fdf4', border: '1px solid #86efac', borderRadius: 12, padding: 20, marginTop: 20 }}>
       <h3 style={{ margin: '0 0 8px', fontSize: 16, color: '#14532d' }}>Customer Payment Confirmed</h3>
       <p style={{ margin: '0 0 14px', fontSize: 13, color: '#166534' }}>Customer payment has been verified. Please dispense and pack the medicines.</p>
       <button className="primary" onClick={() => void mutate(`/orders/${order.id}/start-preparing`, {}, 'Preparation started')}>

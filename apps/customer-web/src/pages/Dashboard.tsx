@@ -1,5 +1,5 @@
 import React from 'react';
-import type { Order, Pharmacy, Address, NavItem } from '../types';
+import { formatRequiredStatus, type Order, type Pharmacy, type Address, type NavItem } from '../types';
 import { SAMPLE_ORDERS } from '../data/sampleData';
 import {
   Building2,
@@ -26,6 +26,7 @@ import { MedigoAnimatedMascot } from '../components/MedigoAnimatedMascot';
 export interface DashboardProps {
   name?: string;
   orders?: Order[];
+  isAuthenticated?: boolean;
   pharmacies?: Pharmacy[];
   selectedPharmacy?: Pharmacy;
   selectedAddress?: Address | null;
@@ -40,6 +41,7 @@ export interface DashboardProps {
 
 export const Dashboard: React.FC<DashboardProps> = ({
   orders = [],
+  isAuthenticated = false,
   pharmacies = [],
   selectedPharmacy,
   selectedAddress,
@@ -63,11 +65,26 @@ export const Dashboard: React.FC<DashboardProps> = ({
     };
 
   const safeOrders = Array.isArray(orders) ? orders : [];
-  // Use active user orders if available, falling back to sample orders to keep the rich dashboard structure intact
-  const activeOrders = safeOrders.length > 0 ? safeOrders : SAMPLE_ORDERS;
-  const pendingEstimate = activeOrders.find((o) => o.status === 'ESTIMATED') || SAMPLE_ORDERS[0];
-  const pendingClarification = activeOrders.find((o) => o.clarificationRequired || o.status === 'NEEDS_DETAILS') || SAMPLE_ORDERS[1];
-  const inDeliveryOrder = safeOrders.find((o) => ['IN_DELIVERY', 'READY', 'PREPARING'].includes(o.status));
+  // Only show SAMPLE_ORDERS in unauthenticated guest preview; authenticated users always see their real DB orders
+  const activeOrders = isAuthenticated ? safeOrders : (safeOrders.length > 0 ? safeOrders : SAMPLE_ORDERS);
+  const isUnpaidApproved = (o: Order) =>
+    ['CUSTOMER_APPROVED', 'APPROVED'].includes(o.status) &&
+    !['PAID', 'COD_PENDING'].includes((o.paymentStatus || '').toUpperCase());
+  const pendingEstimate = isAuthenticated
+    ? activeOrders.find((o) =>
+        ['ESTIMATED', 'AWAITING_CUSTOMER_APPROVAL', 'ADMIN_APPROVED_QUOTATION', 'PAYMENT_FAILED', 'PAYMENT_PENDING'].includes(o.status) ||
+        isUnpaidApproved(o)
+      ) || null
+    : (activeOrders.find((o) => ['ESTIMATED', 'AWAITING_CUSTOMER_APPROVAL', 'ADMIN_APPROVED_QUOTATION'].includes(o.status)) || SAMPLE_ORDERS[0]);
+  const pendingClarification = isAuthenticated
+    ? activeOrders.find((o) =>
+        (o.clarificationRequired || o.status === 'NEEDS_DETAILS' || (o as any).prescriptionVerificationStatus === 'VERIFICATION_REQUIRED') &&
+        (o as any).prescriptionVerificationStatus !== 'REJECTED'
+      ) || null
+    : (activeOrders.find((o) => o.clarificationRequired || o.status === 'NEEDS_DETAILS') || SAMPLE_ORDERS[1]);
+  const inDeliveryOrder = activeOrders.find((o) =>
+    ['PAYMENT_SUCCESSFUL', 'PREPARING', 'READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'READY', 'DELIVERY_ACCEPTED', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'IN_DELIVERY'].includes(o.status)
+  );
   const recentOrdersList = activeOrders.slice(0, 2);
 
   return (
@@ -100,7 +117,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
       </div>
 
       {/* OUR PARTNER MEDICAL SHOPS SECTION (INFORMATIONAL ONLY) */}
-      <div style={{ backgroundColor: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 16, padding: '22px 24px', marginBottom: 24, boxShadow: '0 2px 8px rgba(0,0,0,0.03)' }}>
+      <div style={{ backgroundColor: 'var(--color-card)', border: '1px solid var(--color-border)', borderRadius: 16, padding: '22px 24px', marginBottom: 24, boxShadow: '0 2px 8px rgba(0,0,0,0.03)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, flexWrap: 'wrap', gap: 10 }}>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
@@ -201,12 +218,20 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 <div>
                   <div className="alert-header-row">
                     <h3 className="alert-title">
-                      Estimate Ready for Approval · {pendingEstimate.publicId}
+                      {['CUSTOMER_APPROVED', 'APPROVED', 'PAYMENT_PENDING', 'PAYMENT_FAILED'].includes(pendingEstimate.status)
+                        ? `Payment Required · ${pendingEstimate.publicId}`
+                        : `Estimate Ready for Approval · ${pendingEstimate.publicId}`}
                     </h3>
-                    <span className="alert-badge amber">Awaiting Approval</span>
+                    <span className="alert-badge amber">
+                      {pendingEstimate.status === 'PAYMENT_FAILED'
+                        ? 'Retry Payment'
+                        : ['CUSTOMER_APPROVED', 'APPROVED', 'PAYMENT_PENDING'].includes(pendingEstimate.status)
+                        ? 'Awaiting Payment'
+                        : 'Awaiting Approval'}
+                    </span>
                   </div>
                   <p className="alert-desc">
-                    Estimate of ₹{pendingEstimate.estimates?.[0]?.total || '205.00'} ready from {pendingEstimate.pharmacyAssignments?.[0]?.pharmacy?.name || 'Apollo Pharmacy'}.
+                    Estimate of ₹{Number(pendingEstimate.finalTotal || pendingEstimate.customerPayable || pendingEstimate.estimates?.[0]?.customerTotal || pendingEstimate.estimates?.[0]?.total || 0).toFixed(2)} ready from {pendingEstimate.pharmacyAssignments?.[0]?.pharmacy?.name || 'Partner Pharmacy'}.
                   </p>
                 </div>
               </div>
@@ -214,7 +239,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 type="button"
                 className="btn-alert-action amber"
                 onClick={() => {
-                  if (pendingEstimate.status === 'CUSTOMER_APPROVED' || pendingEstimate.status === 'APPROVED') {
+                  if (['CUSTOMER_APPROVED', 'APPROVED', 'PAYMENT_PENDING', 'PAYMENT_FAILED'].includes(pendingEstimate.status)) {
                     if (onProceedToPayment) onProceedToPayment(pendingEstimate);
                     else onReviewEstimate(pendingEstimate);
                   } else {
@@ -222,7 +247,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                   }
                 }}
               >
-                <span>{pendingEstimate.status === 'CUSTOMER_APPROVED' ? 'Proceed to Payment' : 'Review Estimate'}</span>
+                <span>{['CUSTOMER_APPROVED', 'APPROVED', 'PAYMENT_PENDING', 'PAYMENT_FAILED'].includes(pendingEstimate.status) ? 'Proceed to Payment' : 'Review Estimate'}</span>
                 <ArrowRight size={14} />
               </button>
             </div>
@@ -287,8 +312,20 @@ export const Dashboard: React.FC<DashboardProps> = ({
               {/* 5-step progress pipeline */}
               <div className="live-pipeline-track">
                 {['CONFIRMED', 'PREPARING', 'READY', 'IN_DELIVERY', 'DELIVERED'].map((st) => {
-                  const ranks: Record<string, number> = { CONFIRMED: 1, PREPARING: 2, READY: 3, IN_DELIVERY: 4, DELIVERED: 5 };
-                  const currentRank = ranks[inDeliveryOrder.status] || 4;
+                  const ranks: Record<string, number> = {
+                    CONFIRMED: 1,
+                    PAYMENT_SUCCESSFUL: 1,
+                    PREPARING: 2,
+                    READY: 3,
+                    READY_FOR_PICKUP: 3,
+                    WAITING_FOR_DELIVERY_PARTNER: 3,
+                    DELIVERY_ACCEPTED: 3,
+                    PICKED_UP: 4,
+                    OUT_FOR_DELIVERY: 4,
+                    IN_DELIVERY: 4,
+                    DELIVERED: 5,
+                  };
+                  const currentRank = ranks[inDeliveryOrder.status] || 1;
                   const isDone = currentRank >= (ranks[st] || 1);
                   return <div key={st} className={`live-pipeline-bar ${isDone ? 'completed' : ''}`} />;
                 })}
@@ -379,7 +416,28 @@ export const Dashboard: React.FC<DashboardProps> = ({
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              {recentOrdersList.map((ord) => (
+              {recentOrdersList.length === 0 ? (
+                <div style={{ padding: '14px 8px', textAlign: 'center', fontSize: 12.5, color: 'var(--color-text-muted)' }}>
+                  No prescription requests yet. Upload a prescription to get started.
+                </div>
+              ) : recentOrdersList.map((ord) => {
+                const displayStatus = formatRequiredStatus(
+                  ord.status,
+                  ord.paymentStatus,
+                  ord.decisions?.[0]?.decision,
+                  ord.statusHistory?.[0]?.note,
+                  (ord as any).prescriptionVerificationStatus
+                );
+                const isPayConfirmed = ['PAID', 'COD_PENDING'].includes((ord.paymentStatus || '').toUpperCase());
+                const needsPayment =
+                  displayStatus === 'Payment Pending' ||
+                  displayStatus === 'Awaiting Payment' ||
+                  (!isPayConfirmed && ['CUSTOMER_APPROVED', 'APPROVED', 'PAYMENT_PENDING', 'PAYMENT_FAILED'].includes(ord.status));
+                const isTrackable =
+                  ['Payment Successful', 'Preparing Order', 'Confirmed', 'Out for Delivery', 'Delivery Completed'].includes(displayStatus) ||
+                  ['PAYMENT_SUCCESSFUL', 'PREPARING', 'READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'READY', 'DELIVERY_ACCEPTED', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'IN_DELIVERY'].includes(ord.status);
+
+                return (
                 <div
                   key={ord.id}
                   style={{
@@ -394,14 +452,14 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <strong style={{ fontSize: 13, color: 'var(--color-primary-dark)' }}>{ord.publicId}</strong>
-                    <span className={`status-badge status-${ord.status}`}>{ord.status.replaceAll('_', ' ')}</span>
+                    <span className={`status-badge status-${ord.status}`}>{displayStatus}</span>
                   </div>
                   <div style={{ fontSize: 11.5, color: 'var(--color-text-secondary)' }}>
-                    {ord.pharmacyAssignments?.[0]?.pharmacy?.name || 'Apollo Pharmacy'} ·{' '}
+                    {ord.pharmacyAssignments?.[0]?.pharmacy?.name || 'MediGo Network'} ·{' '}
                     {new Date(ord.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
                   </div>
                   <div style={{ display: 'flex', gap: 6, marginTop: 4 }}>
-                    {ord.status === 'ESTIMATED' || ord.status === 'AWAITING_CUSTOMER_APPROVAL' ? (
+                    {['ESTIMATED', 'AWAITING_CUSTOMER_APPROVAL', 'ADMIN_APPROVED_QUOTATION'].includes(ord.status) ? (
                       <button
                         type="button"
                         className="btn-primary"
@@ -410,7 +468,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                       >
                         Review Estimate
                       </button>
-                    ) : ord.status === 'CUSTOMER_APPROVED' || ord.status === 'APPROVED' ? (
+                    ) : needsPayment ? (
                       <button
                         type="button"
                         className="btn-primary"
@@ -419,7 +477,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                       >
                         Proceed to Payment
                       </button>
-                    ) : ['IN_DELIVERY', 'READY', 'PREPARING'].includes(ord.status) ? (
+                    ) : isTrackable ? (
                       <button
                         type="button"
                         className="btn-primary"
@@ -434,14 +492,15 @@ export const Dashboard: React.FC<DashboardProps> = ({
                         type="button"
                         className="btn-outline"
                         style={{ flex: 1, padding: '5px 10px', fontSize: 11.5, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 4 }}
-                        onClick={() => onNavigate('payments')}
+                        onClick={() => onNavigate('requests')}
                       >
-                        View Receipt
+                        View Request
                       </button>
                     )}
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           </div>
 

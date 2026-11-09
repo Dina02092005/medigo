@@ -72,7 +72,7 @@ export const Cart: React.FC<CartProps> = ({
 
       {medicineCart.length === 0 ? (
         /* Empty Cart State */
-        <div style={{ textAlign: 'center', padding: '64px 20px', background: '#FFFFFF', borderRadius: 16, border: '1px solid #D9E2DC', boxShadow: '0 1px 4px rgba(0,0,0,0.03)' }}>
+        <div style={{ textAlign: 'center', padding: '64px 20px', background: 'var(--color-card)', borderRadius: 16, border: '1px solid var(--color-border)', boxShadow: '0 1px 4px rgba(0,0,0,0.03)' }}>
           <div style={{ width: 64, height: 64, borderRadius: '50%', background: '#EBF5EE', color: '#146C43', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}>
             <ShoppingBag size={32} />
           </div>
@@ -109,7 +109,7 @@ export const Cart: React.FC<CartProps> = ({
           {/* Left Column: Cart items table & attached prescription */}
           <div>
             {/* 1. Cart Items Table */}
-            <div style={{ backgroundColor: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 14, padding: 20, marginBottom: 20 }}>
+            <div style={{ backgroundColor: 'var(--color-card)', border: '1px solid var(--color-border)', borderRadius: 14, padding: 20, marginBottom: 20 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
                 <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: 'var(--color-text-primary)' }}>
                   Selected Medications ({medicineCart.length})
@@ -218,7 +218,7 @@ export const Cart: React.FC<CartProps> = ({
 
             {/* 2. Prescription Slip Section */}
             {prescriptionFile ? (
-              <div style={{ backgroundColor: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 14, padding: 18, marginBottom: 20 }}>
+              <div style={{ backgroundColor: 'var(--color-card)', border: '1px solid var(--color-border)', borderRadius: 14, padding: 18, marginBottom: 20 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
                   <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--color-primary)', letterSpacing: 0.5 }}>ATTACHED PRESCRIPTION</span>
                   <button
@@ -269,7 +269,7 @@ export const Cart: React.FC<CartProps> = ({
           {/* Right Column: Pharmacy, Delivery Address, and Checkout Actions */}
           <div>
             {/* Fulfillment Pharmacy Card */}
-            <div style={{ backgroundColor: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 14, padding: 18, marginBottom: 16 }}>
+            <div style={{ backgroundColor: 'var(--color-card)', border: '1px solid var(--color-border)', borderRadius: 14, padding: 18, marginBottom: 16 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                 <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--color-primary)', letterSpacing: 0.5 }}>FULFILLMENT STORE</span>
                 <button
@@ -296,7 +296,7 @@ export const Cart: React.FC<CartProps> = ({
             </div>
 
             {/* Delivery Destination Card */}
-            <div style={{ backgroundColor: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 14, padding: 18, marginBottom: 16 }}>
+            <div style={{ backgroundColor: 'var(--color-card)', border: '1px solid var(--color-border)', borderRadius: 14, padding: 18, marginBottom: 16 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                 <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--color-primary)', letterSpacing: 0.5 }}>DELIVERING TO</span>
                 <button
@@ -327,7 +327,7 @@ export const Cart: React.FC<CartProps> = ({
             </div>
 
             {/* Summary & Submit Request Action */}
-            <div style={{ backgroundColor: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 14, padding: 20 }}>
+            <div style={{ backgroundColor: 'var(--color-card)', border: '1px solid var(--color-border)', borderRadius: 14, padding: 20 }}>
               <h4 style={{ margin: '0 0 10px', fontSize: 14, fontWeight: 700, color: 'var(--color-text-primary)' }}>
                 Pharmacy Request &amp; Quote Process
               </h4>
@@ -409,7 +409,7 @@ export const Cart: React.FC<CartProps> = ({
       {/* Confirmation Modal upon Successful Request Submission */}
       {submittedOrder && (
         <div className="modal-backdrop" style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: 20 }}>
-          <div style={{ backgroundColor: '#ffffff', borderRadius: 16, maxWidth: 480, width: '100%', padding: 28, boxShadow: '0 20px 40px rgba(0,0,0,0.15)', textAlign: 'center' }}>
+          <div style={{ backgroundColor: 'var(--color-card)', borderRadius: 16, maxWidth: 480, width: '100%', padding: 28, boxShadow: '0 20px 40px rgba(0,0,0,0.15)', textAlign: 'center' }}>
             <div style={{ width: 64, height: 64, borderRadius: '50%', backgroundColor: '#ecfdf5', color: '#047857', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}>
               <CheckCircle2 size={36} />
             </div>
