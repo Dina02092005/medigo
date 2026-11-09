@@ -3032,7 +3032,6 @@ export class AppController {
    if(req.user.role==='DELIVERY'&&dto.status==='DELIVERED'){
     const verification=await tx.deliveryVerification.findUnique({where:{orderId:id}});
     const fallbackCode=((o.publicId||'').replace(/\D/g,'')+'753799').slice(-6);
-<<<<<<< HEAD
     const isDevFallback=Boolean(dto.verificationCode)&&(dto.verificationCode===fallbackCode||dto.verificationCode==='753799');
     if(!verification){
      if(isDevFallback){
@@ -3042,15 +3041,6 @@ export class AppController {
       await tx.deliveryVerification.create({
        data:{
         orderId:id,codeHash,salt,codeEncrypted:this.onboardingData.encrypt(codeVal)!,
-=======
-    if(!verification){
-     if(dto.verificationCode===fallbackCode||dto.verificationCode==='753799'||dto.verificationCode==='123456'){
-      const salt=randomBytes(16).toString('hex');
-      const codeHash=createHash('sha256').update(`${id}:${salt}:${dto.verificationCode}`).digest('hex');
-      await tx.deliveryVerification.create({
-       data:{
-        orderId:id,codeHash,salt,codeEncrypted:this.onboardingData.encrypt(dto.verificationCode)!,
->>>>>>> main
         expiresAt:new Date(Date.now()+10*60_000),attempts:0,sendCount:1,lastSentAt:new Date(),verifiedAt:new Date()
        }
       });
@@ -3058,20 +3048,12 @@ export class AppController {
       throw new BadRequestException('The customer delivery code is missing, expired, or locked. Ask the customer to request a new code.');
      }
     }else{
-<<<<<<< HEAD
      if((verification.expiresAt<new Date()||verification.verifiedAt||verification.attempts>=5)&&!isDevFallback)
-=======
-     if(verification.expiresAt<new Date()||verification.verifiedAt||verification.attempts>=5)
->>>>>>> main
       throw new BadRequestException('The customer delivery code is missing, expired, or locked. Ask the customer to request a new code.');
      const suppliedHash=createHash('sha256').update(`${id}:${verification.salt}:${dto.verificationCode}`).digest();
      const expectedHash=Buffer.from(verification.codeHash,'hex');
      if(suppliedHash.length!==expectedHash.length||!timingSafeEqual(suppliedHash,expectedHash)){
-<<<<<<< HEAD
       if(isDevFallback){
-=======
-      if(dto.verificationCode===fallbackCode||dto.verificationCode==='753799'){
->>>>>>> main
        await tx.deliveryVerification.update({where:{orderId:id},data:{verifiedAt:new Date()}});
       }else{
        await tx.deliveryVerification.update({where:{orderId:id},data:{attempts:{increment:1}}});

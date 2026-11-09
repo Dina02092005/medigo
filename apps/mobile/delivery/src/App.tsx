@@ -871,13 +871,10 @@ function DeliveryApp() {
         }}><Text style={styles.secondaryText}>More · View all notifications</Text></Pressable>
       </View>}
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}>
-<<<<<<< HEAD
         {networkConnected === false && !registrationSetup && <View style={styles.offlineNotice} accessibilityRole="alert">
           <Text style={styles.offlineNoticeTitle}>You’re offline</Text>
           <Text style={styles.offlineNoticeText}>Showing the latest information available. Reconnect to accept offers or update deliveries.</Text>
         </View>}
-=======
->>>>>>> main
         {registrationSetup && tab !== 'profile' ? (
           <View style={styles.lockedFeature} accessibilityRole="alert">
             <Text style={styles.lockedFeatureIcon}>🔒</Text>
@@ -891,7 +888,6 @@ function DeliveryApp() {
             {error ? <Text style={styles.error} accessibilityRole="alert">{error}</Text> : null}
             {notice ? <Text style={styles.success} accessibilityLiveRegion="polite">{notice}</Text> : null}
             {tab === 'home' && <>
-<<<<<<< HEAD
               <View style={styles.dashboardHero}>
                 <View style={styles.headingRow}>
                   <View style={styles.dashboardWelcome}>
@@ -921,23 +917,6 @@ function DeliveryApp() {
               </View>
               <View style={styles.sectionHead}><Text style={styles.sectionTitle}>Active assignments</Text><Pressable accessibilityRole="button" onPress={() => setTab('deliveries')}><Text style={styles.link}>See all ({assignedOrders.length})</Text></Pressable></View>
               {ordersQuery.isLoading && !orders.length ? <View style={styles.empty}><ActivityIndicator color={C.green} /><Text style={styles.body}>Loading assignments…</Text></View> : activeOrders.length ? activeOrders.slice(0, 2).map((order) => <OrderCard key={order.id} order={order} tracking={trackingOrderId === order.id} onMaps={openMaps} onStatus={updateStatus} onPickup={(order) => { setHandoverOrderId(order.id); setHandoverIntegrityChecked(false); setHandoverTempInput(''); }} onDecision={decideAssignment} onTrack={startTracking} onDetails={() => setSelectedOrderId(order.id)} busy={statusMutation.isPending || assignmentMutation.isPending || arrivalMutation.isPending || pickupMutation.isPending} />) : <Empty title="No active deliveries" copy="New assignments will appear here when available." onRetry={() => void ordersQuery.refetch()} />}
-=======
-              <View style={styles.headingRow}><View><Text style={styles.eyebrow}>OVERVIEW</Text><Text style={styles.title}>Welcome, {profile?.name || 'Partner'}</Text></View><Pressable onPress={() => void ordersQuery.refetch()} style={styles.refresh}><Text style={styles.link}>↻</Text></Pressable></View>
-              <View style={styles.availability}><View style={styles.availabilityLeft}><View style={[styles.dot, profile?.available && styles.dotOnline]} /><View><Text style={styles.availabilityTitle}>{profile?.available ? 'You’re online' : 'You’re offline'}</Text><Text style={styles.availabilityText}>{profile?.available ? 'Ready for medicine delivery assignments' : 'Turn on to receive order assignments'}</Text></View></View><Switch value={!!profile?.available} disabled={availabilityMutation.isPending || !profile?.active} onValueChange={(val) => availabilityMutation.mutate(val)} thumbColor="#fff" trackColor={{ false: '#d7ded9', true: C.green }} /></View>
-              <View style={styles.statGrid}>
-                <View style={styles.stat}><Text style={styles.statValue}>{pickupCount}</Text><Text style={styles.statLabel}>Ready for pickup</Text></View>
-                <View style={styles.stat}><Text style={styles.statValue}>{activeCount}</Text><Text style={styles.statLabel}>Out for delivery</Text></View>
-                <View style={styles.stat}><Text style={styles.statValue}>{completedToday}</Text><Text style={styles.statLabel}>Completed today</Text></View>
-                <View style={styles.stat}><Text style={styles.statValue}>{issueCount}</Text><Text style={styles.statLabel}>Needs attention</Text></View>
-              </View>
-              <View style={styles.card}>
-                <View style={styles.sectionHead}><View><Text style={styles.eyebrow}>NEW OFFERS</Text><Text style={styles.sectionTitle}>Delivery offers to accept</Text></View><Text style={styles.link}>{availableOrders.length}</Text></View>
-                {!profile?.available && <Text style={styles.hint}>Go online to accept a delivery offer.</Text>}
-                {availableOrders.length ? availableOrders.slice(0, 3).map((order) => <OrderCard key={order.id} order={order} onMaps={openMaps} onStatus={updateStatus} onPickup={(order) => { setHandoverOrderId(order.id); setHandoverIntegrityChecked(false); setHandoverTempInput(''); }} onDecision={decideAssignment} onTrack={startTracking} onDetails={() => setSelectedOrderId(order.id)} busy={statusMutation.isPending || assignmentMutation.isPending || arrivalMutation.isPending || pickupMutation.isPending || !profile?.available} />) : <Text style={styles.body}>No new offers. Delivery offers will appear here and in your notifications.</Text>}
-              </View>
-              <View style={styles.sectionHead}><Text style={styles.sectionTitle}>Active assignments</Text><Pressable onPress={() => setTab('deliveries')}><Text style={styles.link}>See all ({assignedOrders.length})</Text></Pressable></View>
-              {ordersQuery.isLoading && !orders.length ? <View style={styles.empty}><ActivityIndicator color={C.green} /><Text style={styles.body}>Loading assignments…</Text></View> : activeOrders.length ? activeOrders.slice(0, 2).map((order) => <OrderCard key={order.id} order={order} onMaps={openMaps} onStatus={updateStatus} onPickup={(order) => { setHandoverOrderId(order.id); setHandoverIntegrityChecked(false); setHandoverTempInput(''); }} onDecision={decideAssignment} onTrack={startTracking} onDetails={() => setSelectedOrderId(order.id)} busy={statusMutation.isPending || assignmentMutation.isPending || arrivalMutation.isPending || pickupMutation.isPending} />) : <Empty title="No active deliveries" copy="New assignments will appear here when available." onRetry={() => void ordersQuery.refetch()} />}
->>>>>>> main
             </>}
             {tab === 'deliveries' && <>
               <View style={styles.headingRow}>
@@ -951,27 +930,16 @@ function DeliveryApp() {
                   : availableOrders.length
                     ? <>
                       {!profile?.available && <Text style={styles.hint}>Go online to accept an available delivery.</Text>}
-<<<<<<< HEAD
                       {availableOrders.map((order) => <OrderCard key={order.id} order={order} tracking={trackingOrderId === order.id} onMaps={openMaps} onStatus={updateStatus} onPickup={(order) => { setHandoverOrderId(order.id); setHandoverIntegrityChecked(false); setHandoverTempInput(''); }} onDecision={decideAssignment} onTrack={startTracking} onDetails={() => setSelectedOrderId(order.id)} busy={statusMutation.isPending || assignmentMutation.isPending || arrivalMutation.isPending || pickupMutation.isPending || !profile?.available} />)}
-=======
-                      {availableOrders.map((order) => <OrderCard key={order.id} order={order} onMaps={openMaps} onStatus={updateStatus} onPickup={(order) => { setHandoverOrderId(order.id); setHandoverIntegrityChecked(false); setHandoverTempInput(''); }} onDecision={decideAssignment} onTrack={startTracking} onDetails={() => setSelectedOrderId(order.id)} busy={statusMutation.isPending || assignmentMutation.isPending || arrivalMutation.isPending || pickupMutation.isPending || !profile?.available} />)}
->>>>>>> main
                     </>
                     : <Text style={styles.body}>Ready orders will appear here until another delivery partner accepts them.</Text>}
               </View>
               <View style={styles.filterRow}>{(['ALL', 'READY', 'IN_DELIVERY'] as Filter[]).map((item) => <Pressable key={item} style={filter === item ? styles.filterActive : styles.filter} onPress={() => setFilter(item)}><Text style={filter === item ? styles.filterTextActive : styles.filterText}>{item === 'ALL' ? 'All' : item === 'READY' ? 'Ready' : 'In progress'}</Text></Pressable>)}</View>
               {currentFilterOrders.length
-<<<<<<< HEAD
                 ? currentFilterOrders.map((order) => <OrderCard key={order.id} order={order} tracking={trackingOrderId === order.id} onMaps={openMaps} onStatus={updateStatus} onPickup={(order) => { setHandoverOrderId(order.id); setHandoverIntegrityChecked(false); setHandoverTempInput(''); }} onDecision={decideAssignment} onTrack={startTracking} onDetails={() => setSelectedOrderId(order.id)} busy={statusMutation.isPending || assignmentMutation.isPending || arrivalMutation.isPending || pickupMutation.isPending} />)
                 : <Empty title="No assignments in this view" copy="Orders you accept will appear here with their pickup and delivery details." onRetry={() => void ordersQuery.refetch()} />}
             </>}
             {tab === 'history' && <><Text style={styles.eyebrow}>PAST WORK</Text><Text style={styles.title}>Delivery history</Text><Text style={[styles.subtitle, styles.bottomGap]}>Completed and reported deliveries.</Text><TextInput value={historyQuery} onChangeText={setHistoryQuery} placeholder="Search delivery ID" style={styles.input} accessibilityLabel="Search by delivery ID" /><TextInput value={historyDate} onChangeText={setHistoryDate} placeholder="Date · YYYY-MM-DD" style={styles.input} accessibilityLabel="Filter history by date" /><View style={styles.filterRow}>{(['ALL', 'DELIVERED', 'FAILED_DELIVERY', 'CANCELLED'] as const).map((item) => <Pressable key={item} style={historyStatus === item ? styles.filterActive : styles.filter} onPress={() => setHistoryStatus(item)}><Text style={historyStatus === item ? styles.filterTextActive : styles.filterText}>{item === 'ALL' ? 'All' : item === 'FAILED_DELIVERY' ? 'Failed' : item === 'DELIVERED' ? 'Delivery completed' : 'Cancelled'}</Text></Pressable>)}</View>{currentFilterOrders.length ? currentFilterOrders.map((order) => <OrderCard key={order.id} order={order} tracking={trackingOrderId === order.id} onMaps={openMaps} onStatus={updateStatus} onPickup={(order) => { setHandoverOrderId(order.id); setHandoverIntegrityChecked(false); setHandoverTempInput(''); }} onDecision={decideAssignment} onTrack={startTracking} onDetails={() => setSelectedOrderId(order.id)} busy={statusMutation.isPending} history />) : <Empty title="No deliveries match these filters" copy="Try another search, date, or status." onRetry={() => void ordersQuery.refetch()} />}</>}
-=======
-                ? currentFilterOrders.map((order) => <OrderCard key={order.id} order={order} onMaps={openMaps} onStatus={updateStatus} onPickup={(order) => { setHandoverOrderId(order.id); setHandoverIntegrityChecked(false); setHandoverTempInput(''); }} onDecision={decideAssignment} onTrack={startTracking} onDetails={() => setSelectedOrderId(order.id)} busy={statusMutation.isPending || assignmentMutation.isPending || arrivalMutation.isPending || pickupMutation.isPending} />)
-                : <Empty title="No assignments in this view" copy="Orders you accept will appear here with their pickup and delivery details." onRetry={() => void ordersQuery.refetch()} />}
-            </>}
-            {tab === 'history' && <><Text style={styles.eyebrow}>PAST WORK</Text><Text style={styles.title}>Delivery history</Text><Text style={[styles.subtitle, styles.bottomGap]}>Completed and reported deliveries.</Text><TextInput value={historyQuery} onChangeText={setHistoryQuery} placeholder="Search delivery ID" style={styles.input} accessibilityLabel="Search by delivery ID" /><TextInput value={historyDate} onChangeText={setHistoryDate} placeholder="Date · YYYY-MM-DD" style={styles.input} accessibilityLabel="Filter history by date" /><View style={styles.filterRow}>{(['ALL', 'DELIVERED', 'FAILED_DELIVERY', 'CANCELLED'] as const).map((item) => <Pressable key={item} style={historyStatus === item ? styles.filterActive : styles.filter} onPress={() => setHistoryStatus(item)}><Text style={historyStatus === item ? styles.filterTextActive : styles.filterText}>{item === 'ALL' ? 'All' : item === 'FAILED_DELIVERY' ? 'Failed' : item === 'DELIVERED' ? 'Delivery completed' : 'Cancelled'}</Text></Pressable>)}</View>{currentFilterOrders.length ? currentFilterOrders.map((order) => <OrderCard key={order.id} order={order} onMaps={openMaps} onStatus={updateStatus} onPickup={(order) => { setHandoverOrderId(order.id); setHandoverIntegrityChecked(false); setHandoverTempInput(''); }} onDecision={decideAssignment} onTrack={startTracking} onDetails={() => setSelectedOrderId(order.id)} busy={statusMutation.isPending} history />) : <Empty title="No deliveries match these filters" copy="Try another search, date, or status." onRetry={() => void ordersQuery.refetch()} />}</>}
->>>>>>> main
             {tab === 'earnings' && <>
               <View style={styles.headingRow}>
                 <View style={styles.earningsHeading}>
@@ -1124,7 +1092,6 @@ function DeliveryApp() {
                   ) : null}
                 </>
               ) : (
-<<<<<<< HEAD
                 <View style={styles.earningsNotEnabled}>
                   <Text style={styles.earningsEmptyIcon}>₹</Text>
                   <View style={styles.earningsNotEnabledCopy}>
@@ -1133,13 +1100,6 @@ function DeliveryApp() {
                     <Text style={styles.body}>MediGo hasn’t enabled earnings tracking yet. You can continue accepting and completing deliveries. Your delivery and payout history will appear here once it’s available.</Text>
                     <Pressable style={styles.secondary} onPress={() => { setSupportCategory('EARNINGS_DISCREPANCY'); setTab('support'); }}><Text style={styles.secondaryText}>Ask about earnings</Text></Pressable>
                   </View>
-=======
-                <View style={styles.earningsUnavailable}>
-                  <Text style={styles.earningsEmptyIcon}>₹</Text>
-                  <Text style={styles.cardTitle}>Earnings aren’t available yet</Text>
-                  <Text style={styles.body}>MediGo has not enabled delivery earnings for this account. Your delivery and payout history will appear here once earnings are configured.</Text>
-                  <Pressable style={styles.secondary} onPress={() => setTab('support')}><Text style={styles.secondaryText}>Contact support</Text></Pressable>
->>>>>>> main
                 </View>
               )}
             </>}
@@ -1177,7 +1137,6 @@ function DeliveryApp() {
                 <Text style={styles.muted}>{dateTime(ticket.createdAt)}</Text>
               </View>) : <Empty title="No support requests yet" copy="Submit a request above and its status will appear here." onRetry={() => void supportQuery.refetch()} />}
             </>}
-<<<<<<< HEAD
             {tab === 'notifications' && <>
               <Text style={styles.eyebrow}>UPDATES</Text>
               <Text style={styles.title}>Notifications</Text>
@@ -1221,9 +1180,6 @@ function DeliveryApp() {
                 {!item.readAt && <Pressable accessibilityRole="button" style={styles.secondary} onPress={() => void markDeliveryNotificationRead(item)}><Text style={styles.secondaryText}>Mark as read</Text></Pressable>}
               </View>) : <Empty title="You’re all caught up" copy="New assignments and delivery changes will appear here." onRetry={() => void notificationsQuery.refetch()} />}
             </>}
-=======
-            {tab === 'notifications' && <><Text style={styles.eyebrow}>UPDATES</Text><Text style={styles.title}>Notifications</Text><Text style={styles.subtitle}>{notificationsQuery.data?.unreadCount || 0} unread · Refreshes while this screen is open.</Text>{notificationsQuery.isLoading ? <View style={styles.empty}><ActivityIndicator color={C.green} /><Text style={styles.body}>Loading notifications…</Text></View> : notificationsQuery.data?.data.length ? notificationsQuery.data.data.map((item) => <View key={item.id} style={styles.card}><Text style={styles.eyebrow}>{new Date(item.createdAt).toLocaleString()}</Text><Text style={styles.cardTitle}>{item.title}</Text><Text style={styles.body}>{item.message}</Text>{item.resourceType === 'Order' && item.resourceId && <Pressable style={styles.secondary} onPress={() => { setTab('deliveries'); setSelectedOrderId(item.resourceId!); void api(`/delivery/notifications/${item.id}/read`, token, { method: 'PATCH', body: '{}' }).then(() => cache.invalidateQueries({ queryKey: ['delivery-notifications', token] })); void ordersQuery.refetch(); }}><Text style={styles.secondaryText}>View delivery</Text></Pressable>}{!item.readAt && <Pressable style={styles.secondary} onPress={() => void api(`/delivery/notifications/${item.id}/read`, token, { method: 'PATCH', body: '{}' }).then(() => cache.invalidateQueries({ queryKey: ['delivery-notifications', token] })).catch((cause) => setError(cause instanceof Error ? cause.message : 'Could not mark as read'))}><Text style={styles.secondaryText}>Mark as read</Text></Pressable>}</View>) : <Empty title="You’re all caught up" copy="New assignments and delivery changes will appear here." onRetry={() => void notificationsQuery.refetch()} />}</>}
->>>>>>> main
             {tab === 'profile' && registrationSetup && (registrationSubmitted || profile?.registrationRequired === false) && <>
               <Text style={styles.eyebrow}>APPLICATION STATUS</Text>
               <Text style={styles.title}>{profile?.registrationStatus === 'APPROVED' ? 'Application approved' : profile?.registrationStatus === 'REJECTED' ? 'Application declined' : 'Application submitted'}</Text>
@@ -1338,13 +1294,10 @@ function DeliveryApp() {
                   </Pressable>
                 </View>
                 <OrderInfo order={selected} onMaps={openMaps} detailed />
-<<<<<<< HEAD
                 {trackingOrderId === selected.id && <View style={styles.trackingActiveNotice} accessibilityRole="text">
                   <View style={styles.trackingActiveDot} />
                   <Text style={styles.trackingActiveText}>Location sharing is active for this delivery.</Text>
                 </View>}
-=======
->>>>>>> main
 
                 {['APPROVED', 'PREPARING', 'READY'].includes(selected.status) && selected.deliveryAssignments?.[0]?.status === 'ASSIGNED' && (
                   <>
@@ -1439,30 +1392,18 @@ function DeliveryApp() {
 
                 {selected.status === 'IN_DELIVERY' && (
                   <>
-<<<<<<< HEAD
                     <Pressable style={[styles.secondary, trackingOrderId === selected.id && styles.trackingActiveButton]} disabled={trackingOrderId === selected.id} onPress={() => startTracking(selected)}>
                       <Text style={[styles.secondaryText, trackingOrderId === selected.id && styles.trackingActiveText]}>{trackingOrderId === selected.id ? 'Location sharing active' : 'Share location for this delivery'}</Text>
                     </Pressable>
                     <Primary title="Enter delivery code" busy={statusMutation.isPending} onPress={() => updateStatus(selected, 'DELIVERED')} />
-=======
-                    <Pressable style={styles.secondary} onPress={() => startTracking(selected)}>
-                      <Text style={styles.secondaryText}>Share location for this delivery</Text>
-                    </Pressable>
-                    <Primary title="Confirm delivery" busy={statusMutation.isPending} onPress={() => updateStatus(selected, 'DELIVERED')} />
->>>>>>> main
                     <Pressable style={styles.secondary} onPress={() => updateStatus(selected, 'FAILED_DELIVERY')}>
                       <Text style={styles.secondaryText}>Report delivery issue</Text>
                     </Pressable>
 
                     {verificationOrderId === selected.id && (
                       <View>
-<<<<<<< HEAD
                         <Text style={styles.fieldLabel}>Ask the customer for their six-digit delivery code</Text>
                         <TextInput value={verificationCodeInput} onChangeText={setVerificationCodeInput} keyboardType="number-pad" maxLength={6} accessibilityLabel="Customer delivery code" placeholder="6-digit code" style={styles.input} />
-=======
-                        <Text style={styles.fieldLabel}>Enter the customer’s six-digit delivery code</Text>
-                        <TextInput value={verificationCodeInput} onChangeText={setVerificationCodeInput} keyboardType="number-pad" maxLength={6} accessibilityLabel="Customer delivery code" style={styles.input} />
->>>>>>> main
                         <Primary title="Verify code and complete" busy={statusMutation.isPending} onPress={() => { if (!/^\d{6}$/.test(verificationCodeInput)) { setError('Enter the six-digit customer delivery code.'); return; } statusMutation.mutate({ order: selected, status: 'DELIVERED', verificationCode: verificationCodeInput }); }} />
                         <Pressable style={styles.secondary} onPress={() => setVerificationOrderId('')}><Text style={styles.secondaryText}>Cancel</Text></Pressable>
                       </View>
@@ -1498,19 +1439,11 @@ function DeliveryApp() {
           </>
         )}
       </ScrollView>
-<<<<<<< HEAD
       <View style={[styles.bottomNav, styles.bottomNavAccessible]}>
         {(['home', 'deliveries', 'history', 'earnings', 'support', 'profile'] as const).map((item) => (
           <Pressable key={item} style={[styles.navButton, styles.navButtonAccessible]} accessibilityRole="button" accessibilityLabel={`${item === 'earnings' ? 'Earnings' : item === 'support' ? 'Help and support' : item[0].toUpperCase() + item.slice(1)} tab${registrationSetup && item !== 'profile' ? ', locked' : ''}`} accessibilityState={{ selected: tab === item, disabled: registrationSetup && item !== 'profile' }} onPress={() => { setTab(item); setSelectedOrderId(''); }}>
             <Text style={[styles.navIcon, styles.navIconAccessible, tab === item && styles.navActive]}>{({ home: '⌂', deliveries: '▣', history: '◷', earnings: '₹', support: '?', profile: '●' })[item]}</Text>
             <Text style={[styles.navLabel, styles.navLabelAccessible, tab === item && styles.navActive]}>{({ home: 'Home', deliveries: 'Deliveries', history: 'History', earnings: 'Earn', support: 'Help', profile: 'Profile' })[item]}{registrationSetup && item !== 'profile' ? ' 🔒' : ''}</Text>
-=======
-      <View style={styles.bottomNav}>
-        {(['home', 'deliveries', 'history', 'earnings', 'support', 'profile'] as const).map((item) => (
-          <Pressable key={item} style={styles.navButton} accessibilityRole="button" accessibilityLabel={`${item === 'earnings' ? 'Earnings' : item === 'support' ? 'Help and support' : item[0].toUpperCase() + item.slice(1)} tab${registrationSetup && item !== 'profile' ? ', locked' : ''}`} accessibilityState={{ selected: tab === item, disabled: registrationSetup && item !== 'profile' }} onPress={() => { setTab(item); setSelectedOrderId(''); }}>
-            <Text style={[styles.navIcon, tab === item && styles.navActive]}>{({ home: '⌂', deliveries: '▣', history: '◷', earnings: '₹', support: '?', profile: '●' })[item]}</Text>
-            <Text style={[styles.navLabel, tab === item && styles.navActive]}>{({ home: 'Home', deliveries: 'Deliveries', history: 'History', earnings: 'Earn', support: 'Help', profile: 'Profile' })[item]}{registrationSetup && item !== 'profile' ? ' 🔒' : ''}</Text>
->>>>>>> main
           </Pressable>
         ))}
       </View>

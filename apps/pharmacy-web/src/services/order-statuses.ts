@@ -317,13 +317,7 @@ export function formatOrderStatus(
     DELIVERY_ACCEPTED: 'Ready for Pickup · Courier Assigned',
     PICKED_UP: 'Picked Up by Courier',
     OUT_FOR_DELIVERY: 'Out for Delivery',
-<<<<<<< HEAD
     DELIVERED: 'Completed (Delivered)',
-=======
-    DELIVERED: 'Delivery Completed',
-    CUSTOMER_REJECTED: 'Customer Declined Quotation',
-    ADMIN_REJECTED: 'Admin Rejected',
->>>>>>> main
     PAYMENT_FAILED: 'Payment Failed',
     FAILED_DELIVERY: 'Delivery Issue Reported',
     NEW: 'New Request',
