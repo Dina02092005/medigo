@@ -175,7 +175,7 @@ export const Medicines: React.FC<MedicinesProps> = ({
           })}
         </div>
       ) : (
-        <div style={{ background: '#FFFFFF', borderRadius: 14, border: '1px solid #D9E2DC', padding: '40px 20px', textAlign: 'center' }}>
+        <div style={{ background: 'var(--color-card)', borderRadius: 14, border: '1px solid var(--color-border)', padding: '40px 20px', textAlign: 'center' }}>
           <div style={{ width: 48, height: 48, borderRadius: 12, background: '#EBF5EE', color: '#146C43', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 12px' }}>
             <Search size={24} />
           </div>
@@ -204,7 +204,7 @@ export const Medicines: React.FC<MedicinesProps> = ({
             position: 'sticky',
             bottom: 20,
             marginTop: 30,
-            backgroundColor: '#ffffff',
+            backgroundColor: 'var(--color-card)',
             border: '2px solid var(--color-primary)',
             borderRadius: 16,
             padding: '16px 24px',

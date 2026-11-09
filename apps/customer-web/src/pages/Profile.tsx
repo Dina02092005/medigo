@@ -6,6 +6,8 @@ import {
   Check,
   Plus,
   Trash2,
+  Sun,
+  Moon,
 } from '../components/Icons';
 
 export interface ProfileProps {
@@ -25,6 +27,8 @@ export interface ProfileProps {
   onSelectAddress?: (address: Address) => void;
   onSetDefaultAddress?: (address: Address) => void;
   onDeleteAddress?: (addressId: string) => void;
+  theme?: 'light' | 'dark';
+  onToggleTheme?: () => void;
 }
 
 export const Profile: React.FC<ProfileProps> = ({
@@ -44,6 +48,8 @@ export const Profile: React.FC<ProfileProps> = ({
   onSelectAddress,
   onSetDefaultAddress,
   onDeleteAddress,
+  theme = 'light',
+  onToggleTheme,
 }) => {
   const fileInputRef = React.useRef<HTMLInputElement>(null);
   const [imgError, setImgError] = React.useState(false);
@@ -78,7 +84,7 @@ export const Profile: React.FC<ProfileProps> = ({
       </div>
 
       {/* 1. PERSONAL INFORMATION & CONTACT CREDENTIALS */}
-      <div style={{ backgroundColor: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 14, padding: 24 }}>
+      <div style={{ backgroundColor: 'var(--color-card)', border: '1px solid var(--color-border)', borderRadius: 14, padding: 24 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 18, marginBottom: 20 }}>
           <div style={{ position: 'relative' }}>
             <div
@@ -199,7 +205,7 @@ export const Profile: React.FC<ProfileProps> = ({
       </div>
 
       {/* 2. DELIVERY ADDRESSES SECTION */}
-      <div style={{ backgroundColor: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 14, padding: 24 }}>
+      <div style={{ backgroundColor: 'var(--color-card)', border: '1px solid var(--color-border)', borderRadius: 14, padding: 24 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 18 }}>
           <div>
             <h3 style={{ margin: '0 0 4px', fontSize: 17, fontWeight: 600, color: 'var(--color-text)' }}>
@@ -248,7 +254,7 @@ export const Profile: React.FC<ProfileProps> = ({
                 <div
                   key={addr.id}
                   style={{
-                    backgroundColor: '#ffffff',
+                    backgroundColor: 'var(--color-card)',
                     border: isCurrent ? '2px solid var(--color-primary)' : '1px solid var(--color-border)',
                     borderRadius: 12,
                     padding: 16,
@@ -337,7 +343,7 @@ export const Profile: React.FC<ProfileProps> = ({
                           padding: '5px 8px',
                           border: '1px solid #fee2e2',
                           borderRadius: 6,
-                          background: '#fff5f5',
+                          background: 'var(--color-danger-light)',
                           color: 'var(--color-danger)',
                           cursor: 'pointer',
                           display: 'flex',
@@ -357,8 +363,31 @@ export const Profile: React.FC<ProfileProps> = ({
         )}
       </div>
 
-      {/* 3. ACCOUNT SECURITY / DANGER ZONE */}
-      <div style={{ backgroundColor: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 14, padding: 20, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+      
+      {/* 3. APPEARANCE & THEME PREFERENCE */}
+      <div style={{ backgroundColor: 'var(--color-card)', border: '1px solid var(--color-border)', borderRadius: 14, padding: 22, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 14 }}>
+        <div>
+          <strong style={{ fontSize: 14, color: 'var(--color-text-primary)' }}>Appearance &amp; Theme</strong>
+          <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginTop: 2 }}>
+            Switch between light and dark visual themes.
+          </div>
+        </div>
+        {onToggleTheme && (
+          <button
+            type="button"
+            className="btn-outline"
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '8px 16px', fontWeight: 600, fontSize: 13, cursor: 'pointer' }}
+            onClick={onToggleTheme}
+            title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+          >
+            {theme === 'dark' ? <Sun size={15} className="theme-toggle-sun" /> : <Moon size={15} className="theme-toggle-moon" />}
+            <span>{theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}</span>
+          </button>
+        )}
+      </div>
+
+      {/* 4. ACCOUNT SECURITY / DANGER ZONE */}
+      <div style={{ backgroundColor: 'var(--color-card)', border: '1px solid var(--color-border)', borderRadius: 14, padding: 20, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <div>
           <strong style={{ fontSize: 14, color: 'var(--color-danger)' }}>Sign Out of Account</strong>
           <div style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>Sign out on this device.</div>

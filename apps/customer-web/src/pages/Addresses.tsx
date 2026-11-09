@@ -38,7 +38,7 @@ export const Addresses: React.FC<AddressesProps> = ({
       </div>
 
       {savedAddresses.length === 0 ? (
-        <div style={{ textAlign: 'center', padding: '60px 20px', background: '#fff', borderRadius: 16, border: '1px solid #D9E2DC' }}>
+        <div style={{ textAlign: 'center', padding: '60px 20px', background: 'var(--color-card)', borderRadius: 16, border: '1px solid var(--color-border)' }}>
           <div style={{ width: 56, height: 56, borderRadius: '50%', background: '#EBF5EE', color: '#146C43', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}>
             <MapPin size={28} />
           </div>
@@ -58,7 +58,7 @@ export const Addresses: React.FC<AddressesProps> = ({
               <div
                 key={addr.id}
                 style={{
-                  backgroundColor: '#ffffff',
+                  backgroundColor: 'var(--color-card)',
                   border: isCurrent ? '2px solid var(--color-primary)' : '1px solid var(--color-border)',
                   borderRadius: 14,
                   padding: 18,

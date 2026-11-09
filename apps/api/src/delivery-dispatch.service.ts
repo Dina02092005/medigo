@@ -99,7 +99,7 @@ export class DeliveryDispatchService implements OnModuleInit, OnModuleDestroy {
             partnerId: partner.id,
             active: true,
             status: { in: ['ACCEPTED', 'ARRIVED_AT_PHARMACY', 'PICKED_UP'] },
-            order: { status: { in: ['APPROVED', 'PREPARING', 'READY', 'IN_DELIVERY'] } },
+            order: { status: { in: ['APPROVED', 'CUSTOMER_APPROVED', 'PAYMENT_SUCCESSFUL', 'PREPARING', 'READY', 'READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'DELIVERY_ACCEPTED', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'IN_DELIVERY'] } },
           },
           select: { id: true },
         });

@@ -147,6 +147,10 @@ const text = (value: unknown, fallback = '—') => typeof value === 'string' && 
 const statusLabel = (status: unknown) => {
   const s = text(status, 'Unknown').toUpperCase();
   if (s === 'DELIVERED') return 'Delivery completed';
+  if (s === 'READY_FOR_PICKUP' || s === 'WAITING_FOR_DELIVERY_PARTNER' || s === 'READY') return 'Ready for pickup';
+  if (s === 'DELIVERY_ACCEPTED') return 'Accepted for pickup';
+  if (s === 'PICKED_UP') return 'Picked up';
+  if (s === 'OUT_FOR_DELIVERY' || s === 'IN_DELIVERY') return 'Out for delivery';
   return text(status, 'Unknown').replaceAll('_', ' ').toLowerCase().replace(/^./, (letter) => letter.toUpperCase());
 };
 const dateTime = (value: unknown) => {
@@ -1148,7 +1152,7 @@ export default function DeliveryPortal() {
   }), [orders]);
 
   const activeOrders = useMemo(() => assignedOrders.filter((order) =>
-    ['APPROVED', 'PREPARING', 'READY', 'DELIVERY_ACCEPTED', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'IN_DELIVERY'].includes(order.status)
+    ['APPROVED', 'PREPARING', 'READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'READY', 'DELIVERY_ACCEPTED', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'IN_DELIVERY'].includes(order.status)
   ), [assignedOrders]);
 
   const visibleOrders = assignedOrders.filter((order) =>
@@ -2577,7 +2581,7 @@ function OrderCard({
         </div>
       </div>
       <div className="delivery-card-actions">
-        {(hasAssignment || order.status !== 'READY') && (
+        {(hasAssignment || !['READY', 'READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER'].includes(order.status)) && (
           <button className="delivery-secondary" onClick={onOpen}>
             {history ? 'View summary' : 'View details'}
           </button>
@@ -2593,7 +2597,7 @@ function OrderCard({
             {hasActiveDelivery ? 'Complete active delivery first' : 'ACCEPT DELIVERY'}
           </button>
         )}
-        {!history && !isOpenPoolRequest && ['APPROVED', 'PREPARING', 'READY'].includes(order.status) && assignmentStatus === 'ASSIGNED' && (
+        {!history && !isOpenPoolRequest && ['APPROVED', 'PREPARING', 'READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'READY'].includes(order.status) && assignmentStatus === 'ASSIGNED' && (
           <>
             <button
               className="delivery-primary"

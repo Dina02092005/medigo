@@ -79,7 +79,7 @@ export const Help: React.FC<HelpProps> = ({
       </div>
 
       {/* Inquiry Ticket Form */}
-      <div style={{ backgroundColor: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 14, padding: 22, marginBottom: 24 }}>
+      <div style={{ backgroundColor: 'var(--color-card)', border: '1px solid var(--color-border)', borderRadius: 14, padding: 22, marginBottom: 24 }}>
         <h3 style={{ margin: '0 0 14px', fontSize: 16, fontWeight: 600 }}>Submit Support Inquiry</h3>
 
         {supportSuccessNotice && (
@@ -120,7 +120,7 @@ export const Help: React.FC<HelpProps> = ({
       </div>
 
       {/* FAQ Accordion */}
-      <div style={{ backgroundColor: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 14, padding: 22 }}>
+      <div style={{ backgroundColor: 'var(--color-card)', border: '1px solid var(--color-border)', borderRadius: 14, padding: 22 }}>
         <h3 style={{ margin: '0 0 14px', fontSize: 16, fontWeight: 600 }}>Frequently Asked Questions</h3>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12, fontSize: 13.5 }}>
           <div>

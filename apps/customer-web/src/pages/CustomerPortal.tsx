@@ -54,6 +54,8 @@ import {
   ArrowRight,
   Phone,
   ShoppingBag,
+  Sun,
+  Moon,
 } from '../components/Icons';
 
 // Individual Modular Page Components
@@ -155,6 +157,9 @@ export default function CustomerPortal() {
   const activeNav = routeState.nav;
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
 
+    // Track navigation history stack so Back can accurately return to the previous page
+  const navHistoryRef = useRef<Array<{ nav: NavItem; param?: string }>>([]);
+
   // Synchronize browser history and URL on any navigation
   const setActiveNav = useCallback((navOrUpdater: NavItem | ((prev: NavItem) => NavItem), paramOrReplace?: string | boolean, maybeReplace?: boolean) => {
     const param = typeof paramOrReplace === 'string' ? paramOrReplace : undefined;
@@ -162,6 +167,9 @@ export default function CustomerPortal() {
 
     setRouteState((prev) => {
       const nextNav = typeof navOrUpdater === 'function' ? navOrUpdater(prev.nav) : navOrUpdater;
+      if (!replace && prev.nav !== nextNav) {
+        navHistoryRef.current.push({ nav: prev.nav, param: prev.param });
+      }
       const targetPath = getPathForNav(nextNav, param);
       if (typeof window !== 'undefined') {
         if (window.location.pathname !== targetPath) {
@@ -175,6 +183,21 @@ export default function CustomerPortal() {
       return { nav: nextNav, path: targetPath, param };
     });
   }, []);
+
+  const handleBack = useCallback((fallbackNav: NavItem = 'dashboard', fallbackParam?: string) => {
+    if (navHistoryRef.current.length > 0) {
+      const prev = navHistoryRef.current.pop();
+      if (prev && (prev.nav !== activeNav || prev.param !== routeState.param)) {
+        setActiveNav(prev.nav, prev.param, true);
+        return;
+      }
+    }
+    if (typeof window !== 'undefined' && window.history.length > 1) {
+      window.history.back();
+      return;
+    }
+    setActiveNav(fallbackNav, fallbackParam);
+  }, [activeNav, routeState.param, setActiveNav]);
 
   // Listen to browser Back / Forward buttons (popstate)
   useEffect(() => {
@@ -236,6 +259,29 @@ export default function CustomerPortal() {
   }, [activeNav]);
 
   // Splash & Auth State (Only show splash once per browser session)
+
+  // Dark / Light Theme Mode
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    try {
+      const savedTheme = localStorage.getItem('medigo_customer_theme');
+      if (savedTheme === 'dark' || savedTheme === 'light') return savedTheme;
+      return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    } catch {
+      return 'light';
+    }
+  });
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    try {
+      localStorage.setItem('medigo_customer_theme', theme);
+    } catch {}
+  }, [theme]);
+
+  const toggleTheme = useCallback(() => {
+    setTheme((prev) => (prev === 'light' ? 'dark' : 'light'));
+  }, []);
+
   const [splashVisible, setSplashVisible] = useState(() => {
     if (typeof window === 'undefined') return false;
     return !sessionStorage.getItem('medigo_splash_shown');
@@ -1192,29 +1238,34 @@ export default function CustomerPortal() {
     setBusy(true);
     setGlobalError('');
     try {
-      try {
-        await request(`/orders/${orderId}/customer-quotation-decision`, token, {
-          method: 'POST',
-          body: JSON.stringify({ decision: decision === 'APPROVED' ? 'ACCEPT' : 'REJECT' }),
-        });
-      } catch {
-        // Fallback to legacy endpoint if present
+      let serverOrder: Order | null = null;
+      if (token) {
         try {
-          await request(`/orders/${orderId}/decision`, token, {
+          const response = await request<{ order?: Order }>(`/orders/${orderId}/customer-quotation-decision`, token, {
             method: 'POST',
-            body: JSON.stringify({ estimateId, decision }),
+            body: JSON.stringify({ decision: decision === 'APPROVED' ? 'ACCEPT' : 'REJECT' }),
           });
-        } catch {
-          // Offline / sample order simulation
+          if (response?.order) serverOrder = response.order;
+        } catch (err: any) {
+          if (String(err?.message || '').toLowerCase().includes('approval state')) {
+            const legacy = await request<Order>(`/orders/${orderId}/decision`, token, {
+              method: 'POST',
+              body: JSON.stringify({ estimateId, decision }),
+            });
+            if (legacy) serverOrder = legacy;
+          } else {
+            throw err;
+          }
         }
       }
 
-      const nextStatus = decision === 'APPROVED' ? 'CUSTOMER_APPROVED' : 'CUSTOMER_REJECTED';
+      const nextStatus = serverOrder?.status || (decision === 'APPROVED' ? 'CUSTOMER_APPROVED' : 'CUSTOMER_REJECTED');
       setOrders((prev) =>
         prev.map((o) => {
           if (o.id === orderId) {
             return {
               ...o,
+              ...(serverOrder || {}),
               status: nextStatus,
               statusHistory: [
                 ...(o.statusHistory || []),
@@ -1227,14 +1278,14 @@ export default function CustomerPortal() {
       );
 
       const targetOrder =
+        serverOrder ||
         orders.find((o) => o.id === orderId) ||
         activeEstimateOrder ||
-        SAMPLE_ORDERS.find((s) => s.id === orderId) ||
-        SAMPLE_ORDERS[2];
-      if (decision === 'APPROVED') {
+        (!token ? SAMPLE_ORDERS.find((s) => s.id === orderId) || SAMPLE_ORDERS[2] : null);
+      if (decision === 'APPROVED' && targetOrder) {
         const approvedOrder: Order = {
           ...targetOrder,
-          status: 'CUSTOMER_APPROVED',
+          status: nextStatus,
           prescriptionVerificationStatus: 'VERIFIED',
         };
         setActiveCheckoutOrder(approvedOrder);
@@ -1256,7 +1307,7 @@ export default function CustomerPortal() {
   const handleProceedToPayment = useCallback((ord: Order) => {
     const payableOrder: Order = {
       ...ord,
-      status: ord.status === 'ESTIMATED' || ord.status === 'AWAITING_CUSTOMER_APPROVAL' ? 'CUSTOMER_APPROVED' : ord.status,
+      status: ['ESTIMATED', 'AWAITING_CUSTOMER_APPROVAL', 'ADMIN_APPROVED_QUOTATION'].includes(ord.status) ? 'CUSTOMER_APPROVED' : ord.status,
       prescriptionVerificationStatus: 'VERIFIED',
     };
     setActiveEstimateOrder(payableOrder);
@@ -1275,9 +1326,9 @@ export default function CustomerPortal() {
     const orderToCheckout =
       activeCheckoutOrder ||
       activeEstimateOrder ||
-      orders.find((o) => o.status === 'CUSTOMER_APPROVED' || o.status === 'APPROVED' || o.status === 'ESTIMATED') ||
+      orders.find((o) => ['CUSTOMER_APPROVED', 'APPROVED', 'ESTIMATED', 'AWAITING_CUSTOMER_APPROVAL', 'PAYMENT_PENDING', 'PAYMENT_FAILED'].includes(o.status)) ||
       orders[0] ||
-      SAMPLE_ORDERS[2];
+      (!token ? SAMPLE_ORDERS[2] : null);
 
     if (!orderToCheckout) {
       checkoutInFlight.current = false;
@@ -1297,42 +1348,51 @@ export default function CustomerPortal() {
         medicineCart.reduce((sum, item) => sum + (Number(item.medicine?.price) || 0) * (item.quantity || 1), 0) ||
         0
       );
-      let res: any;
-      try {
-        await request(`/orders/${orderId}/checkout`, token, {
-          method: 'POST',
-          body: JSON.stringify({ paymentMethod, note: checkoutNotes.trim() }),
-        });
-      } catch {
-        // Fallback
+      const generatedOnlineRef = `UPI-${Math.floor(10000000 + Math.random() * 90000000)}`;
+      let res: any = null;
+
+      if (token) {
+        if (paymentMethod === 'ONLINE') {
+          res = await request(`/orders/${orderId}/verify-payment`, token, {
+            method: 'POST',
+            body: JSON.stringify({
+              method: 'UPI',
+              amount: payableAmount,
+              transactionRef: generatedOnlineRef,
+              paymentMethod: 'ONLINE',
+              paymentRef: generatedOnlineRef,
+              paidAmount: payableAmount,
+            }),
+          });
+        } else {
+          res = await request(`/orders/${orderId}/checkout`, token, {
+            method: 'POST',
+            body: JSON.stringify({ paymentMethod: 'COD', note: checkoutNotes.trim() || undefined }),
+          });
+        }
+      } else {
+        res = {
+          success: true,
+          status: paymentMethod === 'ONLINE' ? 'PAYMENT_SUCCESSFUL' : 'PREPARING',
+          paymentStatus: paymentMethod === 'ONLINE' ? 'PAID' : 'COD_PENDING',
+          paymentRef: paymentMethod === 'ONLINE' ? generatedOnlineRef : null,
+        };
       }
 
-      try {
-        const paymentRef = paymentMethod === 'ONLINE' ? `UPI-${Math.floor(10000000 + Math.random() * 90000000)}` : 'COD-ORDER';
-        res = await request(`/orders/${orderId}/verify-payment`, token, {
-          method: 'POST',
-          body: JSON.stringify({
-            method: paymentMethod === 'ONLINE' ? 'UPI' : 'COD',
-            amount: payableAmount,
-            transactionRef: paymentRef,
-            paymentMethod,
-            paymentRef,
-            paidAmount: payableAmount,
-          }),
-        });
-      } catch {
-        res = { success: true, paymentStatus: 'PAID' };
-      }
+      const nextStatus = res?.order?.status || res?.status || (paymentMethod === 'ONLINE' ? 'PAYMENT_SUCCESSFUL' : 'PREPARING');
+      const nextPaymentStatus = res?.paymentStatus || res?.order?.paymentStatus || (paymentMethod === 'ONLINE' ? 'PAID' : 'COD_PENDING');
+      const nextPaymentRef = res?.paymentRef || res?.order?.paymentRef || (paymentMethod === 'ONLINE' ? generatedOnlineRef : null);
 
       const updatedOrder: Order = {
         ...orderToCheckout,
-        status: 'PAYMENT_SUCCESSFUL',
+        ...(res?.order || {}),
+        status: nextStatus,
         paymentMethod,
-        paymentStatus: 'PAID',
-        paymentRef: res?.paymentRef || (paymentMethod === 'ONLINE' ? `UPI-${Math.floor(10000000 + Math.random() * 90000000)}` : 'COD-ORDER'),
+        paymentStatus: nextPaymentStatus,
+        paymentRef: nextPaymentRef || undefined,
         statusHistory: [
           ...(orderToCheckout.statusHistory || []),
-          { toStatus: 'PAYMENT_SUCCESSFUL', createdAt: new Date().toISOString(), note: `Payment confirmed via ${paymentMethod}. Pharmacy notified to start preparation.` },
+          { toStatus: nextStatus, createdAt: new Date().toISOString(), note: `Order confirmed via ${paymentMethod}. Pharmacy notified to start preparation.` },
         ],
       };
 
@@ -1346,7 +1406,11 @@ export default function CustomerPortal() {
       setActiveTrackingOrder(updatedOrder);
       setActiveCheckoutOrder(null);
       setActiveEstimateOrder(null);
-      setGlobalNotice(`Payment successful! The pharmacy has received the confirmed order and will begin medicine preparation.`);
+      setGlobalNotice(
+        paymentMethod === 'ONLINE'
+          ? 'Payment successful! The pharmacy has received your confirmed order and will begin medicine preparation.'
+          : 'Cash on Delivery confirmed! The pharmacy has received your order and will begin medicine preparation.'
+      );
       setActiveNav('order-tracking');
     } catch (cause: any) {
       setGlobalError(cause instanceof Error ? cause.message : 'Could not complete checkout.');
@@ -1361,11 +1425,10 @@ export default function CustomerPortal() {
     const reason = window.prompt('Please enter the cancellation reason:');
     if (reason === null) return;
     setBusy(true);
+    setGlobalError('');
     try {
-      try {
+      if (token) {
         await request(`/orders/${orderId}/cancel`, token, { method: 'POST', body: JSON.stringify({ reason }) });
-      } catch {
-        // Fallback
       }
       setOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, status: 'CANCELLED' } : o)));
       setGlobalNotice('Request cancelled.');
@@ -1691,7 +1754,11 @@ export default function CustomerPortal() {
 
   // Count of pending actions (0 for a new user with 0 orders)
   const pendingActionCount = useMemo(() => {
-    return orders.filter((o) => o.status === 'ESTIMATED' || o.clarificationRequired).length;
+    return orders.filter((o) =>
+      ['ESTIMATED', 'AWAITING_CUSTOMER_APPROVAL', 'ADMIN_APPROVED_QUOTATION', 'NEEDS_DETAILS', 'PAYMENT_PENDING', 'PAYMENT_FAILED'].includes(o.status) ||
+      o.clarificationRequired ||
+      (o as any).prescriptionVerificationStatus === 'VERIFICATION_REQUIRED'
+    ).length;
   }, [orders]);
 
   const unreadNotificationsCount = useMemo(() => {
@@ -1717,6 +1784,19 @@ export default function CustomerPortal() {
   if (activeNav === 'login' || activeNav === 'register') {
     return (
       <div className="auth-viewport">
+        {/* Floating Theme Toggle */}
+        <div className="auth-theme-toggle-wrap">
+          <button
+            type="button"
+            className="auth-theme-toggle-btn"
+            onClick={toggleTheme}
+            title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+            aria-label={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+          >
+            {theme === 'dark' ? <Sun size={15} className="theme-toggle-sun" /> : <Moon size={15} className="theme-toggle-moon" />}
+            <span>{theme === 'dark' ? 'Light mode' : 'Dark mode'}</span>
+          </button>
+        </div>
         {/* Background decorative botanical ambient elements */}
         <div className="auth-bg-decor" aria-hidden="true">
           <div className="auth-decor-curve-top-right" />
@@ -2414,6 +2494,17 @@ export default function CustomerPortal() {
               )}
             </button>
 
+            {/* Theme Toggle Button */}
+            <button
+              type="button"
+              className="topbar-icon-btn topbar-theme-toggle"
+              onClick={toggleTheme}
+              title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+              aria-label={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+            >
+              {theme === 'dark' ? <Sun size={18} className="theme-toggle-sun" /> : <Moon size={18} className="theme-toggle-moon" />}
+            </button>
+
             {/* Notification Bell */}
             <button
               type="button"
@@ -2498,6 +2589,7 @@ export default function CustomerPortal() {
             <Dashboard
               name={name}
               orders={orders}
+              isAuthenticated={Boolean(token)}
               pharmacies={pharmacies}
               selectedPharmacy={selectedPharmacy}
               selectedAddress={selectedAddress}
@@ -2506,7 +2598,8 @@ export default function CustomerPortal() {
               onReviewEstimate={(ord) => {
                 setActiveEstimateOrder(ord);
                 setActiveCheckoutOrder(ord);
-                if (ord.status === 'CUSTOMER_APPROVED' || ord.status === 'APPROVED' || ord.status === 'AWAITING_PAYMENT') {
+                const isPayConfirmed = ['PAID', 'COD_PENDING'].includes((ord.paymentStatus || '').toUpperCase());
+                if (!isPayConfirmed && ['CUSTOMER_APPROVED', 'APPROVED', 'AWAITING_PAYMENT', 'PAYMENT_PENDING', 'PAYMENT_FAILED'].includes(ord.status)) {
                   setActiveNav('checkout');
                 } else {
                   setActiveNav('estimate-review', ord.publicId);
@@ -2535,6 +2628,7 @@ export default function CustomerPortal() {
                 setGlobalNotice(`Selected "${pharm.name}" (${pharm.area}) as your preferred partner pharmacy.`);
               }}
               onNavigate={setActiveNav}
+            onBack={() => handleBack("dashboard")}
               onOpenAddressManager={() => setAddressManagerModal(true)}
             />
           )}
@@ -2559,6 +2653,7 @@ export default function CustomerPortal() {
               onChangeIssueDate={setPrescriptionIssueDate}
               onChangeUnconfirmed={setIsIssueDateUnconfirmed}
               onNavigate={setActiveNav}
+            onBack={() => handleBack(selectedPharmacyId ? "pharmacies" : "dashboard")}
               onOpenAddressManager={() => setAddressManagerModal(true)}
               onGpsLocate={detectCurrentLocation}
               onSubmitDirect={submitMedicineRequest}
@@ -2611,6 +2706,7 @@ export default function CustomerPortal() {
           {(activeNav === 'requests' || activeNav === 'request-detail' || activeNav === 'estimate-review') && (
             <Requests
               orders={orders}
+              isAuthenticated={Boolean(token)}
               activeNav={activeNav}
               selectedPharmacy={selectedPharmacy}
               selectedAddress={selectedAddress}
@@ -2623,6 +2719,7 @@ export default function CustomerPortal() {
               checkoutNotes={checkoutNotes}
               busy={busy}
               onNavigate={setActiveNav}
+            onBack={() => handleBack("dashboard")}
               onOpenAddressManager={() => setAddressManagerModal(true)}
               onUpdateCartQuantity={updateCartQuantity}
               onSubmitMedicineRequest={submitMedicineRequest}
@@ -2637,11 +2734,9 @@ export default function CustomerPortal() {
                   ord.statusHistory?.[0]?.note,
                   (ord as any).prescriptionVerificationStatus
                 );
+                const isPayConfirmed = ['PAID', 'COD_PENDING'].includes((ord.paymentStatus || '').toUpperCase());
                 if (
-                  ord.status === 'CUSTOMER_APPROVED' ||
-                  ord.status === 'APPROVED' ||
-                  ord.status === 'AWAITING_PAYMENT' ||
-                  ord.status === 'PAYMENT_PENDING' ||
+                  (!isPayConfirmed && ['CUSTOMER_APPROVED', 'APPROVED', 'AWAITING_PAYMENT', 'PAYMENT_PENDING', 'PAYMENT_FAILED'].includes(ord.status)) ||
                   display === 'Payment Pending' ||
                   display === 'Awaiting Payment'
                 ) {
@@ -2679,6 +2774,7 @@ export default function CustomerPortal() {
               activeTrackingOrder={activeTrackingOrder}
               selectedOrderId={routeState.param}
               onNavigate={setActiveNav}
+            onBack={() => handleBack("dashboard")}
               onTrackOrder={(ord) => {
                 setActiveTrackingOrder(ord);
                 setActiveNav('order-tracking', ord.publicId);
@@ -2726,23 +2822,23 @@ export default function CustomerPortal() {
               onSelectNotification={(notif) => {
                 const ord = orders.find((o) => o.id === notif.orderId || (notif.message && notif.message.includes(o.publicId)));
                 const text = `${notif.title} ${notif.message} ${notif.type || ''}`.toLowerCase();
-                if (text.includes('estimate') || text.includes('quote') || ord?.status === 'ESTIMATE_READY' || ord?.status === 'ESTIMATED') {
-                  const targetOrd = ord || orders.find((o) => o.status === 'ESTIMATE_READY' || o.status === 'ESTIMATED') || orders[0] || SAMPLE_ORDERS[1];
+                if (text.includes('estimate') || text.includes('quote') || ['ESTIMATE_READY', 'ESTIMATED', 'AWAITING_CUSTOMER_APPROVAL', 'ADMIN_APPROVED_QUOTATION'].includes(ord?.status || '')) {
+                  const targetOrd = ord || orders.find((o) => ['ESTIMATE_READY', 'ESTIMATED', 'AWAITING_CUSTOMER_APPROVAL', 'ADMIN_APPROVED_QUOTATION'].includes(o.status)) || orders[0] || (!token ? SAMPLE_ORDERS[1] : null);
                   if (targetOrd) setActiveEstimateOrder(targetOrd);
-                  setActiveNav('estimate-review');
+                  setActiveNav(targetOrd ? 'estimate-review' : 'requests', targetOrd?.publicId);
                   return;
                 }
-                if (text.includes('delivery') || text.includes('dispatch') || text.includes('rider') || ['IN_DELIVERY', 'PICKED_UP', 'CONFIRMED', 'PREPARING', 'READY'].includes(ord?.status || '')) {
-                  const targetOrd = ord || orders.find((o) => ['IN_DELIVERY', 'PICKED_UP', 'READY', 'PREPARING'].includes(o.status)) || orders[0] || SAMPLE_ORDERS[2];
+                if (text.includes('delivery') || text.includes('dispatch') || text.includes('rider') || ['IN_DELIVERY', 'OUT_FOR_DELIVERY', 'PICKED_UP', 'CONFIRMED', 'PAYMENT_SUCCESSFUL', 'PREPARING', 'READY', 'READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'DELIVERY_ACCEPTED', 'DELIVERED'].includes(ord?.status || '')) {
+                  const targetOrd = ord || orders.find((o) => ['IN_DELIVERY', 'OUT_FOR_DELIVERY', 'PICKED_UP', 'READY', 'READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'DELIVERY_ACCEPTED', 'PREPARING', 'PAYMENT_SUCCESSFUL'].includes(o.status)) || orders[0] || (!token ? SAMPLE_ORDERS[2] : null);
                   if (targetOrd) setActiveTrackingOrder(targetOrd);
-                  setActiveNav('order-tracking');
+                  setActiveNav(targetOrd ? 'order-tracking' : 'orders', targetOrd?.publicId);
                   return;
                 }
                 if (notif.targetNav) {
                   setActiveNav(notif.targetNav);
                 } else if (ord) {
                   setActiveTrackingOrder(ord);
-                  setActiveNav('order-tracking');
+                  setActiveNav('order-tracking', ord.publicId);
                 } else {
                   setActiveNav('requests');
                 }
@@ -2785,6 +2881,8 @@ export default function CustomerPortal() {
               }}
               onSetDefaultAddress={handleSetDefaultAddress}
               onDeleteAddress={handleDeleteAddress}
+              theme={theme}
+              onToggleTheme={toggleTheme}
             />
           )}
         </main>
