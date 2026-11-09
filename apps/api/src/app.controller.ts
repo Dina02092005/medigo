@@ -1592,11 +1592,31 @@ export class AppController {
  }
  @Post('delivery/orders/:id/reject') @Roles('DELIVERY') async rejectDelivery(@Param('id') id:string,@Req() req:any){
   const partnerId=principal(req).deliveryPartnerId;
-  const result=await this.db.deliveryAssignment.updateMany({where:{orderId:id,partnerId,active:true,status:'ASSIGNED',order:{status:{in:['APPROVED','CUSTOMER_APPROVED','PAYMENT_SUCCESSFUL','PREPARING','READY','READY_FOR_PICKUP','WAITING_FOR_DELIVERY_PARTNER']}}},data:{status:'REJECTED',active:false}});
-  if(!result.count)throw new BadRequestException('This delivery is no longer available to reject');
-  await this.db.auditLog.create({data:{actorId:principal(req).sub,action:'DELIVERY_REJECT',resourceType:'Order',resourceId:id}});
-  await this.deliveryDispatch?.broadcastOrderOffers(id);
-  return {rejected:true};
+  if(!partnerId)throw new NotFoundException('Delivery partner profile not found');
+  const validStatuses: OrderStatus[] = ['APPROVED','CUSTOMER_APPROVED','PAYMENT_SUCCESSFUL','PREPARING','READY','READY_FOR_PICKUP','WAITING_FOR_DELIVERY_PARTNER'];
+  return this.db.$transaction(async tx=>{
+   if((tx as any).$queryRaw)await (tx as any).$queryRaw`SELECT "id" FROM "Order" WHERE "id" = ${id} FOR UPDATE`;
+   const order=await tx.order.findUnique({
+    where:{id},
+    include:{deliveryAssignments:{where:{partnerId}}}
+   });
+   if(!order)throw new NotFoundException('Order not found');
+   if(!validStatuses.includes(order.status))throw new BadRequestException('This delivery is no longer available to reject');
+   const existing=order.deliveryAssignments?.find((a:any)=>a.partnerId===partnerId);
+   if(existing?.status==='ACCEPTED'||order.assignedDeliveryPartnerId===partnerId){
+    throw new BadRequestException('Accepted deliveries cannot be ignored');
+   }
+   if(existing){
+    await tx.deliveryAssignment.updateMany({where:{id:existing.id,partnerId},data:{status:'REJECTED',active:false}});
+   }else if(tx.deliveryAssignment?.create){
+    await tx.deliveryAssignment.create({data:{orderId:id,partnerId,status:'REJECTED',active:false}});
+   }
+   await tx.auditLog.create({data:{actorId:principal(req).sub,action:'DELIVERY_REJECT',resourceType:'Order',resourceId:id}});
+   return {rejected:true,orderId:id};
+  }).then(async res=>{
+   await this.deliveryDispatch?.broadcastOrderOffers(id);
+   return res;
+  });
  }
  @Post('delivery/orders/:id/return') @Roles('DELIVERY') async returnPackageToPharmacy(@Param('id') id:string,@Req() req:any){
   const p=principal(req);
@@ -2041,7 +2061,10 @@ export class AppController {
      statusHistory:{orderBy:{createdAt:'desc'},take:10},
      pharmacyAssignments:{where:{active:true},include:{pharmacy:{select:{id:true,name:true,area:true,addressLine1:true,city:true,state:true,postalCode:true,active:true}}}},
      estimates:{orderBy:{version:'desc'},take:1,include:{items:true}},
-     deliveryAssignments:{where:{active:true},include:{partner:{select:{id:true,name:true,phone:true,active:true,available:true}},locations:{orderBy:{recordedAt:'desc'},take:1}}},
+     deliveryAssignments:{
+      where:p.role==='DELIVERY'?{OR:[{active:true},{partnerId:p.deliveryPartnerId||'__none__'}]}:{active:true},
+      include:{partner:{select:{id:true,name:true,phone:true,active:true,available:true}},locations:{orderBy:{recordedAt:'desc'},take:1}}
+     },
      deliveryAttempts:{orderBy:{attemptNumber:'desc'},take:10}
     }
    }),
@@ -2050,7 +2073,7 @@ export class AppController {
   const safeData=p.role==='DELIVERY'
    ?data.map(o=>{
     const partnerAssignments=o.deliveryAssignments?.filter(assignment=>assignment.partnerId===p.deliveryPartnerId)??[];
-    const assignedToPartner=partnerAssignments.some(assignment=>assignment.status!=='ASSIGNED');
+    const assignedToPartner=partnerAssignments.some(assignment=>assignment.status!=='ASSIGNED'&&assignment.status!=='REJECTED');
     return {
      ...o,items:undefined,estimates:undefined,customerNotes:undefined,deliveryAssignments:partnerAssignments,
      customer:o.customer?{name:o.customer.name,...(assignedToPartner?{phone:o.customer.phone}:{})}:null
@@ -2079,9 +2102,9 @@ export class AppController {
    await this.assertOrderAccess(o,p);
    const visibleOrder=p.role==='ADMIN'&&o.status==='DELIVERED'
     ?o
-    :{...o,deliveryAssignments:o.deliveryAssignments.filter(assignment=>assignment.active)};
+    :{...o,deliveryAssignments:o.deliveryAssignments.filter(assignment=>assignment.active || (p.role==='DELIVERY'&&assignment.partnerId===p.deliveryPartnerId))};
    if(p.role==='DELIVERY'){
-    const assignedToPartner=visibleOrder.deliveryAssignments.some(assignment=>assignment.partnerId===p.deliveryPartnerId&&assignment.status!=='ASSIGNED');
+    const assignedToPartner=visibleOrder.deliveryAssignments.some(assignment=>assignment.partnerId===p.deliveryPartnerId&&assignment.status!=='ASSIGNED'&&assignment.status!=='REJECTED');
     return {...visibleOrder,items:undefined,files:undefined,estimates:undefined,customerNotes:undefined,customer:o.customer?{name:o.customer.name,...(assignedToPartner?{phone:o.customer.phone}:{})}:null};
    }
    if(p.role==='CUSTOMER')return this.customerOrderView(visibleOrder);
@@ -3094,8 +3117,14 @@ export class AppController {
     const attemptNumber=await tx.deliveryAttempt.count({where:{orderId:id}})+1;
     await tx.deliveryAttempt.create({data:{orderId:id,assignmentId:assignment.id,attemptNumber,actorId:req.user.sub,outcome:dto.status,reason:dto.failureReason||null,notes:dto.note?.trim()||null}});
     if(dto.status==='DELIVERED'){
-     const amount=this.deliveryEarningAmount();
-     if(amount)await tx.deliveryEarning.create({data:{partnerId:assignment.partnerId,orderId:id,amount,currency:o.currency,status:'PENDING_MANUAL_SETTLEMENT',note:'Completed delivery credit; settlement requires manual confirmation.'}});
+     const amount=this.deliveryEarningAmount(o);
+     if(amount && (tx as any).deliveryEarning){
+      await (tx as any).deliveryEarning.upsert({
+       where:{orderId:id},
+       create:{partnerId:assignment.partnerId,orderId:id,amount,currency:o.currency||'INR',status:'PENDING_MANUAL_SETTLEMENT',note:'Completed delivery credit; settlement requires manual confirmation.'},
+       update:{partnerId:assignment.partnerId,amount}
+      });
+     }
     }
    }
    if(dto.status==='NEEDS_DETAILS'){
@@ -3191,11 +3220,19 @@ export class AppController {
    resourceId:notification.resourceId
   }))});
  }
- private deliveryEarningAmount(){
+ private deliveryEarningAmount(order?: { deliveryCharge?: Prisma.Decimal | number | null; deliveryFee?: Prisma.Decimal | number | null }){
+  if(order?.deliveryCharge && Number(order.deliveryCharge) > 0){
+   return new Prisma.Decimal(Number(order.deliveryCharge));
+  }
+  if(order?.deliveryFee && Number(order.deliveryFee) > 0){
+   return new Prisma.Decimal(Number(order.deliveryFee));
+  }
   const raw=process.env.DELIVERY_EARNING_PER_COMPLETED_ORDER;
-  if(!raw)return null;
-  const amount=Number(raw);
-  return Number.isFinite(amount)&&amount>0?new Prisma.Decimal(amount):null;
+  if(raw){
+   const amount=Number(raw);
+   if(Number.isFinite(amount)&&amount>0)return new Prisma.Decimal(amount);
+  }
+  return new Prisma.Decimal(40);
  }
  private async move(tx:Prisma.TransactionClient,o:{id:string;status:OrderStatus;customerId?:string|null},status:OrderStatus,actorId:string,note?:string){
   if(!transitions[o.status].includes(status))throw new BadRequestException(`Invalid transition ${o.status} → ${status}`);
