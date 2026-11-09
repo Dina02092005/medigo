@@ -296,6 +296,9 @@ export default function DeliveryPortal() {
   // Earnings dispute state
   const [disputeModalTarget, setDisputeModalTarget] = useState<{ earningId?: string; payoutId?: string; reference: string } | null>(null);
   const [disputeReason, setDisputeReason] = useState<'INCORRECT_AMOUNT' | 'MISSING_PAYOUT' | 'DELAYED_SETTLEMENT' | 'OTHER'>('INCORRECT_AMOUNT');
+  const [selectedEarningRecord, setSelectedEarningRecord] = useState<EarningsRecord | null>(null);
+  const [selectedPayoutRecord, setSelectedPayoutRecord] = useState<PayoutRecord | null>(null);
+  const [selectedDisputeRecord, setSelectedDisputeRecord] = useState<DisputeRecord | null>(null);
 
   // Complete Delivery (OTP verification) Modal state
   const [completeDeliveryOrder, setCompleteDeliveryOrder] = useState<Order | null>(null);
@@ -1101,6 +1104,9 @@ export default function DeliveryPortal() {
     setSelectedOrderId('');
     setHandoverOrder(null);
     setDisputeModalTarget(null);
+    setSelectedEarningRecord(null);
+    setSelectedPayoutRecord(null);
+    setSelectedDisputeRecord(null);
     window.history.pushState(null, '', `${deliveryBasePath}${nextTab}`);
   }
 
@@ -1140,6 +1146,8 @@ export default function DeliveryPortal() {
     const isOpenDelivery = ['READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'READY'].includes(order.status);
     const hasMyAcceptance = order.deliveryAssignments?.some((a) => ['ACCEPTED', 'ARRIVED_AT_PHARMACY', 'PICKED_UP'].includes(a.status));
     if (hasMyAcceptance) return false;
+    const isIgnored = order.deliveryAssignments?.some((a) => a.status === 'REJECTED');
+    if (isIgnored) return false;
     const isDirectOffer = order.deliveryAssignments?.[0]?.status === 'ASSIGNED';
     const isUnassignedOpen = !order.deliveryAssignments?.length || order.deliveryAssignments.every((a) => a.status === 'ASSIGNED');
     return isOpenDelivery && (isDirectOffer || isUnassignedOpen);
@@ -1148,23 +1156,33 @@ export default function DeliveryPortal() {
   const assignedOrders = useMemo(() => orders.filter((order) => {
     const hasMyAssignment = order.deliveryAssignments?.some((a) => ['ACCEPTED', 'ARRIVED_AT_PHARMACY', 'PICKED_UP'].includes(a.status));
     const isDeliveryStage = ['DELIVERY_ACCEPTED', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'IN_DELIVERY', 'DELIVERED', 'FAILED_DELIVERY'].includes(order.status);
-    return hasMyAssignment || isDeliveryStage;
+    const isMyIgnored = order.deliveryAssignments?.some((a) => a.status === 'REJECTED');
+    return hasMyAssignment || (isDeliveryStage && !isMyIgnored) || isMyIgnored;
   }), [orders]);
 
   const activeOrders = useMemo(() => assignedOrders.filter((order) =>
+    !order.deliveryAssignments?.some((a) => a.status === 'REJECTED') &&
     ['APPROVED', 'PREPARING', 'READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'READY', 'DELIVERY_ACCEPTED', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'IN_DELIVERY'].includes(order.status)
   ), [assignedOrders]);
 
-  const visibleOrders = assignedOrders.filter((order) =>
-    tab === 'history'
-      ? terminalStatuses.includes(text(order.status, '')) &&
-        text(order.publicId, '').toLowerCase().includes(historyQuery.trim().toLowerCase()) &&
-        (!historyDate || order.updatedAt?.slice(0, 10) === historyDate) &&
-        (historyStatus === 'ALL' || order.status === historyStatus)
-      : filter === 'ALL' || (filter === 'HISTORY' ? terminalStatuses.includes(order.status) :
-          filter === 'READY' ? ['READY', 'READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'DELIVERY_ACCEPTED'].includes(order.status) :
-          ['PICKED_UP', 'OUT_FOR_DELIVERY', 'IN_DELIVERY'].includes(order.status))
-  );
+  const visibleOrders = assignedOrders.filter((order) => {
+    const isMyIgnored = order.deliveryAssignments?.some((a) => a.status === 'REJECTED');
+    if (tab === 'history') {
+      const matchesTerminal = terminalStatuses.includes(text(order.status, '')) || isMyIgnored;
+      const matchesQuery = text(order.publicId, '').toLowerCase().includes(historyQuery.trim().toLowerCase());
+      const matchesDate = !historyDate || order.updatedAt?.slice(0, 10) === historyDate || order.deliveryAssignments?.[0]?.assignedAt?.slice(0, 10) === historyDate;
+      const matchesStatus = historyStatus === 'ALL'
+        ? true
+        : historyStatus === 'IGNORED'
+          ? isMyIgnored
+          : order.status === historyStatus && !isMyIgnored;
+      return matchesTerminal && matchesQuery && matchesDate && matchesStatus;
+    }
+    if (isMyIgnored) return false;
+    return filter === 'ALL' || (filter === 'HISTORY' ? terminalStatuses.includes(order.status) :
+      filter === 'READY' ? ['READY', 'READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'DELIVERY_ACCEPTED'].includes(order.status) :
+      ['PICKED_UP', 'OUT_FOR_DELIVERY', 'IN_DELIVERY'].includes(order.status));
+  });
 
   if (splashVisible) return <main className="delivery-splash"><img src={mascotLogo} alt="MediGo" /><span className="delivery-splash-lines" /><strong>MEDIGO</strong><span>Your Health, Delivered with Care.</span><i /></main>;
 
@@ -1656,6 +1674,17 @@ export default function DeliveryPortal() {
                 </div>
                 <button className="delivery-secondary" onClick={() => void load()} disabled={loading}>↻ &nbsp;Refresh</button>
               </div>
+              <div className="delivery-filter-row" style={{ marginTop: 12, marginBottom: 14 }}>
+                {(['ALL', 'DELIVERED', 'FAILED_DELIVERY', 'CANCELLED', 'IGNORED'] as const).map((st) => (
+                  <button
+                    key={st}
+                    className={historyStatus === st ? 'selected' : ''}
+                    onClick={() => setHistoryStatus(st)}
+                  >
+                    {st === 'ALL' ? 'All' : st === 'DELIVERED' ? 'Delivered' : st === 'FAILED_DELIVERY' ? 'Failed' : st === 'CANCELLED' ? 'Cancelled' : 'Ignored'}
+                  </button>
+                ))}
+              </div>
               <div className="delivery-history-filters">
                 <input type="search" aria-label="Search by delivery ID" placeholder="Search delivery ID" value={historyQuery} onChange={(event) => setHistoryQuery(event.target.value)} />
                 <input type="date" aria-label="Filter by date" value={historyDate} onChange={(event) => setHistoryDate(event.target.value)} />
@@ -1664,15 +1693,83 @@ export default function DeliveryPortal() {
                   <option value="DELIVERED">Delivered</option>
                   <option value="FAILED_DELIVERY">Failed</option>
                   <option value="CANCELLED">Cancelled</option>
+                  <option value="IGNORED">Ignored</option>
                 </select>
               </div>
               {loading && !orders.length ? (
                 <div className="delivery-empty">Loading history…</div>
               ) : visibleOrders.length ? (
-                <div className="delivery-order-list">
-                  {visibleOrders.map((order) => (
-                    <OrderCard key={order.id} order={order} busy={busy} tracking={false} onOpen={() => setSelectedOrderId(order.id)} onStatus={updateStatus} onTrack={startTracking} onDecision={decideAssignment} history />
-                  ))}
+                <div className="delivery-table-wrap">
+                  <table className="delivery-table">
+                    <thead>
+                      <tr>
+                        <th>Order ID</th>
+                        <th>Status</th>
+                        <th>Pickup (Pharmacy)</th>
+                        <th>Drop-off (Customer)</th>
+                        <th>Fee</th>
+                        <th>Date &amp; Time</th>
+                        <th>Action</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {visibleOrders.map((order) => {
+                        const pickup = order.pharmacyAssignments?.[0]?.pharmacy;
+                        const pickupAddress = [pickup?.name, pickup?.area, pickup?.city].filter(Boolean).join(', ');
+                        const dropoffAddress = [order.address?.line1, order.address?.area, order.address?.city].filter(Boolean).join(', ');
+                        const isIgnored = order.deliveryAssignments?.some((a) => a.status === 'REJECTED');
+                        const fee = order.deliveryCharge ?? order.deliveryFee ?? 40;
+                        const time = order.deliveryAssignments?.[0]?.assignedAt || order.updatedAt || order.createdAt;
+                        return (
+                          <tr
+                            key={order.id}
+                            className="clickable-row"
+                            onClick={() => setSelectedOrderId(order.id)}
+                            title="Click over row to view delivery details"
+                          >
+                            <td>
+                              <span className="delivery-table-order-id">{order.publicId}</span>
+                              {order.requiresTemperatureControl && <span className="coldchain-badge" style={{ marginLeft: 6 }}>❄ Cold</span>}
+                            </td>
+                            <td>
+                              <span className={`delivery-status ${isIgnored ? 'status-ignored' : `status-${order.status.toLowerCase()}`}`}>
+                                {isIgnored ? 'Ignored' : statusLabel(order.status)}
+                              </span>
+                            </td>
+                            <td>
+                              <div className="delivery-table-address" title={pickupAddress}>
+                                <strong>{pickup?.name || 'Partner Pharmacy'}</strong>
+                                <div style={{ color: '#64748b' }}>{pickup?.area || pickup?.city || 'Chennai'}</div>
+                              </div>
+                            </td>
+                            <td>
+                              <div className="delivery-table-address" title={dropoffAddress}>
+                                <div>{dropoffAddress || order.address?.area || 'Customer address'}</div>
+                              </div>
+                            </td>
+                            <td>
+                              <span className="delivery-table-fee">₹{fee}</span>
+                            </td>
+                            <td style={{ color: '#64748b', fontSize: 11, whiteSpace: 'nowrap' }}>
+                              {new Date(time).toLocaleString()}
+                            </td>
+                            <td>
+                              <button
+                                type="button"
+                                className="delivery-table-action-btn"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setSelectedOrderId(order.id);
+                                }}
+                              >
+                                View details
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
                 </div>
               ) : (
                 <Empty title="No deliveries match these filters" copy="Try another search, date, or status." onRetry={() => void load()} />
@@ -1728,74 +1825,138 @@ export default function DeliveryPortal() {
                   <section className="delivery-panel" style={{ marginBottom: 20 }}>
                     <div className="delivery-panel-heading">
                       <div>
-                        <span className="delivery-eyebrow">SETTLEMENTS</span>
-                        <h2>Confirmed payouts</h2>
+                        <span className="delivery-eyebrow">LEDGER CREDITS</span>
+                        <h2>Per-delivery earnings</h2>
                       </div>
                     </div>
-                    {earningsStatus.payouts.length ? (
-                      <div className="delivery-order-list">
-                        {earningsStatus.payouts.map((payout) => (
-                          <article className="payout-card" key={payout.id}>
-                            <div className="delivery-order-top">
-                              <h3>{payout.payoutReference}</h3>
-                              <strong>{payout.currency} {payout.amount.toFixed(2)}</strong>
-                            </div>
-                            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                              <span className={`delivery-status status-${payout.status.toLowerCase()}`}>{statusLabel(payout.status)}</span>
-                              {payout.settlementReference && <small>Ref: {payout.settlementReference}</small>}
-                            </div>
-                            <small>Created {new Date(payout.createdAt).toLocaleString()}{payout.paidAt ? ` · Settled ${new Date(payout.paidAt).toLocaleDateString()}` : ''}</small>
-                            {['PENDING', 'PROCESSING', 'PAID'].includes(payout.status) && (
-                              <button
-                                className="delivery-secondary"
-                                style={{ justifySelf: 'start', marginTop: 4 }}
-                                onClick={() => setDisputeModalTarget({ payoutId: payout.id, reference: payout.payoutReference })}
+                    {earningsStatus.records.length ? (
+                      <div className="delivery-table-wrap">
+                        <table className="delivery-table">
+                          <thead>
+                            <tr>
+                              <th>Order Reference</th>
+                              <th>Credit Amount</th>
+                              <th>Status</th>
+                              <th>Payout Batch</th>
+                              <th>Credited Date</th>
+                              <th>Action</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {earningsStatus.records.map((record) => (
+                              <tr
+                                key={record.id}
+                                className="clickable-row"
+                                onClick={() => setSelectedEarningRecord(record)}
+                                title="Click over row to view earning details"
                               >
-                                Dispute this payout
-                              </button>
-                            )}
-                          </article>
-                        ))}
+                                <td><span className="delivery-table-order-id">{record.orderReference}</span></td>
+                                <td><span className="delivery-table-fee">{record.currency} {record.amount.toFixed(2)}</span></td>
+                                <td>
+                                  <span className={`delivery-status status-${record.status.toLowerCase()}`}>
+                                    {statusLabel(record.status)}
+                                  </span>
+                                </td>
+                                <td><span style={{ color: '#64748b', fontSize: 11 }}>{record.payoutReference || 'Pending settlement batch'}</span></td>
+                                <td style={{ color: '#64748b', fontSize: 11, whiteSpace: 'nowrap' }}>{new Date(record.createdAt).toLocaleString()}</td>
+                                <td>
+                                  <div style={{ display: 'flex', gap: 6 }} onClick={(e) => e.stopPropagation()}>
+                                    <button
+                                      type="button"
+                                      className="delivery-table-action-btn"
+                                      onClick={() => setSelectedEarningRecord(record)}
+                                    >
+                                      View details
+                                    </button>
+                                    {record.status !== 'DISPUTED' && (
+                                      <button
+                                        type="button"
+                                        className="delivery-secondary"
+                                        style={{ padding: '3px 8px', minHeight: 26, fontSize: 10 }}
+                                        onClick={() => setDisputeModalTarget({ earningId: record.id, reference: record.orderReference })}
+                                      >
+                                        Dispute
+                                      </button>
+                                    )}
+                                  </div>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
                       </div>
                     ) : (
-                      <p className="delivery-muted" style={{ padding: '8px 0' }}>No payouts recorded yet. Completed orders will appear below and be bundled into manual settlements by admin.</p>
+                      <Empty title="No delivery credits yet" copy="Completed deliveries will appear here after they are credited." onRetry={() => void loadEarnings()} />
                     )}
                   </section>
 
                   <section className="delivery-panel" style={{ marginBottom: 20 }}>
                     <div className="delivery-panel-heading">
                       <div>
-                        <span className="delivery-eyebrow">LEDGER CREDITS</span>
-                        <h2>Per-delivery earnings</h2>
+                        <span className="delivery-eyebrow">SETTLEMENTS</span>
+                        <h2>Confirmed payouts</h2>
                       </div>
                     </div>
-                    {earningsStatus.records.length ? (
-                      <div className="delivery-order-list">
-                        {earningsStatus.records.map((record) => (
-                          <article className="delivery-order-card" key={record.id}>
-                            <div className="delivery-order-top">
-                              <h3>{record.orderReference}</h3>
-                              <strong>{record.currency} {record.amount.toFixed(2)}</strong>
-                            </div>
-                            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                              <span className={`delivery-status status-${record.status.toLowerCase()}`}>{statusLabel(record.status)}</span>
-                              {record.payoutReference && <small>Payout: {record.payoutReference}</small>}
-                            </div>
-                            <small>{new Date(record.createdAt).toLocaleString()}</small>
-                            {record.status !== 'DISPUTED' && (
-                              <button
-                                className="delivery-secondary"
-                                style={{ justifySelf: 'start', marginTop: 4 }}
-                                onClick={() => setDisputeModalTarget({ earningId: record.id, reference: record.orderReference })}
+                    {earningsStatus.payouts.length ? (
+                      <div className="delivery-table-wrap">
+                        <table className="delivery-table">
+                          <thead>
+                            <tr>
+                              <th>Payout Reference</th>
+                              <th>Amount</th>
+                              <th>Status</th>
+                              <th>Settlement Ref</th>
+                              <th>Created Date</th>
+                              <th>Settled Date</th>
+                              <th>Action</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {earningsStatus.payouts.map((payout) => (
+                              <tr
+                                key={payout.id}
+                                className="clickable-row"
+                                onClick={() => setSelectedPayoutRecord(payout)}
+                                title="Click over row to view payout details"
                               >
-                                Dispute credit
-                              </button>
-                            )}
-                          </article>
-                        ))}
+                                <td><span className="delivery-table-order-id">{payout.payoutReference}</span></td>
+                                <td><span className="delivery-table-fee">{payout.currency} {payout.amount.toFixed(2)}</span></td>
+                                <td>
+                                  <span className={`delivery-status status-${payout.status.toLowerCase()}`}>
+                                    {statusLabel(payout.status)}
+                                  </span>
+                                </td>
+                                <td><span style={{ color: '#64748b', fontSize: 11 }}>{payout.settlementReference || '—'}</span></td>
+                                <td style={{ color: '#64748b', fontSize: 11, whiteSpace: 'nowrap' }}>{new Date(payout.createdAt).toLocaleDateString()}</td>
+                                <td style={{ color: '#64748b', fontSize: 11, whiteSpace: 'nowrap' }}>{payout.paidAt ? new Date(payout.paidAt).toLocaleDateString() : 'Pending'}</td>
+                                <td>
+                                  <div style={{ display: 'flex', gap: 6 }} onClick={(e) => e.stopPropagation()}>
+                                    <button
+                                      type="button"
+                                      className="delivery-table-action-btn"
+                                      onClick={() => setSelectedPayoutRecord(payout)}
+                                    >
+                                      View details
+                                    </button>
+                                    {['PENDING', 'PROCESSING', 'PAID'].includes(payout.status) && (
+                                      <button
+                                        type="button"
+                                        className="delivery-secondary"
+                                        style={{ padding: '3px 8px', minHeight: 26, fontSize: 10 }}
+                                        onClick={() => setDisputeModalTarget({ payoutId: payout.id, reference: payout.payoutReference })}
+                                      >
+                                        Dispute
+                                      </button>
+                                    )}
+                                  </div>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
                       </div>
                     ) : (
-                      <Empty title="No delivery credits yet" copy="Completed deliveries will appear here after they are credited." onRetry={() => void loadEarnings()} />
+                      <p className="delivery-muted" style={{ padding: '8px 0' }}>No payouts recorded yet. Completed orders will appear above and be bundled into manual settlements by admin.</p>
                     )}
                   </section>
 
@@ -1807,22 +1968,47 @@ export default function DeliveryPortal() {
                           <h2>Raised disputes</h2>
                         </div>
                       </div>
-                      <div className="delivery-order-list">
-                        {earningsStatus.disputes.map((dispute) => (
-                          <article className="payout-card" key={dispute.id}>
-                            <div className="delivery-order-top">
-                              <h3>{dispute.reason.replaceAll('_', ' ')}</h3>
-                              <span className={`dispute-badge ${dispute.status.toLowerCase()}`}>{dispute.status}</span>
-                            </div>
-                            <p style={{ fontSize: 11, margin: '4px 0' }}>{dispute.description}</p>
-                            {dispute.resolutionNotes && (
-                              <div className="handling-banner">
-                                <strong>Admin resolution:</strong> {dispute.resolutionNotes}
-                              </div>
-                            )}
-                            <small>Submitted {new Date(dispute.createdAt).toLocaleString()}{dispute.resolvedAt ? ` · Resolved ${new Date(dispute.resolvedAt).toLocaleDateString()}` : ''}</small>
-                          </article>
-                        ))}
+                      <div className="delivery-table-wrap">
+                        <table className="delivery-table">
+                          <thead>
+                            <tr>
+                              <th>Reason</th>
+                              <th>Status</th>
+                              <th>Description</th>
+                              <th>Admin Resolution</th>
+                              <th>Submitted Date</th>
+                              <th>Action</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {earningsStatus.disputes.map((dispute) => (
+                              <tr
+                                key={dispute.id}
+                                className="clickable-row"
+                                onClick={() => setSelectedDisputeRecord(dispute)}
+                                title="Click over row to view dispute details"
+                              >
+                                <td><strong>{dispute.reason.replaceAll('_', ' ')}</strong></td>
+                                <td><span className={`dispute-badge ${dispute.status.toLowerCase()}`}>{dispute.status}</span></td>
+                                <td><div className="delivery-table-address" title={dispute.description}>{dispute.description}</div></td>
+                                <td><div className="delivery-table-address" title={dispute.resolutionNotes || 'Under review'}>{dispute.resolutionNotes || '—'}</div></td>
+                                <td style={{ color: '#64748b', fontSize: 11, whiteSpace: 'nowrap' }}>{new Date(dispute.createdAt).toLocaleDateString()}</td>
+                                <td>
+                                  <button
+                                    type="button"
+                                    className="delivery-table-action-btn"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setSelectedDisputeRecord(dispute);
+                                    }}
+                                  >
+                                    View details
+                                  </button>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
                       </div>
                     </section>
                   )}
@@ -2006,13 +2192,26 @@ export default function DeliveryPortal() {
                 <button className="delivery-close" onClick={() => setSelectedOrderId('')} aria-label="Close details">×</button>
                 <span className="delivery-eyebrow">DELIVERY DETAILS</span>
                 <h2>{selectedOrder.publicId}</h2>
-                <p className="delivery-status">{statusLabel(selectedOrder.status)}</p>
+                <p className="delivery-status">
+                  {selectedOrder.deliveryAssignments?.[0]?.status === 'REJECTED' ? 'Ignored' : statusLabel(selectedOrder.status)}
+                </p>
                 <OrderDetails order={selectedOrder} />
 
-                {(['READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'READY'].includes(selectedOrder.status) && selectedOrder.deliveryAssignments?.[0]?.status !== 'ACCEPTED') && (
-                  <button className="delivery-primary" disabled={busy} onClick={() => void decideAssignment(selectedOrder, 'accept')}>
-                    ACCEPT DELIVERY
-                  </button>
+                {selectedOrder.deliveryAssignments?.[0]?.status === 'REJECTED' ? (
+                  <p className="delivery-profile-note">
+                    You ignored this delivery offer on {new Date(selectedOrder.deliveryAssignments[0].assignedAt || selectedOrder.updatedAt).toLocaleString()}.
+                  </p>
+                ) : (
+                  (['READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'READY'].includes(selectedOrder.status) && selectedOrder.deliveryAssignments?.[0]?.status !== 'ACCEPTED') && (
+                    <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+                      <button className="delivery-primary" disabled={busy} onClick={() => void decideAssignment(selectedOrder, 'accept')}>
+                        ACCEPT DELIVERY
+                      </button>
+                      <button className="delivery-secondary" disabled={busy} onClick={() => { void decideAssignment(selectedOrder, 'reject'); setSelectedOrderId(''); }}>
+                        Ignore
+                      </button>
+                    </div>
+                  )
                 )}
                 {['APPROVED', 'PREPARING'].includes(selectedOrder.status) && selectedOrder.deliveryAssignments?.[0]?.status === 'ACCEPTED' && <p className="delivery-profile-note">You accepted this delivery. The pharmacy is preparing the order; pickup actions will be available when it is ready.</p>}
                 {(['READY', 'DELIVERY_ACCEPTED', 'WAITING_FOR_DELIVERY_PARTNER'].includes(selectedOrder.status) || selectedOrder.deliveryAssignments?.[0]?.status === 'ACCEPTED') && !['PICKED_UP', 'OUT_FOR_DELIVERY', 'IN_DELIVERY', 'DELIVERED'].includes(selectedOrder.status) && (
@@ -2037,6 +2236,131 @@ export default function DeliveryPortal() {
                 )}
                 {selectedOrder.status === 'FAILED_DELIVERY' && ['PACKAGE_DAMAGED', 'PACKAGE_MISSING'].includes(selectedOrder.deliveryAttempts?.[0]?.reason || '') && (
                   <button className="delivery-primary" disabled={busy} onClick={() => void returnDamagedPackage(selectedOrder)}>Confirm return to pharmacy</button>
+                )}
+              </section>
+            </div>
+          )}
+
+          {/* Earning Record Details Modal */}
+          {selectedEarningRecord && (
+            <div className="delivery-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelectedEarningRecord(null); }}>
+              <section className="delivery-detail-modal">
+                <button className="delivery-close" onClick={() => setSelectedEarningRecord(null)} aria-label="Close earning details">×</button>
+                <span className="delivery-eyebrow">EARNING CREDIT DETAILS</span>
+                <h2>{selectedEarningRecord.orderReference}</h2>
+                <div style={{ display: 'flex', gap: 10, alignItems: 'center', margin: '4px 0' }}>
+                  <span className={`delivery-status status-${selectedEarningRecord.status.toLowerCase()}`}>
+                    {statusLabel(selectedEarningRecord.status)}
+                  </span>
+                  <strong style={{ fontSize: 18, color: '#16a34a' }}>
+                    {selectedEarningRecord.currency} {selectedEarningRecord.amount.toFixed(2)}
+                  </strong>
+                </div>
+                <dl className="delivery-profile-card" style={{ border: 'none', padding: 0, margin: '10px 0' }}>
+                  <div><dt>Order Reference</dt><dd>{selectedEarningRecord.orderReference}</dd></div>
+                  <div><dt>Credit Amount</dt><dd>{selectedEarningRecord.currency} {selectedEarningRecord.amount.toFixed(2)}</dd></div>
+                  <div><dt>Settlement Status</dt><dd>{selectedEarningRecord.status.replaceAll('_', ' ')}</dd></div>
+                  <div><dt>Payout Batch</dt><dd>{selectedEarningRecord.payoutReference || 'Pending settlement batch'}</dd></div>
+                  <div><dt>Credited At</dt><dd>{new Date(selectedEarningRecord.createdAt).toLocaleString()}</dd></div>
+                  {selectedEarningRecord.settledAt && <div><dt>Settled At</dt><dd>{new Date(selectedEarningRecord.settledAt).toLocaleString()}</dd></div>}
+                  {selectedEarningRecord.note && <div><dt>Ledger Note</dt><dd>{selectedEarningRecord.note}</dd></div>}
+                </dl>
+                <div style={{ display: 'flex', gap: 10, marginTop: 12 }}>
+                  {orders.some((o) => o.publicId === selectedEarningRecord.orderReference || o.id === selectedEarningRecord.orderReference) && (
+                    <button
+                      className="delivery-primary"
+                      onClick={() => {
+                        const matched = orders.find((o) => o.publicId === selectedEarningRecord.orderReference || o.id === selectedEarningRecord.orderReference);
+                        if (matched) {
+                          setSelectedEarningRecord(null);
+                          setSelectedOrderId(matched.id);
+                        }
+                      }}
+                    >
+                      View associated order details
+                    </button>
+                  )}
+                  {selectedEarningRecord.status !== 'DISPUTED' && (
+                    <button
+                      className="delivery-secondary"
+                      onClick={() => {
+                        const rec = selectedEarningRecord;
+                        setSelectedEarningRecord(null);
+                        setDisputeModalTarget({ earningId: rec.id, reference: rec.orderReference });
+                      }}
+                    >
+                      Dispute credit
+                    </button>
+                  )}
+                </div>
+              </section>
+            </div>
+          )}
+
+          {/* Payout Details Modal */}
+          {selectedPayoutRecord && (
+            <div className="delivery-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelectedPayoutRecord(null); }}>
+              <section className="delivery-detail-modal">
+                <button className="delivery-close" onClick={() => setSelectedPayoutRecord(null)} aria-label="Close payout details">×</button>
+                <span className="delivery-eyebrow">PAYOUT DETAILS</span>
+                <h2>{selectedPayoutRecord.payoutReference}</h2>
+                <div style={{ display: 'flex', gap: 10, alignItems: 'center', margin: '4px 0' }}>
+                  <span className={`delivery-status status-${selectedPayoutRecord.status.toLowerCase()}`}>
+                    {statusLabel(selectedPayoutRecord.status)}
+                  </span>
+                  <strong style={{ fontSize: 18, color: '#16a34a' }}>
+                    {selectedPayoutRecord.currency} {selectedPayoutRecord.amount.toFixed(2)}
+                  </strong>
+                </div>
+                <dl className="delivery-profile-card" style={{ border: 'none', padding: 0, margin: '10px 0' }}>
+                  <div><dt>Payout Reference</dt><dd>{selectedPayoutRecord.payoutReference}</dd></div>
+                  <div><dt>Total Amount</dt><dd>{selectedPayoutRecord.currency} {selectedPayoutRecord.amount.toFixed(2)}</dd></div>
+                  <div><dt>Status</dt><dd>{selectedPayoutRecord.status}</dd></div>
+                  <div><dt>Settlement / Bank Ref</dt><dd>{selectedPayoutRecord.settlementReference || 'Pending confirmation'}</dd></div>
+                  <div><dt>Created Date</dt><dd>{new Date(selectedPayoutRecord.createdAt).toLocaleString()}</dd></div>
+                  <div><dt>Settled Date</dt><dd>{selectedPayoutRecord.paidAt ? new Date(selectedPayoutRecord.paidAt).toLocaleString() : 'Not yet settled'}</dd></div>
+                </dl>
+                {['PENDING', 'PROCESSING', 'PAID'].includes(selectedPayoutRecord.status) && (
+                  <div style={{ marginTop: 12 }}>
+                    <button
+                      className="delivery-secondary"
+                      onClick={() => {
+                        const p = selectedPayoutRecord;
+                        setSelectedPayoutRecord(null);
+                        setDisputeModalTarget({ payoutId: p.id, reference: p.payoutReference });
+                      }}
+                    >
+                      Dispute this payout
+                    </button>
+                  </div>
+                )}
+              </section>
+            </div>
+          )}
+
+          {/* Dispute Details Modal */}
+          {selectedDisputeRecord && (
+            <div className="delivery-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelectedDisputeRecord(null); }}>
+              <section className="delivery-detail-modal">
+                <button className="delivery-close" onClick={() => setSelectedDisputeRecord(null)} aria-label="Close dispute details">×</button>
+                <span className="delivery-eyebrow">DISPUTE DETAILS</span>
+                <h2>{selectedDisputeRecord.reason.replaceAll('_', ' ')}</h2>
+                <div style={{ margin: '4px 0' }}>
+                  <span className={`dispute-badge ${selectedDisputeRecord.status.toLowerCase()}`}>
+                    {selectedDisputeRecord.status}
+                  </span>
+                </div>
+                <dl className="delivery-profile-card" style={{ border: 'none', padding: 0, margin: '10px 0' }}>
+                  <div><dt>Reason</dt><dd>{selectedDisputeRecord.reason.replaceAll('_', ' ')}</dd></div>
+                  <div><dt>Description</dt><dd style={{ whiteSpace: 'pre-wrap' }}>{selectedDisputeRecord.description}</dd></div>
+                  <div><dt>Submitted Date</dt><dd>{new Date(selectedDisputeRecord.createdAt).toLocaleString()}</dd></div>
+                  {selectedDisputeRecord.resolvedAt && <div><dt>Resolved Date</dt><dd>{new Date(selectedDisputeRecord.resolvedAt).toLocaleString()}</dd></div>}
+                </dl>
+                {selectedDisputeRecord.resolutionNotes && (
+                  <div className="handling-banner" style={{ marginTop: 10 }}>
+                    <strong>Admin resolution notes:</strong>
+                    <p style={{ margin: '4px 0 0' }}>{selectedDisputeRecord.resolutionNotes}</p>
+                  </div>
                 )}
               </section>
             </div>
@@ -2587,15 +2911,20 @@ function OrderCard({
           </button>
         )}
         {!history && isOpenPoolRequest && (
-          <button
-            className="delivery-primary"
-            disabled={busy || hasActiveDelivery}
-            onClick={() => onDecision(order, 'accept')}
-            title={hasActiveDelivery ? `Complete active delivery (${activeOrderPublicId}) first` : undefined}
-            style={{ fontWeight: 700, opacity: hasActiveDelivery ? 0.65 : 1, cursor: hasActiveDelivery ? 'not-allowed' : 'pointer' }}
-          >
-            {hasActiveDelivery ? 'Complete active delivery first' : 'ACCEPT DELIVERY'}
-          </button>
+          <>
+            <button
+              className="delivery-primary"
+              disabled={busy || hasActiveDelivery}
+              onClick={() => onDecision(order, 'accept')}
+              title={hasActiveDelivery ? `Complete active delivery (${activeOrderPublicId}) first` : undefined}
+              style={{ fontWeight: 700, opacity: hasActiveDelivery ? 0.65 : 1, cursor: hasActiveDelivery ? 'not-allowed' : 'pointer' }}
+            >
+              {hasActiveDelivery ? 'Complete active delivery first' : 'ACCEPT DELIVERY'}
+            </button>
+            <button className="delivery-secondary" disabled={busy} onClick={() => onDecision(order, 'reject')}>
+              Ignore
+            </button>
+          </>
         )}
         {!history && !isOpenPoolRequest && ['APPROVED', 'PREPARING', 'READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'READY'].includes(order.status) && assignmentStatus === 'ASSIGNED' && (
           <>
@@ -2608,7 +2937,9 @@ function OrderCard({
             >
               {hasActiveDelivery ? 'Complete active delivery first' : 'ACCEPT DELIVERY'}
             </button>
-            <button className="delivery-secondary" disabled={busy} onClick={() => onDecision(order, 'reject')}>Decline</button>
+            <button className="delivery-secondary" disabled={busy} onClick={() => onDecision(order, 'reject')}>
+              Ignore
+            </button>
           </>
         )}
         {!history && (assignmentStatus === 'ACCEPTED' || assignmentStatus === 'ARRIVED_AT_PHARMACY') && !['PICKED_UP', 'OUT_FOR_DELIVERY', 'IN_DELIVERY', 'DELIVERED'].includes(order.status) && (

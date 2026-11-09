@@ -1247,6 +1247,9 @@ function DashboardApp({ application }: { application: Role }) {
             openOrder={openOrder}
             onFiltersChange={updateOrderFilters}
             onBack={() => handleBack('Dashboard')}
+            mutate={mutate}
+            viewPrescription={viewPrescription}
+            onError={(message) => setError(message)}
           />
         ) : (
           <PharmacyWorkspacePage
@@ -1355,6 +1358,9 @@ function PharmacyOrdersPage({
   openOrder,
   onFiltersChange,
   onBack,
+  mutate,
+  viewPrescription,
+  onError,
 }: {
   orders: Order[];
   total: number;
@@ -1365,6 +1371,9 @@ function PharmacyOrdersPage({
   openOrder: (id: string) => void;
   onFiltersChange: (next: Partial<OrderFilters>) => void;
   onBack?: () => void;
+  mutate?: (path: string, body: unknown, message: string) => Promise<void>;
+  viewPrescription?: (orderId: string, fileId: string) => Promise<string>;
+  onError?: (message: string) => void;
 }) {
   const [searchInput, setSearchInput] = useState(filters.query || '');
   const [showManualModal, setShowManualModal] = useState(() => {
@@ -1381,6 +1390,67 @@ function PharmacyOrdersPage({
     medications: '',
     notes: '',
   });
+  const [mutatingOrderId, setMutatingOrderId] = useState<string | null>(null);
+  const [rxPreview, setRxPreview] = useState<{
+    url: string;
+    name: string;
+    mimeType: string;
+    orderId: string;
+    publicId: string;
+  } | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (rxPreview) URL.revokeObjectURL(rxPreview.url);
+    };
+  }, [rxPreview]);
+
+  async function handleStatusMutation(e: React.MouseEvent, orderId: string, path: string, body: unknown, successMsg: string) {
+    e.stopPropagation();
+    if (mutatingOrderId || !mutate) return;
+    setMutatingOrderId(orderId);
+    try {
+      await mutate(path, body, successMsg);
+    } catch (err) {
+      if (onError) onError(err instanceof Error ? err.message : 'Action failed');
+    } finally {
+      setMutatingOrderId(null);
+    }
+  }
+
+  async function handleReadyForPickup(e: React.MouseEvent, order: Order) {
+    e.stopPropagation();
+    if (mutatingOrderId || !mutate) return;
+    setMutatingOrderId(order.id);
+    try {
+      if (order.status !== 'PREPARING' && order.status !== 'READY_FOR_PICKUP' && order.status !== 'READY') {
+        await mutate(`/orders/${order.id}/start-preparing`, {}, 'Medicine preparation started');
+      }
+      await mutate(`/orders/${order.id}/ready-for-pickup`, {}, 'Order ready for pickup and broadcasted to delivery pool');
+    } catch (err) {
+      if (onError) onError(err instanceof Error ? err.message : 'Action failed');
+    } finally {
+      setMutatingOrderId(null);
+    }
+  }
+
+  async function handleQuickRxView(e: React.MouseEvent, order: Order) {
+    e.stopPropagation();
+    if (!order.files || order.files.length === 0 || !viewPrescription) return;
+    const file = order.files[0];
+    try {
+      const url = await viewPrescription(order.id, file.id);
+      setRxPreview({
+        url,
+        name: file.originalName,
+        mimeType: file.mimeType,
+        orderId: order.id,
+        publicId: order.publicId,
+      });
+    } catch (err) {
+      if (onError) onError(err instanceof Error ? err.message : 'Could not open prescription preview');
+    }
+  }
 
   useEffect(() => {
     setSearchInput(filters.query || '');
@@ -1420,6 +1490,29 @@ function PharmacyOrdersPage({
       </header>
 
       {manualSuccess && <div className="pharmacy-toast-success">{manualSuccess}</div>}
+
+      {/* Quick workflow stage filter pills */}
+      <div className="pharmacy-quick-filters" role="tablist" aria-label="Quick workflow status filters">
+        {PHARMACY_WORKFLOW_FILTERS.map((opt) => {
+          const count = workflowCounts?.[opt.value] ?? 0;
+          const isActive = filters.filter === opt.value;
+          const hasCount = count > 0;
+          return (
+            <button
+              key={opt.value}
+              type="button"
+              role="tab"
+              aria-selected={isActive}
+              className={`pharmacy-quick-filter-pill ${isActive ? 'active' : ''} ${hasCount ? 'has-pending' : ''}`}
+              onClick={() => onFiltersChange({ filter: opt.value, page: 1 })}
+              title={opt.description}
+            >
+              <span>{opt.label}</span>
+              <span className="pharmacy-quick-filter-count">{count}</span>
+            </button>
+          );
+        })}
+      </div>
 
       <div className="pharmacy-filters-bar" role="search" aria-label="Order filters">
         <div className="pharmacy-filters-top-row">
@@ -1503,7 +1596,7 @@ function PharmacyOrdersPage({
               <th>STATUS</th>
               <th>AGE / DURATION</th>
               <th>DATE</th>
-              <th style={{ textAlign: 'right' }}>ACTIONS</th>
+              <th style={{ textAlign: 'right', minWidth: '190px' }}>ACTIONS</th>
             </tr>
           </thead>
           <tbody>
@@ -1528,6 +1621,17 @@ function PharmacyOrdersPage({
                       ? 'Prescription attached - awaiting pharmacist review'
                       : 'Prescription Package');
 
+                const payStatus = (order.paymentStatus || '').toUpperCase().trim();
+                const isPaidOrCod = payStatus === 'PAID' || payStatus === 'COD_PENDING';
+                const isPaymentConfirmedForPrep =
+                  order.status === 'PAYMENT_SUCCESSFUL' ||
+                  (['APPROVED', 'CUSTOMER_APPROVED'].includes(order.status) && isPaidOrCod);
+                const isRejectedTerminal =
+                  ['PHARMACY_UNAVAILABLE', 'UNAVAILABLE', 'ADMIN_REJECTED', 'CUSTOMER_REJECTED'].includes(order.status) ||
+                  order.prescriptionVerificationStatus === 'REJECTED';
+                const hasPrescriptionFile = Boolean(order.files && order.files.length > 0);
+                const isMutating = mutatingOrderId === order.id;
+
                 return (
                   <tr key={order.id} onClick={() => openOrder(order.id)} style={{ cursor: 'pointer' }}>
                     <td>
@@ -1548,17 +1652,109 @@ function PharmacyOrdersPage({
                     <td>
                       <span className="pharmacy-date-text">{dateText}</span>
                     </td>
-                    <td style={{ textAlign: 'right' }}>
-                      <button
-                        type="button"
-                        className="pharmacy-review-btn"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          openOrder(order.id);
-                        }}
-                      >
-                        Review
-                      </button>
+                    <td style={{ textAlign: 'right' }} onClick={(e) => e.stopPropagation()}>
+                      <div className="pharmacy-table-actions">
+                        {/* 1. New or assigned requests awaiting initial review */}
+                        {!isRejectedTerminal && ['NEW', 'ASSIGNED', 'NEEDS_DETAILS', 'PHARMACY_ASSIGNED', 'AWAITING_PHARMACY_QUOTATION'].includes(order.status) && (
+                          <button
+                            type="button"
+                            className="pharmacy-action-btn primary"
+                            disabled={isMutating}
+                            onClick={(e) => handleStatusMutation(e, order.id, `/orders/${order.id}/status`, { status: 'REVIEWING' }, 'Prescription review started')}
+                          >
+                            {isMutating ? 'Starting...' : 'Start Review'}
+                          </button>
+                        )}
+
+                        {/* 2. Reviewing: pharmacist can jump straight into creating wholesale quote */}
+                        {!isRejectedTerminal && order.status === 'REVIEWING' && (
+                          <button
+                            type="button"
+                            className="pharmacy-action-btn accent"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openOrder(order.id);
+                            }}
+                            title="Open order and prepare itemized pricing quotation"
+                          >
+                            Create Quote
+                          </button>
+                        )}
+
+                        {/* 3. Customer approved + payment confirmed: start medicine preparation or mark directly ready */}
+                        {!isRejectedTerminal && isPaymentConfirmedForPrep && order.status !== 'PREPARING' && !['READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'READY'].includes(order.status) && (
+                          <>
+                            <button
+                              type="button"
+                              className="pharmacy-action-btn primary"
+                              disabled={isMutating}
+                              onClick={(e) => handleStatusMutation(e, order.id, `/orders/${order.id}/start-preparing`, {}, 'Medicine preparation started')}
+                            >
+                              {isMutating ? 'Updating...' : 'Start Preparing'}
+                            </button>
+                            <button
+                              type="button"
+                              className="pharmacy-action-btn success"
+                              disabled={isMutating}
+                              onClick={(e) => handleReadyForPickup(e, order)}
+                              title="Mark medicine package ready and broadcast to delivery couriers"
+                            >
+                              {isMutating ? 'Updating...' : 'Ready for Pickup'}
+                            </button>
+                          </>
+                        )}
+
+                        {/* 4. Preparing or Ready for Pickup: ready for courier collection / broadcast */}
+                        {!isRejectedTerminal && (order.status === 'PREPARING' || ['READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'READY'].includes(order.status)) && (
+                          <button
+                            type="button"
+                            className="pharmacy-action-btn success"
+                            disabled={isMutating}
+                            onClick={(e) => handleReadyForPickup(e, order)}
+                            title="Mark medicine package ready and broadcast to delivery couriers"
+                          >
+                            {isMutating ? 'Updating...' : 'Ready for Pickup'}
+                          </button>
+                        )}
+
+                        {/* 5. Returned delivery package requiring pharmacist check */}
+                        {order.status === 'FAILED_DELIVERY' && order.deliveryAttempts?.[0]?.outcome === 'RETURNED_TO_PHARMACY' && (
+                          <button
+                            type="button"
+                            className="pharmacy-action-btn warning"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openOrder(order.id);
+                            }}
+                          >
+                            Inspect Return
+                          </button>
+                        )}
+
+                        {/* Quick Rx preview button if prescription document attached */}
+                        {hasPrescriptionFile && (
+                          <button
+                            type="button"
+                            className="pharmacy-action-btn secondary"
+                            onClick={(e) => void handleQuickRxView(e, order)}
+                            title="Quick preview attached prescription document"
+                          >
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="13" height="13" aria-hidden="true">
+                              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                              <circle cx="12" cy="12" r="3" />
+                            </svg>
+                            <span>Rx</span>
+                          </button>
+                        )}
+
+                        {/* Empty fallback placeholder when no active actions remain */}
+                        {!hasPrescriptionFile &&
+                          !['NEW', 'ASSIGNED', 'NEEDS_DETAILS', 'PHARMACY_ASSIGNED', 'AWAITING_PHARMACY_QUOTATION', 'REVIEWING', 'PREPARING', 'READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'READY'].includes(order.status) &&
+                          !isPaymentConfirmedForPrep &&
+                          order.status !== 'FAILED_DELIVERY' && (
+                            <span style={{ color: '#94A3B8', fontSize: 13 }}>—</span>
+                          )}
+                      </div>
                     </td>
                   </tr>
                 );
@@ -1596,6 +1792,47 @@ function PharmacyOrdersPage({
           </div>
         )}
       </div>
+
+      {/* Prescription quick viewer modal */}
+      {rxPreview && (
+        <div className="prescription-viewer-backdrop" onClick={() => setRxPreview(null)}>
+          <section
+            className="prescription-viewer"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Prescription: ${rxPreview.name}`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <header>
+              <div>
+                <strong>{rxPreview.name}</strong>
+                <span style={{ marginLeft: 8, fontSize: 12, color: '#64748B' }}>Order {rxPreview.publicId}</span>
+              </div>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                <button
+                  type="button"
+                  className="pharmacy-action-btn primary"
+                  onClick={() => {
+                    const id = rxPreview.orderId;
+                    setRxPreview(null);
+                    openOrder(id);
+                  }}
+                >
+                  Open Order Details
+                </button>
+                <button type="button" aria-label="Close prescription viewer" onClick={() => setRxPreview(null)}>
+                  Close
+                </button>
+              </div>
+            </header>
+            {rxPreview.mimeType.startsWith('image/') ? (
+              <img src={rxPreview.url} alt={`Prescription ${rxPreview.name}`} />
+            ) : (
+              <iframe src={rxPreview.url} title={`Prescription ${rxPreview.name}`} />
+            )}
+          </section>
+        </div>
+      )}
 
       {showManualModal && (
         <div className="pharmacy-modal-backdrop" onClick={() => setShowManualModal(false)}>
