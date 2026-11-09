@@ -22,6 +22,7 @@ export interface PharmaciesProps {
   onSelectPharmacy: (pharmacy: Pharmacy) => void;
   onNavigate: (nav: NavItem, param?: string) => void;
   onOpenAddressManager: () => void;
+  onBack?: () => void;
 }
 
 export const Pharmacies: React.FC<PharmaciesProps> = ({
@@ -33,6 +34,7 @@ export const Pharmacies: React.FC<PharmaciesProps> = ({
   onSelectPharmacy,
   onNavigate,
   onOpenAddressManager,
+  onBack,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [areaFilter, setAreaFilter] = useState(selectedAddress?.area || 'All');
@@ -80,7 +82,7 @@ export const Pharmacies: React.FC<PharmaciesProps> = ({
           <div style={{ fontSize: 13.5, color: 'var(--color-text-muted)' }}>
             <span
               style={{ cursor: 'pointer', color: 'var(--color-primary)', fontWeight: 600 }}
-              onClick={() => onNavigate('pharmacies')}
+              onClick={() => { if (onBack) onBack(); else onNavigate('pharmacies'); }}
             >
               ← All Pharmacies
             </span>{' '}
@@ -94,7 +96,7 @@ export const Pharmacies: React.FC<PharmaciesProps> = ({
         {/* Pharmacy Details Hero Banner */}
         <div
           style={{
-            background: '#ffffff',
+            background: 'var(--color-card)',
             border: '1px solid var(--color-border)',
             borderRadius: 18,
             padding: '28px 32px',
@@ -144,7 +146,7 @@ export const Pharmacies: React.FC<PharmaciesProps> = ({
                 type="button"
                 className="btn-outline"
                 style={{ padding: '10px 18px', fontSize: 13.5 }}
-                onClick={() => onNavigate('pharmacies')}
+                onClick={() => { if (onBack) onBack(); else onNavigate('pharmacies'); }}
               >
                 ← Back to List
               </button>
@@ -196,7 +198,7 @@ export const Pharmacies: React.FC<PharmaciesProps> = ({
         </div>
 
         {/* Partner Information Card */}
-        <div style={{ background: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 16, padding: 24 }}>
+        <div style={{ background: 'var(--color-card)', border: '1px solid var(--color-border)', borderRadius: 16, padding: 24 }}>
           <h3 style={{ margin: '0 0 10px', fontSize: 16, fontWeight: 700, color: '#0f172a' }}>
             About {detailPharm.name}
           </h3>
@@ -208,7 +210,7 @@ export const Pharmacies: React.FC<PharmaciesProps> = ({
               type="button"
               className="btn-outline"
               style={{ width: 'auto', padding: '10px 20px' }}
-              onClick={() => onNavigate('pharmacies')}
+              onClick={() => { if (onBack) onBack(); else onNavigate('pharmacies'); }}
             >
               ← Back to Partner Shops
             </button>
@@ -280,7 +282,7 @@ export const Pharmacies: React.FC<PharmaciesProps> = ({
         <button
           type="button"
           className="btn-outline"
-          style={{ padding: '6px 14px', fontSize: 12, backgroundColor: '#fff' }}
+          style={{ padding: '6px 14px', fontSize: 12, backgroundColor: 'var(--color-card)' }}
           onClick={onOpenAddressManager}
         >
           Change Location

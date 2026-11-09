@@ -96,6 +96,7 @@ export type Order = {
   statusHistory?: StatusHistory[];
   pharmacyAssignments?: Array<{ pharmacy: Pharmacy }>;
   deliveryAssignments?: DeliveryAssignment[];
+  customer?: { name?: string; phone?: string } | null;
   address?: Address;
   decisions?: Array<{ id?: string; decision: string; estimateId: string }>;
   isSample?: boolean;
@@ -148,6 +149,7 @@ export const REQUIRED_STATUSES = [
   'Delivery Completed',
   'Delivered',
   'Cancelled',
+  'Delivery Failed',
 ] as const;
 
 export type RequiredStatus = typeof REQUIRED_STATUSES[number];
@@ -165,7 +167,13 @@ export function formatRequiredStatus(
   const normNotes = (notes || '').toLowerCase();
   const normVerification = (verificationStatus || '').toUpperCase().trim();
 
-  if (normVerification === 'REJECTED' || normStatus === 'UNAVAILABLE' || normStatus === 'REJECTED BY PHARMACY') {
+  if (
+    normVerification === 'REJECTED' ||
+    normStatus === 'PHARMACY_UNAVAILABLE' ||
+    normStatus === 'UNAVAILABLE' ||
+    normStatus === 'ADMIN_REJECTED' ||
+    normStatus === 'REJECTED BY PHARMACY'
+  ) {
     return 'Rejected';
   }
   if (normVerification === 'VERIFICATION_REQUIRED' || normStatus === 'NEEDS_DETAILS' || normStatus === 'VERIFICATION REQUIRED') {
@@ -187,9 +195,21 @@ export function formatRequiredStatus(
   if (normStatus === 'NEEDS_DETAILS') {
     return 'Verification Required';
   }
-  if (normStatus === 'CUSTOMER_APPROVED' || normStatus === 'APPROVED' || normStatus === 'ESTIMATE ACCEPTED' || normStatus === 'AWAITING PAYMENT' || normStatus === 'PAYMENT PENDING') {
+  if (
+    normStatus === 'CUSTOMER_APPROVED' ||
+    normStatus === 'APPROVED' ||
+    normStatus === 'ESTIMATE ACCEPTED' ||
+    normStatus === 'AWAITING PAYMENT' ||
+    normStatus === 'AWAITING_PAYMENT' ||
+    normStatus === 'PAYMENT PENDING' ||
+    normStatus === 'PAYMENT_PENDING' ||
+    normStatus === 'PAYMENT_FAILED'
+  ) {
     if (normPayment === 'PAID') {
       return 'Paid';
+    }
+    if (normPayment === 'COD_PENDING') {
+      return 'Confirmed';
     }
     return 'Payment Pending';
   }
@@ -208,11 +228,14 @@ export function formatRequiredStatus(
   if (normStatus === 'DELIVERED') {
     return 'Delivery Completed';
   }
+  if (normStatus === 'FAILED_DELIVERY') {
+    return 'Delivery Failed';
+  }
   if (normStatus === 'CANCELLED' || normStatus === 'CUSTOMER_REJECTED') {
     if (normNotes.includes('expired')) {
       return 'Expired';
     }
-    if (normDecision === 'CANCELLED' || normDecision === 'REJECT' || normNotes.includes('estimate') || normNotes.includes('declined') || normNotes.includes('rejected')) {
+    if (normStatus === 'CUSTOMER_REJECTED' || normDecision === 'CANCELLED' || normDecision === 'REJECT' || normNotes.includes('estimate') || normNotes.includes('declined') || normNotes.includes('rejected')) {
       return 'Estimate Rejected';
     }
     return 'Cancelled';

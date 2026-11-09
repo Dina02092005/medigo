@@ -23,6 +23,7 @@ import {
 
 export interface RequestsProps {
   orders: Order[];
+  isAuthenticated?: boolean;
   activeNav: NavItem;
   selectedPharmacy: Pharmacy;
   selectedAddress: Address | null;
@@ -48,10 +49,12 @@ export interface RequestsProps {
   onCancelRequest: (orderId: string) => void;
   onTrackOrder: (order: Order) => void;
   onAskSupport: (order: Order) => void;
+  onBack?: () => void;
 }
 
 export const Requests: React.FC<RequestsProps> = ({
   orders,
+  isAuthenticated = false,
   activeNav,
   selectedPharmacy,
   selectedAddress,
@@ -77,11 +80,16 @@ export const Requests: React.FC<RequestsProps> = ({
   onCancelRequest,
   onTrackOrder,
   onAskSupport,
+  onBack,
 }) => {
   const [requestFilter, setRequestFilter] = useState<'ALL' | 'PENDING' | 'ESTIMATED' | 'AWAITING_PAYMENT' | 'PREPARING' | 'DELIVERED' | 'CANCELLED'>('ALL');
 
   const pendingActionCount = useMemo(() => {
-    return orders.filter((o) => o.status === 'ESTIMATED' || o.clarificationRequired).length;
+    return orders.filter((o) =>
+      ['ESTIMATED', 'AWAITING_CUSTOMER_APPROVAL', 'ADMIN_APPROVED_QUOTATION', 'NEEDS_DETAILS', 'PAYMENT_PENDING', 'PAYMENT_FAILED'].includes(o.status) ||
+      o.clarificationRequired ||
+      (o as any).prescriptionVerificationStatus === 'VERIFICATION_REQUIRED'
+    ).length;
   }, [orders]);
 
   const filteredRequests = useMemo(() => {
@@ -93,12 +101,13 @@ export const Requests: React.FC<RequestsProps> = ({
         o.statusHistory?.[0]?.note,
         (o as any).prescriptionVerificationStatus
       );
+      const isPayConfirmed = ['PAID', 'COD_PENDING'].includes((o.paymentStatus || '').toUpperCase());
       if (requestFilter === 'PENDING') return ['Prescription Uploaded', 'Awaiting Pharmacy Review', 'Pharmacy Reviewing', 'Verification Required', 'Pending Pharmacy Review', 'Accepted by Pharmacy'].includes(displayStatus);
       if (requestFilter === 'ESTIMATED') return ['Estimate Ready', 'Awaiting Customer Confirmation', 'Estimate Sent'].includes(displayStatus);
-      if (requestFilter === 'AWAITING_PAYMENT') return ['Payment Pending', 'Awaiting Payment', 'Estimate Accepted', 'Confirmed'].includes(displayStatus);
-      if (requestFilter === 'PREPARING') return displayStatus === 'Preparing Order' || displayStatus === 'Payment Successful' || displayStatus === 'Out for Delivery';
+      if (requestFilter === 'AWAITING_PAYMENT') return ['Payment Pending', 'Awaiting Payment', 'Estimate Accepted'].includes(displayStatus) || (displayStatus === 'Confirmed' && !isPayConfirmed);
+      if (requestFilter === 'PREPARING') return displayStatus === 'Preparing Order' || displayStatus === 'Payment Successful' || displayStatus === 'Out for Delivery' || displayStatus === 'Paid' || (displayStatus === 'Confirmed' && isPayConfirmed);
       if (requestFilter === 'DELIVERED') return displayStatus === 'Delivery Completed' || displayStatus === 'Delivered';
-      if (requestFilter === 'CANCELLED') return displayStatus === 'Cancelled' || displayStatus === 'Estimate Rejected' || displayStatus === 'Rejected by Pharmacy';
+      if (requestFilter === 'CANCELLED') return ['Cancelled', 'Estimate Rejected', 'Rejected by Pharmacy', 'Rejected', 'Expired', 'Delivery Failed'].includes(displayStatus);
       return true;
     });
   }, [orders, requestFilter]);
@@ -256,8 +265,20 @@ export const Requests: React.FC<RequestsProps> = ({
           </p>
 
           <div style={{ display: 'flex', gap: 12 }}>
-            <button type="button" className="btn-outline" onClick={() => onNavigate('dashboard')}>
-              Back to Dashboard
+            <button
+              type="button"
+              className="btn-outline"
+              onClick={() => {
+                if (onBack) {
+                  onBack();
+                } else if (typeof window !== 'undefined' && window.history.length > 1) {
+                  window.history.back();
+                } else {
+                  onNavigate(prescriptionFile ? 'upload-rx' : 'pharmacies');
+                }
+              }}
+            >
+              Back
             </button>
             <button
               type="button"
@@ -280,9 +301,25 @@ export const Requests: React.FC<RequestsProps> = ({
     const effectiveOrder =
       (selectedRequestId ? orders.find((o) => o.publicId === selectedRequestId || o.id === selectedRequestId) : null) ||
       activeEstimateOrder ||
-      orders.find((o) => o.status === 'ESTIMATED') ||
+      orders.find((o) => ['ESTIMATED', 'AWAITING_CUSTOMER_APPROVAL', 'ADMIN_APPROVED_QUOTATION'].includes(o.status)) ||
       orders[0] ||
-      SAMPLE_ORDERS[0];
+      (isAuthenticated ? null : SAMPLE_ORDERS[0]);
+
+    if (!effectiveOrder) {
+      return (
+        <div style={{ width: '100%', margin: 0 }}>
+          <div style={{ textAlign: 'center', padding: '56px 20px', background: '#fff', borderRadius: 16, border: '1px solid var(--color-border)' }}>
+            <h2 style={{ margin: '0 0 8px', fontSize: 18 }}>Request Not Found</h2>
+            <p style={{ margin: '0 auto 20px', maxWidth: 420, fontSize: 13.5, color: 'var(--color-text-muted)' }}>
+              No medicine request was found for this view yet.
+            </p>
+            <button type="button" className="btn-primary" style={{ width: 'auto' }} onClick={() => onNavigate('requests')}>
+              Back to My Requests
+            </button>
+          </div>
+        </div>
+      );
+    }
 
     const displayStatus = formatRequiredStatus(
       effectiveOrder.status,
@@ -330,7 +367,7 @@ export const Requests: React.FC<RequestsProps> = ({
     return (
       <div style={{ width: '100%', margin: 0 }}>
         <div style={{ marginBottom: 14, fontSize: 13, color: 'var(--color-text-muted)' }}>
-          <span style={{ cursor: 'pointer', color: 'var(--color-primary)' }} onClick={() => onNavigate('requests')}>My Requests</span> / <span>{effectiveOrder.publicId}</span> / <strong>{displayStatus}</strong>
+          <span style={{ cursor: 'pointer', color: 'var(--color-primary)' }} onClick={() => { if (onBack) onBack(); else onNavigate('requests'); }}>My Requests</span> / <span>{effectiveOrder.publicId}</span> / <strong>{displayStatus}</strong>
         </div>
 
         {/* Page Header */}
@@ -808,13 +845,13 @@ export const Requests: React.FC<RequestsProps> = ({
                 type="button"
                 className="btn-outline"
                 style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                onClick={() => onNavigate('requests')}
+                onClick={() => { if (onBack) onBack(); else onNavigate('requests'); }}
               >
                 <span>← Back to My Requests</span>
               </button>
 
               <div style={{ display: 'flex', gap: 10 }}>
-                {['Pending Pharmacy Review', 'Accepted by Pharmacy'].includes(displayStatus) && (
+                {['Prescription Uploaded', 'Pending Pharmacy Review', 'Awaiting Pharmacy Review', 'Pharmacy Reviewing', 'Accepted by Pharmacy', 'Verification Required', 'Estimate Ready', 'Estimate Sent', 'Payment Pending', 'Awaiting Payment'].includes(displayStatus) && (
                   <button
                     type="button"
                     style={{
@@ -833,7 +870,7 @@ export const Requests: React.FC<RequestsProps> = ({
                   </button>
                 )}
 
-                {(displayStatus === 'Awaiting Payment' || displayStatus === 'Payment Pending' || effectiveOrder.status === 'CUSTOMER_APPROVED') && (
+                {(displayStatus === 'Awaiting Payment' || displayStatus === 'Payment Pending') && (
                   <button
                     type="button"
                     className="btn-primary"
@@ -1003,7 +1040,7 @@ export const Requests: React.FC<RequestsProps> = ({
                 <button
                   type="button"
                   className="btn-outline"
-                  onClick={() => onNavigate('requests')}
+                  onClick={() => { if (onBack) onBack(); else onNavigate('requests'); }}
                   style={{ width: '100%', marginTop: 10, padding: '10px', fontSize: 13 }}
                 >
                   Cancel
@@ -1219,7 +1256,7 @@ export const Requests: React.FC<RequestsProps> = ({
                     </button>
                   )}
 
-                  {(['Pending Pharmacy Review', 'Awaiting Pharmacy Review', 'Pharmacy Reviewing', 'Accepted by Pharmacy', 'Estimate Ready', 'Estimate Sent'].includes(cardDisplayStatus) || isEstimateReady) && (
+                  {(['Prescription Uploaded', 'Pending Pharmacy Review', 'Awaiting Pharmacy Review', 'Pharmacy Reviewing', 'Accepted by Pharmacy', 'Verification Required', 'Estimate Ready', 'Estimate Sent', 'Payment Pending', 'Awaiting Payment'].includes(cardDisplayStatus) || isEstimateReady) && (
                     <button
                       type="button"
                       style={{ padding: '8px 14px', borderRadius: 8, border: '1px solid var(--color-danger)', background: '#fff', color: 'var(--color-danger)', fontWeight: 700, fontSize: 12.5, cursor: 'pointer' }}

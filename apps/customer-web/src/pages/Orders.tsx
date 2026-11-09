@@ -31,6 +31,7 @@ export interface OrdersProps {
   onViewReceipt: (order: Order) => void;
   onReorder: (order: Order) => void;
   onRequestDeliveryCode: (orderId: string) => Promise<{ code: string; expiresAt: string }>;
+  onBack?: () => void;
 }
 
 export const Orders: React.FC<OrdersProps> = ({
@@ -43,6 +44,7 @@ export const Orders: React.FC<OrdersProps> = ({
   onViewReceipt,
   onReorder,
   onRequestDeliveryCode,
+  onBack,
 }) => {
   const [orderHistoryFilter, setOrderHistoryFilter] = useState<'ALL' | 'ACTIVE' | 'DELIVERED' | 'CANCELLED'>('ALL');
   const [deliveryCode, setDeliveryCode] = useState('');
@@ -122,7 +124,7 @@ export const Orders: React.FC<OrdersProps> = ({
     return orders.filter((o) => {
       if (orderHistoryFilter === 'ACTIVE') return ['CONFIRMED', 'PAYMENT_SUCCESSFUL', 'PREPARING', 'READY_FOR_PICKUP', 'READY', 'WAITING_FOR_DELIVERY_PARTNER', 'DELIVERY_ACCEPTED', 'PICKED_UP', 'IN_DELIVERY', 'OUT_FOR_DELIVERY'].includes(o.status);
       if (orderHistoryFilter === 'DELIVERED') return o.status === 'DELIVERED';
-      if (orderHistoryFilter === 'CANCELLED') return o.status === 'CANCELLED' || o.status === 'CUSTOMER_REJECTED';
+      if (orderHistoryFilter === 'CANCELLED') return ['CANCELLED', 'CUSTOMER_REJECTED', 'PHARMACY_UNAVAILABLE', 'UNAVAILABLE', 'ADMIN_REJECTED', 'FAILED_DELIVERY'].includes(o.status);
       return true;
     });
   }, [orders, orderHistoryFilter]);
@@ -130,11 +132,11 @@ export const Orders: React.FC<OrdersProps> = ({
   // VIEW: LIVE DELIVERY TRACKING (SWIGGY / BLINKIT STYLE)
   if (activeNav === 'order-tracking' && effectiveTrackingOrder) {
     const partner = effectiveTrackingOrder.deliveryAssignments?.[0]?.partner || { name: '', phone: '', vehicle: '' };
-    const pharmacyName = effectiveTrackingOrder.pharmacyAssignments?.[0]?.pharmacy?.name || 'Apollo Pharmacy (Adyar Express)';
+    const pharmacyName = effectiveTrackingOrder.pharmacyAssignments?.[0]?.pharmacy?.name || 'Partner Pharmacy';
     const customerAddress = effectiveTrackingOrder.address
       ? `${effectiveTrackingOrder.address.line1}, ${effectiveTrackingOrder.address.area}, ${effectiveTrackingOrder.address.city} - ${effectiveTrackingOrder.address.postalCode || ''}`
-      : '12, Gandhi Street, Adyar, Chennai - 600020';
-    const customerName = effectiveTrackingOrder.address?.receiverName || 'Priya Raman';
+      : 'Address unavailable';
+    const customerName = effectiveTrackingOrder.address?.receiverName || effectiveTrackingOrder.customer?.name || 'Customer';
 
     const etaMinutes = Math.max(2, Math.floor(secondsRemaining / 60));
     const etaSeconds = secondsRemaining % 60;
@@ -174,7 +176,7 @@ export const Orders: React.FC<OrdersProps> = ({
         {/* Breadcrumb Navigation */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
           <div style={{ fontSize: 13.5, color: 'var(--color-text-muted)' }}>
-            <span style={{ cursor: 'pointer', color: 'var(--color-primary)', fontWeight: 600 }} onClick={() => onNavigate('orders')}>
+            <span style={{ cursor: 'pointer', color: 'var(--color-primary)', fontWeight: 600 }} onClick={() => { if (onBack) onBack(); else onNavigate('orders'); }}>
               ← My Orders
             </span>{' '}
             / <strong>{effectiveTrackingOrder.publicId}</strong>
@@ -184,7 +186,8 @@ export const Orders: React.FC<OrdersProps> = ({
               effectiveTrackingOrder.status,
               effectiveTrackingOrder.paymentStatus,
               effectiveTrackingOrder.decisions?.[0]?.decision,
-              effectiveTrackingOrder.statusHistory?.[0]?.note
+              effectiveTrackingOrder.statusHistory?.[0]?.note,
+              (effectiveTrackingOrder as any).prescriptionVerificationStatus
             )}
           </span>
         </div>
@@ -858,7 +861,7 @@ export const Orders: React.FC<OrdersProps> = ({
             type="button"
             className="btn-outline"
             style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '12px 22px', fontSize: 14 }}
-            onClick={() => onNavigate('orders')}
+            onClick={() => { if (onBack) onBack(); else onNavigate('orders'); }}
           >
             <span>← Back to Orders</span>
           </button>

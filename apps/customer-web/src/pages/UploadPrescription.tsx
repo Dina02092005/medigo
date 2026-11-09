@@ -35,6 +35,7 @@ export interface UploadPrescriptionProps {
   onGpsLocate?: () => void;
   onSubmitDirect?: () => void;
   busy?: boolean;
+  onBack?: () => void;
 }
 
 export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
@@ -57,6 +58,7 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
   onGpsLocate,
   onSubmitDirect,
   busy = false,
+  onBack,
 }) => {
   const [showFullPreview, setShowFullPreview] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -128,7 +130,7 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
             borderRadius: 16,
             padding: '24px 20px',
             textAlign: 'center',
-            backgroundColor: '#ffffff',
+            backgroundColor: 'var(--color-card)',
             marginBottom: 16,
             transition: 'all 0.2s ease',
           }}
@@ -166,7 +168,7 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
         /* Attachment Preview Card with Replace / Remove controls */
         <div
           style={{
-            backgroundColor: '#ffffff',
+            backgroundColor: 'var(--color-card)',
             border: '1px solid var(--color-border)',
             borderRadius: 14,
             padding: '14px 18px',
@@ -266,7 +268,7 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
       {/* Delivery Address & GPS Location Section */}
       <div
         style={{
-          backgroundColor: '#ffffff',
+          backgroundColor: 'var(--color-card)',
           border: '1px solid var(--color-border)',
           borderRadius: 14,
           padding: '18px 22px',
@@ -323,7 +325,7 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
       {/* Preferred Medical Shop & Special Instructions Section */}
       <div
         style={{
-          backgroundColor: '#ffffff',
+          backgroundColor: 'var(--color-card)',
           border: '1px solid var(--color-border)',
           borderRadius: 14,
           padding: '18px 22px',
@@ -379,9 +381,17 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
           type="button"
           className="btn-outline"
           style={{ padding: '10px 20px', fontSize: 13.5 }}
-          onClick={() => onNavigate('dashboard')}
+          onClick={() => {
+            if (onBack) {
+              onBack();
+            } else if (typeof window !== 'undefined' && window.history.length > 1) {
+              window.history.back();
+            } else {
+              onNavigate(preferredPharmacy ? 'pharmacies' : 'dashboard');
+            }
+          }}
         >
-          Back to Home
+          Back
         </button>
 
         <div style={{ display: 'flex', gap: 12 }}>
@@ -415,7 +425,7 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
         >
           <div
             style={{
-              backgroundColor: '#ffffff',
+              backgroundColor: 'var(--color-card)',
               borderRadius: 16,
               maxWidth: 720,
               width: '100%',

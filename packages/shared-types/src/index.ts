@@ -10,7 +10,7 @@ export const ORDER_STATUSES = [
 export type OrderStatus = typeof ORDER_STATUSES[number];
 export type UserRole = 'ADMIN' | 'PHARMACY' | 'DELIVERY' | 'CUSTOMER';
 export const TERMINAL_STATUSES: readonly OrderStatus[] = [
-  'DELIVERED', 'CANCELLED', 'UNAVAILABLE', 'CUSTOMER_REJECTED', 'ADMIN_REJECTED', 'REFUNDED'
+  'DELIVERED', 'CANCELLED', 'UNAVAILABLE', 'CUSTOMER_REJECTED', 'ADMIN_REJECTED', 'PHARMACY_UNAVAILABLE', 'REFUNDED'
 ];
 
 export const REQUIRED_WORKFLOW_STATUSES = [
@@ -18,6 +18,8 @@ export const REQUIRED_WORKFLOW_STATUSES = [
   'Admin Review',
   'Assigned to Pharmacy',
   'Awaiting Pharmacy Quotation',
+  'Reviewing',
+  'Verification Required',
   'Quotation Received',
   'Admin Approved Quotation',
   'Awaiting Customer Approval',
@@ -73,6 +75,9 @@ export function formatWorkflowStatus(
   if (normStatus === 'AWAITING_PHARMACY_QUOTATION') {
     return 'Awaiting Pharmacy Quotation';
   }
+  if (normStatus === 'NEEDS_DETAILS') {
+    return 'Verification Required';
+  }
   if (normStatus === 'QUOTATION_RECEIVED') {
     return 'Quotation Received';
   }
@@ -83,6 +88,9 @@ export function formatWorkflowStatus(
     return 'Awaiting Customer Approval';
   }
   if (normStatus === 'CUSTOMER_APPROVED') {
+    if (normPayment === 'PAID' || normPayment === 'COD_PENDING') {
+      return 'Payment Successful';
+    }
     return 'Customer Approved';
   }
   if (normStatus === 'PAYMENT_PENDING') {
@@ -135,27 +143,26 @@ export function formatWorkflowStatus(
   if (normStatus === 'ASSIGNED' || normStatus === 'PENDING PHARMACY REVIEW') {
     return 'Pending Pharmacy Review';
   }
-  if (normStatus === 'REVIEWING' || normStatus === 'ACCEPTED BY PHARMACY') {
+  if (normStatus === 'REVIEWING') {
+    return 'Reviewing';
+  }
+  if (normStatus === 'ACCEPTED BY PHARMACY') {
     return 'Accepted by Pharmacy';
   }
-  if (
-    normStatus === 'UNAVAILABLE' ||
-    normStatus === 'REJECTED BY PHARMACY' ||
-    (normStatus === 'CANCELLED' && (normNotes.includes('pharmacy') || normNotes.includes('stock') || normNotes.includes('unavailable')))
-  ) {
+  if (normStatus === 'UNAVAILABLE' || normStatus === 'REJECTED BY PHARMACY') {
     return 'Rejected by Pharmacy';
   }
   if (normStatus === 'ESTIMATED' || normStatus === 'ESTIMATE SENT') {
     return 'Estimate Sent';
   }
   if (normStatus === 'APPROVED' || normStatus === 'ESTIMATE ACCEPTED' || normStatus === 'AWAITING PAYMENT') {
-    if (normPayment === 'PAID') {
+    if (normPayment === 'PAID' || normPayment === 'COD_PENDING') {
       return 'Payment Successful';
     }
     return 'Awaiting Payment';
   }
   if (normStatus === 'CANCELLED') {
-    if (normDecision === 'CANCELLED' || normNotes.includes('estimate') || normNotes.includes('declined')) {
+    if (normDecision === 'CANCELLED' && (normNotes.includes('estimate') || normNotes.includes('declined'))) {
       return 'Estimate Rejected';
     }
     return 'Cancelled';
