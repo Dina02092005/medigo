@@ -221,6 +221,8 @@ export default function DeliveryPortal() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [notifications, setNotifications] = useState<DeliveryNotification[]>([]);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
+  const [notificationError, setNotificationError] = useState('');
+  const [clearingNotifications, setClearingNotifications] = useState(false);
   const [notificationMenuOpen, setNotificationMenuOpen] = useState(false);
   const notificationMenuRef = useRef<HTMLDivElement>(null);
   const [supportTickets, setSupportTickets] = useState<SupportTicket[]>([]);
@@ -490,8 +492,9 @@ export default function DeliveryPortal() {
       const payload = await request<{ data: DeliveryNotification[]; unreadCount: number }>('/delivery/notifications', token);
       setNotifications(payload.data || []);
       setUnreadNotifications(payload.unreadCount || 0);
-    } catch {
-      // non-blocking
+      setNotificationError('');
+    } catch (cause) {
+      setNotificationError(cause instanceof Error ? cause.message : 'Could not load notifications');
     }
   }
 
@@ -1047,7 +1050,7 @@ export default function DeliveryPortal() {
     }
     stopTracking();
     setTrackingOrderId(order.id);
-    setNotice(`Sharing location for ${order.publicId}.`);
+    setNotice('');
     watchId.current = navigator.geolocation.watchPosition(
       (position) => {
         void request(`/orders/${order.id}/location`, token, {
@@ -1066,8 +1069,26 @@ export default function DeliveryPortal() {
       await request(`/delivery/notifications/${item.id}/read`, token, { method: 'PATCH', body: '{}' });
       setNotifications((current) => current.map((entry) => (entry.id === item.id ? { ...entry, readAt: new Date().toISOString() } : entry)));
       setUnreadNotifications((count) => Math.max(0, count - 1));
-    } catch {
-      // non-blocking
+      setNotificationError('');
+    } catch (cause) {
+      setNotificationError(cause instanceof Error ? cause.message : 'Could not update this notification');
+    }
+  }
+
+  async function markAllNotificationsRead() {
+    if (!token || unreadNotifications === 0 || clearingNotifications) return;
+    setClearingNotifications(true);
+    setNotificationError('');
+    try {
+      await request<{ updated: number }>('/delivery/notifications/read-all', token, { method: 'POST', body: '{}' });
+      const readAt = new Date().toISOString();
+      setNotifications((current) => current.map((item) => item.readAt ? item : { ...item, readAt }));
+      setUnreadNotifications(0);
+      setNotice('Unread notifications cleared. Your notification history is still available.');
+    } catch (cause) {
+      setNotificationError(cause instanceof Error ? cause.message : 'Could not clear unread notifications');
+    } finally {
+      setClearingNotifications(false);
     }
   }
 
@@ -1395,7 +1416,7 @@ export default function DeliveryPortal() {
         <p className="delivery-nav-caption">WORKSPACE</p>
         <nav>
           {sidebarTabs.map((item) => (
-            <button key={item} className={tab === item ? 'active' : ''} onClick={() => navigateTo(item)}>
+            <button key={item} className={tab === item ? 'active' : ''} aria-current={tab === item ? 'page' : undefined} onClick={() => navigateTo(item)}>
               <span>{({ home: '⌂', deliveries: '▣', history: '◷', earnings: '₹', support: '?', profile: '●' })[item]}</span>
               {({ home: 'Home', deliveries: 'Deliveries', history: 'History', earnings: 'Earnings', support: 'Help & support', profile: 'Profile' })[item]}
               {registrationSetup && item !== 'profile' && <span className="delivery-nav-lock" aria-label="Locked">🔒</span>}
@@ -1426,8 +1447,12 @@ export default function DeliveryPortal() {
                 <div className="delivery-notification-menu-heading">
                   <strong>Notifications</strong>
                   <span>{unreadNotifications} unread</span>
+                  <button className="delivery-notification-close" onClick={() => setNotificationMenuOpen(false)} aria-label="Close notifications">×</button>
                 </div>
-                {notifications.slice(0, 4).length ? <div className="delivery-notification-preview-list">
+                {notificationError ? <div className="delivery-notification-error" role="alert">
+                  <span>{notificationError}</span>
+                  <button onClick={() => void loadNotifications()}>Retry</button>
+                </div> : notifications.slice(0, 4).length ? <div className="delivery-notification-preview-list">
                   {notifications.slice(0, 4).map((item) => <article key={item.id} className={`delivery-notification-preview${item.readAt ? '' : ' unread'}`}>
                     <button className="delivery-notification-preview-content" onClick={() => {
                       if (item.resourceType === 'Order' && item.resourceId) {
@@ -1446,6 +1471,9 @@ export default function DeliveryPortal() {
                     {!item.readAt && <button className="delivery-notification-read" onClick={() => void markNotificationRead(item)}>Mark read</button>}
                   </article>)}
                 </div> : <p className="delivery-notification-menu-empty">You’re all caught up.</p>}
+                {unreadNotifications > 0 && <button className="delivery-notification-clear" onClick={() => void markAllNotificationsRead()} disabled={clearingNotifications}>
+                  {clearingNotifications ? 'Clearing…' : 'Mark all as read'}
+                </button>}
                 <button className="delivery-notification-more" onClick={() => {
                   setNotificationMenuOpen(false);
                   navigateTo('notifications');
@@ -1460,7 +1488,7 @@ export default function DeliveryPortal() {
         <div className={`delivery-content${registrationSetup && tab !== 'profile' ? ' is-feature-locked' : ''}`}>
           <div className="delivery-content-inner" inert={registrationSetup && tab !== 'profile'}>
           {error && <p className="delivery-error delivery-message" role="alert">{error}<button onClick={() => void load()}>Retry</button></p>}
-          {notice && <p className="delivery-success delivery-message">{notice}</p>}
+          {notice && <p className="delivery-success delivery-message" role="status">{notice}</p>}
           {!online && <p className="delivery-offline-note">You’re offline. Showing the latest assignments loaded in this session. Actions need a connection.</p>}
 
           {tab === 'home' && (
@@ -1796,11 +1824,14 @@ export default function DeliveryPortal() {
                   )}
                 </>
               ) : (
-                <section className="delivery-empty delivery-panel">
-                  <span>₹</span>
-                  <b>Earnings aren’t available yet</b>
-                  <p>MediGo has not enabled delivery earnings for this account. Your delivery and payout history will appear here once earnings are configured.</p>
-                  <button className="delivery-secondary" onClick={() => navigateTo('support')}>Contact support</button>
+                <section className="delivery-earnings-not-enabled" aria-labelledby="delivery-earnings-not-enabled-title">
+                  <span className="delivery-earnings-icon" aria-hidden="true">₹</span>
+                  <div className="delivery-earnings-copy">
+                    <span className="delivery-eyebrow">EARNINGS STATUS</span>
+                    <h2 id="delivery-earnings-not-enabled-title">Earnings tracking isn’t enabled yet</h2>
+                    <p>MediGo hasn’t enabled earnings tracking yet. You can continue accepting and completing deliveries. Your delivery and payout history will appear here once it’s available.</p>
+                    <button className="delivery-secondary" onClick={() => { setSupportCategory('EARNINGS_DISCREPANCY'); navigateTo('support'); }}>Ask about earnings</button>
+                  </div>
                 </section>
               )}
             </>
@@ -1861,15 +1892,21 @@ export default function DeliveryPortal() {
                   <h1>Notifications</h1>
                   <p>{unreadNotifications} unread · Updates refresh while this page is open.</p>
                 </div>
-                <button className="delivery-secondary" onClick={() => void loadNotifications()}>Refresh</button>
+                <div className="delivery-notification-actions">
+                  {unreadNotifications > 0 && <button className="delivery-secondary" onClick={() => void markAllNotificationsRead()} disabled={clearingNotifications}>
+                    {clearingNotifications ? 'Clearing…' : 'Mark all as read'}
+                  </button>}
+                  <button className="delivery-secondary" onClick={() => void loadNotifications()}>Refresh</button>
+                </div>
               </div>
+              {notificationError && <p className="delivery-error delivery-message" role="alert">{notificationError}<button onClick={() => void loadNotifications()}>Retry</button></p>}
               {notifications.length ? (
                 <div className="delivery-order-list">
                   {notifications.map((item) => (
-                    <article className="delivery-order-card" key={item.id} style={{ borderLeft: item.readAt ? undefined : '4px solid #198754' }}>
+                    <article className={`delivery-order-card delivery-notification-card${item.readAt ? '' : ' is-unread'}`} key={item.id}>
                       <div className="delivery-order-top">
                         <h3>{item.title}</h3>
-                        <span>{new Date(item.createdAt).toLocaleString()}</span>
+                        <time dateTime={item.createdAt}>{dateTime(item.createdAt)}</time>
                       </div>
                       <p>{item.message}</p>
                       <div className="delivery-card-actions">
@@ -1878,7 +1915,9 @@ export default function DeliveryPortal() {
                             View delivery
                           </button>
                         )}
-                        {!item.readAt && <button className="delivery-primary" onClick={() => void markNotificationRead(item)}>Mark as read</button>}
+                        {!item.readAt
+                          ? <button className="delivery-primary" onClick={() => void markNotificationRead(item)}>Mark as read</button>
+                          : <span className="delivery-notification-read-label">Read</span>}
                       </div>
                     </article>
                   ))}
@@ -2379,7 +2418,7 @@ export default function DeliveryPortal() {
         </div>
         <nav className="delivery-bottom-nav">
           {sidebarTabs.map((item) => (
-            <button key={item} className={tab === item ? 'active' : ''} onClick={() => navigateTo(item)}>
+            <button key={item} className={tab === item ? 'active' : ''} aria-current={tab === item ? 'page' : undefined} onClick={() => navigateTo(item)}>
               <span>{({ home: '⌂', deliveries: '▣', history: '◷', earnings: '₹', support: '?', profile: '●' })[item]}</span>
               {({ home: 'Home', deliveries: 'Deliveries', history: 'History', earnings: 'Earn', support: 'Help', profile: 'Profile' })[item]}
               {registrationSetup && item !== 'profile' && <span className="delivery-nav-lock" aria-label="Locked">🔒</span>}
@@ -2584,7 +2623,7 @@ function OrderCard({
               {tracking ? 'Location sharing active' : 'Share location'}
             </button>
             <button className="delivery-primary" disabled={busy} onClick={() => onStatus(order, 'DELIVERED')}>
-              Complete delivery
+              Enter delivery code
             </button>
           </>
         )}
