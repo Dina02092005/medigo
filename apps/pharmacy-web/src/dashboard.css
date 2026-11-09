@@ -6897,9 +6897,8 @@ button.pharmacy-status-pill-box:hover {
 
 .pharmacy-filters-top-row {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  align-items: flex-end;
+  gap: 14px;
   flex-wrap: wrap;
 }
 
@@ -6936,106 +6935,47 @@ button.pharmacy-status-pill-box:hover {
   color: #94A3B8;
 }
 
-/* Horizontal scrollable track for status filters (Single line, never wraps) */
-.pharmacy-compact-status-filters {
+/* Workflow status selector */
+.pharmacy-status-filter-field {
   display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 6px;
-  width: 100%;
-  min-width: 0;
-  overflow-x: auto;
-  overflow-y: hidden;
-  white-space: nowrap;
-  flex-wrap: nowrap !important;
-  border-top: 1px solid #F1F5F9;
-  padding-top: 10px;
-  padding-bottom: 2px;
-  scrollbar-width: thin;
-  scrollbar-color: #CBD5E1 transparent;
-  -webkit-overflow-scrolling: touch;
+  flex: 0 1 230px;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 190px;
 }
 
-.pharmacy-compact-status-filters::-webkit-scrollbar {
-  height: 4px;
-}
-
-.pharmacy-compact-status-filters::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.pharmacy-compact-status-filters::-webkit-scrollbar-thumb {
-  background: #CBD5E1;
-  border-radius: 4px;
-}
-
-.pharmacy-compact-status-filters::-webkit-scrollbar-thumb:hover {
-  background: #94A3B8;
-}
-
-/* Compact rectangular button with slightly rounded corners */
-.pharmacy-compact-filter-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  flex-shrink: 0;
-  padding: 5px 10px;
-  height: 30px;
-  box-sizing: border-box;
-  border-radius: 6px;
-  border: 1px solid #E2E8F0;
-  background-color: #FFFFFF;
-  color: #334155;
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 1;
-  cursor: pointer;
-  white-space: nowrap;
-  user-select: none;
-  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
-}
-
-/* Smooth hover effect on unselected button */
-.pharmacy-compact-filter-btn:hover {
-  background-color: #F8FAFC;
-  border-color: #CBD5E1;
-  color: #0F172A;
-}
-
-/* Selected status button: Subtle blue background, blue border, and blue text */
-.pharmacy-compact-filter-btn.active {
-  background-color: #EFF6FF !important;
-  border-color: #3B82F6 !important;
-  color: #1D4ED8 !important;
-  font-weight: 600 !important;
-}
-
-.pharmacy-compact-filter-btn.active:hover {
-  background-color: #DBEAFE !important;
-  border-color: #2563EB !important;
-  color: #1D4ED8 !important;
-}
-
-/* Inner label and count styling */
-.pharmacy-compact-filter-btn .filter-btn-label {
-  color: inherit;
-  font-weight: inherit;
-}
-
-.pharmacy-compact-filter-btn .filter-btn-count {
-  font-size: 11.5px;
+.pharmacy-status-filter-field label {
   color: #64748B;
-  transition: color 0.15s ease;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  line-height: 1;
+  text-transform: uppercase;
 }
 
-.pharmacy-compact-filter-btn.active .filter-btn-count {
-  color: #1D4ED8;
-  font-weight: 700;
+.pharmacy-status-filter-select {
+  width: 100%;
+  height: 40px;
+  box-sizing: border-box;
+  border-radius: 8px;
+  border: 1px solid #E2E8F0;
+  background: #FFFFFF;
+  color: #1E293B;
+  padding: 0 34px 0 12px;
+  font-size: 13px;
+  font-weight: 500;
+  outline: none;
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
-.pharmacy-compact-filter-btn:hover:not(.active) .filter-btn-count {
-  color: #334155;
+.pharmacy-status-filter-select:hover {
+  border-color: #CBD5E1;
+}
+
+.pharmacy-status-filter-select:focus {
+  border-color: #10B981;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.12);
 }
 
 /* Date pickers */
@@ -7050,16 +6990,19 @@ button.pharmacy-status-pill-box:hover {
   border: 1px solid #E2E8F0;
   background: #F8FAFC;
   border-radius: 8px;
-  padding: 6px 10px;
+  height: 40px;
+  box-sizing: border-box;
+  padding: 0 10px;
   font-size: 12.5px;
   color: #1E293B;
   outline: none;
-  transition: border-color 0.15s ease;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .pharmacy-date-picker-input:focus {
-  border-color: #3B82F6;
+  border-color: #10B981;
   background: #FFFFFF;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.12);
 }
 
 /* Dark mode support */
@@ -7079,34 +7022,18 @@ button.pharmacy-status-pill-box:hover {
   color: #f4f4f5 !important;
 }
 
-.pharmacy-dark .pharmacy-compact-status-filters {
-  border-top-color: #27272a !important;
+.pharmacy-dark .pharmacy-status-filter-field label {
+  color: #a1a1aa;
 }
 
-.pharmacy-dark .pharmacy-compact-filter-btn {
+.pharmacy-dark .pharmacy-status-filter-select {
   background-color: #18181b;
   border-color: #27272a;
   color: #e4e4e7;
 }
 
-.pharmacy-dark .pharmacy-compact-filter-btn:hover {
-  background-color: #27272a;
+.pharmacy-dark .pharmacy-status-filter-select:hover {
   border-color: #3f3f46;
-  color: #ffffff;
-}
-
-.pharmacy-dark .pharmacy-compact-filter-btn .filter-btn-count {
-  color: #a1a1aa;
-}
-
-.pharmacy-dark .pharmacy-compact-filter-btn.active {
-  background-color: rgba(59, 130, 246, 0.16) !important;
-  border-color: #3b82f6 !important;
-  color: #60a5fa !important;
-}
-
-.pharmacy-dark .pharmacy-compact-filter-btn.active .filter-btn-count {
-  color: #93c5fd;
 }
 
 .pharmacy-clear-dates-btn {
