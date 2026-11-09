@@ -1436,6 +1436,23 @@ function PharmacyOrdersPage({
             />
           </div>
 
+          <div className="pharmacy-status-filter-field">
+            <label htmlFor="pharmacy-order-status-filter">Status</label>
+            <select
+              id="pharmacy-order-status-filter"
+              className="pharmacy-status-filter-select"
+              aria-label="Filter orders by status"
+              value={filters.filter}
+              onChange={(e) => onFiltersChange({ filter: e.target.value as PharmacyWorkflowFilter, page: 1 })}
+            >
+              {PHARMACY_WORKFLOW_FILTERS.map((opt) => (
+                <option key={opt.value} value={opt.value} title={opt.description}>
+                  {opt.label} ({workflowCounts?.[opt.value] ?? 0})
+                </option>
+              ))}
+            </select>
+          </div>
+
           <div className="pharmacy-date-pickers-wrap">
             <input
               type="date"
@@ -1461,31 +1478,6 @@ function PharmacyOrdersPage({
               </button>
             )}
           </div>
-        </div>
-
-        {/* Example 3: Compact Bordered Filters (10 workflow statuses in one horizontal row) */}
-        <div
-          className="pharmacy-compact-status-filters"
-          role="group"
-          aria-label="Filter orders by status"
-        >
-          {PHARMACY_WORKFLOW_FILTERS.map((opt) => {
-            const isSelected = filters.filter === opt.value;
-            const count = workflowCounts?.[opt.value] ?? 0;
-            return (
-              <button
-                key={opt.value}
-                type="button"
-                title={opt.description}
-                className={`pharmacy-compact-filter-btn ${isSelected ? 'active' : ''}`}
-                aria-pressed={isSelected}
-                onClick={() => onFiltersChange({ filter: opt.value, page: 1 })}
-              >
-                <span className="filter-btn-label">{opt.label}</span>
-                <span className="filter-btn-count">({count})</span>
-              </button>
-            );
-          })}
         </div>
       </div>
 
