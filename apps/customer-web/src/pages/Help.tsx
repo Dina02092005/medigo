@@ -76,7 +76,7 @@ export const Help: React.FC<HelpProps> = ({
           <MessageCircle size={24} color="#166534" />
           <strong style={{ fontSize: 14, color: '#166534' }}>WhatsApp Care Chat</strong>
           <span style={{ fontSize: 14, color: '#16a34a', fontWeight: 600 }}>+91 98765 43210</span>
-          <span style={{ fontSize: 12, color: '#4ade80' }}>Instant Pharmacist Response</span>
+          <span style={{ fontSize: 12, color: '#15803d' }}>Instant Pharmacist Response</span>
         </a>
       </div>
 

@@ -81,7 +81,7 @@ type Order = {
   customer?: { name?: string; phone?: string };
   address?: { line1: string; area: string; city: string };
   pharmacyAssignments?: Array<{ assignedAt: string; pharmacy?: { name: string; area: string; addressLine1?: string; city?: string; state?: string; postalCode?: string } }>;
-  deliveryAssignments?: Array<{ assignedAt: string; status: string; packageIntegrityConfirmed?: boolean; handoverTemperature?: number | null }>;
+  deliveryAssignments?: Array<{ assignedAt: string; status: string; active?: boolean; packageIntegrityConfirmed?: boolean; handoverTemperature?: number | null }>;
   deliveryAttempts?: Array<{ outcome: string; reason?: string | null; notes?: string | null; createdAt: string }>;
   handlingInstructions?: string | null;
   requiresTemperatureControl?: boolean;
@@ -766,6 +766,7 @@ export default function DeliveryPortal() {
       });
       setProfile((current) => (current ? { ...current, available: updated.available } : current));
       setNotice(updated.available ? 'You are now online for assignments.' : 'You are now offline.');
+      if (updated.available) void load();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not update availability');
     } finally {
@@ -872,7 +873,10 @@ export default function DeliveryPortal() {
   async function updateStatus(order: Order, status: 'IN_DELIVERY' | 'DELIVERED' | 'FAILED_DELIVERY') {
     if (busy) return;
     if (status === 'IN_DELIVERY') {
-      const assignmentStatus = order.deliveryAssignments?.[0]?.status;
+      const primaryAssignment =
+        order.deliveryAssignments?.find((a) => a.active !== false && a.status !== 'EXPIRED' && a.status !== 'REJECTED') ||
+        order.deliveryAssignments?.find((a) => a.status !== 'EXPIRED');
+      const assignmentStatus = primaryAssignment?.status;
       if (assignmentStatus === 'ACCEPTED') {
         await confirmAssignmentStage(order, 'arrive');
       } else if (assignmentStatus === 'ARRIVED_AT_PHARMACY') {
@@ -1171,31 +1175,44 @@ export default function DeliveryPortal() {
   const completionDetailsValid = ['addressLine1', 'area', 'city', 'state', 'postalCode', 'vehicleType', 'panNumber', 'identityDocumentType', 'identityDocumentRef', 'drivingLicenseRef', 'identityDocumentFile', 'panDocumentFile', 'drivingLicenseFile', 'ageConfirmed']
     .every((field) => !registrationErrors[field as keyof typeof registrationErrors]);
   const selectedOrder = useMemo(() => orders.find((order) => order.id === selectedOrderId) || null, [orders, selectedOrderId]);
+  const selectedAssignment = selectedOrder
+    ? (selectedOrder.deliveryAssignments?.find((a) => a.active !== false && a.status !== 'EXPIRED' && a.status !== 'REJECTED') ||
+      selectedOrder.deliveryAssignments?.find((a) => a.status !== 'EXPIRED'))
+    : undefined;
   const availableOrders = useMemo(() => orders.filter((order) => {
     const isOpenDelivery = ['READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'READY'].includes(order.status);
-    const hasMyAcceptance = order.deliveryAssignments?.some((a) => ['ACCEPTED', 'ARRIVED_AT_PHARMACY', 'PICKED_UP'].includes(a.status));
+    const assignments = order.deliveryAssignments || [];
+    const hasMyAcceptance = assignments.some((a) => ['ACCEPTED', 'ARRIVED_AT_PHARMACY', 'PICKED_UP'].includes(a.status));
     if (hasMyAcceptance) return false;
-    const isIgnored = order.deliveryAssignments?.some((a) => a.status === 'REJECTED');
+    const hasDirectOffer = assignments.some((a) => a.status === 'ASSIGNED' && a.active !== false);
+    const isIgnored = !hasDirectOffer && assignments.some((a) => a.status === 'REJECTED');
     if (isIgnored) return false;
-    const isDirectOffer = order.deliveryAssignments?.[0]?.status === 'ASSIGNED';
-    const isUnassignedOpen = !order.deliveryAssignments?.length || order.deliveryAssignments.every((a) => a.status === 'ASSIGNED');
-    return isOpenDelivery && (isDirectOffer || isUnassignedOpen);
+    const liveAssignments = assignments.filter((a) => a.status !== 'EXPIRED' && a.status !== 'TAKEN' && a.active !== false);
+    const isUnassignedOpen = !liveAssignments.length || liveAssignments.every((a) => a.status === 'ASSIGNED');
+    return isOpenDelivery && (hasDirectOffer || isUnassignedOpen);
   }), [orders]);
 
   const assignedOrders = useMemo(() => orders.filter((order) => {
-    const hasMyAssignment = order.deliveryAssignments?.some((a) => ['ACCEPTED', 'ARRIVED_AT_PHARMACY', 'PICKED_UP'].includes(a.status));
+    const assignments = order.deliveryAssignments || [];
+    const hasMyAssignment = assignments.some((a) => ['ACCEPTED', 'ARRIVED_AT_PHARMACY', 'PICKED_UP'].includes(a.status));
     const isDeliveryStage = ['DELIVERY_ACCEPTED', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'IN_DELIVERY', 'DELIVERED', 'FAILED_DELIVERY'].includes(order.status);
-    const isMyIgnored = order.deliveryAssignments?.some((a) => a.status === 'REJECTED');
+    const hasDirectOffer = assignments.some((a) => a.status === 'ASSIGNED' && a.active !== false);
+    const isMyIgnored = !hasDirectOffer && !hasMyAssignment && assignments.some((a) => a.status === 'REJECTED');
     return hasMyAssignment || (isDeliveryStage && !isMyIgnored) || isMyIgnored;
   }), [orders]);
 
-  const activeOrders = useMemo(() => assignedOrders.filter((order) =>
-    !order.deliveryAssignments?.some((a) => a.status === 'REJECTED') &&
-    ['APPROVED', 'PREPARING', 'READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'READY', 'DELIVERY_ACCEPTED', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'IN_DELIVERY'].includes(order.status)
-  ), [assignedOrders]);
+  const activeOrders = useMemo(() => assignedOrders.filter((order) => {
+    const assignments = order.deliveryAssignments || [];
+    const hasLive = assignments.some((a) => a.active !== false && ['ASSIGNED', 'ACCEPTED', 'ARRIVED_AT_PHARMACY', 'PICKED_UP'].includes(a.status));
+    const isMyIgnored = !hasLive && assignments.some((a) => a.status === 'REJECTED');
+    return !isMyIgnored &&
+      ['READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'READY', 'DELIVERY_ACCEPTED', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'IN_DELIVERY'].includes(order.status);
+  }), [assignedOrders]);
 
   const visibleOrders = assignedOrders.filter((order) => {
-    const isMyIgnored = order.deliveryAssignments?.some((a) => a.status === 'REJECTED');
+    const assignments = order.deliveryAssignments || [];
+    const hasLive = assignments.some((a) => a.active !== false && ['ASSIGNED', 'ACCEPTED', 'ARRIVED_AT_PHARMACY', 'PICKED_UP'].includes(a.status));
+    const isMyIgnored = !hasLive && assignments.some((a) => a.status === 'REJECTED');
     if (tab === 'history') {
       const matchesTerminal = terminalStatuses.includes(text(order.status, '')) || isMyIgnored;
       const matchesQuery = text(order.publicId, '').toLowerCase().includes(historyQuery.trim().toLowerCase());
@@ -1460,7 +1477,7 @@ export default function DeliveryPortal() {
     );
   }
 
-  const pickupCount = assignedOrders.filter((order) => ['READY', 'READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER'].includes(order.status)).length;
+  const pickupCount = activeOrders.filter((order) => ['READY', 'READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER'].includes(order.status)).length;
   const inProgressCount = assignedOrders.filter((order) => ['DELIVERY_ACCEPTED', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'IN_DELIVERY'].includes(order.status)).length;
   const completedToday = orders.filter((order) => order.status === 'DELIVERED' && new Date(order.updatedAt).toDateString() === new Date().toDateString()).length;
   const attentionCount = orders.filter((order) => order.status === 'FAILED_DELIVERY').length;
@@ -1517,13 +1534,14 @@ export default function DeliveryPortal() {
                 </div> : notifications.slice(0, 4).length ? <div className="delivery-notification-preview-list">
                   {notifications.slice(0, 4).map((item) => <article key={item.id} className={`delivery-notification-preview${item.readAt ? '' : ' unread'}`}>
                     <button className="delivery-notification-preview-content" onClick={() => {
-                      if (item.resourceType === 'Order' && item.resourceId) {
-                        void markNotificationRead(item);
+                      void markNotificationRead(item);
+                      if (item.resourceType === 'Order' && item.resourceId && (item.type !== 'ORDER_PAYMENT_CONFIRMED' || orders.some((o) => o.id === item.resourceId))) {
                         setNotificationMenuOpen(false);
                         navigateTo('deliveries');
                         setSelectedOrderId(item.resourceId);
-                      } else {
-                        void markNotificationRead(item);
+                      } else if (item.type === 'ORDER_PAYMENT_CONFIRMED') {
+                        setNotificationMenuOpen(false);
+                        setNotice('Pharmacy is currently preparing this order. It will appear under Available Deliveries once ready for pickup.');
                       }
                     }}>
                       <strong>{item.title}</strong>
@@ -1747,9 +1765,12 @@ export default function DeliveryPortal() {
                         const pickup = order.pharmacyAssignments?.[0]?.pharmacy;
                         const pickupAddress = [pickup?.name, pickup?.area, pickup?.city].filter(Boolean).join(', ');
                         const dropoffAddress = [order.address?.line1, order.address?.area, order.address?.city].filter(Boolean).join(', ');
-                        const isIgnored = order.deliveryAssignments?.some((a) => a.status === 'REJECTED');
+                        const assignments = order.deliveryAssignments || [];
+                        const hasLive = assignments.some((a) => a.active !== false && ['ASSIGNED', 'ACCEPTED', 'ARRIVED_AT_PHARMACY', 'PICKED_UP'].includes(a.status));
+                        const isIgnored = !hasLive && assignments.some((a) => a.status === 'REJECTED');
+                        const primary = assignments.find((a) => a.active !== false && a.status !== 'EXPIRED') || assignments.find((a) => a.status !== 'EXPIRED');
                         const fee = order.deliveryCharge ?? order.deliveryFee ?? 40;
-                        const time = order.deliveryAssignments?.[0]?.assignedAt || order.updatedAt || order.createdAt;
+                        const time = primary?.assignedAt || order.updatedAt || order.createdAt;
                         return (
                           <tr
                             key={order.id}
@@ -2204,9 +2225,13 @@ export default function DeliveryPortal() {
                       <p>{item.message}</p>
                       <div className="delivery-card-actions">
                         {item.resourceType === 'Order' && item.resourceId && (
-                          <button className="delivery-secondary" onClick={() => { void markNotificationRead(item); setTab('deliveries'); setSelectedOrderId(item.resourceId!); window.history.pushState(null, '', `${deliveryBasePath}deliveries`); }}>
-                            View delivery
-                          </button>
+                          item.type !== 'ORDER_PAYMENT_CONFIRMED' || orders.some((o) => o.id === item.resourceId) ? (
+                            <button className="delivery-secondary" onClick={() => { void markNotificationRead(item); setTab('deliveries'); setSelectedOrderId(item.resourceId!); window.history.pushState(null, '', `${deliveryBasePath}deliveries`); }}>
+                              View delivery
+                            </button>
+                          ) : (
+                            <span className="delivery-notification-read-label">Preparing at pharmacy · Pickup pending</span>
+                          )
                         )}
                         {!item.readAt
                           ? <button className="delivery-primary" onClick={() => void markNotificationRead(item)}>Mark as read</button>
@@ -2309,16 +2334,16 @@ export default function DeliveryPortal() {
                 <span className="delivery-eyebrow">DELIVERY DETAILS</span>
                 <h2>{selectedOrder.publicId}</h2>
                 <p className="delivery-status">
-                  {selectedOrder.deliveryAssignments?.[0]?.status === 'REJECTED' ? 'Ignored' : statusLabel(selectedOrder.status)}
+                  {selectedAssignment?.status === 'REJECTED' ? 'Ignored' : statusLabel(selectedOrder.status)}
                 </p>
                 <OrderDetails order={selectedOrder} />
 
-                {selectedOrder.deliveryAssignments?.[0]?.status === 'REJECTED' ? (
+                {selectedAssignment?.status === 'REJECTED' ? (
                   <p className="delivery-profile-note">
-                    You ignored this delivery offer on {new Date(selectedOrder.deliveryAssignments[0].assignedAt || selectedOrder.updatedAt).toLocaleString()}.
+                    You ignored this delivery offer on {new Date(selectedAssignment.assignedAt || selectedOrder.updatedAt).toLocaleString()}.
                   </p>
                 ) : (
-                  (['READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'READY'].includes(selectedOrder.status) && selectedOrder.deliveryAssignments?.[0]?.status !== 'ACCEPTED') && (
+                  (['READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'READY'].includes(selectedOrder.status) && selectedAssignment?.status !== 'ACCEPTED') && (
                     <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
                       <button className="delivery-primary" disabled={busy} onClick={() => void decideAssignment(selectedOrder, 'accept')}>
                         ACCEPT DELIVERY
@@ -2329,10 +2354,10 @@ export default function DeliveryPortal() {
                     </div>
                   )
                 )}
-                {['APPROVED', 'PREPARING'].includes(selectedOrder.status) && selectedOrder.deliveryAssignments?.[0]?.status === 'ACCEPTED' && <p className="delivery-profile-note">You accepted this delivery. The pharmacy is preparing the order; pickup actions will be available when it is ready.</p>}
-                {(['READY', 'DELIVERY_ACCEPTED', 'WAITING_FOR_DELIVERY_PARTNER'].includes(selectedOrder.status) || selectedOrder.deliveryAssignments?.[0]?.status === 'ACCEPTED') && !['PICKED_UP', 'OUT_FOR_DELIVERY', 'IN_DELIVERY', 'DELIVERED'].includes(selectedOrder.status) && (
+                {['APPROVED', 'PREPARING'].includes(selectedOrder.status) && selectedAssignment?.status === 'ACCEPTED' && <p className="delivery-profile-note">You accepted this delivery. The pharmacy is preparing the order; pickup actions will be available when it is ready.</p>}
+                {(['READY', 'DELIVERY_ACCEPTED', 'WAITING_FOR_DELIVERY_PARTNER'].includes(selectedOrder.status) || selectedAssignment?.status === 'ACCEPTED') && !['PICKED_UP', 'OUT_FOR_DELIVERY', 'IN_DELIVERY', 'DELIVERED'].includes(selectedOrder.status) && (
                   <>
-                    {selectedOrder.deliveryAssignments?.[0]?.status === 'ACCEPTED' && (
+                    {selectedAssignment?.status === 'ACCEPTED' && (
                       <button className="delivery-secondary" disabled={busy} onClick={() => void confirmAssignmentStage(selectedOrder, 'arrive')}>Confirm arrival at pharmacy</button>
                     )}
                     <button className="delivery-primary" disabled={busy} onClick={() => void updateStatus(selectedOrder, 'IN_DELIVERY')}>Inspect package & confirm handover</button>
@@ -3066,7 +3091,7 @@ function OrderDetails({ order }: { order: Order }) {
       </div>
       <p className="delivery-detail-foot">
         Order reference · {order.publicId}<br />
-        {order.deliveryAssignments?.[0]?.status === 'ASSIGNED' ? 'Offer received' : 'Accepted'} {new Date(order.deliveryAssignments?.[0]?.assignedAt || order.createdAt).toLocaleString()}
+        {(order.deliveryAssignments?.find((a) => a.active !== false && a.status !== 'EXPIRED') || order.deliveryAssignments?.[0])?.status === 'ASSIGNED' ? 'Offer received' : 'Accepted'} {new Date((order.deliveryAssignments?.find((a) => a.active !== false && a.status !== 'EXPIRED') || order.deliveryAssignments?.[0])?.assignedAt || order.createdAt).toLocaleString()}
       </p>
     </>
   );
@@ -3100,8 +3125,11 @@ function OrderCard({
   const pickup = order.pharmacyAssignments?.[0]?.pharmacy;
   const pickupAddress = [pickup?.name, pickup?.addressLine1, pickup?.area, pickup?.city, pickup?.state, pickup?.postalCode].filter(Boolean).join(', ');
   const dropoffAddress = [order.address?.line1, order.address?.area, order.address?.city].filter(Boolean).join(', ');
-  const hasAssignment = !!order.deliveryAssignments?.length;
-  const assignmentStatus = order.deliveryAssignments?.[0]?.status || 'UNASSIGNED';
+  const primaryAssignment =
+    order.deliveryAssignments?.find((a) => a.active !== false && a.status !== 'EXPIRED' && a.status !== 'REJECTED') ||
+    order.deliveryAssignments?.find((a) => a.status !== 'EXPIRED');
+  const hasAssignment = !!primaryAssignment;
+  const assignmentStatus = primaryAssignment?.status || 'UNASSIGNED';
   const isOpenPoolRequest = ['READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'READY'].includes(order.status) && assignmentStatus !== 'ACCEPTED';
   const deliveryFee = order.deliveryCharge ?? order.deliveryFee ?? 40;
   const distance = order.deliveryDistanceKm ? `${order.deliveryDistanceKm} km` : '2.4 km (est.)';
@@ -3140,7 +3168,7 @@ function OrderCard({
       )}
 
       <p className="delivery-order-time">
-        {hasAssignment ? 'Assigned' : 'Available'} {new Date(order.deliveryAssignments?.[0]?.assignedAt || order.createdAt).toLocaleString()}
+        {hasAssignment ? 'Assigned' : 'Available'} {new Date(primaryAssignment?.assignedAt || order.createdAt).toLocaleString()}
       </p>
       <div className="delivery-route-summary">
         <div>

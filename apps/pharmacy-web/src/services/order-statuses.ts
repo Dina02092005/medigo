@@ -239,8 +239,11 @@ export function formatPharmacyStatusBadge(order: {
   if (s === 'QUOTATION_RECEIVED') {
     return { label: 'Estimate Sent', className: 'purple' };
   }
-  if (['ADMIN_APPROVED_QUOTATION', 'AWAITING_CUSTOMER_APPROVAL', 'ESTIMATED', 'PAYMENT_PENDING'].includes(s)) {
+  if (['ADMIN_APPROVED_QUOTATION', 'AWAITING_CUSTOMER_APPROVAL', 'ESTIMATED'].includes(s)) {
     return { label: 'Awaiting Customer Approval', className: 'amber' };
+  }
+  if (s === 'PAYMENT_PENDING') {
+    return { label: 'Awaiting Payment', className: 'amber' };
   }
   if (s === 'PAYMENT_FAILED') {
     return { label: 'Payment Retry Pending', className: 'red' };
@@ -309,7 +312,7 @@ export function formatOrderStatus(
     ADMIN_APPROVED_QUOTATION: 'Awaiting Customer Approval',
     AWAITING_CUSTOMER_APPROVAL: 'Awaiting Customer Approval',
     CUSTOMER_APPROVED: normPayment === 'PAID' || normPayment === 'COD_PENDING' ? 'Payment Confirmed · Prep' : 'Customer Approved (Awaiting Payment)',
-    PAYMENT_PENDING: 'Awaiting Customer Approval (Payment Pending)',
+    PAYMENT_PENDING: 'Awaiting Customer Payment',
     PAYMENT_SUCCESSFUL: 'Preparing Medicines (Paid)',
     PREPARING: 'Preparing Medicines',
     READY_FOR_PICKUP: 'Ready for Pickup',

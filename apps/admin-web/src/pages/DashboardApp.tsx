@@ -35,7 +35,7 @@ type Order = {
   statusHistory?: Array<{ id: string; fromStatus?: string | null; toStatus: string; createdAt: string; note?: string | null }>;
   items?: Array<{ id: string; description: string; quantity: number }>;
   files?: Array<{ id: string; originalName: string }>;
-  estimates?: Array<{ id: string; version: number; total: string; retailTotal?: string | number | null; partnerTotal?: string | number | null; note?: string | null; items: Array<{ id?: string; description: string; quantity: number; unitPrice: string; lineTotal?: string; retailPrice?: string | number; partnerPrice?: string | number }> }>;
+  estimates?: Array<{ id: string; version: number; status?: string | null; total: string; retailTotal?: string | number | null; partnerTotal?: string | number | null; platformMargin?: string | number | null; deliveryCharge?: string | number | null; customerTotal?: string | number | null; note?: string | null; items: Array<{ id?: string; description: string; quantity: number; unitPrice: string; lineTotal?: string; retailPrice?: string | number; partnerPrice?: string | number }> }>;
   pharmacyAssignments?: Array<{ pharmacy: { id: string; name: string } }>;
   deliveryAssignments?: Array<{
     status: string;
@@ -1612,6 +1612,7 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
     AWAITING_CUSTOMER_APPROVAL: 'Customer has received quotation in their app. Awaiting customer acceptance.',
     CUSTOMER_APPROVED: 'Customer accepted quotation. Waiting for customer payment completion.',
     PAYMENT_PENDING: 'Customer payment is processing.',
+    PAYMENT_FAILED: 'Customer payment failed. Waiting for customer to retry payment or confirm Cash on Delivery.',
     PAYMENT_SUCCESSFUL: 'Payment verified! Pharmacy has received confirmed order to dispense medicines.',
     PREPARING: 'Pharmacy partner is dispensing and packaging medicines.',
     READY_FOR_PICKUP: 'Medicines packed. Order published to open delivery pool for courier acceptance.',
@@ -1713,7 +1714,7 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
     </div>}
 
     {/* ADMIN ACTION 2: PHARMACY QUOTATION REVIEW & FINAL PRICE MANAGEMENT */}
-    {application === 'ADMIN' && ['QUOTATION_RECEIVED', 'AWAITING_PHARMACY_QUOTATION', 'ESTIMATED'].includes(order.status) && <div className="admin-quotation-panel" style={{ background: '#f0fdf4', border: '1.5px solid #86efac', borderRadius: 12, padding: 22, marginTop: 20 }}>
+    {application === 'ADMIN' && ['QUOTATION_RECEIVED', 'ESTIMATED'].includes(order.status) && (!order.estimates?.[0]?.status || ['QUOTATION_SUBMITTED', 'SUBMITTED_BY_PHARMACY', 'PENDING'].includes(order.estimates[0].status)) && <div className="admin-quotation-panel" style={{ background: '#f0fdf4', border: '1.5px solid #86efac', borderRadius: 12, padding: 22, marginTop: 20 }}>
       <div className="admin-quotation-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
         <div>
           <h3 style={{ margin: '0 0 4px', fontSize: 17, color: '#14532d' }}>Pharmacy Quotation &amp; Final Price Management</h3>
