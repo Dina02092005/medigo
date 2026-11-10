@@ -1819,7 +1819,7 @@ function PrescriptionManagement({
               <span>Customer total</span>
               <strong>{formatINR(customerTotal)}</strong>
             </div>
-            <div><span>Delivery partner</span><strong>{deliveryPartnerName || 'Not assigned'}</strong></div>
+            <div><span>Delivery partner</span><strong>{deliveryPartnerName || (['AWAITING_CUSTOMER_APPROVAL', 'ADMIN_APPROVED_QUOTATION', 'CUSTOMER_APPROVED', 'PAYMENT_PENDING', 'PAYMENT_FAILED'].includes(req.status) ? 'Pending customer payment' : 'Not assigned')}</strong></div>
           </div>}
 
           {!isQuotation && req.preferredPharmacy && <div className="admin-prescription-preference" style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 8, padding: '8px 12px', fontSize: 13, color: '#166534', marginBottom: 12 }}>

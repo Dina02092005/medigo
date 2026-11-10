@@ -123,15 +123,15 @@ export const Pharmacies: React.FC<PharmaciesProps> = ({
               </div>
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                  <h1 style={{ margin: 0, fontSize: 24, fontWeight: 800, color: '#0f172a' }}>{detailPharm.name}</h1>
+                  <h1 style={{ margin: 0, fontSize: 24, fontWeight: 800, color: 'var(--color-text-primary)' }}>{detailPharm.name}</h1>
                   {isSelected && (
-                    <span style={{ fontSize: 11, background: '#ecfdf5', color: '#047857', padding: '3px 10px', borderRadius: 12, fontWeight: 700 }}>
+                    <span className="status-badge status-pill-success" style={{ fontSize: 11, padding: '3px 10px', borderRadius: 12, fontWeight: 700 }}>
                       ✓ Currently Selected
                     </span>
                   )}
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 6, flexWrap: 'wrap', fontSize: 13 }}>
-                  <span style={{ background: '#f0fdf4', color: '#166534', padding: '2px 8px', borderRadius: 6, fontWeight: 600 }}>
+                  <span className="pharmacy-license-badge" style={{ background: '#f0fdf4', color: '#166534', padding: '2px 8px', borderRadius: 6, fontWeight: 600 }}>
                     <ShieldCheck size={13} style={{ verticalAlign: 'middle', marginRight: 4 }} />
                     {detailPharm.licenseRef ? `License: ${detailPharm.licenseRef}` : 'State Licensed Retailer'}
                   </span>
@@ -165,31 +165,31 @@ export const Pharmacies: React.FC<PharmaciesProps> = ({
 
           {/* Quick Stats Grid */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 16 }}>
-            <div style={{ background: '#f8fafc', padding: '16px 20px', borderRadius: 12, border: '1px solid #e2e8f0' }}>
-              <div style={{ fontSize: 11.5, textTransform: 'uppercase', letterSpacing: 0.5, color: '#64748b', fontWeight: 700, marginBottom: 4 }}>
+            <div className="themed-surface-box" style={{ padding: '16px 20px' }}>
+              <div style={{ fontSize: 11.5, textTransform: 'uppercase', letterSpacing: 0.5, color: 'var(--color-text-muted)', fontWeight: 700, marginBottom: 4 }}>
                 Operating Hours
               </div>
-              <div style={{ fontSize: 15, fontWeight: 700, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 6 }}>
+              <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--color-text-primary)', display: 'flex', alignItems: 'center', gap: 6 }}>
                 <Clock size={16} color="var(--color-primary)" />
                 <span>{detailPharm.operatingHours || '8:00 AM – 11:00 PM'}</span>
               </div>
             </div>
 
-            <div style={{ background: '#f8fafc', padding: '16px 20px', borderRadius: 12, border: '1px solid #e2e8f0' }}>
-              <div style={{ fontSize: 11.5, textTransform: 'uppercase', letterSpacing: 0.5, color: '#64748b', fontWeight: 700, marginBottom: 4 }}>
+            <div className="themed-surface-box" style={{ padding: '16px 20px' }}>
+              <div style={{ fontSize: 11.5, textTransform: 'uppercase', letterSpacing: 0.5, color: 'var(--color-text-muted)', fontWeight: 700, marginBottom: 4 }}>
                 Delivery Speed
               </div>
-              <div style={{ fontSize: 15, fontWeight: 700, color: isExpress ? '#15803d' : '#0f172a', display: 'flex', alignItems: 'center', gap: 6 }}>
-                <Truck size={16} color={isExpress ? '#15803d' : 'var(--color-primary)'} />
+              <div style={{ fontSize: 15, fontWeight: 700, color: isExpress ? 'var(--color-success-text)' : 'var(--color-text-primary)', display: 'flex', alignItems: 'center', gap: 6 }}>
+                <Truck size={16} color={isExpress ? 'var(--color-success-text)' : 'var(--color-primary)'} />
                 <span>{isExpress ? 'Express 30-min Delivery' : 'Standard 45–60 min Delivery'}</span>
               </div>
             </div>
 
-            <div style={{ background: '#f8fafc', padding: '16px 20px', borderRadius: 12, border: '1px solid #e2e8f0' }}>
-              <div style={{ fontSize: 11.5, textTransform: 'uppercase', letterSpacing: 0.5, color: '#64748b', fontWeight: 700, marginBottom: 4 }}>
+            <div className="themed-surface-box" style={{ padding: '16px 20px' }}>
+              <div style={{ fontSize: 11.5, textTransform: 'uppercase', letterSpacing: 0.5, color: 'var(--color-text-muted)', fontWeight: 700, marginBottom: 4 }}>
                 Pharmacy Contact
               </div>
-              <div style={{ fontSize: 15, fontWeight: 700, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 6 }}>
+              <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--color-text-primary)', display: 'flex', alignItems: 'center', gap: 6 }}>
                 <Phone size={16} color="var(--color-primary)" />
                 <span>{detailPharm.phone || '+91 44 2441 0022'}</span>
               </div>
@@ -199,7 +199,7 @@ export const Pharmacies: React.FC<PharmaciesProps> = ({
 
         {/* Partner Information Card */}
         <div style={{ background: 'var(--color-card)', border: '1px solid var(--color-border)', borderRadius: 16, padding: 24 }}>
-          <h3 style={{ margin: '0 0 10px', fontSize: 16, fontWeight: 700, color: '#0f172a' }}>
+          <h3 style={{ margin: '0 0 10px', fontSize: 16, fontWeight: 700, color: 'var(--color-text-primary)' }}>
             About {detailPharm.name}
           </h3>
           <p style={{ margin: '0 0 16px', fontSize: 13, color: 'var(--color-text-secondary)', lineHeight: 1.5 }}>
@@ -268,7 +268,7 @@ export const Pharmacies: React.FC<PharmaciesProps> = ({
               justifyContent: 'center',
             }}
           >
-            <MapPin size={22} color="#166534" />
+            <MapPin size={22} color="var(--color-success-text)" />
           </div>
           <div>
             <span className="pharmacy-location-title" style={{ fontSize: 13.5, color: '#166534', fontWeight: 600 }}>
@@ -394,14 +394,14 @@ export const Pharmacies: React.FC<PharmaciesProps> = ({
                   </div>
                   <div
                     style={{
-                      color: isExpress ? '#15803d' : 'var(--color-text-secondary)',
+                      color: isExpress ? 'var(--color-success-text)' : 'var(--color-text-secondary)',
                       fontWeight: isExpress ? 600 : 500,
                       display: 'flex',
                       alignItems: 'center',
                       gap: 6,
                     }}
                   >
-                    <Truck size={13} color={isExpress ? '#15803d' : 'var(--color-text-secondary)'} />
+                    <Truck size={13} color={isExpress ? 'var(--color-success-text)' : 'var(--color-text-secondary)'} />
                     <span>{isExpress ? 'Express 30-min Delivery Area' : 'Standard 45–60 min Delivery'}</span>
                   </div>
                 </div>

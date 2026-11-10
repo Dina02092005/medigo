@@ -1,5 +1,14 @@
 import React from 'react';
-import { formatRequiredStatus, type Order, type Pharmacy, type Address, type NavItem } from '../types';
+import {
+  formatRequiredStatus,
+  isAwaitingCustomerQuotationReview,
+  needsCustomerPayment,
+  isOrderTrackable,
+  type Order,
+  type Pharmacy,
+  type Address,
+  type NavItem,
+} from '../types';
 import { SAMPLE_ORDERS } from '../data/sampleData';
 import {
   Building2,
@@ -20,6 +29,7 @@ import {
   Sparkles,
   AlertTriangle,
   RotateCcw,
+  NavShopIcon,
 } from '../components/Icons';
 import { MedigoAnimatedMascot } from '../components/MedigoAnimatedMascot';
 
@@ -67,24 +77,16 @@ export const Dashboard: React.FC<DashboardProps> = ({
   const safeOrders = Array.isArray(orders) ? orders : [];
   // Only show SAMPLE_ORDERS in unauthenticated guest preview; authenticated users always see their real DB orders
   const activeOrders = isAuthenticated ? safeOrders : (safeOrders.length > 0 ? safeOrders : SAMPLE_ORDERS);
-  const isUnpaidApproved = (o: Order) =>
-    ['CUSTOMER_APPROVED', 'APPROVED'].includes(o.status) &&
-    !['PAID', 'COD_PENDING'].includes((o.paymentStatus || '').toUpperCase());
   const pendingEstimate = isAuthenticated
-    ? activeOrders.find((o) =>
-        ['ESTIMATED', 'AWAITING_CUSTOMER_APPROVAL', 'ADMIN_APPROVED_QUOTATION', 'PAYMENT_FAILED', 'PAYMENT_PENDING'].includes(o.status) ||
-        isUnpaidApproved(o)
-      ) || null
-    : (activeOrders.find((o) => ['ESTIMATED', 'AWAITING_CUSTOMER_APPROVAL', 'ADMIN_APPROVED_QUOTATION'].includes(o.status)) || SAMPLE_ORDERS[0]);
+    ? activeOrders.find((o) => isAwaitingCustomerQuotationReview(o) || needsCustomerPayment(o)) || null
+    : (activeOrders.find((o) => isAwaitingCustomerQuotationReview(o) || needsCustomerPayment(o)) || SAMPLE_ORDERS[0]);
   const pendingClarification = isAuthenticated
     ? activeOrders.find((o) =>
         (o.clarificationRequired || o.status === 'NEEDS_DETAILS' || (o as any).prescriptionVerificationStatus === 'VERIFICATION_REQUIRED') &&
         (o as any).prescriptionVerificationStatus !== 'REJECTED'
       ) || null
     : (activeOrders.find((o) => o.clarificationRequired || o.status === 'NEEDS_DETAILS') || SAMPLE_ORDERS[1]);
-  const inDeliveryOrder = activeOrders.find((o) =>
-    ['PAYMENT_SUCCESSFUL', 'PREPARING', 'READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'READY', 'DELIVERY_ACCEPTED', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'IN_DELIVERY'].includes(o.status)
-  );
+  const inDeliveryOrder = activeOrders.find((o) => isOrderTrackable(o) && o.status !== 'DELIVERED');
   const recentOrdersList = activeOrders.slice(0, 2);
 
   return (
@@ -102,7 +104,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
           </p>
           <div className="dashboard-hero-btn-row">
             <button type="button" className="hero-btn-light" onClick={() => onNavigate('pharmacies')}>
-              <Building2 size={16} />
+              <NavShopIcon size={16} />
               <span>Partner Pharmacies</span>
             </button>
             <button type="button" className="hero-btn-ghost" onClick={() => onNavigate('upload-rx')}>
@@ -218,14 +220,14 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 <div>
                   <div className="alert-header-row">
                     <h3 className="alert-title">
-                      {['CUSTOMER_APPROVED', 'APPROVED', 'PAYMENT_PENDING', 'PAYMENT_FAILED'].includes(pendingEstimate.status)
+                      {needsCustomerPayment(pendingEstimate)
                         ? `Payment Required · ${pendingEstimate.publicId}`
                         : `Estimate Ready for Approval · ${pendingEstimate.publicId}`}
                     </h3>
                     <span className="alert-badge amber">
                       {pendingEstimate.status === 'PAYMENT_FAILED'
                         ? 'Retry Payment'
-                        : ['CUSTOMER_APPROVED', 'APPROVED', 'PAYMENT_PENDING'].includes(pendingEstimate.status)
+                        : needsCustomerPayment(pendingEstimate)
                         ? 'Awaiting Payment'
                         : 'Awaiting Approval'}
                     </span>
@@ -239,7 +241,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 type="button"
                 className="btn-alert-action amber"
                 onClick={() => {
-                  if (['CUSTOMER_APPROVED', 'APPROVED', 'PAYMENT_PENDING', 'PAYMENT_FAILED'].includes(pendingEstimate.status)) {
+                  if (needsCustomerPayment(pendingEstimate)) {
                     if (onProceedToPayment) onProceedToPayment(pendingEstimate);
                     else onReviewEstimate(pendingEstimate);
                   } else {
@@ -247,7 +249,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                   }
                 }}
               >
-                <span>{['CUSTOMER_APPROVED', 'APPROVED', 'PAYMENT_PENDING', 'PAYMENT_FAILED'].includes(pendingEstimate.status) ? 'Proceed to Payment' : 'Review Estimate'}</span>
+                <span>{pendingEstimate.status === 'PAYMENT_FAILED' ? 'Retry Payment' : needsCustomerPayment(pendingEstimate) ? 'Proceed to Payment' : 'Review Estimate'}</span>
                 <ArrowRight size={14} />
               </button>
             </div>
@@ -262,7 +264,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 </div>
                 <div>
                   <div className="alert-header-row">
-                    <h3 className="alert-title" style={{ color: '#202824' }}>
+                    <h3 className="alert-title">
                       Prescription Clarification Required · {pendingClarification.publicId}
                     </h3>
                     <span className="alert-badge red">Clarification Required</span>
@@ -428,14 +430,9 @@ export const Dashboard: React.FC<DashboardProps> = ({
                   ord.statusHistory?.[0]?.note,
                   (ord as any).prescriptionVerificationStatus
                 );
-                const isPayConfirmed = ['PAID', 'COD_PENDING'].includes((ord.paymentStatus || '').toUpperCase());
-                const needsPayment =
-                  displayStatus === 'Payment Pending' ||
-                  displayStatus === 'Awaiting Payment' ||
-                  (!isPayConfirmed && ['CUSTOMER_APPROVED', 'APPROVED', 'PAYMENT_PENDING', 'PAYMENT_FAILED'].includes(ord.status));
-                const isTrackable =
-                  ['Payment Successful', 'Preparing Order', 'Confirmed', 'Out for Delivery', 'Delivery Completed'].includes(displayStatus) ||
-                  ['PAYMENT_SUCCESSFUL', 'PREPARING', 'READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'READY', 'DELIVERY_ACCEPTED', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'IN_DELIVERY'].includes(ord.status);
+                const awaitingQuoteReview = isAwaitingCustomerQuotationReview(ord);
+                const awaitingPayment = needsCustomerPayment(ord);
+                const canTrack = isOrderTrackable(ord);
 
                 return (
                 <div
@@ -459,7 +456,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                     {new Date(ord.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
                   </div>
                   <div style={{ display: 'flex', gap: 6, marginTop: 4 }}>
-                    {['ESTIMATED', 'AWAITING_CUSTOMER_APPROVAL', 'ADMIN_APPROVED_QUOTATION'].includes(ord.status) ? (
+                    {awaitingQuoteReview ? (
                       <button
                         type="button"
                         className="btn-primary"
@@ -468,16 +465,16 @@ export const Dashboard: React.FC<DashboardProps> = ({
                       >
                         Review Estimate
                       </button>
-                    ) : needsPayment ? (
+                    ) : awaitingPayment ? (
                       <button
                         type="button"
                         className="btn-primary"
                         style={{ flex: 1, padding: '5px 10px', fontSize: 11.5 }}
                         onClick={() => (onProceedToPayment ? onProceedToPayment(ord) : onReviewEstimate(ord))}
                       >
-                        Proceed to Payment
+                        {ord.status === 'PAYMENT_FAILED' ? 'Retry Payment' : 'Proceed to Payment'}
                       </button>
-                    ) : isTrackable ? (
+                    ) : canTrack ? (
                       <button
                         type="button"
                         className="btn-primary"
@@ -507,16 +504,16 @@ export const Dashboard: React.FC<DashboardProps> = ({
           {/* 24/7 Patient Helpline */}
           <div className="right-summary-card">
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <div style={{ width: 36, height: 36, borderRadius: 50, background: '#EBF5EE', color: '#146C43', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <div className="dashboard-helpline-icon">
                 <Phone size={18} />
               </div>
               <div>
-                <h4 style={{ margin: 0, fontSize: 13, fontWeight: 600, color: '#202824' }}>24/7 Patient Helpline</h4>
-                <p style={{ margin: 0, fontSize: 11.5, color: '#66716B' }}>Questions regarding prescription or delivery?</p>
+                <h4 className="dashboard-helpline-title">24/7 Patient Helpline</h4>
+                <p className="dashboard-helpline-desc">Questions regarding prescription or delivery?</p>
               </div>
             </div>
             <div style={{ marginTop: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <a href="tel:+914440008000" style={{ fontSize: 13, fontWeight: 600, color: '#146C43', textDecoration: 'none' }}>
+              <a href="tel:+914440008000" className="dashboard-helpline-phone">
                 +91 44 4000 8000
               </a>
               <button
