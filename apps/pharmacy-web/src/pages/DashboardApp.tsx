@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { Outlet, useLocation, useMatch, useNavigate } from 'react-router-dom';
 import AdminOperations from './AdminOperations';
 import {
   formatOrderStatus,
@@ -125,6 +126,35 @@ const pharmacyPages = [
   'Settings & User Roles',
 ];
 const pharmacyOrderSubPages = ['Order List', 'Needs Review', 'Order Approval', 'Order Picked Up', 'Completed'];
+const pharmacyPagePaths: Record<string, string> = {
+  Dashboard: '/dashboard',
+  'Prescription Requests': '/prescription-requests',
+  Orders: '/orders',
+  'Order List': '/order-list',
+  'Needs Review': '/needs-review',
+  'Order Approval': '/order-approval',
+  'Order Picked Up': '/order-picked-up',
+  Completed: '/completed',
+  'Reports & Analytics': '/reports-analytics',
+  'Settings & User Roles': '/settings-user-roles',
+};
+const pharmacyPagesByPath = Object.fromEntries(
+  Object.entries(pharmacyPagePaths).map(([page, path]) => [path, page])
+) as Record<string, string>;
+const pharmacyLegacyHashPages: Record<string, string> = {
+  ...Object.fromEntries(pharmacyPages.map((page) => [pageSlug(page), page])),
+  orders: 'Prescription Requests',
+  'order-list': 'Prescription Requests',
+  order_list: 'Prescription Requests',
+  'assigned-orders': 'Prescription Requests',
+  needs_review: 'Needs Review',
+  order_approval: 'Order Approval',
+  order_picked_up: 'Order Picked Up',
+  'reports-analytics': 'Reports & Analytics',
+  'reports-and-analytics': 'Reports & Analytics',
+  'settings-user-roles': 'Settings & User Roles',
+  'settings-and-user-roles': 'Settings & User Roles',
+};
 
 function legacySubpageFilter(subpage: string): PharmacyWorkflowFilter | null {
   if (subpage === 'Needs Review') return 'VERIFICATION_REQUIRED';
@@ -135,19 +165,39 @@ function legacySubpageFilter(subpage: string): PharmacyWorkflowFilter | null {
   return null;
 }
 
-function pageFromLocation(application: Role) {
-  const pages = application === 'ADMIN'
-    ? adminPages
-    : pharmacyPages;
-  const slug = window.location.hash.slice(1);
-  if (application === 'ADMIN' && slug === 'overview') return 'Dashboard';
-  if (application === 'PHARMACY') {
-    if (slug === 'prescription-requests' || slug === 'orders' || slug === 'assigned-orders' || slug === 'order_list' || slug === 'order-list') return 'Prescription Requests';
-    if (slug === 'needs_review' || slug === 'needs-review') return 'Needs Review';
-    if (slug === 'order_approval' || slug === 'order-approval') return 'Order Approval';
-    if (slug === 'order_picked_up' || slug === 'order-picked-up') return 'Order Picked Up';
-    if (slug === 'completed') return 'Completed';
+function pageFromPathname(pathname: string, search: string): string | null {
+  const normalizedPath = pathname === '/' ? '/' : pathname.replace(/\/+$/, '');
+  const orderDetailMatch = normalizedPath.match(/^\/orders\/([^/]+)$/);
+  if (orderDetailMatch) {
+    const from = new URLSearchParams(search).get('from');
+    if (from) {
+      try {
+        const fromUrl = new URL(from, window.location.origin);
+        const fromPath = fromUrl.pathname === '/' ? '/' : fromUrl.pathname.replace(/\/+$/, '');
+        return pharmacyPagesByPath[fromPath] || 'Prescription Requests';
+      } catch {
+        return 'Prescription Requests';
+      }
+    }
+    return 'Prescription Requests';
   }
+  if (normalizedPath === '/') return 'Dashboard';
+  return pharmacyPagesByPath[normalizedPath] || null;
+}
+
+function pageFromLocation(application: Role, pathname: string, search: string, hash: string) {
+  if (application === 'PHARMACY') {
+    if (pathname === '/' && hash) {
+      const legacyPage = pharmacyLegacyHashPages[decodeURIComponent(hash.slice(1)).toLowerCase()];
+      if (legacyPage) return legacyPage;
+    }
+    const routePage = pageFromPathname(pathname, search);
+    if (routePage) return routePage;
+    return null;
+  }
+  const pages = adminPages;
+  const slug = hash.slice(1);
+  if (application === 'ADMIN' && slug === 'overview') return 'Dashboard';
   return pages.find((page) => pageSlug(page) === slug) || pages[0];
 }
 
@@ -157,7 +207,8 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   if (!(options.body instanceof FormData)) headers.set('content-type', 'application/json');
   if (token) headers.set('authorization', `Bearer ${token}`);
   const response = await fetch(`${apiUrl}${path}`, { ...options, headers });
-  if (response.status === 401) {
+  const isPublicAuthRequest = ['/auth/login', '/auth/signup'].includes(path) || path.startsWith('/auth/pharmacy-password-reset');
+  if (response.status === 401 && token && !isPublicAuthRequest) {
     localStorage.removeItem('medigo-token');
     localStorage.removeItem('medigo-user');
     window.location.reload();
@@ -167,19 +218,37 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   return body as T;
 }
 
+function readStoredSession(): Session | null {
+  const accessToken = localStorage.getItem('medigo-token');
+  const rawUser = localStorage.getItem('medigo-user');
+  if (!accessToken || !rawUser) return null;
+  try {
+    const user = JSON.parse(rawUser) as Session['user'];
+    if (typeof user.email === 'string' && (user.role === 'ADMIN' || user.role === 'PHARMACY')) {
+      return { accessToken, user };
+    }
+  } catch {
+    // Treat malformed persisted session data as signed out, without changing the route.
+  }
+  localStorage.removeItem('medigo-token');
+  localStorage.removeItem('medigo-user');
+  return null;
+}
+
 function DashboardApp({ application }: { application: Role }) {
-  const [session, setSession] = useState<Session | null>(() => {
-    const accessToken = localStorage.getItem('medigo-token');
-    const user = localStorage.getItem('medigo-user');
-    return accessToken && user ? { accessToken, user: JSON.parse(user) } : null;
-  });
-  const [page, setPage] = useState(() => pageFromLocation(application));
+  const location = useLocation();
+  const navigate = useNavigate();
+  const orderMatch = useMatch('/orders/:orderId');
+  const routeOrderId = orderMatch?.params.orderId;
+  const initialPage = pageFromLocation(application, location.pathname, location.search, location.hash);
+  const [session, setSession] = useState<Session | null>(readStoredSession);
+  const [page, setPage] = useState(() => initialPage || 'Not Found');
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [pharmacyDarkMode, setPharmacyDarkMode] = useState(() => localStorage.getItem('medigo-pharmacy-theme') === 'dark');
   const [orders, setOrders] = useState<Order[]>([]);
   const [orderFilters, setOrderFilters] = useState<OrderFilters>(() => {
-    const initialFilter = legacySubpageFilter(pageFromLocation(application)) || 'ALL';
+    const initialFilter = legacySubpageFilter(initialPage || '') || 'ALL';
     return {
       query: '',
       status: '',
@@ -213,6 +282,7 @@ function DashboardApp({ application }: { application: Role }) {
   const pharmacyNotificationMenuRef = useRef<HTMLDivElement>(null);
   const [notificationError, setNotificationError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [orderDetailsLoading, setOrderDetailsLoading] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -233,71 +303,77 @@ function DashboardApp({ application }: { application: Role }) {
     if (!countsSource) return 0;
     return countsSource.NEW_REQUESTS + countsSource.REVIEWING + countsSource.VERIFICATION_REQUIRED;
   }, [workflowCounts, dashboardData]);
-  const updateOrderFilters = useCallback((filters: Partial<OrderFilters>) => {
-    setOrderFilters((current) => ({ ...current, ...filters }));
-  }, []);
-
-  const navHistoryRef = useRef<string[]>([]);
-  const [orderOriginPage, setOrderOriginPage] = useState<string>(() => {
-    const slug = typeof window !== 'undefined' ? window.location.hash.slice(1) : '';
-    return slug === 'dashboard' ? 'Dashboard' : 'Prescription Requests';
-  });
-
-  const getParentRoute = useCallback((currentPage: string): string => {
-    if (['Order List', 'Needs Review', 'Order Approval', 'Order Picked Up', 'Completed'].includes(currentPage)) {
-      return 'Prescription Requests';
-    }
-    return 'Dashboard';
-  }, []);
+  const [orderOriginPage, setOrderOriginPage] = useState<string>(initialPage || 'Prescription Requests');
 
   const navigateToPage = useCallback((nextPage: string, replace = false) => {
-    setPage((curr) => {
-      if (curr !== nextPage && !replace) {
-        navHistoryRef.current.push(curr);
-      }
-      return nextPage;
-    });
+    setPage(nextPage);
     setSelected(null);
-    const hash = `#${pageSlug(nextPage)}`;
-    if (typeof window !== 'undefined' && window.location.hash !== hash) {
-      if (replace) {
-        window.history.replaceState(null, '', hash);
-      } else {
-        window.history.pushState(null, '', hash);
-      }
+    const pathname = pharmacyPagePaths[nextPage] || `/${pageSlug(nextPage)}`;
+    const isOrderPage = (name: string) => ['Prescription Requests', 'Orders', ...pharmacyOrderSubPages].includes(name);
+    const search = !routeOrderId && isOrderPage(page) && isOrderPage(nextPage) ? location.search : '';
+    if (location.pathname !== pathname || location.search !== search) {
+      navigate({ pathname, search }, { replace });
     }
-  }, []);
+  }, [location.pathname, location.search, navigate, page, routeOrderId]);
+
+  const updateOrderFilters = useCallback((filters: Partial<OrderFilters>) => {
+    const nextFilters = { ...orderFilters, ...filters };
+    setOrderFilters(nextFilters);
+
+    const params = new URLSearchParams(location.search);
+    const setOrDelete = (key: string, value: string, defaultValue = '') => {
+      if (value && value !== defaultValue) params.set(key, value);
+      else params.delete(key);
+    };
+    setOrDelete('q', nextFilters.query.trim());
+    setOrDelete('filter', nextFilters.filter, 'ALL');
+    setOrDelete('from', nextFilters.from);
+    setOrDelete('to', nextFilters.to);
+    setOrDelete('page', String(nextFilters.page), '1');
+
+    const changingFilter = filters.filter !== undefined && filters.filter !== orderFilters.filter;
+    const pathname = changingFilter ? pharmacyPagePaths['Prescription Requests'] : location.pathname;
+    const search = params.toString() ? `?${params.toString()}` : '';
+    if (changingFilter) setPage('Prescription Requests');
+    if (location.pathname !== pathname || location.search !== search) {
+      navigate({ pathname, search }, { replace: !changingFilter });
+    }
+  }, [location.pathname, location.search, navigate, orderFilters]);
 
   const handleBack = useCallback((fallback?: string) => {
-    if (selected) {
+    if (application === 'PHARMACY' && routeOrderId) {
       setSelected(null);
-      const target = orderOriginPage || fallback || 'Prescription Requests';
-      setPage(target);
-      const hash = `#${pageSlug(target)}`;
-      if (typeof window !== 'undefined' && window.location.hash !== hash) {
-        window.history.pushState(null, '', hash);
-      }
-      return;
-    }
-    if (navHistoryRef.current.length > 0) {
-      const prev = navHistoryRef.current.pop();
-      if (prev && prev !== page) {
-        setPage(prev);
-        setSelected(null);
-        const hash = `#${pageSlug(prev)}`;
-        if (typeof window !== 'undefined' && window.location.hash !== hash) {
-          window.history.pushState(null, '', hash);
+      const stateFrom = (location.state as { from?: unknown } | null)?.from;
+      const queryFrom = new URLSearchParams(location.search).get('from');
+      if (typeof stateFrom === 'string') {
+        navigate(-1);
+      } else {
+        let returnUrl: URL | null = null;
+        if (queryFrom?.startsWith('/') && !queryFrom.startsWith('//')) {
+          try {
+            const candidate = new URL(queryFrom, window.location.origin);
+            const candidatePath = candidate.pathname.replace(/\/+$/, '') || '/';
+            if (pharmacyPagesByPath[candidatePath]) returnUrl = candidate;
+          } catch {
+            returnUrl = null;
+          }
         }
-        return;
+        if (returnUrl) {
+          navigate({ pathname: returnUrl.pathname, search: returnUrl.search, hash: returnUrl.hash }, { replace: true });
+        } else {
+          const target = orderOriginPage || fallback || 'Prescription Requests';
+          navigate(pharmacyPagePaths[target] || pharmacyPagePaths['Prescription Requests'], { replace: true });
+        }
       }
-    }
-    if (typeof window !== 'undefined' && window.history.length > 1) {
-      window.history.back();
       return;
     }
-    const parent = fallback || getParentRoute(page);
-    navigateToPage(parent);
-  }, [selected, orderOriginPage, page, getParentRoute, navigateToPage]);
+    if (selected || application === 'PHARMACY') {
+      setSelected(null);
+      navigate(-1);
+      return;
+    }
+    navigateToPage(fallback || 'Dashboard');
+  }, [application, location.search, location.state, navigate, navigateToPage, orderOriginPage, routeOrderId, selected]);
 
   useEffect(() => {
     if (session) return;
@@ -324,22 +400,79 @@ function DashboardApp({ application }: { application: Role }) {
   }
 
   useEffect(() => {
-    const restorePageFromLocation = () => {
-      const nextPage = pageFromLocation(application);
-      const subFilter = legacySubpageFilter(nextPage);
-      if (subFilter) {
-        setOrderFilters((curr) => ({ ...curr, filter: subFilter, page: 1 }));
-      }
-      setPage(nextPage);
+    const nextPage = pageFromLocation(application, location.pathname, location.search, location.hash);
+    if (!nextPage) {
+      setPage('Not Found');
       setSelected(null);
-    };
-    window.addEventListener('popstate', restorePageFromLocation);
-    window.addEventListener('hashchange', restorePageFromLocation);
-    return () => {
-      window.removeEventListener('popstate', restorePageFromLocation);
-      window.removeEventListener('hashchange', restorePageFromLocation);
-    };
-  }, [application]);
+      return;
+    }
+
+    setPage(nextPage);
+    if (application === 'PHARMACY' && location.pathname === '/' && !location.hash) {
+      navigate({ pathname: pharmacyPagePaths.Dashboard, search: location.search }, { replace: true, state: location.state });
+    }
+    if (application === 'PHARMACY' && location.pathname === '/' && location.hash) {
+      const legacyPage = pharmacyLegacyHashPages[decodeURIComponent(location.hash.slice(1)).toLowerCase()];
+      if (legacyPage) {
+        navigate({ pathname: pharmacyPagePaths[legacyPage], search: location.search, hash: '' }, { replace: true, state: location.state });
+      }
+    }
+
+    const isOrderPage = ['Prescription Requests', 'Orders', ...pharmacyOrderSubPages].includes(nextPage);
+    if (isOrderPage) {
+      const routeParams = new URLSearchParams(location.search);
+      const from = routeOrderId ? routeParams.get('from') : null;
+      let filterParams = routeParams;
+      if (from) {
+        try {
+          filterParams = new URLSearchParams(new URL(from, window.location.origin).search);
+        } catch {
+          filterParams = routeParams;
+        }
+      }
+      const requestedFilter = filterParams.get('filter');
+      const queryFilter = PHARMACY_WORKFLOW_FILTERS.find((option) => option.value === requestedFilter)?.value;
+      const routeFilter = legacySubpageFilter(nextPage);
+      const requestedPage = Number(filterParams.get('page'));
+      setOrderFilters((current) => ({
+        ...current,
+        query: filterParams.get('q') || '',
+        status: filterParams.get('status') || '',
+        filter: queryFilter || routeFilter || 'ALL',
+        from: filterParams.get('from') || '',
+        to: filterParams.get('to') || '',
+        page: Number.isInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1,
+      }));
+    }
+
+    if (routeOrderId) {
+      setOrderOriginPage(nextPage);
+    } else {
+      setSelected(null);
+    }
+  }, [application, location.hash, location.pathname, location.search, location.state, navigate, routeOrderId]);
+
+  useEffect(() => {
+    if (application !== 'PHARMACY' || !session || session.user.role !== 'PHARMACY' || !routeOrderId) return;
+    let active = true;
+    setSelected(null);
+    setError('');
+    setOrderDetailsLoading(true);
+    request<Order>(`/orders/${routeOrderId}`)
+      .then((order) => {
+        if (active) setSelected(order);
+      })
+      .catch((cause) => {
+        if (!active) return;
+        const match = orders.find((order) => order.id === routeOrderId || order.publicId === routeOrderId);
+        if (match) setSelected(match);
+        else setError(cause instanceof Error ? cause.message : 'Could not load order details');
+      })
+      .finally(() => {
+        if (active) setOrderDetailsLoading(false);
+      });
+    return () => { active = false; };
+  }, [application, orders, routeOrderId, session]);
 
   useEffect(() => {
     if (!pharmacyNotificationsOpen) return;
@@ -585,11 +718,8 @@ function DashboardApp({ application }: { application: Role }) {
     }
   }
 
-  async function openOrder(id: string) {
+  async function loadSelectedOrder(id: string) {
     setError('');
-    if (application === 'PHARMACY') {
-      setOrderOriginPage(page === 'Dashboard' ? 'Dashboard' : 'Prescription Requests');
-    }
     try {
       setSelected(await request<Order>(`/orders/${id}`));
     } catch (cause) {
@@ -602,6 +732,18 @@ function DashboardApp({ application }: { application: Role }) {
     }
   }
 
+  async function openOrder(id: string, originPath?: string) {
+    setError('');
+    if (application === 'PHARMACY') {
+      if (routeOrderId === id) return;
+      const from = originPath || `${location.pathname}${location.search}`;
+      setOrderOriginPage(page);
+      navigate(`/orders/${encodeURIComponent(id)}?from=${encodeURIComponent(from)}`, { state: { from } });
+      return;
+    }
+    await loadSelectedOrder(id);
+  }
+
   async function mutate(path: string, body: unknown, message: string) {
     setError('');
     setNotice('');
@@ -612,7 +754,7 @@ function DashboardApp({ application }: { application: Role }) {
         void loadPharmacyDashboard();
         void loadPharmacyNotifications();
       }
-      if (selected) await openOrder(selected.id);
+      if (selected) await loadSelectedOrder(selected.id);
       setNotice(message);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Update failed');
@@ -953,8 +1095,15 @@ function DashboardApp({ application }: { application: Role }) {
   }
 
   function navigatePharmacyWithFilter(filter: PharmacyWorkflowFilter) {
-    updateOrderFilters({ filter, page: 1 });
-    navigateToPage('Prescription Requests');
+    setOrderFilters((current) => ({ ...current, filter, page: 1 }));
+    setPage('Prescription Requests');
+    setSelected(null);
+    const params = new URLSearchParams(location.search);
+    if (filter === 'ALL') params.delete('filter');
+    else params.set('filter', filter);
+    params.delete('page');
+    const search = params.toString() ? `?${params.toString()}` : '';
+    navigate({ pathname: pharmacyPagePaths['Prescription Requests'], search });
   }
 
   function openUrgentApprovalQueue() {
@@ -993,13 +1142,13 @@ function DashboardApp({ application }: { application: Role }) {
     <aside className="sidebar">
       {application === 'PHARMACY' ? (
         <div className="pharmacy-brand-row">
-          <a className="brand" onClick={() => navigateToPage('Dashboard')} style={{ cursor: 'pointer' }} title="MediGo Pharmacy OS">
+          <a className="brand" onClick={() => navigateToPage('Dashboard')} style={{ cursor: 'pointer' }} title="MediGo Pharmacy">
             <div className="pharmacy-logo-box" aria-hidden="true">
               <img className="pharmacy-logo-img" src={medigoLogo} alt="MediGo" />
             </div>
             <div className="pharmacy-brand-info">
               <span className="pharmacy-brand-title">MediGo</span>
-              <span className="pharmacy-brand-subtitle">PHARMACY OS</span>
+              <span className="pharmacy-brand-subtitle">Pharmacy</span>
             </div>
           </a>
           <button className="pharmacy-sidebar-mode-toggle" aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} onClick={() => setSidebarCollapsed((collapsed) => !collapsed)}>
@@ -1129,38 +1278,42 @@ function DashboardApp({ application }: { application: Role }) {
                   </span>
                 )}
               </button>
-              {pharmacyNotificationsOpen && (
+              {pharmacyNotificationsOpen && <>
                 <div className="notification-popover pharmacy-notification-popover" role="dialog" aria-label="Order notifications">
                   <div className="notification-heading">
                     <strong>Notifications</strong>
-                    <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                    <div className="pharmacy-notification-heading-actions">
                       <button type="button" className="text-button" disabled={!pharmacyUnreadCount} onClick={() => void markAllPharmacyNotificationsRead()}>Mark all read</button>
-                      <button type="button" className="pharmacy-popover-close" aria-label="Close notifications" onClick={() => setPharmacyNotificationsOpen(false)}>×</button>
+                      <button type="button" className="pharmacy-popover-close" aria-label="Close notifications" onClick={() => setPharmacyNotificationsOpen(false)}>
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17" /></svg>
+                      </button>
                     </div>
                   </div>
-                  {notificationError && <p className="error">{notificationError}</p>}
-                  {pharmacyNotifications.length ? pharmacyNotifications.map((notification) => (
-                    <button
-                      type="button"
-                      className={'notification-item' + (notification.readAt ? '' : ' unread')}
-                      key={notification.id}
-                      onClick={() => {
-                        void markPharmacyNotificationRead(notification.id);
-                        setPharmacyNotificationsOpen(false);
-                        navigateToPage('Prescription Requests');
-                        if (notification.resourceId) {
-                          setOrderOriginPage('Prescription Requests');
-                          void openOrder(notification.resourceId);
-                        }
-                      }}
-                    >
-                      <strong>{notification.title}</strong>
-                      <span>{notification.message}</span>
-                      <time>{new Date(notification.createdAt).toLocaleString()}</time>
-                    </button>
-                  )) : <p className="muted empty">No order updates yet.</p>}
+                  <div className="pharmacy-notification-body">
+                    {notificationError && <p className="error">{notificationError}</p>}
+                    {pharmacyNotifications.length ? pharmacyNotifications.map((notification) => (
+                      <button
+                        type="button"
+                        className={'notification-item' + (notification.readAt ? '' : ' unread')}
+                        key={notification.id}
+                        onClick={() => {
+                          void markPharmacyNotificationRead(notification.id);
+                          setPharmacyNotificationsOpen(false);
+                          if (notification.resourceId) {
+                            void openOrder(notification.resourceId, pharmacyPagePaths['Prescription Requests']);
+                          } else {
+                            navigateToPage('Prescription Requests');
+                          }
+                        }}
+                      >
+                        <strong>{notification.title}</strong>
+                        <span>{notification.message}</span>
+                        <time>{new Date(notification.createdAt).toLocaleString()}</time>
+                      </button>
+                    )) : <p className="muted empty">No order updates yet.</p>}
+                  </div>
                 </div>
-              )}
+              </>}
             </div>
           )}
           {application === 'ADMIN' && (
@@ -1201,13 +1354,21 @@ function DashboardApp({ application }: { application: Role }) {
         </div>
       </header>
       <section className={'content' + (application === 'ADMIN' && page === 'Dashboard' && !selected ? ' admin-dashboard-content' : application === 'PHARMACY' ? ' pharmacy-main-content' : '')}>
-        {selected && application === 'PHARMACY' && (
-          <nav className="pharmacy-breadcrumb" aria-label="Breadcrumb" style={{ marginBottom: '16px' }}>
-            <button type="button" className="breadcrumb-link" onClick={() => handleBack(orderOriginPage)}>
-              ← Back to {orderOriginPage === 'Dashboard' ? 'Dashboard' : 'Orders'}
-            </button>
+        {application === 'PHARMACY' && (
+          <nav className="pharmacy-breadcrumb" aria-label="Breadcrumb">
+            <button type="button" className="breadcrumb-link" onClick={() => navigateToPage('Dashboard')}>Workspace</button>
             <span className="breadcrumb-separator" aria-hidden="true">›</span>
-            <span className="breadcrumb-current" aria-current="page">Order {selected.publicId}</span>
+            {selected ? <>
+              {orderOriginPage !== 'Dashboard' && <>
+                <button type="button" className="breadcrumb-link" onClick={() => handleBack(orderOriginPage)}>{orderOriginPage}</button>
+                <span className="breadcrumb-separator" aria-hidden="true">›</span>
+              </>}
+              <span className="breadcrumb-current" aria-current="page">Order {selected.publicId}</span>
+            </> : pharmacyOrderSubPages.includes(page) ? <>
+              <button type="button" className="breadcrumb-link" onClick={() => navigateToPage('Prescription Requests')}>Prescription Requests</button>
+              <span className="breadcrumb-separator" aria-hidden="true">›</span>
+              <span className="breadcrumb-current" aria-current="page">{page}</span>
+            </> : <span className="breadcrumb-current" aria-current="page">{page}</span>}
           </nav>
         )}
         {application === 'ADMIN' && page !== 'Dashboard' && <p className="eyebrow">{page.toUpperCase()}</p>}
@@ -1218,6 +1379,14 @@ function DashboardApp({ application }: { application: Role }) {
         {busy && <p className="muted">Loading...</p>}
         {selected ? (
           <OrderDetails key={selected.id} application={application} order={selected} pharmacies={pharmacies} mutate={mutate} back={() => handleBack(orderOriginPage)} download={downloadPrescription} view={viewPrescription} onError={(message) => setError(message)} />
+        ) : routeOrderId && orderDetailsLoading ? (
+          <p className="muted">Loading order details...</p>
+        ) : page === 'Not Found' ? (
+          <section className="panel">
+            <h2>Page not found</h2>
+            <p className="muted">This Pharmacy Web route does not exist.</p>
+            <button type="button" className="quiet" onClick={() => navigateToPage('Prescription Requests')}>Open Prescription Requests</button>
+          </section>
         ) : application === 'ADMIN' && page === 'Applications' ? (
           <section className="panel"><h2>Pending access requests</h2>{registrations.length ? registrations.map((item) => <div className="list-row" key={item.id}><div><strong>{item.organizationName || item.name}</strong><small>{item.role} - {item.user?.email || item.email || item.phone} - {item.area || ''}</small></div><div className="actions"><button onClick={() => void request('/admin/registrations/' + item.id + '/approve', { method: 'POST', body: '{}' }).then(() => request<Registration[]>('/admin/registrations').then(setRegistrations)).catch((cause) => setError(cause.message))}>Approve</button><button className="quiet" onClick={() => void request('/admin/registrations/' + item.id + '/reject', { method: 'POST', body: '{}' }).then(() => request<Registration[]>('/admin/registrations').then(setRegistrations)).catch((cause) => setError(cause.message))}>Reject</button></div></div>) : <p className="muted">No requests awaiting review.</p>}</section>
         ) : application === 'ADMIN' && page === 'Dashboard' ? (
@@ -1261,6 +1430,7 @@ function DashboardApp({ application }: { application: Role }) {
         )}
       </section>
     </main>
+    <Outlet />
   </div>;
 }
 
@@ -1478,7 +1648,6 @@ function PharmacyOrdersPage({
       <header className="pharmacy-page-header">
         <div>
           <h1>Prescription Requests &amp; Orders</h1>
-          <p>Review incoming physician prescriptions, verify prescriptions and prepare itemized pricing.</p>
         </div>
         <button
           type="button"
@@ -1950,7 +2119,6 @@ function PharmacyDashboard({
       <header className="pharmacy-page-header">
         <div>
           <h1>Dashboard Overview</h1>
-          <p>Real-time order fulfillment, prescription queue &amp; operational metrics</p>
         </div>
         <div className="pharmacy-preset-group" role="group" aria-label="Date presets">
           {DASHBOARD_WINDOW_OPTIONS.map((preset) => (
@@ -2359,7 +2527,6 @@ function PharmacyWorkspacePage({
         <header className="pharmacy-page-header">
           <div>
             <h1>Reports &amp; Analytics</h1>
-            <p>Live prescription turnaround times, customer approval rates, and revenue metrics.</p>
           </div>
         </header>
 
@@ -2426,7 +2593,6 @@ function PharmacyWorkspacePage({
         <header className="pharmacy-page-header">
           <div>
             <h1>Settings &amp; User Roles</h1>
-            <p>View verified pharmacy branch details and configure alert preferences.</p>
           </div>
         </header>
 
@@ -2508,7 +2674,6 @@ function PharmacyWorkspacePage({
       <header className="pharmacy-page-header">
         <div>
           <h1>{page}</h1>
-          <p>Signed-in as {accountEmail}</p>
         </div>
       </header>
       <section className="pharmacy-settings-card">
