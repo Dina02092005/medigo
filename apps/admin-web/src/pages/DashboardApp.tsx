@@ -961,7 +961,7 @@ function DashboardApp({ application }: { application: Role }) {
           </>}
         </nav>}
         {!(application === 'ADMIN' && !selected && ['Prescription Requests', 'Pharmacy Quotations'].includes(page)) && <>
-          {page !== 'Masters' && <p className="eyebrow">{['Customers', 'Pharmacies', 'Delivery partners'].includes(page) ? 'MASTERS' : page === 'Add medicine' ? 'MEDICINES' : page.toUpperCase()}</p>}
+          {page !== 'Masters' && !(application === 'ADMIN' && page === 'Dashboard' && !selected) && <p className="eyebrow">{['Customers', 'Pharmacies', 'Delivery partners'].includes(page) ? 'MASTERS' : page === 'Add medicine' ? 'MEDICINES' : page.toUpperCase()}</p>}
           <h1 className={page === 'Masters' ? 'admin-masters-title' : undefined}>{selected ? 'Order ' + selected.publicId : page === 'Add medicine' ? 'Add Medicine' : page === 'Orders' ? 'Order list' : page === 'Prescription Requests' ? 'Requests' : page === 'Pharmacy Quotations' ? 'Quotations' : page}</h1>
         </>}
         {!selected && application === 'ADMIN' && page === 'Dashboard' && <p className="page-subtitle">Order activity and operational priorities at a glance.</p>}
@@ -1468,6 +1468,7 @@ function OrdersPanel({
   showFilters = true,
   showCustomerDetails = true,
   showStatusTabs = false,
+  showStatusFilter = true,
 }: {
   orders: Order[];
   openOrder: (id: string) => void;
@@ -1478,6 +1479,7 @@ function OrdersPanel({
   showFilters?: boolean;
   showCustomerDetails?: boolean;
   showStatusTabs?: boolean;
+  showStatusFilter?: boolean;
 }) {
   const [search, setSearch] = useState(filters?.query || '');
   useEffect(() => setSearch(filters?.query || ''), [filters?.query]);
@@ -1491,10 +1493,10 @@ function OrdersPanel({
     <h2>{!showCustomerDetails || (page === 1 && showFilters) ? 'Orders' : 'Recent orders'} <span className="muted">{total} results</span></h2>
     {showFilters && <div className="admin-toolbar order-toolbar">
       <input className="admin-input" aria-label="Search orders" placeholder="Search order ID or customer name" value={search} onChange={(event) => setSearch(event.target.value)} />
-      {!showStatusTabs && <select className="admin-input" aria-label="Filter by status" value={filters?.status || ''} onChange={(event) => onFiltersChange?.({ status: event.target.value, page: 1 })}>
+      {!showStatusTabs && showStatusFilter && <label className="order-status-control"><span>Status</span><select className="admin-input" aria-label="Filter by status" value={filters?.status || ''} onChange={(event) => onFiltersChange?.({ status: event.target.value, page: 1 })}>
           <option value="">All statuses</option>
           {orderStatuses.map((status) => <option key={status} value={status}>{formatOrderStatus(status)}</option>)}
-        </select>}
+        </select></label>}
     </div>}
     {showFilters && showStatusTabs && <div className="order-status-filters" role="group" aria-label="Filter orders by status">
       <button type="button" className={!filters?.status ? 'active' : ''} aria-pressed={!filters?.status} onClick={() => onFiltersChange?.({ status: '', page: 1 })}>All statuses</button>
