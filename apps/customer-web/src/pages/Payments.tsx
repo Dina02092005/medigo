@@ -52,7 +52,7 @@ export const Payments: React.FC<PaymentsProps> = ({
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           {paidOrders.map((paidOrd) => (
-            <div key={paidOrd.id} style={{ backgroundColor: 'var(--color-card)', border: '1px solid var(--color-border)', borderRadius: 14, padding: 20 }}>
+            <div key={paidOrd.id} className="invoice-card" style={{ backgroundColor: 'var(--color-card)', border: '1px solid var(--color-border)', borderRadius: 14, padding: 20 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12, marginBottom: 14 }}>
                 <div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -75,7 +75,7 @@ export const Payments: React.FC<PaymentsProps> = ({
                 </div>
               </div>
 
-              <div style={{ background: '#f9fbf9', borderRadius: 10, padding: 14, fontSize: 13, marginBottom: 14 }}>
+              <div className="invoice-items-panel" style={{ background: '#f9fbf9', borderRadius: 10, padding: 14, fontSize: 13, marginBottom: 14 }}>
                 {paidOrd.estimates[0]?.items?.map((it, idx) => (
                   <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0' }}>
                     <span>{it.description} (Qty: {it.quantity})</span>

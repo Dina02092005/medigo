@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Header, Logger, Optional, Param, Patch, Post, Query, Req, UnauthorizedException, NotFoundException, BadRequestException, ForbiddenException, StreamableFile, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, Logger, Optional, Param, Patch, Post, Query, Req, UnauthorizedException, NotFoundException, BadRequestException, ForbiddenException, HttpException, HttpStatus, ServiceUnavailableException, StreamableFile, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { JwtService } from '@nestjs/jwt';
 import { Prisma, OrderStatus, Role } from '@prisma/client';
@@ -280,13 +280,6 @@ class CustomerQuotationDecisionDto {
  @IsOptional() @IsString() @MaxLength(500) reason?:string;
 }
 
-class VerifyPaymentDto {
- @IsIn(['UPI','CARD','NET_BANKING','COD','WALLET','ONLINE','CASH']) method:string;
- @IsOptional() @IsString() @MaxLength(120) transactionRef?:string;
- @Type(()=>Number) @IsNumber({maxDecimalPlaces:2}) @Min(0) amount:number;
- @IsOptional() @IsString() @MaxLength(100) paymentProvider?:string;
-}
-
 class CreateAddressDto {
  @IsString() @MinLength(1) @MaxLength(50) label:string;
  @IsOptional() @IsString() @MaxLength(120) receiverName?:string;
@@ -319,7 +312,6 @@ class UpdateAddressDto {
 }
 class CheckoutOrderDto {
  @IsIn(['COD','ONLINE']) paymentMethod:'COD'|'ONLINE';
- @IsOptional() @IsString() paymentRef?:string;
  @IsOptional() @IsString() note?:string;
 }
 class CustomerSupportDto {
@@ -731,7 +723,7 @@ export class AppController {
   return {pendingApproval:true,message:'Your application is complete and pending approval. We will notify you when it has been reviewed.'};
  }
  @RegistrationSetup() @RegistrationSetupOnly() @Roles('DELIVERY')
- @Post('delivery/registration/documents/:documentType')
+ @Post('delivery/registration/documents/:documentType') @Throttle({default:{limit:5,ttl:60000}})
  @UseInterceptors(FileInterceptor('document',{
   limits:{fileSize:5*1024*1024},
   fileFilter:(_req,file,callback)=>{
@@ -789,7 +781,7 @@ export class AppController {
   const existing=await this.db.user.findUnique({where:{email},select:{id:true,email:true,passwordHash:true,active:true,role:true,customerId:true,pharmacyId:true,deliveryPartnerId:true}});
   if(existing){
    if(existing.role===Role.CUSTOMER && existing.active && (await bcrypt.compare(dto.password,existing.passwordHash))){
-    const accessToken=await this.jwt.signAsync({sub:existing.id,email:existing.email,role:existing.role,customerId:existing.customerId},{expiresIn:'8h'});
+    const accessToken=await this.jwt.signAsync({sub:existing.id,email:existing.email,role:existing.role,pwdv:createHash('sha256').update(existing.passwordHash).digest('hex'),customerId:existing.customerId},{expiresIn:'8h'});
     await this.db.auditLog.create({data:{actorId:existing.id,action:'AUTH_LOGIN',resourceType:'User',resourceId:existing.id}});
     return {accessToken,user:{id:existing.id,email:existing.email,role:existing.role},alreadyRegistered:true,message:'Account already exists; signed in successfully'};
    }
@@ -829,7 +821,7 @@ export class AppController {
    const customer=await tx.customer.create({data:{name:dto.name,phone:normalizedPhone}});
    const user=await tx.user.create({data:{email,passwordHash,role:Role.CUSTOMER,customerId:customer.id}});
    await tx.auditLog.create({data:{actorId:user.id,action:'CUSTOMER_SIGNUP',resourceType:'User',resourceId:user.id}});
-   const accessToken=await this.jwt.signAsync({sub:user.id,email:user.email,role:user.role,customerId:customer.id},{expiresIn:'8h'});
+   const accessToken=await this.jwt.signAsync({sub:user.id,email:user.email,role:user.role,pwdv:createHash('sha256').update(user.passwordHash).digest('hex'),customerId:customer.id},{expiresIn:'8h'});
    return {pendingApproval:false,accessToken,user:{id:user.id,email:user.email,role:user.role,customerId:customer.id,avatarUrl:null},message:'Account created successfully'};
   });
  }
@@ -843,7 +835,7 @@ export class AppController {
   const registrationSetup=!user.active&&user.role===Role.DELIVERY&&user.registration?.role===Role.DELIVERY&&user.registration.status==='PENDING';
   if(!user.active&&!registrationSetup)throw new UnauthorizedException('Invalid email or password');
   const accessToken=await this.jwt.signAsync({
-   sub:user.id,email:user.email,role:user.role,pharmacyId:user.pharmacyId,customerId:user.customerId,
+   sub:user.id,email:user.email,role:user.role,pwdv:createHash('sha256').update(user.passwordHash).digest('hex'),pharmacyId:user.pharmacyId,customerId:user.customerId,
    deliveryPartnerId:user.deliveryPartnerId,...(registrationSetup?{registrationSetup:true}:{})
   },{expiresIn:dto.rememberMe&&user.role===Role.ADMIN?'30d':'8h'});
   await this.db.auditLog.create({data:{actorId:user.id,action:registrationSetup?'REGISTRATION_SETUP_LOGIN':'AUTH_LOGIN',resourceType:'User',resourceId:user.id}});
@@ -1129,7 +1121,7 @@ export class AppController {
   if(!mimeType)throw new BadRequestException('Stored profile photo is not a supported image.');
   return new StreamableFile(contents,{type:mimeType,disposition:'inline'});
  }
- @Post('delivery/profile/photo') @Roles('DELIVERY') @UseInterceptors(FileInterceptor('photo',{
+ @Post('delivery/profile/photo') @Roles('DELIVERY') @Throttle({default:{limit:5,ttl:60000}}) @UseInterceptors(FileInterceptor('photo',{
   limits:{fileSize:5*1024*1024},
   fileFilter:(_req,file,callback)=>{
    if(['image/jpeg','image/png','image/webp'].includes(file.mimetype))callback(null,true);
@@ -1659,12 +1651,13 @@ export class AppController {
    if(!['IN_DELIVERY','OUT_FOR_DELIVERY','PICKED_UP'].includes(order.status))throw new BadRequestException('A delivery code is available only while the order is out for delivery');
    const now=new Date();
    let verification=await tx.deliveryVerification.findUnique({where:{orderId:id}});
+   if(verification&&verification.createdAt.getTime()>now.getTime()-60*60_000&&verification.sendCount>=5)
+    throw new HttpException('The delivery code request limit has been reached. Contact support for help.',HttpStatus.TOO_MANY_REQUESTS);
    let code:string;
    if(verification&&verification.expiresAt>now&&verification.attempts<5){
     code=this.onboardingData.decrypt(verification.codeEncrypted)!;
+    verification=await tx.deliveryVerification.update({where:{orderId:id},data:{sendCount:{increment:1},lastSentAt:now}});
    }else{
-    if(verification&&verification.createdAt.getTime()>now.getTime()-60*60_000&&verification.sendCount>=5)
-     throw new BadRequestException('The delivery code request limit has been reached. Contact support for help.');
     code=String(randomInt(100000,1000000));
     const salt=randomBytes(16).toString('hex');
     const codeHash=createHash('sha256').update(`${id}:${salt}:${code}`).digest('hex');
@@ -1686,7 +1679,7 @@ export class AppController {
    };
   });
  }
- @Post('delivery/orders/:id/delivery-code') @Roles('DELIVERY') @Throttle({default:{limit:10,ttl:60000}}) async partnerRequestDeliveryCode(@Param('id') id:string,@Req() req:any){
+ @Post('delivery/orders/:id/delivery-code') @Roles('DELIVERY') @Throttle({default:{limit:5,ttl:60000}}) async partnerRequestDeliveryCode(@Param('id') id:string,@Req() req:any){
   const partnerId=principal(req).deliveryPartnerId;
   if(!partnerId)throw new NotFoundException('Delivery partner profile not found');
   return this.db.$transaction(async tx=>{
@@ -1699,9 +1692,12 @@ export class AppController {
    if(!['IN_DELIVERY','OUT_FOR_DELIVERY','PICKED_UP'].includes(order.status))throw new BadRequestException('A delivery code is available only while the order is in delivery');
    const now=new Date();
    let verification=await tx.deliveryVerification.findUnique({where:{orderId:id}});
+   if(verification&&verification.createdAt.getTime()>now.getTime()-60*60_000&&verification.sendCount>=5)
+    throw new HttpException('The delivery code request limit has been reached. Contact support for help.',HttpStatus.TOO_MANY_REQUESTS);
    let code:string;
    if(verification&&verification.expiresAt>now&&verification.attempts<5){
     code=this.onboardingData.decrypt(verification.codeEncrypted)!;
+    verification=await tx.deliveryVerification.update({where:{orderId:id},data:{sendCount:{increment:1},lastSentAt:now}});
    }else{
     code=String(randomInt(100000,1000000));
     const salt=randomBytes(16).toString('hex');
@@ -1757,7 +1753,7 @@ export class AppController {
    const mimeType=profileImageMime(contents)||'image/jpeg';
    return new StreamableFile(contents,{type:mimeType,disposition:'inline'});
   }
-  @Post('customer/profile/photo') @Roles('CUSTOMER') @UseInterceptors(FileInterceptor('photo',{
+  @Post('customer/profile/photo') @Roles('CUSTOMER') @Throttle({default:{limit:5,ttl:60000}}) @UseInterceptors(FileInterceptor('photo',{
    limits:{fileSize:10*1024*1024},
    fileFilter:(_req,file,callback)=>{
     if(['image/jpeg','image/png','image/webp'].includes(file.mimetype))callback(null,true);
@@ -2111,7 +2107,7 @@ export class AppController {
    return visibleOrder;
   }
  @Post('orders') @Roles('ADMIN') async createOrder(@Body() dto:CreateOrderDto,@Req() req:any){return this.db.$transaction(async tx=>{if(dto.idempotencyKey){const found=await tx.order.findUnique({where:{idempotencyKey:dto.idempotencyKey}});if(found)return found}const phone=dto.phone.replace(/[ ()-]/g,'');const customer=await tx.customer.upsert({where:{phone},create:{phone,name:dto.name},update:{name:dto.name}});const address=await tx.address.create({data:{customerId:customer.id,line1:dto.area,area:dto.area,city:'Chennai'}});const order=await tx.order.create({data:{publicId:'MG-'+randomBytes(4).toString('hex').toUpperCase(),customerId:customer.id,idempotencyKey:dto.idempotencyKey,addressId:address.id,items:{create:{description:'Prescription details required',quantity:1}},statusHistory:{create:{toStatus:'NEW',actorId:principal(req).sub,note:'Order intake'}}}});await tx.auditLog.create({data:{actorId:principal(req).sub,action:'ORDER_CREATE',resourceType:'Order',resourceId:order.id}});return order})}
- @Post('customer/orders') @Roles('CUSTOMER')
+ @Post('customer/orders') @Roles('CUSTOMER') @Throttle({default:{limit:10,ttl:60000}})
  @UseInterceptors(FileInterceptor('prescription',{
   limits:{fileSize:5*1024*1024},
   fileFilter:(_req,file,callback)=>{
@@ -2472,56 +2468,8 @@ export class AppController {
   });
  }
 
- @Post('orders/:id/verify-payment') @Roles('ADMIN','CUSTOMER') async verifyPayment(@Param('id') id:string,@Body() dto:VerifyPaymentDto,@Req() req:any){
-  return this.db.$transaction(async tx=>{
-   const o=await tx.order.findUnique({where:{id},include:{pharmacyAssignments:{where:{active:true}}}});
-   if(!o)throw new NotFoundException('Order not found');
-   if(req.user.role==='CUSTOMER'&&o.customerId!==req.user.customerId)throw new NotFoundException();
-   const canPay = ['CUSTOMER_APPROVED','PAYMENT_PENDING','PAYMENT_FAILED','APPROVED','AWAITING_CUSTOMER_APPROVAL','PREPARING'].includes(o.status);
-   if(!canPay)throw new BadRequestException('Order cannot receive payment in its current state');
-   if(o.prescriptionVerificationStatus==='REJECTED')throw new BadRequestException('This prescription was rejected and cannot proceed to payment');
-   if(o.prescriptionVerificationStatus==='VERIFICATION_REQUIRED')throw new BadRequestException('This prescription requires verification and cannot proceed to payment');
-   const paymentRef = dto.transactionRef || ('PAY-' + randomBytes(6).toString('hex').toUpperCase());
-   await tx.order.update({
-    where:{id},
-    data:{
-     paymentMethod: dto.method,
-     paymentStatus: 'PAID',
-     paymentRef
-    }
-   });
-   const updated = o.status==='PREPARING'
-    ? await tx.order.findUniqueOrThrow({where:{id}})
-    : await this.move(tx,o,(transitions[o.status]||[]).includes('PAYMENT_SUCCESSFUL') ? 'PAYMENT_SUCCESSFUL' : 'PREPARING',req.user.sub,`Payment verified: ${dto.method} ₹${dto.amount} (Ref: ${paymentRef})`);
-   await this.notifyAdmins(tx,{
-    type:'PAYMENT_RECEIVED',
-    title:'Payment verified',
-    message:`Payment of ₹${dto.amount} verified for order ${o.publicId} via ${dto.method}.`,
-    resourceType:'Order',
-    resourceId:id
-   });
-   const pharmacyId = o.assignedPharmacyId || o.pharmacyAssignments?.[0]?.pharmacyId;
-   if(pharmacyId){
-    await this.notifyPharmacy(tx,pharmacyId,{
-     orderId:id,
-     type:'PAYMENT_SUCCESSFUL',
-     title:'Order Confirmed - Payment Received',
-     message:`Order ${o.publicId} has been paid (₹${dto.amount}). Please begin preparing medicines.`
-    });
-   }
-   if(o.customerId && (tx as any)?.customerNotification){
-    await tx.customerNotification.create({
-     data:{
-      customerId:o.customerId,
-      orderId:id,
-      type:'PAYMENT_CONFIRMATION',
-      title:'Payment Successful',
-      message:`Payment of ₹${dto.amount} for order ${o.publicId} was successful. Pharmacy will begin preparation.`
-     }
-    });
-   }
-   return {success:true,status:updated.status,paymentRef,order:updated};
-  });
+ @Post('orders/:id/verify-payment') @Roles('ADMIN') async verifyPayment(){
+  throw new ServiceUnavailableException('Online payment verification is unavailable until a payment provider is configured.');
  }
 
  @Post('orders/:id/start-preparing') @Roles('ADMIN','PHARMACY') async startPreparing(@Param('id') id:string,@Req() req:any){
@@ -2984,8 +2932,9 @@ export class AppController {
     if(o.prescriptionVerificationStatus==='VERIFICATION_REQUIRED')throw new BadRequestException('This prescription requires verification and cannot proceed to payment');
     const currentEstimate=o.estimates[0];
    if(!currentEstimate)throw new BadRequestException('No estimate found for this order');
-   const paymentStatus=dto.paymentMethod==='ONLINE'?'PAID':'COD_PENDING';
-   const paymentRef=dto.paymentRef||(dto.paymentMethod==='ONLINE'?`PAY-${randomBytes(6).toString('hex').toUpperCase()}`:null);
+    if(dto.paymentMethod==='ONLINE')throw new ServiceUnavailableException('Online checkout is unavailable until a payment provider is configured.');
+    const paymentStatus='COD_PENDING';
+    const paymentRef=null;
    await tx.order.update({where:{id},data:{
     paymentMethod:dto.paymentMethod,
     paymentStatus,
@@ -3294,8 +3243,9 @@ export class AppController {
   if(p.role==='CUSTOMER'&&o.customerId!==p.customerId)throw new NotFoundException();
   if(p.role==='PHARMACY'&&o.assignedPharmacyId!==p.pharmacyId&&!o.pharmacyAssignments.some((a:any)=>a.pharmacyId===p.pharmacyId))throw new NotFoundException();
   if(p.role==='DELIVERY'){
-   const isAssigned = o.assignedDeliveryPartnerId===p.deliveryPartnerId || o.deliveryAssignments?.some((a:any)=>a.partnerId===p.deliveryPartnerId);
-   const isOpenOffer = !o.assignedDeliveryPartnerId && ['READY_FOR_PICKUP','WAITING_FOR_DELIVERY_PARTNER','READY'].includes(o.status);
+   const activeDeliveryStatuses=['READY','READY_FOR_PICKUP','WAITING_FOR_DELIVERY_PARTNER','DELIVERY_ACCEPTED','PICKED_UP','OUT_FOR_DELIVERY','IN_DELIVERY'];
+   const isAssigned = activeDeliveryStatuses.includes(o.status) && o.deliveryAssignments?.some((a:any)=>a.partnerId===p.deliveryPartnerId&&a.active&&['ACCEPTED','ARRIVED_AT_PHARMACY','PICKED_UP'].includes(a.status));
+   const isOpenOffer = !o.assignedDeliveryPartnerId && ['READY_FOR_PICKUP','WAITING_FOR_DELIVERY_PARTNER','READY'].includes(o.status) && o.deliveryAssignments?.some((a:any)=>a.partnerId===p.deliveryPartnerId&&a.active&&a.status==='ASSIGNED');
    if(!isAssigned && !isOpenOffer)throw new NotFoundException();
   }
  }

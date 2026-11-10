@@ -39,6 +39,7 @@ export const Help: React.FC<HelpProps> = ({
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 24 }}>
         <a
           href="tel:1800633446"
+          className="support-contact-card"
           style={{
             textDecoration: 'none',
             backgroundColor: '#f0f6f2',
@@ -58,6 +59,7 @@ export const Help: React.FC<HelpProps> = ({
 
         <a
           href="https://wa.me/919876543210"
+          className="support-contact-card whatsapp-contact-card"
           target="_blank"
           rel="noreferrer"
           style={{

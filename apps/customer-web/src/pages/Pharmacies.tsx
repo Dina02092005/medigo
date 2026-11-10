@@ -242,7 +242,7 @@ export const Pharmacies: React.FC<PharmaciesProps> = ({
       </div>
 
       {/* Location delivery context */}
-      <div
+      <div className="pharmacy-location-banner"
         style={{
           backgroundColor: '#f0fdf4',
           border: '1px solid #86efac',
@@ -257,7 +257,7 @@ export const Pharmacies: React.FC<PharmaciesProps> = ({
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <div
+          <div className="pharmacy-location-icon"
             style={{
               width: 40,
               height: 40,
@@ -271,10 +271,10 @@ export const Pharmacies: React.FC<PharmaciesProps> = ({
             <MapPin size={22} color="#166534" />
           </div>
           <div>
-            <span style={{ fontSize: 13.5, color: '#166534', fontWeight: 600 }}>
+            <span className="pharmacy-location-title" style={{ fontSize: 13.5, color: '#166534', fontWeight: 600 }}>
               Delivering to: {selectedAddress ? `${selectedAddress.label} · ${selectedAddress.line1}, ${selectedAddress.area}, ${selectedAddress.city}` : 'No Address Set'}
             </span>
-            <p style={{ margin: '2px 0 0', fontSize: 12, color: '#15803d' }}>
+            <p className="pharmacy-location-desc" style={{ margin: '2px 0 0', fontSize: 12, color: '#15803d' }}>
               Pharmacies located in <span style={{ fontWeight: 600 }}>{selectedAddress?.area || 'your area'}</span> are eligible for Express 30-min Delivery. Other pharmacies provide Standard delivery.
             </p>
           </div>
@@ -348,7 +348,7 @@ export const Pharmacies: React.FC<PharmaciesProps> = ({
                       {pharm.name}
                     </h3>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                      <span
+                      <span className="pharmacy-license-badge"
                         style={{
                           fontSize: 11,
                           background: '#ecfdf5',
@@ -371,7 +371,7 @@ export const Pharmacies: React.FC<PharmaciesProps> = ({
                   </div>
                 </div>
 
-                <div
+                <div className="pharmacy-meta-panel"
                   style={{
                     fontSize: 12.5,
                     color: 'var(--color-text-secondary)',

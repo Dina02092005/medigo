@@ -1143,6 +1143,7 @@ export const Requests: React.FC<RequestsProps> = ({
             return (
               <div
                 key={reqOrd.id}
+                className={`request-list-card ${isEstimateReady ? 'estimate-ready' : ''}`}
                 style={{
                   backgroundColor: '#ffffff',
                   border: isEstimateReady ? '2px solid #f59e0b' : '1px solid var(--color-border)',
@@ -1204,7 +1205,7 @@ export const Requests: React.FC<RequestsProps> = ({
                 )}
 
                 {/* Items Preview */}
-                <div style={{ background: '#f9fbf9', borderRadius: 8, padding: '10px 14px', marginBottom: 14, fontSize: 13 }}>
+                <div className="request-items-preview" style={{ background: '#f9fbf9', borderRadius: 8, padding: '10px 14px', marginBottom: 14, fontSize: 13 }}>
                   {reqOrd.items?.map((it, idx) => (
                     <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', padding: '3px 0' }}>
                       <span>{it.description}</span>

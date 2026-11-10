@@ -2320,7 +2320,7 @@ export default function CustomerPortal() {
         <nav className="sidebar-nav">
           <button
             type="button"
-            className={`sidebar-nav-item ${activeNav === 'dashboard' ? 'active' : ''}`}
+            className={`sidebar-nav-item nav-dashboard ${activeNav === 'dashboard' ? 'active' : ''}`}
             onClick={() => { setActiveNav('dashboard'); setMobileDrawerOpen(false); }}
           >
             <span className="sidebar-nav-icon"><House size={18} /></span>
@@ -2329,16 +2329,7 @@ export default function CustomerPortal() {
 
           <button
             type="button"
-            className={`sidebar-nav-item ${activeNav === 'pharmacies' || activeNav === 'pharmacy-detail' ? 'active' : ''}`}
-            onClick={() => { setActiveNav('pharmacies'); setMobileDrawerOpen(false); }}
-          >
-            <span className="sidebar-nav-icon"><Building2 size={18} /></span>
-            <span className="sidebar-nav-label">Partner Shops</span>
-          </button>
-
-          <button
-            type="button"
-            className={`sidebar-nav-item ${activeNav === 'requests' || activeNav === 'request-detail' || activeNav === 'estimate-review' || activeNav === 'request-review' || activeNav === 'checkout' ? 'active' : ''}`}
+            className={`sidebar-nav-item nav-requests ${activeNav === 'requests' || activeNav === 'request-detail' || activeNav === 'estimate-review' || activeNav === 'request-review' || activeNav === 'checkout' ? 'active' : ''}`}
             onClick={() => { setActiveNav('requests'); setMobileDrawerOpen(false); }}
           >
             <span className="sidebar-nav-icon"><ClipboardList size={18} /></span>
@@ -2348,7 +2339,7 @@ export default function CustomerPortal() {
 
           <button
             type="button"
-            className={`sidebar-nav-item ${activeNav === 'orders' || activeNav === 'order-tracking' ? 'active' : ''}`}
+            className={`sidebar-nav-item nav-orders ${activeNav === 'orders' || activeNav === 'order-tracking' ? 'active' : ''}`}
             onClick={() => { setActiveNav('orders'); setMobileDrawerOpen(false); }}
           >
             <span className="sidebar-nav-icon"><Package size={18} /></span>
@@ -2358,18 +2349,27 @@ export default function CustomerPortal() {
 
           <button
             type="button"
-            className={`sidebar-nav-item ${activeNav === 'payments' ? 'active' : ''}`}
+            className={`sidebar-nav-item nav-payments ${activeNav === 'payments' ? 'active' : ''}`}
             onClick={() => { setActiveNav('payments'); setMobileDrawerOpen(false); }}
           >
             <span className="sidebar-nav-icon"><CreditCard size={18} /></span>
             <span className="sidebar-nav-label">Payments &amp; Receipts</span>
           </button>
 
+          <button
+            type="button"
+            className={`sidebar-nav-item nav-pharmacies ${activeNav === 'pharmacies' || activeNav === 'pharmacy-detail' ? 'active' : ''}`}
+            onClick={() => { setActiveNav('pharmacies'); setMobileDrawerOpen(false); }}
+          >
+            <span className="sidebar-nav-icon"><Building2 size={18} /></span>
+            <span className="sidebar-nav-label">Partner Shops</span>
+          </button>
+
           <div className="sidebar-nav-divider" />
 
           <button
             type="button"
-            className={`sidebar-nav-item ${activeNav === 'support' ? 'active' : ''}`}
+            className={`sidebar-nav-item nav-support ${activeNav === 'support' ? 'active' : ''}`}
             onClick={() => { setActiveNav('support'); setMobileDrawerOpen(false); }}
           >
             <span className="sidebar-nav-icon"><MessageCircle size={18} /></span>
