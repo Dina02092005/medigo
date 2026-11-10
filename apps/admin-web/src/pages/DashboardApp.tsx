@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import AdminOperations from './AdminOperations';
 import AdminSignInPage from './AdminSignInPage';
+import { InlineIcon } from '../components/InlineIcon';
 import { formatOrderStatus, orderStatuses, statusesForFilter } from '../services/order-statuses';
 import '../dashboard.css';
 
@@ -118,13 +119,13 @@ function adminBreadcrumbPath(page: string) {
 }
 
 function pharmacyNavIcon(page: string) {
-  const icons: Record<string, string> = {
-    Dashboard: '▦',
-    Orders: '▤',
-    'Reports & Analytics': '▥',
-    'Settings & User Roles': '⚙',
+  const icons: Record<string, 'grid' | 'file' | 'report' | 'settings'> = {
+    Dashboard: 'grid',
+    Orders: 'file',
+    'Reports & Analytics': 'report',
+    'Settings & User Roles': 'settings',
   };
-  return icons[page] || '•';
+  return <InlineIcon name={icons[page] || 'grid'} />;
 }
 
 function pharmacyReadNotificationsKey(email: string) {
@@ -879,8 +880,8 @@ function DashboardApp({ application }: { application: Role }) {
     </aside>
     <main className="main">
       <header className="topbar">
-        {application === 'ADMIN' && <button type="button" className="admin-sidebar-toggle" aria-label={adminSidebarOpen ? 'Close navigation menu' : 'Open navigation menu'} aria-expanded={adminSidebarOpen} aria-controls="admin-sidebar-navigation" onClick={() => setAdminSidebarOpen((open) => !open)}><span aria-hidden="true">{adminSidebarOpen ? '×' : '☰'}</span></button>}
-        {application === 'PHARMACY' && <button className="pharmacy-sidebar-menu-toggle" aria-label={sidebarOpen ? 'Close sidebar' : 'Open sidebar'} title={sidebarOpen ? 'Close sidebar' : 'Open sidebar'} onClick={() => setSidebarOpen((open) => !open)}><span aria-hidden="true">☰</span></button>}
+        {application === 'ADMIN' && <button type="button" className="admin-sidebar-toggle" aria-label={adminSidebarOpen ? 'Close navigation menu' : 'Open navigation menu'} aria-expanded={adminSidebarOpen} aria-controls="admin-sidebar-navigation" onClick={() => setAdminSidebarOpen((open) => !open)}><InlineIcon name={adminSidebarOpen ? 'close' : 'menu'} size={18} /></button>}
+        {application === 'PHARMACY' && <button className="pharmacy-sidebar-menu-toggle" aria-label={sidebarOpen ? 'Close sidebar' : 'Open sidebar'} title={sidebarOpen ? 'Close sidebar' : 'Open sidebar'} onClick={() => setSidebarOpen((open) => !open)}><InlineIcon name="menu" size={18} /></button>}
         {application === 'ADMIN' ? <nav className="breadcrumbs" aria-label="Breadcrumb">
           <button className="breadcrumb-link" onClick={() => navigateToPage('Dashboard')}>Home</button>
           {selected ? <>
@@ -910,7 +911,7 @@ function DashboardApp({ application }: { application: Role }) {
         </nav> : <span>Pharmacy workspace</span>}
         <div className="topbar-actions">
           {application === 'PHARMACY' && <button className="pharmacy-theme-toggle" aria-label={pharmacyDarkMode ? 'Switch to light mode' : 'Switch to dark mode'} title={pharmacyDarkMode ? 'Switch to light mode' : 'Switch to dark mode'} onClick={togglePharmacyTheme}>
-            <span aria-hidden="true">{pharmacyDarkMode ? '☀' : '◐'}</span>
+            <InlineIcon name={pharmacyDarkMode ? 'sun' : 'moon'} size={16} />
           </button>}
           {application === 'PHARMACY' && <div className="notification-menu" ref={pharmacyNotificationMenuRef}>
             <button className="notification-trigger pharmacy-notification-trigger" aria-expanded={pharmacyNotificationsOpen} aria-label={pharmacyUnreadCount ? `Open notifications, ${pharmacyUnreadCount} unread` : 'Open notifications'} onClick={() => setPharmacyNotificationsOpen((open) => !open)}>
@@ -1140,7 +1141,7 @@ function PartnerAccessRequests({
       <strong>No matching applications</strong><p>Try another name, email, phone number, area or license.</p>
     </div>}
     </> : <div className="partner-access-empty">
-      <span aria-hidden="true">✓</span><strong>No pending {label} requests</strong><p>New {label} applications will appear here for review.</p>
+      <InlineIcon name="check" /><strong>No pending {label} requests</strong><p>New {label} applications will appear here for review.</p>
     </div>}
   </section>;
 }
@@ -1168,7 +1169,7 @@ function PharmacyOrdersHome({ orders, total, onOpenList, onOpenApproval }: {
       <span className="pharmacy-order-module-action">Open order list <span aria-hidden="true">→</span></span>
     </button>
     <button className="pharmacy-order-module-card" onClick={onOpenApproval}>
-      <span className="pharmacy-order-module-icon amber" aria-hidden="true">✓</span>
+      <span className="pharmacy-order-module-icon amber" aria-hidden="true"><InlineIcon name="check" /></span>
       <span className="pharmacy-order-module-copy"><strong>Order Approval</strong><small>Review assigned orders and prepare itemized estimates.</small></span>
       <span className="pharmacy-order-module-total"><strong>{approvalCount}</strong><small>To review</small></span>
       <span className="pharmacy-order-module-action">Open approvals <span aria-hidden="true">→</span></span>
@@ -1211,7 +1212,7 @@ function PharmacyOrdersPage({ orders, total, openOrder, approvalOnly = false }: 
   return <>
     <section className="pharmacy-order-status-cards" aria-label="Order status summary">
       {(approvalOnly ? statuses.filter((status) => ['Total orders', 'Needs review'].includes(status.label)) : statuses).map((status) => <article className={`pharmacy-order-status-card ${status.color}`} key={status.label}>
-        <div><span>{status.label}</span><i aria-hidden="true">{status.label === 'Total orders' ? '▦' : status.label === 'Needs review' ? '◷' : status.label === 'Estimated' ? '₹' : status.label === 'Preparing' ? '＋' : status.label === 'Ready' ? '✓' : status.label === 'In delivery' ? '↗' : '▣'}</i></div>
+        <div><span>{status.label}</span><i aria-hidden="true">{status.label === 'Total orders' ? '▦' : status.label === 'Needs review' ? '◷' : status.label === 'Estimated' ? '₹' : status.label === 'Preparing' ? '＋' : status.label === 'Ready' ? <InlineIcon name="check" /> : status.label === 'In delivery' ? '↗' : '▣'}</i></div>
         <strong>{approvalOnly && status.label === 'Total orders' ? orders.filter((order) => approvalStatuses.includes(order.status)).length : approvalOnly && status.label === 'Needs review' ? orders.filter((order) => order.status === 'ASSIGNED').length : counts[status.label]}</strong>
       </article>)}
     </section>
@@ -1341,9 +1342,9 @@ function PharmacyDashboard({ orders, total, openOrder, onViewAll }: { orders: Or
         { label: 'Orders in period', value: filteredOrders.length, icon: '▦', tone: 'blue' },
         { label: 'Awaiting review', value: awaiting, icon: '◷', tone: 'amber' },
         { label: 'Being prepared', value: preparing, icon: '+', tone: 'cyan' },
-        { label: 'Ready for delivery', value: ready, icon: '✓', tone: 'green' }
+        { label: 'Ready for delivery', value: ready, icon: 'check', tone: 'green' }
       ].map((item) => <article className={`pharmacy-metric ${item.tone}`} key={item.label}>
-        <div><span>{item.label}</span><i className="material-symbols-rounded" aria-hidden="true">{item.icon}</i></div>
+        <div><span>{item.label}</span><i className="material-symbols-rounded" aria-hidden="true">{item.icon === 'check' ? <InlineIcon name="check" /> : item.icon}</i></div>
         <strong>{item.value}</strong>
         <small>Selected period</small>
       </article>)}
@@ -1351,7 +1352,7 @@ function PharmacyDashboard({ orders, total, openOrder, onViewAll }: { orders: Or
 
     <section className="pharmacy-highlights" aria-label="Delivery status">
       <article><span className="highlight-symbol delivery">↗</span><div><small>In delivery</small><strong>{inDelivery}</strong></div></article>
-      <article><span className="highlight-symbol complete">✓</span><div><small>Delivered</small><strong>{delivered}</strong></div></article>
+      <article><span className="highlight-symbol complete"><InlineIcon name="check" /></span><div><small>Delivered</small><strong>{delivered}</strong></div></article>
       <article><span className="highlight-symbol patients">◎</span><div><small>Customers served</small><strong>{new Set(filteredOrders.map((order) => order.customer?.phone || order.customer?.name).filter(Boolean)).size}</strong></div></article>
     </section>
 
@@ -1643,7 +1644,7 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
 
     {order.preferredPharmacy && <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 8, padding: '12px 16px', marginBottom: 16 }}>
       <div style={{ color: '#166534', fontWeight: 700, fontSize: 13.5, marginBottom: 2 }}>
-        ★ Customer Preferred Medical Shop: {order.preferredPharmacy}
+        <InlineIcon name="star" size={15} /> Customer Preferred Medical Shop: {order.preferredPharmacy}
       </div>
       {order.specialInstructions && <div style={{ color: '#15803d', fontSize: 12.5 }}>
         <strong>Special Instructions:</strong> {order.specialInstructions}
@@ -1688,7 +1689,7 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
       <h3>Prescription Document</h3>
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 8 }}>
         {order.files.map((file) => <button className="text-button file-button" key={file.id} onClick={() => void download(order.id, file.id, file.originalName).catch((cause) => onError(cause instanceof Error ? cause.message : 'Could not download prescription'))}>
-          📄 {application === 'ADMIN' ? `${file.originalName} · Review / Download` : 'Download prescription'}
+          <InlineIcon name="file" size={14} /> {application === 'ADMIN' ? `${file.originalName} · Review / Download` : 'Download prescription'}
         </button>)}
       </div>
     </div>}

@@ -67,6 +67,9 @@ import {
   Trash2,
   Camera,
   Mail,
+  PawPrint,
+  BellOff,
+  Star,
 } from './components/Icons';
 
 const mascotLogo = require('../assets/medigo-mascot.png');
@@ -1590,7 +1593,7 @@ export default function App() {
         setAddrLine1(detectedLine1);
         setAddrCity(detectedCity);
         setAddrPostalCode(detectedPostalCode);
-        setLocationStatus(`📍 Location detected: ${detectedArea}, ${detectedCity} (${detectedPostalCode})`);
+        setLocationStatus(`Location detected: ${detectedArea}, ${detectedCity} (${detectedPostalCode})`);
         setLocationDetecting(false);
       }, 700);
     };
@@ -1616,7 +1619,7 @@ export default function App() {
               setAddrLine1(detectedStreet);
               setAddrPostalCode(detectedPincode);
               setAddrCity(detectedCity);
-              setLocationStatus(`📍 Location detected: ${detectedArea}, ${detectedCity} (${detectedPincode})`);
+              setLocationStatus(`Location detected: ${detectedArea}, ${detectedCity} (${detectedPincode})`);
               setLocationDetecting(false);
               return;
             }
@@ -2137,7 +2140,8 @@ export default function App() {
                   setActiveNav('estimate-review');
                 }}
               >
-                <Text style={styles.btnAlertActionAmberText}>Review Estimate ➔</Text>
+                <Text style={styles.btnAlertActionAmberText}>Review Estimate</Text>
+                <ArrowRight size={14} color="#FFFFFF" />
               </Pressable>
             </View>
 
@@ -2641,9 +2645,10 @@ export default function App() {
                   <Text style={styles.pharmacyTitleName}>Central Admin Review &amp; Assignment</Text>
                   <Text style={styles.metaLineText}>Your request will be submitted directly to Medigo Central Admin for verification and assignment to an authorized partner pharmacy.</Text>
                   {preferredMedicalShop ? (
-                    <Text style={[styles.metaLineText, { color: '#166534', fontWeight: '700', marginTop: 4 }]}>
-                      ★ Preferred Medical Shop: {preferredMedicalShop}
-                    </Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4 }}>
+                      <Star size={13} color="#166534" />
+                      <Text style={[styles.metaLineText, { color: '#166534', fontWeight: '700' }]}>Preferred Medical Shop: {preferredMedicalShop}</Text>
+                    </View>
                   ) : null}
                 </View>
               </View>
@@ -3025,7 +3030,8 @@ export default function App() {
                             setActiveNav('estimate-review');
                           }}
                         >
-                          <Text style={styles.btnPrimarySolidText}>Review Estimate (₹{reqOrd.estimates?.[0]?.total || '125.50'}) ➔</Text>
+                          <Text style={styles.btnPrimarySolidText}>Review Estimate (₹{reqOrd.estimates?.[0]?.total || '125.50'})</Text>
+                          <ArrowRight size={14} color="#FFFFFF" />
                         </Pressable>
                       )}
 
@@ -3442,7 +3448,7 @@ export default function App() {
                 >
                   <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '700', flex: 1 }}>{mobileFeedbackNotice}</Text>
                   <Pressable onPress={() => setMobileFeedbackNotice(null)} style={{ padding: 4 }}>
-                    <Text style={{ color: '#FFFFFF', fontSize: 14, fontWeight: '800' }}>✕</Text>
+                    <X size={14} color="#FFFFFF" />
                   </Pressable>
                 </View>
               )}
@@ -3481,7 +3487,7 @@ export default function App() {
                   >
                     <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: '#16A34A' }} />
                     <Text style={{ fontSize: 11.5, fontWeight: '800', color: '#0F172A', letterSpacing: 0.5 }}>
-                      LIVE GPS · 15-MIN EXPRESS ⚡
+                      LIVE GPS · 15-MIN EXPRESS
                     </Text>
                   </View>
                   <View
@@ -3505,7 +3511,7 @@ export default function App() {
                     {!partner.name && activeTrackingOrder.status !== 'DELIVERED'
                       ? 'Finding a Delivery Partner'
                       : activeTrackingOrder.status === 'DELIVERED'
-                      ? 'Delivered 🎉'
+                      ? 'Delivered'
                       : `Arriving in ${etaMinutes} mins`}
                   </Text>
                   <Text style={{ fontSize: 13.5, color: '#475569', marginTop: 6, lineHeight: 20 }}>
@@ -3662,7 +3668,7 @@ export default function App() {
 
                   {/* Park Block (Adyar Eco Park) */}
                   <View style={{ position: 'absolute', left: 10, top: 75, width: 50, height: 48, backgroundColor: '#E8F5EC', borderRadius: 8, padding: 4 }}>
-                    <Text style={{ fontSize: 8.5, color: '#4A7C59', fontWeight: '700' }}>Park 🌿</Text>
+                    <Text style={{ fontSize: 8.5, color: '#4A7C59', fontWeight: '700' }}>Park</Text>
                   </View>
 
                   {/* Waterway (Adyar River) */}
@@ -3681,7 +3687,7 @@ export default function App() {
                   {/* Start Node: Pharmacy */}
                   <View style={{ position: 'absolute', top: 40, left: 24, alignItems: 'center' }}>
                     <View style={{ backgroundColor: '#FFFFFF', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, borderWidth: 1, borderColor: '#146C43', marginBottom: 2 }}>
-                      <Text style={{ fontSize: 8.5, fontWeight: '800', color: '#146C43' }}>🏥 Apollo</Text>
+                      <Text style={{ fontSize: 8.5, fontWeight: '800', color: '#146C43' }}>Apollo</Text>
                     </View>
                     <View style={{ width: 20, height: 20, borderRadius: 10, backgroundColor: '#146C43', alignItems: 'center', justifyContent: 'center' }}>
                       <Text style={{ color: '#fff', fontSize: 10, fontWeight: '900' }}>+</Text>
@@ -3691,7 +3697,7 @@ export default function App() {
                   {/* Destination Node: Customer Home */}
                   <View style={{ position: 'absolute', top: 110, right: 26, alignItems: 'center' }}>
                     <View style={{ backgroundColor: '#FFFFFF', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, borderWidth: 1, borderColor: '#DC2626', marginBottom: 2 }}>
-                      <Text style={{ fontSize: 8.5, fontWeight: '800', color: '#DC2626' }}>📍 Home</Text>
+                      <Text style={{ fontSize: 8.5, fontWeight: '800', color: '#DC2626' }}>Home</Text>
                     </View>
                     <View style={{ width: 20, height: 20, borderRadius: 10, backgroundColor: '#DC2626', alignItems: 'center', justifyContent: 'center' }}>
                       <House size={10} color="#FFFFFF" />
@@ -3718,7 +3724,7 @@ export default function App() {
                       }}
                     >
                       <Text style={{ fontSize: 9.5, fontWeight: '800', color: '#146C43' }}>
-                        🛵 {partner.name} · {etaMinutes}m
+                        {partner.name} · {etaMinutes}m
                       </Text>
                     </View>
 
@@ -3799,7 +3805,10 @@ export default function App() {
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                       <Text style={styles.riderNameTitle}>{partner.name}</Text>
                       <View style={{ backgroundColor: '#E8F5EC', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8 }}>
-                        <Text style={{ fontSize: 10.5, fontWeight: '800', color: '#146C43' }}>★ 4.9 (1.4k+)</Text>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+                          <Star size={12} color="#146C43" />
+                          <Text style={{ fontSize: 10.5, fontWeight: '800', color: '#146C43' }}>4.9 (1.4k+)</Text>
+                        </View>
                       </View>
                     </View>
                     <Text style={styles.metaLineText}>Vehicle: {partner.vehicle || 'Two-Wheeler'} · Verified Partner</Text>
@@ -3836,13 +3845,14 @@ export default function App() {
                   </Text>
                   <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
                     {[
-                      { id: 'doorstep', label: '🚪 Leave at doorstep' },
-                      { id: 'no-bell', label: '🔕 Do not ring bell' },
-                      { id: 'guard', label: '👮 Leave with guard' },
-                      { id: 'call-gate', label: '📞 Call at gate' },
-                      { id: 'pet', label: '🐕 Pet at home' },
+                      { id: 'doorstep', label: 'Leave at doorstep', Icon: House },
+                      { id: 'no-bell', label: 'Do not ring bell', Icon: BellOff },
+                      { id: 'guard', label: 'Leave with guard', Icon: ShieldCheck },
+                      { id: 'call-gate', label: 'Call at gate', Icon: Phone },
+                      { id: 'pet', label: 'Pet at home', Icon: PawPrint },
                     ].map((item) => {
                       const isSelected = mobileInstructions.includes(item.id);
+                      const InstructionIcon = item.Icon;
                       return (
                         <Pressable
                           key={item.id}
@@ -3867,6 +3877,7 @@ export default function App() {
                             }
                           }}
                         >
+                          <InstructionIcon size={13} color={isSelected ? '#146C43' : '#66716B'} />
                           <Text style={{ fontSize: 11.5, fontWeight: '700', color: isSelected ? '#146C43' : '#66716B' }}>
                             {item.label}
                           </Text>
@@ -3940,7 +3951,10 @@ export default function App() {
                     Delivery Handoff Code
                   </Text>
                   <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#D1D5DB', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8 }}>
-                    <Text style={{ fontSize: 10.5, fontWeight: '800', color: '#000000' }}>🔒 Tamper Seal #MD-9982</Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                      <ShieldCheck size={13} color="#000000" />
+                      <Text style={{ fontSize: 10.5, fontWeight: '800', color: '#000000' }}>Tamper Seal #MD-9982</Text>
+                    </View>
                   </View>
                 </View>
 
@@ -4796,13 +4810,21 @@ export default function App() {
 
                   <View style={{ width: '100%', padding: 12, backgroundColor: '#F0FDF4', borderRadius: 8, borderWidth: 1, borderColor: '#BBF7D0', gap: 6 }}>
                     <Text style={{ fontSize: 12, fontWeight: '800', color: '#166534' }}>Document Checklist for Acceptance:</Text>
-                    <Text style={{ fontSize: 11.5, color: '#166534' }}>✓ Issued by a qualified, registered medical practitioner</Text>
-                    <Text style={{ fontSize: 11.5, color: '#166534' }}>✓ Shows doctor's clinic/hospital header and registration number</Text>
-                    <Text style={{ fontSize: 11.5, color: '#166534' }}>✓ Patient name and issue date are legible</Text>
-                    <Text style={{ fontSize: 11.5, color: '#166534' }}>✓ Issued within the statutory 3-month validity period</Text>
-                    <Text style={{ fontSize: 11.5, color: '#B91C1C', fontWeight: '700', marginTop: 4 }}>
-                      ✕ Note: Ordinary handwritten notes, personal lists, or shopping slips will be rejected by pharmacy staff.
-                    </Text>
+                    {[
+                      'Issued by a qualified, registered medical practitioner',
+                      "Shows doctor's clinic/hospital header and registration number",
+                      'Patient name and issue date are legible',
+                      'Issued within the statutory 3-month validity period',
+                    ].map((item) => <View key={item} style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                      <Check size={13} color="#166534" />
+                      <Text style={{ fontSize: 11.5, color: '#166534' }}>{item}</Text>
+                    </View>)}
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 4 }}>
+                      <X size={13} color="#B91C1C" />
+                      <Text style={{ fontSize: 11.5, color: '#B91C1C', fontWeight: '700' }}>
+                        Note: Ordinary handwritten notes, personal lists, or shopping slips will be rejected by pharmacy staff.
+                      </Text>
+                    </View>
                   </View>
 
                   <Pressable
@@ -5009,7 +5031,7 @@ export default function App() {
               >
                 <Navigation size={18} color="#146C43" />
                 <Text style={styles.btnUseLocationText}>
-                  {locationDetecting ? 'Detecting GPS Location…' : '📍 Use My Current Location'}
+                  {locationDetecting ? 'Detecting GPS Location…' : 'Use My Current Location'}
                 </Text>
               </Pressable>
 
