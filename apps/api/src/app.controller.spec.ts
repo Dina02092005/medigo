@@ -828,6 +828,51 @@ describe('delivery partner profile and availability',()=>{
     recipientId:'admin-1',type:'DELIVERY_SUPPORT_TICKET',resourceType:'DeliveryPartnerSupportTicket',resourceId:'ticket-1'
    })]});
   });
+  it('stores valid support attachments with the ticket and returns safe attachment metadata',async()=>{
+   const file={buffer:Buffer.from([0xff,0xd8,0xff,0x00]),mimetype:'image/jpeg',originalname:'issue/photo.jpg',size:4};
+   const ticket={id:'ticket-2',partnerId:'partner-1',category:'DELIVERY_PROBLEM',message:'The package was damaged.'};
+   const storage:any={write:jest.fn().mockResolvedValue(undefined),remove:jest.fn().mockResolvedValue(undefined)};
+   const db:any={
+    deliveryPartnerSupportTicket:{create:jest.fn().mockResolvedValue(ticket)},
+    auditLog:{create:jest.fn().mockResolvedValue({})},
+    user:{findMany:jest.fn().mockResolvedValue([{id:'admin-1'}])},
+    adminNotification:{createMany:jest.fn().mockResolvedValue({count:1})}
+   };
+   const controller=new AppController(db,{} as any,{} as any,storage,{} as any,{} as any);
+   const result=await controller.createDeliverySupportTicket(
+    {category:'DELIVERY_PROBLEM',message:'The package was damaged.'},
+    {user:{sub:'user-1',deliveryPartnerId:'partner-1'}},
+    [file]
+   );
+   expect(storage.write).toHaveBeenCalledWith(expect.stringMatching(/^[a-f0-9]{32}$/),file.buffer);
+   expect(db.deliveryPartnerSupportTicket.create).toHaveBeenCalledWith({data:expect.objectContaining({
+    attachments:{create:[expect.objectContaining({fileName:'issue_photo.jpg',mimeType:'image/jpeg',size:4,storageKey:expect.stringMatching(/^[a-f0-9]{32}$/)})]}
+   })});
+   expect(result).toMatchObject({attachments:[{fileName:'issue_photo.jpg',mimeType:'image/jpeg',size:4}]});
+   expect(JSON.stringify(result)).not.toContain('storageKey');
+  });
+  it('rejects support attachments whose contents do not match an allowed file type',async()=>{
+   const storage:any={write:jest.fn(),remove:jest.fn()};
+   const controller=new AppController({} as any,{} as any,{} as any,storage,{} as any,{} as any);
+   await expect(controller.createDeliverySupportTicket(
+    {category:'DELIVERY_PROBLEM',message:'The package was damaged.'},
+    {user:{sub:'user-1',deliveryPartnerId:'partner-1'}},
+    [{buffer:Buffer.from('not a PDF'),mimetype:'application/pdf',originalname:'fake.pdf',size:10}]
+   )).rejects.toThrow('An attachment does not contain a valid PDF, JPG, or PNG file.');
+   expect(storage.write).not.toHaveBeenCalled();
+  });
+  it('only serves support attachments belonging to the signed-in delivery partner',async()=>{
+   const attachment={storageKey:'a'.repeat(32),fileName:'damage.jpg',mimeType:'image/jpeg'};
+   const storage:any={read:jest.fn().mockResolvedValue(Buffer.from([0xff,0xd8,0xff]))};
+   const db:any={deliveryPartnerSupportAttachment:{findFirst:jest.fn().mockResolvedValue(attachment)}};
+   const controller=new AppController(db,{} as any,{} as any,storage,{} as any,{} as any);
+   await controller.downloadDeliverySupportAttachment('ticket-1','attachment-1',{user:{deliveryPartnerId:'partner-1'}});
+   expect(db.deliveryPartnerSupportAttachment.findFirst).toHaveBeenCalledWith({
+    where:{id:'attachment-1',ticketId:'ticket-1',ticket:{partnerId:'partner-1'}},
+    select:{storageKey:true,fileName:true,mimeType:true}
+   });
+   expect(storage.read).toHaveBeenCalledWith(attachment.storageKey);
+  });
  });
  it('rejects a missing or inactive partner profile',async()=>{
   const db:any={deliveryPartner:{findUnique:jest.fn().mockResolvedValue(null)}};
