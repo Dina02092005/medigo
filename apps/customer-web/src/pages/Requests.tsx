@@ -487,7 +487,7 @@ export const Requests: React.FC<RequestsProps> = ({
             </div>
             {!hasEstimate && (effectiveOrder as any).issueDateUnconfirmed && (
               <div style={{ marginTop: 8, fontSize: 12, color: 'var(--color-warning)', fontWeight: 600 }}>
-                ⚠️ Issue date was flagged as missing/unclear on upload — pharmacy verification in progress
+                <AlertTriangle size={14} style={{ verticalAlign: 'middle', marginRight: 4 }} /> Issue date was flagged as missing/unclear on upload — pharmacy verification in progress
               </div>
             )}
           </div>

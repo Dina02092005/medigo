@@ -44,6 +44,7 @@ import {
   Menu,
   X,
   CheckCircle2,
+  Check,
   Navigation,
   Eye,
   EyeOff,
@@ -3064,7 +3065,7 @@ export default function CustomerPortal() {
               onClick={detectCurrentLocation}
             >
               <Navigation size={18} />
-              <span>{locationDetecting ? 'Detecting GPS Location…' : '📍 Use My Current Location'}</span>
+              <span>{locationDetecting ? 'Detecting GPS Location…' : 'Use My Current Location'}</span>
             </button>
 
             {locationStatus && (
@@ -3179,7 +3180,7 @@ export default function CustomerPortal() {
                 disabled={busy}
                 style={{ width: '100%', marginBottom: 10 }}
               >
-                {busy ? 'Saving Address…' : 'Save Address & Go to Dashboard ➔'}
+                {busy ? 'Saving Address…' : <>Save Address &amp; Go to Dashboard <ArrowRight size={16} /></>}
               </button>
 
               <button
@@ -3291,7 +3292,7 @@ export default function CustomerPortal() {
                           {addr.line1}, {addr.area}, {addr.city}
                         </p>
                       </div>
-                      {isCur && <span style={{ color: 'var(--color-primary)', fontWeight: 600, fontSize: 13 }}>✓ Selected</span>}
+                      {isCur && <span style={{ color: 'var(--color-primary)', fontWeight: 600, fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 4 }}><Check size={14} /> Selected</span>}
                     </div>
                   );
                 })}

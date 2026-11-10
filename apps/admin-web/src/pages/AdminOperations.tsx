@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { formatOrderStatus, orderStatuses } from '../services/order-statuses';
+import { InlineIcon } from '../components/InlineIcon';
 
 type Request = <T>(path: string, options?: RequestInit) => Promise<T>;
 type AdminNotification = { id: string; type: string; title: string; message: string; resourceType?: string | null; resourceId?: string | null; readAt?: string | null; createdAt: string };
@@ -954,7 +955,7 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
           {!isSimpleProfileEdit && <nav className="onboarding-steps" aria-label="Profile form progress">
             {steps.map((step, index) => (
               <button type="button" className={'onboarding-step' + (formStep === index ? ' active' : '') + (formStep > index ? ' complete' : '')} key={step.title} aria-current={formStep === index ? 'step' : undefined} disabled={index > formStep} onClick={() => setFormStep(index)}>
-                <span className="onboarding-step-number">{formStep > index ? '✓' : index + 1}</span>
+                <span className="onboarding-step-number">{formStep > index ? <InlineIcon name="check" size={14} /> : index + 1}</span>
                 <span><strong>{step.title}</strong><small>{step.caption}</small></span>
               </button>
             ))}
@@ -963,7 +964,7 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
             <span style={{ width: `${((formStep + 1) / steps.length) * 100}%` }} />
           </div>}
           <div className="onboarding-form-body">
-            {!isSimpleProfileEdit && <p className="onboarding-note"><span className="onboarding-secure-icon" aria-hidden="true">✓</span> Sensitive identity numbers are encrypted before storage. New delivery partner applications require PDF, JPG, or PNG document scans up to 5 MB each. Payout details can be added later if needed.</p>}
+            {!isSimpleProfileEdit && <p className="onboarding-note"><span className="onboarding-secure-icon" aria-hidden="true"><InlineIcon name="check" size={14} /></span> Sensitive identity numbers are encrypted before storage. New delivery partner applications require PDF, JPG, or PNG document scans up to 5 MB each. Payout details can be added later if needed.</p>}
             {pharmacy ? <>
               <section className="onboarding-step-panel" data-onboarding-step="0" hidden={!isSimpleProfileEdit && formStep !== 0}>
                 <div className="onboarding-section-heading"><span>01</span><div><h4>Business and contact</h4><p>Tell us how this pharmacy will appear in the MediGo network.</p></div></div>
@@ -1105,7 +1106,7 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
             <small>{Math.round(((formStep + 1) / steps.length) * 100)}% complete</small>
           </section>
           <section className="partner-aside-card">
-            <span className="partner-aside-icon" aria-hidden="true">✓</span>
+            <span className="partner-aside-icon" aria-hidden="true"><InlineIcon name="check" size={16} /></span>
             <h3>Before you begin</h3>
             <ul>
               <li>Check the contact email inbox for a verification code.</li>
@@ -1404,8 +1405,8 @@ function CustomerDirectory({ request, openOrder }: { request: Request; openOrder
           <span className="customer-profile-eyebrow">CUSTOMER PROFILE</span>
           <h2>{selected.name || 'Customer'}</h2>
           <div className="customer-contact-list">
-            <span><i aria-hidden="true">☎</i>{selected.phone || 'No phone number'}</span>
-            <span><i aria-hidden="true">✉</i>{selected.users?.map((user) => user.email).join(', ') || 'No email account'}</span>
+            <span><i aria-hidden="true"><InlineIcon name="phone" size={15} /></i>{selected.phone || 'No phone number'}</span>
+            <span><i aria-hidden="true"><InlineIcon name="mail" size={15} /></i>{selected.users?.map((user) => user.email).join(', ') || 'No email account'}</span>
           </div>
         </div>
         <div className="customer-order-count">
@@ -1798,7 +1799,7 @@ function PrescriptionManagement({
           </div>}
 
           {!isQuotation && req.preferredPharmacy && <div className="admin-prescription-preference" style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 8, padding: '8px 12px', fontSize: 13, color: '#166534', marginBottom: 12 }}>
-            ★ <strong>Preferred Medical Shop:</strong> {req.preferredPharmacy}
+            <InlineIcon name="star" size={15} /> <strong>Preferred Medical Shop:</strong> {req.preferredPharmacy}
             {req.specialInstructions && <span style={{ marginLeft: 8 }}>· <em>{req.specialInstructions}</em></span>}
           </div>}
 
@@ -1809,7 +1810,7 @@ function PrescriptionManagement({
           {!isQuotation && req.files && req.files.length > 0 && <div className="admin-prescription-files" style={{ marginBottom: 14 }}>
             <span>Prescription document</span>
             {req.files.map((f: any) => <button key={f.id} type="button" className="text-button" style={{ fontSize: 12.5, background: '#f1f5f9', padding: '4px 10px', borderRadius: 4, marginRight: 6, border: '1px solid #cbd5e1', cursor: 'pointer' }} onClick={() => void downloadPrescription(req.id, f.id, f.originalName || 'Prescription.pdf')}>
-              📄 {f.originalName || 'Prescription Document'} (Download)
+              <InlineIcon name="file" size={14} /> {f.originalName || 'Prescription Document'} (Download)
             </button>)}
           </div>}
 

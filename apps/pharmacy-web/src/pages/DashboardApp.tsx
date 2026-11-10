@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Outlet, useLocation, useMatch, useNavigate } from 'react-router-dom';
 import AdminOperations from './AdminOperations';
+import { InlineIcon } from '../components/InlineIcon';
 import {
   formatOrderStatus,
   formatPharmacyStatusBadge,
@@ -1257,6 +1258,27 @@ function DashboardApp({ application }: { application: Role }) {
           </div>
         )}
         <div className="topbar-actions">
+          {application === 'PHARMACY' && (
+            <button
+              type="button"
+              className="pharmacy-theme-toggle"
+              aria-label={`Switch to ${pharmacyDarkMode ? 'light' : 'dark'} mode`}
+              aria-pressed={pharmacyDarkMode}
+              title={`Switch to ${pharmacyDarkMode ? 'light' : 'dark'} mode`}
+              onClick={togglePharmacyTheme}
+            >
+              {pharmacyDarkMode ? (
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="4" />
+                  <path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42" />
+                </svg>
+              ) : (
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M20.9 13A9 9 0 0 1 11 3.1 9 9 0 1 0 20.9 13Z" />
+                </svg>
+              )}
+            </button>
+          )}
           {application === 'PHARMACY' && (
             <div className="notification-menu" ref={pharmacyNotificationMenuRef}>
               <button
@@ -3010,12 +3032,12 @@ function PharmacyEstimateForm({ orderId, requestedItems, hasPrescription, mutate
       {/* Inline Feedback Alerts */}
       {localError && (
         <div style={{ background: '#fef2f2', border: '1.5px solid #f87171', color: '#991b1b', borderRadius: 8, padding: '10px 14px', marginBottom: 16, fontSize: 13, fontWeight: 600 }}>
-          ⚠ {localError}
+          <InlineIcon name="alert" size={15} /> {localError}
         </div>
       )}
       {localSuccess && (
         <div style={{ background: '#f0fdf4', border: '1.5px solid #86efac', color: '#166534', borderRadius: 8, padding: '10px 14px', marginBottom: 16, fontSize: 13, fontWeight: 600 }}>
-          ✓ {localSuccess}
+          <InlineIcon name="check" size={15} /> {localSuccess}
         </div>
       )}
 
@@ -3098,7 +3120,7 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
           <strong>{new Date(order.prescriptionIssueDate).toLocaleDateString('en-IN', { dateStyle: 'medium' })}</strong>
           {order.issueDateUnconfirmed && (
             <span style={{ display: 'block', fontSize: 11, color: '#d97706', fontWeight: 600 }}>
-              ⚠ Unconfirmed by customer · Verification required
+              <InlineIcon name="alert" size={13} /> Unconfirmed by customer · Verification required
             </span>
           )}
         </div>
@@ -3125,7 +3147,7 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
         <span style={{ fontSize: 11, fontWeight: 700, color: '#0369a1', textTransform: 'uppercase', letterSpacing: 0.5, display: 'block', marginBottom: 6 }}>
           Customer Instructions &amp; Preference
         </span>
-        {order.preferredPharmacy && <p style={{ margin: '0 0 6px', fontSize: 13, color: '#166534' }}>✓ <strong>Customer Preferred Medical Shop:</strong> {order.preferredPharmacy}</p>}
+        {order.preferredPharmacy && <p style={{ margin: '0 0 6px', fontSize: 13, color: '#166534' }}><InlineIcon name="check" size={14} /> <strong>Customer Preferred Medical Shop:</strong> {order.preferredPharmacy}</p>}
         {order.customerNotes && <p style={{ margin: '0 0 4px', fontSize: 13, color: '#334155' }}><strong>Customer Delivery Notes:</strong> {order.customerNotes}</p>}
         {order.specialInstructions && order.specialInstructions !== order.customerNotes && <p style={{ margin: 0, fontSize: 13, color: '#334155' }}><strong>Special Instructions:</strong> {order.specialInstructions}</p>}
       </div>
@@ -3136,8 +3158,8 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
         <h3 style={{ margin: 0 }}>Original Prescription Files</h3>
         <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-          {order.prescriptionVerificationStatus === 'VERIFIED' && <span style={{ background: '#dcfce7', color: '#15803d', fontSize: 12, padding: '3px 10px', borderRadius: 6, fontWeight: 600 }}>✓ Medical Prescription Verified</span>}
-          {order.prescriptionVerificationStatus === 'VERIFICATION_REQUIRED' && <span style={{ background: '#fef3c7', color: '#b45309', fontSize: 12, padding: '3px 10px', borderRadius: 6, fontWeight: 600 }}>⚠ Verification Required</span>}
+          {order.prescriptionVerificationStatus === 'VERIFIED' && <span style={{ background: '#dcfce7', color: '#15803d', fontSize: 12, padding: '3px 10px', borderRadius: 6, fontWeight: 600 }}><InlineIcon name="check" size={13} /> Medical Prescription Verified</span>}
+          {order.prescriptionVerificationStatus === 'VERIFICATION_REQUIRED' && <span style={{ background: '#fef3c7', color: '#b45309', fontSize: 12, padding: '3px 10px', borderRadius: 6, fontWeight: 600 }}><InlineIcon name="alert" size={13} /> Verification Required</span>}
           {order.prescriptionVerificationStatus === 'REJECTED' && <span style={{ background: '#fee2e2', color: '#b91c1c', fontSize: 12, padding: '3px 10px', borderRadius: 6, fontWeight: 600 }}>× Prescription Rejected</span>}
         </div>
       </div>
@@ -3254,19 +3276,19 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
             )}
             {order.status === 'QUOTATION_RECEIVED' && (
               <div style={{ padding: 10, background: '#f8fafc', borderRadius: 8, fontSize: 13, color: '#475569' }}>
-                ✓ Wholesale quotation submitted. MediGo Admin is currently reviewing discount margins and approving customer pricing.
+                <InlineIcon name="check" size={15} /> Wholesale quotation submitted. MediGo Admin is currently reviewing discount margins and approving customer pricing.
               </div>
             )}
             {['ADMIN_APPROVED_QUOTATION', 'AWAITING_CUSTOMER_APPROVAL', 'ESTIMATED'].includes(order.status) && (
               <div style={{ padding: 10, background: '#fffbeb', borderRadius: 8, fontSize: 13, color: '#92400e' }}>
-                ⏳ Pricing approved by Admin. Waiting for the customer to accept the estimate.
+                Pricing approved by Admin. Waiting for the customer to accept the estimate.
               </div>
             )}
             {['CUSTOMER_APPROVED', 'APPROVED', 'PAYMENT_PENDING', 'PAYMENT_FAILED'].includes(order.status) && !isPaymentConfirmedForPrep && (
               <div style={{ padding: 10, background: order.status === 'PAYMENT_FAILED' ? '#fef2f2' : '#fffbeb', borderRadius: 8, fontSize: 13, color: order.status === 'PAYMENT_FAILED' ? '#991b1b' : '#92400e' }}>
                 {order.status === 'PAYMENT_FAILED'
-                  ? '⚠ Customer payment attempt failed. Waiting for customer retry or Cash on Delivery confirmation before medicine preparation.'
-                  : '⏳ Customer approved the estimate — awaiting payment confirmation (online payment or Cash on Delivery) before starting preparation.'}
+                  ? 'Customer payment attempt failed. Waiting for customer retry or Cash on Delivery confirmation before medicine preparation.'
+                  : 'Customer approved the estimate — awaiting payment confirmation (online payment or Cash on Delivery) before starting preparation.'}
               </div>
             )}
             {isPaymentConfirmedForPrep && (
@@ -3282,23 +3304,23 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
             {['READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'READY', 'DELIVERY_ACCEPTED'].includes(order.status) && (
               <div style={{ padding: 10, background: '#eff6ff', borderRadius: 8, fontSize: 13, color: '#1e40af' }}>
                 {order.status === 'DELIVERY_ACCEPTED'
-                  ? `🚚 Delivery partner ${partnerName ? `${partnerName} ` : ''}accepted this pickup and is en route to your pharmacy.`
-                  : '📦 Medicines packed and ready! Order is published in the open delivery pool for couriers to accept.'}
+                  ? <> <InlineIcon name="truck" size={15} /> Delivery partner {partnerName ? `${partnerName} ` : ''}accepted this pickup and is en route to your pharmacy.</>
+                  : <><InlineIcon name="package" size={15} /> Medicines packed and ready! Order is published in the open delivery pool for couriers to accept.</>}
               </div>
             )}
             {['PICKED_UP', 'OUT_FOR_DELIVERY', 'IN_DELIVERY'].includes(order.status) && (
               <div style={{ padding: 10, background: '#eff6ff', borderRadius: 8, fontSize: 13, color: '#1e40af' }}>
-                🛵 Order picked up{partnerName ? ` by ${partnerName}` : ''} and out for delivery to customer.
+                <InlineIcon name="truck" size={15} /> Order picked up{partnerName ? ` by ${partnerName}` : ''} and out for delivery to customer.
               </div>
             )}
             {order.status === 'DELIVERED' && (
               <div style={{ padding: 10, background: '#ecfdf5', borderRadius: 8, fontSize: 13, color: '#065f46' }}>
-                ✓ Order successfully delivered and completed.
+                <InlineIcon name="check" size={15} /> Order successfully delivered and completed.
               </div>
             )}
             {isRejectedTerminal && (
               <div style={{ padding: 10, background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 8, fontSize: 13, color: '#991b1b' }}>
-                ✕ Request rejected ({formatOrderStatus(order.status, order.paymentStatus, order.statusHistory?.[0]?.note, order.prescriptionVerificationStatus)}){order.rejectionReason ? `: ${order.rejectionReason}` : '.'}
+                <InlineIcon name="close" size={15} /> Request rejected ({formatOrderStatus(order.status, order.paymentStatus, order.statusHistory?.[0]?.note, order.prescriptionVerificationStatus)}){order.rejectionReason ? `: ${order.rejectionReason}` : '.'}
               </div>
             )}
             {order.status === 'CANCELLED' && (

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import '../portals.css';
+import { InlineIcon } from '../components/InlineIcon';
 
 type Session = { accessToken: string; user: { id: string; email: string; role: string; registrationRequired?: boolean; registration?: { name: string; phone: string } } };
 type VehicleType = 'CYCLE' | 'E_BIKE' | 'TWO_WHEELER';
@@ -1498,7 +1499,7 @@ export default function DeliveryPortal() {
             <button key={item} className={tab === item ? 'active' : ''} aria-current={tab === item ? 'page' : undefined} onClick={() => navigateTo(item)}>
               <span>{({ home: '⌂', deliveries: '▣', history: '◷', earnings: '₹', support: '?', profile: '●' })[item]}</span>
               {({ home: 'Home', deliveries: 'Deliveries', history: 'History', earnings: 'Earnings', support: 'Help & support', profile: 'Profile' })[item]}
-              {registrationSetup && item !== 'profile' && <span className="delivery-nav-lock" aria-label="Locked">🔒</span>}
+              {registrationSetup && item !== 'profile' && <span className="delivery-nav-lock" aria-label="Locked"><InlineIcon name="lock" size={13} /></span>}
             </button>
           ))}
         </nav>
@@ -1644,7 +1645,7 @@ export default function DeliveryPortal() {
                     </div>
                   ) : (
                     <div className="delivery-empty">
-                      <span>✓</span>
+                      <span><InlineIcon name="check" size={18} /></span>
                       <b>You’re all caught up</b>
                       <p>Accepted deliveries will appear here so you can pick up where you left off.</p>
                       <button className="delivery-secondary" onClick={() => navigateTo('deliveries')}>Browse deliveries</button>
@@ -1780,7 +1781,7 @@ export default function DeliveryPortal() {
                           >
                             <td>
                               <span className="delivery-table-order-id">{order.publicId}</span>
-                              {order.requiresTemperatureControl && <span className="coldchain-badge" style={{ marginLeft: 6 }}>❄ Cold</span>}
+                              {order.requiresTemperatureControl && <span className="coldchain-badge" style={{ marginLeft: 6 }}><InlineIcon name="thermometer" size={14} /> Cold</span>}
                             </td>
                             <td>
                               <span className={`delivery-status ${isIgnored ? 'status-ignored' : `status-${order.status.toLowerCase()}`}`}>
@@ -2255,13 +2256,13 @@ export default function DeliveryPortal() {
                 </div>
               </div>
               {registrationSetup ? (profile?.registrationStatus === 'APPROVED' ? <div className="delivery-profile-card delivery-registration-pending" role="status">
-                <span aria-hidden="true">✓</span>
+                <span aria-hidden="true"><InlineIcon name="check" size={18} /></span>
                 <div><h2>Delivery partner verification approved</h2><p>Your account is ready. Sign out and sign in again to access delivery features.</p><button className="delivery-secondary" type="button" onClick={() => void signOut()}>Sign in to continue</button></div>
               </div> : profile?.registrationStatus === 'REJECTED' ? <div className="delivery-profile-card delivery-registration-pending" role="status">
                 <span aria-hidden="true">!</span>
                 <div><h2>Delivery partner verification declined</h2><p>Please contact MediGo support for assistance.</p></div>
               </div> : registrationSubmitted || profile?.registrationRequired === false ? <div className="delivery-profile-card delivery-registration-pending" role="status">
-                <span aria-hidden="true">✓</span>
+                <span aria-hidden="true"><InlineIcon name="check" size={18} /></span>
                 <div><h2>Application submitted</h2><p>Your profile and documents are being reviewed by our team. We’ll notify you here when your application has been reviewed.</p></div>
               </div> : registrationSetupForm) : <form className="delivery-profile-card delivery-profile-form" onSubmit={(event) => { event.preventDefault(); void saveProfile(); }}>
                 <div className="delivery-profile-heading">
@@ -2525,7 +2526,7 @@ export default function DeliveryPortal() {
 
                 {handoverOrder.requiresTemperatureControl && (
                   <div className="coldchain-badge">
-                    ❄ Cold Chain Item · Temperature Monitoring Required
+                    <InlineIcon name="thermometer" size={15} /> Cold Chain Item · Temperature Monitoring Required
                   </div>
                 )}
 
@@ -2668,7 +2669,7 @@ export default function DeliveryPortal() {
                 )}
                 {resendOtpSuccess && (
                   <p className="delivery-notice delivery-message" role="status" style={{ margin: '10px 0', background: '#ecfdf5', borderColor: '#a7f3d0', color: '#065f46' }}>
-                    ✓ {resendOtpSuccess}
+                    <InlineIcon name="check" size={15} /> {resendOtpSuccess}
                   </p>
                 )}
 
@@ -2723,7 +2724,7 @@ export default function DeliveryPortal() {
                           textDecoration: 'underline',
                         }}
                       >
-                        {refreshingOtp ? 'Sending code…' : '🔄 Resend OTP to customer'}
+                        {refreshingOtp ? 'Sending code…' : <><InlineIcon name="refresh" size={13} /> Resend OTP to customer</>}
                       </button>
                     </div>
                   </label>
@@ -2877,11 +2878,11 @@ export default function DeliveryPortal() {
           </div>
           {registrationSetup && tab !== 'profile' && (
             <div className="delivery-feature-lock" role="status" aria-label="Feature locked until profile approval">
-              <span className="delivery-feature-lock-icon" aria-hidden="true">🔒</span>
+              <span className="delivery-feature-lock-icon" aria-hidden="true"><InlineIcon name="lock" size={18} /></span>
               <strong>Feature locked</strong>
               <p>Complete your profile and wait for verification to unlock delivery features.</p>
               <button className="delivery-primary" onClick={() => navigateTo('profile')}>Go to profile</button>
-              <span className="delivery-feature-watermark" aria-hidden="true">🔒</span>
+              <span className="delivery-feature-watermark" aria-hidden="true"><InlineIcon name="lock" size={18} /></span>
             </div>
           )}
         </div>
@@ -2890,7 +2891,7 @@ export default function DeliveryPortal() {
             <button key={item} className={tab === item ? 'active' : ''} aria-current={tab === item ? 'page' : undefined} onClick={() => navigateTo(item)}>
               <span>{({ home: '⌂', deliveries: '▣', history: '◷', earnings: '₹', support: '?', profile: '●' })[item]}</span>
               {({ home: 'Home', deliveries: 'Deliveries', history: 'History', earnings: 'Earn', support: 'Help', profile: 'Profile' })[item]}
-              {registrationSetup && item !== 'profile' && <span className="delivery-nav-lock" aria-label="Locked">🔒</span>}
+              {registrationSetup && item !== 'profile' && <span className="delivery-nav-lock" aria-label="Locked"><InlineIcon name="lock" size={13} /></span>}
             </button>
           ))}
         </nav>
@@ -3037,7 +3038,7 @@ function ProfilePhotoCropper({
 function Empty({ title, copy }: { title: string; copy: string }) {
   return (
     <div className="delivery-empty">
-      <span>✓</span>
+      <span><InlineIcon name="check" size={18} /></span>
       <b>{title}</b>
       <p>{copy}</p>
     </div>
@@ -3053,7 +3054,7 @@ function OrderDetails({ order }: { order: Order }) {
     <>
       {order.requiresTemperatureControl && (
         <div className="coldchain-badge">
-          ❄ Temperature-Controlled Delivery
+          <InlineIcon name="thermometer" size={15} /> Temperature-Controlled Delivery
         </div>
       )}
       {order.handlingInstructions && (
@@ -3141,7 +3142,7 @@ function OrderCard({
           <h3>{order.publicId}</h3>
         </div>
         <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-          {order.requiresTemperatureControl && <span className="coldchain-badge">❄ Cold</span>}
+          {order.requiresTemperatureControl && <span className="coldchain-badge"><InlineIcon name="thermometer" size={14} /> Cold</span>}
           <span className={`delivery-status status-${order.status.toLowerCase()}`}>{statusLabel(order.status)}</span>
         </div>
       </div>
