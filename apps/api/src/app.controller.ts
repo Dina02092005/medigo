@@ -1,5 +1,5 @@
-import { Body, Controller, Delete, Get, Header, Logger, Optional, Param, Patch, Post, Query, Req, UnauthorizedException, NotFoundException, BadRequestException, ForbiddenException, HttpException, HttpStatus, ServiceUnavailableException, StreamableFile, UploadedFile, UseInterceptors } from '@nestjs/common';
-import { FileInterceptor } from '@nestjs/platform-express';
+import { Body, Controller, Delete, Get, Header, Logger, Optional, Param, Patch, Post, Query, Req, UnauthorizedException, NotFoundException, BadRequestException, ForbiddenException, HttpException, HttpStatus, ServiceUnavailableException, StreamableFile, UploadedFile, UploadedFiles, UseInterceptors } from '@nestjs/common';
+import { FileInterceptor, FilesInterceptor } from '@nestjs/platform-express';
 import { JwtService } from '@nestjs/jwt';
 import { Prisma, OrderStatus, Role } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
@@ -626,6 +626,9 @@ function profileImageMime(contents:Buffer):string|undefined{
  if(contents.length>=8&&contents.subarray(0,8).equals(Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a])))return 'image/png';
  if(contents.length>=12&&contents.toString('ascii',0,4)==='RIFF'&&contents.toString('ascii',8,12)==='WEBP')return 'image/webp';
  return undefined;
+}
+function supportAttachmentFileName(fileName:string):string{
+ return fileName.replace(/[\/\\\r\n"]/g,'_').slice(0,120)||'support-attachment';
 }
 @Controller()
 export class AppController {
@@ -1422,16 +1425,68 @@ export class AppController {
   });
  }
  @Get('delivery/support') @Roles('DELIVERY') async deliverySupportTickets(@Req() req:any){
-  return this.db.deliveryPartnerSupportTicket.findMany({where:{partnerId:principal(req).deliveryPartnerId},orderBy:{createdAt:'desc'},take:50});
+  return this.db.deliveryPartnerSupportTicket.findMany({
+   where:{partnerId:principal(req).deliveryPartnerId},
+   orderBy:{createdAt:'desc'},
+   take:50,
+   include:{attachments:{select:{id:true,fileName:true,mimeType:true,size:true,createdAt:true}}}
+  });
  }
- @Post('delivery/support') @Roles('DELIVERY') async createDeliverySupportTicket(@Body() dto:DeliverySupportDto,@Req() req:any){
+ @Post('delivery/support') @Roles('DELIVERY') @Throttle({default:{limit:5,ttl:60000}})
+ @UseInterceptors(FilesInterceptor('attachments',3,{
+  limits:{files:3,fileSize:5*1024*1024},
+  fileFilter:(_req,file,callback)=>{
+   if(['application/pdf','image/jpeg','image/png'].includes(file.mimetype))callback(null,true);
+   else callback(new BadRequestException('Attachments must be a PDF, JPG, or PNG file.'),false);
+  }
+ }))
+ async createDeliverySupportTicket(@Body() dto:DeliverySupportDto,@Req() req:any,@UploadedFiles() files:UploadedPrescription[]=[]){
   const p=principal(req);
   if(!p.deliveryPartnerId)throw new NotFoundException('Delivery partner profile not found');
   if(dto.orderId){
    const assignment=await this.db.deliveryAssignment.findFirst({where:{orderId:dto.orderId,partnerId:p.deliveryPartnerId}});
    if(!assignment)throw new NotFoundException('Delivery order not found');
   }
-  const ticket=await this.db.deliveryPartnerSupportTicket.create({data:{partnerId:p.deliveryPartnerId!,category:dto.category,message:dto.message.trim(),resourceType:dto.orderId?'Order':null,resourceId:dto.orderId||null}});
+  const attachments:Array<{id:string;storageKey:string;fileName:string;mimeType:string;size:number}>=[];
+  try{
+   for(const file of files){
+    if(!file.size)throw new BadRequestException('Choose non-empty support attachments (maximum 5 MB each).');
+    const actualMime=registrationDocumentMime(file.buffer);
+    if(!actualMime||actualMime!==file.mimetype)throw new BadRequestException('An attachment does not contain a valid PDF, JPG, or PNG file.');
+    const storageKey=randomBytes(16).toString('hex');
+    await this.prescriptionStorage.write(storageKey,file.buffer);
+    attachments.push({
+     id:randomBytes(12).toString('hex'),
+     storageKey,
+     fileName:supportAttachmentFileName(file.originalname),
+     mimeType:actualMime,
+     size:file.size
+    });
+   }
+  }catch(error){
+   for(const attachment of attachments){
+    try{await this.prescriptionStorage.remove(attachment.storageKey);}
+    catch(cleanupError){this.logger.error('Unable to remove an unreferenced support attachment',cleanupError);}
+   }
+   throw error;
+  }
+  let ticket:Prisma.DeliveryPartnerSupportTicketGetPayload<{}>;
+  try{
+   ticket=await this.db.deliveryPartnerSupportTicket.create({data:{
+    partnerId:p.deliveryPartnerId!,
+    category:dto.category,
+    message:dto.message.trim(),
+    resourceType:dto.orderId?'Order':null,
+    resourceId:dto.orderId||null,
+    ...(attachments.length?{attachments:{create:attachments}}:{})
+   }});
+  }catch(error){
+   for(const attachment of attachments){
+    try{await this.prescriptionStorage.remove(attachment.storageKey);}
+    catch(cleanupError){this.logger.error('Unable to remove an unreferenced support attachment',cleanupError);}
+   }
+   throw error;
+  }
   await this.db.auditLog.create({data:{actorId:p.sub,action:'DELIVERY_SUPPORT_CREATE',resourceType:'DeliveryPartnerSupportTicket',resourceId:ticket.id}});
   await this.notifyAdmins(this.db,{
    type:'DELIVERY_SUPPORT_TICKET',
@@ -1440,10 +1495,42 @@ export class AppController {
    resourceType:'DeliveryPartnerSupportTicket',
    resourceId:ticket.id
   });
-  return ticket;
+  return attachments.length
+   ?{...ticket,attachments:attachments.map(({storageKey:_storageKey,...attachment})=>attachment)}
+   :ticket;
+ }
+ @Get('delivery/support/:ticketId/attachments/:attachmentId') @Roles('DELIVERY')
+ async downloadDeliverySupportAttachment(@Param('ticketId') ticketId:string,@Param('attachmentId') attachmentId:string,@Req() req:any){
+  const attachment=await this.db.deliveryPartnerSupportAttachment.findFirst({
+   where:{id:attachmentId,ticketId,ticket:{partnerId:principal(req).deliveryPartnerId}},
+   select:{storageKey:true,fileName:true,mimeType:true}
+  });
+  if(!attachment)throw new NotFoundException('Support attachment not found.');
+  const contents=await this.prescriptionStorage.read(attachment.storageKey);
+  if(!contents)throw new NotFoundException('Support attachment is no longer available.');
+  return new StreamableFile(contents,{type:attachment.mimeType,disposition:`attachment; filename="${attachment.fileName}"`});
  }
  @Get('admin/delivery-support') @Roles('ADMIN') async listDeliverySupportTickets(@Query('status') status?:string,@Query('id') id?:string){
-  return this.db.deliveryPartnerSupportTicket.findMany({where:{...(status?{status}:{}),...(id?{id}:{})},orderBy:{createdAt:'desc'},take:id?1:100,include:{partner:{select:{id:true,name:true,phone:true,user:{select:{email:true}}}}}});
+  return this.db.deliveryPartnerSupportTicket.findMany({
+   where:{...(status?{status}:{}),...(id?{id}:{})},
+   orderBy:{createdAt:'desc'},
+   take:id?1:100,
+   include:{
+    partner:{select:{id:true,name:true,phone:true,user:{select:{email:true}}}},
+    attachments:{select:{id:true,fileName:true,mimeType:true,size:true,createdAt:true}}
+   }
+  });
+ }
+ @Get('admin/delivery-support/:ticketId/attachments/:attachmentId') @Roles('ADMIN')
+ async downloadAdminDeliverySupportAttachment(@Param('ticketId') ticketId:string,@Param('attachmentId') attachmentId:string){
+  const attachment=await this.db.deliveryPartnerSupportAttachment.findFirst({
+   where:{id:attachmentId,ticketId},
+   select:{storageKey:true,fileName:true,mimeType:true}
+  });
+  if(!attachment)throw new NotFoundException('Support attachment not found.');
+  const contents=await this.prescriptionStorage.read(attachment.storageKey);
+  if(!contents)throw new NotFoundException('Support attachment is no longer available.');
+  return new StreamableFile(contents,{type:attachment.mimeType,disposition:`attachment; filename="${attachment.fileName}"`});
  }
  @Get('admin/customer-support') @Roles('ADMIN') async listCustomerSupportQueries(@Query('id') id?:string){
   return this.db.customerSupportMessage.findMany({where:id?{id}:undefined,orderBy:{createdAt:'desc'},take:id?1:100,include:{customer:{select:{id:true,name:true,phone:true,users:{select:{email:true}}}}}});

@@ -69,7 +69,7 @@ type Customer = {
   _count?: { orders: number };
 };
 type AuditEvent = { id: string; actorId: string | null; action: string; resourceType: string; resourceId: string | null; createdAt: string };
-type DeliverySupportTicket = { id: string; category: string; message: string; status: string; response?: string | null; respondedAt?: string | null; resolvedAt?: string | null; updatedAt: string; createdAt: string; partner: { id: string; name: string; phone: string; user?: { email: string } | null }; resourceId?: string | null };
+type DeliverySupportTicket = { id: string; category: string; message: string; status: string; response?: string | null; respondedAt?: string | null; resolvedAt?: string | null; updatedAt: string; createdAt: string; partner: { id: string; name: string; phone: string; user?: { email: string } | null }; resourceId?: string | null; attachments?: Array<{ id: string; fileName: string; mimeType: string; size: number }> };
 type CustomerSupportQuery = { id: string; category: string; message: string; status: string; feedback?: string | null; feedbackSentAt?: string | null; resolvedAt?: string | null; createdAt: string; orderId?: string | null; customer: { id: string; name: string | null; phone: string; users?: Array<{ email: string }> } };
 type DeliveryEarningsDispute = {
   id: string;
@@ -386,6 +386,23 @@ function SupportQueries({ request }: { request: Request }) {
       setBusyId('');
     }
   }
+  async function openPartnerSupportAttachment(ticket: DeliverySupportTicket, attachment: NonNullable<DeliverySupportTicket['attachments']>[number]) {
+    const preview = window.open('about:blank', '_blank');
+    try {
+      const token = localStorage.getItem('medigo-token') || sessionStorage.getItem('medigo-token');
+      const response = await fetch(
+        `${apiUrl}/admin/delivery-support/${encodeURIComponent(ticket.id)}/attachments/${encodeURIComponent(attachment.id)}`,
+        { headers: token ? { authorization: `Bearer ${token}` } : {} },
+      );
+      if (!response.ok) throw new Error('Could not open this support attachment.');
+      const url = URL.createObjectURL(await response.blob());
+      if (preview) { preview.opener = null; preview.location.href = url; }
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (cause) {
+      preview?.close();
+      setError(cause instanceof Error ? cause.message : 'Could not open this support attachment.');
+    }
+  }
   function openSection(nextSection: 'customers' | 'partners', nextStatusGroup: 'unresolved' | 'resolved' = 'unresolved') {
     const hash = `#support-queries?section=${nextSection}&statusGroup=${nextStatusGroup}`;
     window.history.pushState({ ...window.history.state, supportSection: nextSection }, '', hash);
@@ -505,6 +522,14 @@ function SupportQueries({ request }: { request: Request }) {
         <div><span>Last updated</span><strong>{new Date(ticket.updatedAt).toLocaleString()}</strong></div>
       </div>
       <div className="support-ticket-message"><span>Message</span><p>{ticket.message}</p></div>
+      {!!ticket.attachments?.length && <div className="support-ticket-message">
+        <span>Attachments</span>
+        <div className="support-ticket-attachments">
+          {ticket.attachments.map((attachment) => <button key={attachment.id} type="button" onClick={() => void openPartnerSupportAttachment(ticket, attachment)}>
+            {attachment.fileName} <small>({(attachment.size / (1024 * 1024)).toFixed(1)} MB)</small>
+          </button>)}
+        </div>
+      </div>}
       {ticket.response && <div className="support-ticket-message previous-response"><span>Previous response</span><p>{ticket.response}</p></div>}
       {ticket.status !== 'RESOLVED' && <div className="support-ticket-reply">
         <label htmlFor={`support-response-${ticket.id}`}>Your response</label>
