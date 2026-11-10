@@ -938,7 +938,7 @@ export const Orders: React.FC<OrdersProps> = ({
         /* Orders List */
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           {filteredOrders.map((ord) => (
-            <div key={ord.id} style={{ backgroundColor: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 14, padding: 20 }}>
+            <div key={ord.id} className="order-history-card" style={{ backgroundColor: '#ffffff', border: '1px solid var(--color-border)', borderRadius: 14, padding: 20 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12, marginBottom: 12 }}>
                 <div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -948,6 +948,7 @@ export const Orders: React.FC<OrdersProps> = ({
                     </span>
                     {ord.paymentStatus && (
                       <span
+                        className="order-payment-badge"
                         style={{
                           fontSize: 11,
                           padding: '2px 8px',
@@ -977,7 +978,7 @@ export const Orders: React.FC<OrdersProps> = ({
               </div>
 
               {/* Item list */}
-              <div style={{ background: '#f9fbf9', borderRadius: 8, padding: '10px 14px', marginBottom: 14, fontSize: 13 }}>
+              <div className="order-items-preview" style={{ background: '#f9fbf9', borderRadius: 8, padding: '10px 14px', marginBottom: 14, fontSize: 13 }}>
                 {ord.items?.map((it, idx) => (
                   <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', padding: '3px 0' }}>
                     <span>{it.description}</span>

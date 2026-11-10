@@ -125,7 +125,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
               <h2 style={{ margin: 0, fontSize: 17, fontWeight: 700, color: 'var(--color-text-primary)' }}>
                 Our Partner Medical Shops
               </h2>
-              <span style={{ fontSize: 11, background: '#dcfce7', color: '#166534', padding: '2px 8px', borderRadius: 12, fontWeight: 600 }}>
+              <span className="dashboard-partner-count" style={{ fontSize: 11, background: '#dcfce7', color: '#166534', padding: '2px 8px', borderRadius: 12, fontWeight: 600 }}>
                 {safePharmacies.length} Business Partners
               </span>
             </div>
@@ -152,7 +152,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 border: '1px solid var(--color-border-subtle)',
                 borderRadius: 12,
                 padding: '16px',
-                background: '#fcfdfd',
+                background: 'var(--color-surface)',
                 display: 'flex',
                 flexDirection: 'column',
                 gap: 12,
@@ -190,7 +190,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                     <span>{pharm.addressLine1 ? `${pharm.addressLine1}, ` : ''}{pharm.area || 'Adyar'}, {pharm.city || 'Chennai'}</span>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <span style={{ fontSize: 10.5, color: '#166534', backgroundColor: '#dcfce7', padding: '1px 6px', borderRadius: 4, fontWeight: 600 }}>
+                    <span className="dashboard-partner-verified" style={{ fontSize: 10.5, color: '#166534', backgroundColor: '#dcfce7', padding: '1px 6px', borderRadius: 4, fontWeight: 600 }}>
                       ● Licensed Partner Shop
                     </span>
                     <span style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>
