@@ -1168,6 +1168,51 @@
 .partner-edit-simple .onboarding-form-body{min-height:0;padding-top:8px}
 .partner-edit-simple .onboarding-step-panel{padding:18px 0;border-bottom:1px solid #edf1ee}
 .partner-edit-simple .onboarding-step-panel:first-child{padding-top:8px}
+
+/* Admin dashboard overview polish */
+.admin-dashboard-content{max-width:1540px;padding-top:30px}
+.admin-dashboard-content>h1{font-size:32px;letter-spacing:-.9px}
+.admin-dashboard-content>.page-subtitle{max-width:680px;margin-bottom:25px;font-size:14px;line-height:1.55}
+.admin-metrics{gap:16px;margin-bottom:19px}
+.admin-metric{position:relative;overflow:hidden;min-height:148px;padding:19px 20px;border-color:#e2eae4;border-radius:15px;box-shadow:0 5px 16px #1c39280a;transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease}
+.admin-metric::before{position:absolute;inset:0 auto 0 0;width:3px;background:#4b9b78;content:""}
+.admin-metric.amber::before{background:#d99b45}
+.admin-metric.blue::before{background:#5c91b7}
+.admin-metric.neutral::before{background:#8a9d91}
+.admin-metric:hover{transform:translateY(-2px);border-color:#cfded3;box-shadow:0 9px 22px #1c392812}
+.admin-metric>div{color:#596d61;font-size:13px}
+.admin-metric>div i{width:34px;height:34px;border-radius:11px}
+.admin-metric>strong{margin-top:15px;font-size:32px;letter-spacing:-.7px}
+.admin-metric>small{margin-top:6px;font-size:11px}
+.admin-status-panel,.admin-operations{padding:21px;border-color:#e2eae4;border-radius:15px;box-shadow:0 5px 16px #1c392809}
+.admin-status-panel{margin-bottom:19px}
+.admin-status-panel>header{align-items:center;margin-bottom:18px}
+.admin-status-panel h2,.admin-operations h2{font-size:16px;letter-spacing:-.2px}
+.admin-status-panel header p,.admin-operations header p{font-size:12px}
+.admin-status-panel header>span{padding:6px 11px;background:#f7faf8;font-size:11px;font-weight:650}
+.admin-status-list{gap:17px 24px}
+.admin-status-label{margin-bottom:8px;color:#566b5f;font-size:11px}
+.admin-status-label strong{color:#263a30;font-size:12px}
+.admin-status-track{height:7px;background:#edf2ee}
+.admin-operations{margin-bottom:19px}
+.admin-operations>header{margin-bottom:15px}
+.admin-operation-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.admin-operation-card{grid-template-columns:48px minmax(0,1fr);gap:4px 13px;padding:15px;border-color:#e8eee9;border-radius:12px;background:#fafcfb;transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease,background-color .18s ease}
+.admin-operation-card:hover{transform:translateY(-1px);border-color:#cbded2;background:#fff;box-shadow:0 6px 16px #1c39280c}
+.admin-operation-count{width:44px;height:44px;border-radius:12px;background:#eaf4ed;font-size:18px}
+.admin-operation-copy strong{font-size:13px}
+.admin-operation-copy small{font-size:11px}
+.admin-operation-action{margin-top:7px;font-size:11px}
+.admin-dashboard-content>.panel{padding:21px;border-radius:15px;box-shadow:0 5px 16px #1c392809}
+.admin-dashboard-content>.panel>h2{font-size:16px}
+@media(max-width:900px){.admin-metric{min-height:136px}.admin-operation-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:620px){.admin-dashboard-content{padding-top:20px}.admin-dashboard-content>h1{font-size:25px}.admin-dashboard-content>.page-subtitle{margin-bottom:17px;font-size:12px}.admin-metric{min-height:125px;padding:14px}.admin-metric>strong{font-size:26px}.admin-status-panel,.admin-operations,.admin-dashboard-content>.panel{padding:15px}.admin-status-list,.admin-operation-grid{grid-template-columns:1fr}.admin-operation-card{padding:13px}}
+.order-toolbar{align-items:flex-end;gap:12px;margin-top:14px}
+.order-toolbar>.admin-input{width:min(520px,100%);min-height:46px;border-color:#dce7df;border-radius:11px;background:#fbfdfb;transition:border-color .16s ease,box-shadow .16s ease,background-color .16s ease}
+.order-toolbar>.admin-input:focus,.order-status-control>.admin-input:focus{border-color:#5b9a7b;outline:none;background:#fff;box-shadow:0 0 0 3px #5b9a7b1c}
+.order-status-control{display:grid;width:min(270px,100%);gap:6px;color:#687a70;font-size:11px;font-weight:700;letter-spacing:.02em}
+.order-status-control>.admin-input{width:100%;min-height:46px;border-color:#dce7df;border-radius:11px;background-color:#fff;color:#30463a;font-size:13px;font-weight:600}
+@media(max-width:620px){.order-toolbar{gap:10px}.order-toolbar>.admin-input,.order-status-control{width:100%}}
 .partner-edit-simple .onboarding-step-panel:last-child{border-bottom:0}
 .partner-edit-simple .onboarding-section-heading{margin-bottom:14px}
 .partner-edit-simple .onboarding-section-heading>span{display:none}
