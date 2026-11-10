@@ -80,21 +80,15 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
 
       {/* Workflow Information Notice */}
       <div
+        className="medigo-banner medigo-banner--info"
         style={{
-          backgroundColor: '#eff6ff',
-          border: '1px solid #bfdbfe',
-          borderRadius: 12,
-          padding: '12px 16px',
           marginBottom: 16,
-          fontSize: 13,
-          color: '#1e40af',
-          lineHeight: 1.45,
           display: 'flex',
           alignItems: 'flex-start',
           gap: 12,
         }}
       >
-        <ShieldCheck size={20} color="#1d4ed8" style={{ flexShrink: 0, marginTop: 2 }} />
+        <ShieldCheck size={20} style={{ flexShrink: 0, marginTop: 2 }} />
         <div>
           <strong style={{ display: 'block', marginBottom: 2 }}>Centrally Managed Prescription Marketplace</strong>
           <span>
@@ -205,8 +199,8 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
                 <div style={{ fontSize: 12, color: 'var(--color-text-muted)', marginTop: 2, display: 'flex', alignItems: 'center', gap: 6 }}>
                   <span>{(prescriptionFile.size / 1024).toFixed(1)} KB · {prescriptionFile.type || 'Document'}</span>
                   <span>•</span>
-                  <Check size={12} color="#15803d" />
-                  <span style={{ color: '#15803d', fontWeight: 600 }}>File attached securely</span>
+                  <Check size={12} color="var(--color-success-text)" />
+                  <span style={{ color: 'var(--color-success-text)', fontWeight: 600 }}>File attached securely</span>
                 </div>
               </div>
             </div>
@@ -245,19 +239,12 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
       {/* Error Banner */}
       {activeError && (
         <div
-          className="error-banner"
+          className="error-banner medigo-banner medigo-banner--danger"
           style={{
             marginBottom: 16,
             display: 'flex',
             alignItems: 'flex-start',
             gap: 10,
-            padding: '10px 14px',
-            backgroundColor: '#fef2f2',
-            border: '1px solid #fecaca',
-            borderRadius: 10,
-            color: '#b91c1c',
-            fontSize: 13,
-            lineHeight: 1.45,
           }}
         >
           <AlertTriangle size={18} style={{ flexShrink: 0, marginTop: 1 }} />
@@ -305,18 +292,18 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
         </div>
 
         {selectedAddress ? (
-          <div style={{ background: '#f8fafc', padding: '10px 14px', borderRadius: 10, border: '1px solid #e2e8f0', display: 'flex', alignItems: 'center', gap: 12 }}>
+          <div className="themed-surface-box" style={{ padding: '10px 14px', display: 'flex', alignItems: 'center', gap: 12 }}>
             <MapPin size={20} color="var(--color-primary)" style={{ flexShrink: 0 }} />
             <div>
-              <strong style={{ fontSize: 13.5, color: '#0f172a' }}>{selectedAddress.label || 'Delivery Address'} · {selectedAddress.area}, {selectedAddress.city}</strong>
-              <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
+              <strong style={{ fontSize: 13.5, color: 'var(--color-text-primary)' }}>{selectedAddress.label || 'Delivery Address'} · {selectedAddress.area}, {selectedAddress.city}</strong>
+              <div style={{ fontSize: 12, color: 'var(--color-text-muted)', marginTop: 2 }}>
                 {selectedAddress.line1}{selectedAddress.postalCode ? `, PIN: ${selectedAddress.postalCode}` : ''}
                 {selectedAddress.latitude && selectedAddress.longitude ? ` · GPS: ${Number(selectedAddress.latitude).toFixed(4)}, ${Number(selectedAddress.longitude).toFixed(4)}` : ''}
               </div>
             </div>
           </div>
         ) : (
-          <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 10, padding: 14, color: '#92400e', fontSize: 13 }}>
+          <div className="medigo-banner medigo-banner--warning">
             No delivery address selected. Please click "Manage Addresses" or "Use Current GPS Location" above to set your delivery address.
           </div>
         )}
@@ -355,7 +342,7 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
               style={{ width: '100%', padding: '8px 12px', fontSize: 13.5 }}
             />
           </div>
-          <small style={{ color: '#64748b', fontSize: 12, marginTop: 4, display: 'block' }}>
+          <small style={{ color: 'var(--color-text-muted)', fontSize: 12, marginTop: 4, display: 'block' }}>
             Example: ABC Medicals.
           </small>
         </div>
@@ -437,21 +424,21 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
             }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div style={{ padding: '16px 20px', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--color-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div>
-                <strong style={{ fontSize: 15, color: '#1e293b' }}>Prescription Document Preview</strong>
-                <div style={{ fontSize: 12, color: '#64748b' }}>{prescriptionFile.name}</div>
+                <strong style={{ fontSize: 15, color: 'var(--color-text-primary)' }}>Prescription Document Preview</strong>
+                <div style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>{prescriptionFile.name}</div>
               </div>
               <button
                 type="button"
-                style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 4 }}
+                style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 4, color: 'var(--color-text-muted)' }}
                 onClick={() => setShowFullPreview(false)}
               >
-                <X size={20} color="#64748b" />
+                <X size={20} color="currentColor" />
               </button>
             </div>
 
-            <div style={{ padding: 20, overflowY: 'auto', display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: 300, background: '#f8fafc' }}>
+            <div style={{ padding: 20, overflowY: 'auto', display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: 300, background: 'var(--color-surface)' }}>
               {prescriptionPreviewUrl ? (
                 <img
                   src={prescriptionPreviewUrl}
@@ -460,17 +447,17 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
                 />
               ) : (
                 <div style={{ textAlign: 'center', padding: 40 }}>
-                  <FileText size={48} color="#0284c7" style={{ margin: '0 auto 12px' }} />
-                  <strong style={{ display: 'block', fontSize: 15, color: '#0f172a' }}>{prescriptionFile.name}</strong>
-                  <span style={{ fontSize: 13, color: '#64748b', display: 'block', marginTop: 4 }}>
+                  <FileText size={48} color="#38bdf8" style={{ margin: '0 auto 12px' }} />
+                  <strong style={{ display: 'block', fontSize: 15, color: 'var(--color-text-primary)' }}>{prescriptionFile.name}</strong>
+                  <span style={{ fontSize: 13, color: 'var(--color-text-muted)', display: 'block', marginTop: 4 }}>
                     PDF document ready for upload ({(prescriptionFile.size / 1024).toFixed(1)} KB)
                   </span>
                 </div>
               )}
             </div>
 
-            <div style={{ padding: '12px 20px', borderTop: '1px solid #e2e8f0', background: '#f8fafc', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontSize: 12, color: '#64748b' }}>
+            <div style={{ padding: '12px 20px', borderTop: '1px solid var(--color-border)', background: 'var(--color-surface)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>
                 Document: {prescriptionFile.name} ({(prescriptionFile.size / 1024).toFixed(1)} KB)
               </span>
               <button type="button" className="btn-primary" style={{ padding: '6px 16px', fontSize: 13 }} onClick={() => setShowFullPreview(false)}>

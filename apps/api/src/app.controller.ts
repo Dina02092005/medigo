@@ -240,6 +240,7 @@ class CreateCustomerOrderDto {
  @IsOptional() @IsString() @MaxLength(20_000) items?:string;
  @IsOptional() @IsString() prescriptionIssueDate?:string;
  @IsOptional() isIssueDateUnconfirmed?:any;
+ @IsOptional() @IsString() @MaxLength(128) idempotencyKey?:string;
 }
 
 class PharmacyQuotationItemDto {
@@ -312,6 +313,8 @@ class UpdateAddressDto {
 }
 class CheckoutOrderDto {
  @IsIn(['COD','ONLINE']) paymentMethod:'COD'|'ONLINE';
+ @IsOptional() @IsIn(['SUCCESS','PENDING','FAILED']) paymentOutcome?:'SUCCESS'|'PENDING'|'FAILED';
+ @IsOptional() @IsString() @MaxLength(120) paymentRef?:string;
  @IsOptional() @IsString() note?:string;
 }
 class CustomerSupportDto {
@@ -372,7 +375,7 @@ export const transitions:Record<OrderStatus,OrderStatus[]>={
   ASSIGNED:['REVIEWING','NEEDS_DETAILS','AWAITING_PHARMACY_QUOTATION','QUOTATION_RECEIVED','ESTIMATED','PHARMACY_UNAVAILABLE','UNAVAILABLE','ADMIN_REJECTED','CANCELLED'],
   REVIEWING:['NEEDS_DETAILS','ESTIMATED','QUOTATION_RECEIVED','PHARMACY_UNAVAILABLE','UNAVAILABLE','ADMIN_REJECTED','CANCELLED'],
   ESTIMATED:['APPROVED','AWAITING_CUSTOMER_APPROVAL','CANCELLED','NEEDS_DETAILS','CUSTOMER_REJECTED'],
-  APPROVED:['PREPARING','PAYMENT_SUCCESSFUL','CANCELLED'],
+  APPROVED:['PREPARING','PAYMENT_PENDING','PAYMENT_SUCCESSFUL','PAYMENT_FAILED','CANCELLED'],
   READY:['IN_DELIVERY','WAITING_FOR_DELIVERY_PARTNER','DELIVERY_ACCEPTED','PICKED_UP','OUT_FOR_DELIVERY','CANCELLED'],
   IN_DELIVERY:['DELIVERED','FAILED_DELIVERY','OUT_FOR_DELIVERY'],
   FAILED_DELIVERY:['READY','READY_FOR_PICKUP','WAITING_FOR_DELIVERY_PARTNER','CANCELLED'],
@@ -2058,7 +2061,10 @@ export class AppController {
      pharmacyAssignments:{where:{active:true},include:{pharmacy:{select:{id:true,name:true,area:true,addressLine1:true,city:true,state:true,postalCode:true,active:true}}}},
      estimates:{orderBy:{version:'desc'},take:1,include:{items:true}},
      deliveryAssignments:{
-      where:p.role==='DELIVERY'?{OR:[{active:true},{partnerId:p.deliveryPartnerId||'__none__'}]}:{active:true},
+      where:p.role==='DELIVERY'
+       ?{AND:[{OR:[{active:true},{partnerId:p.deliveryPartnerId||'__none__'}]},{status:{not:'EXPIRED'}}]}
+       :{active:true},
+      orderBy:{assignedAt:'desc'},
       include:{partner:{select:{id:true,name:true,phone:true,active:true,available:true}},locations:{orderBy:{recordedAt:'desc'},take:1}}
      },
      deliveryAttempts:{orderBy:{attemptNumber:'desc'},take:10}
@@ -2068,7 +2074,9 @@ export class AppController {
   ]);
   const safeData=p.role==='DELIVERY'
    ?data.map(o=>{
-    const partnerAssignments=o.deliveryAssignments?.filter(assignment=>assignment.partnerId===p.deliveryPartnerId)??[];
+    const partnerAssignments=(o.deliveryAssignments?.filter(
+     assignment=>assignment.partnerId===p.deliveryPartnerId&&assignment.status!=='EXPIRED'
+    )??[]).sort((a:any,b:any)=>Number(Boolean(b.active))-Number(Boolean(a.active)));
     const assignedToPartner=partnerAssignments.some(assignment=>assignment.status!=='ASSIGNED'&&assignment.status!=='REJECTED');
     return {
      ...o,items:undefined,estimates:undefined,customerNotes:undefined,deliveryAssignments:partnerAssignments,
@@ -2098,10 +2106,12 @@ export class AppController {
    await this.assertOrderAccess(o,p);
    const visibleOrder=p.role==='ADMIN'&&o.status==='DELIVERED'
     ?o
-    :{...o,deliveryAssignments:o.deliveryAssignments.filter(assignment=>assignment.active || (p.role==='DELIVERY'&&assignment.partnerId===p.deliveryPartnerId))};
+    :{...o,deliveryAssignments:o.deliveryAssignments.filter(assignment=>(assignment.active || (p.role==='DELIVERY'&&assignment.partnerId===p.deliveryPartnerId)) && (p.role!=='DELIVERY'||assignment.status!=='EXPIRED'))};
    if(p.role==='DELIVERY'){
-    const assignedToPartner=visibleOrder.deliveryAssignments.some(assignment=>assignment.partnerId===p.deliveryPartnerId&&assignment.status!=='ASSIGNED'&&assignment.status!=='REJECTED');
-    return {...visibleOrder,items:undefined,files:undefined,estimates:undefined,customerNotes:undefined,customer:o.customer?{name:o.customer.name,...(assignedToPartner?{phone:o.customer.phone}:{})}:null};
+    const partnerAssignments=visibleOrder.deliveryAssignments.filter(assignment=>assignment.partnerId===p.deliveryPartnerId)
+     .sort((a:any,b:any)=>Number(Boolean(b.active))-Number(Boolean(a.active)));
+    const assignedToPartner=partnerAssignments.some(assignment=>assignment.status!=='ASSIGNED'&&assignment.status!=='REJECTED');
+    return {...visibleOrder,deliveryAssignments:partnerAssignments,items:undefined,files:undefined,estimates:undefined,customerNotes:undefined,customer:o.customer?{name:o.customer.name,...(assignedToPartner?{phone:o.customer.phone}:{})}:null};
    }
    if(p.role==='CUSTOMER')return this.customerOrderView(visibleOrder);
    return visibleOrder;
@@ -2164,6 +2174,14 @@ export class AppController {
   }
   const p=principal(req);
   if(!p.customerId)throw new NotFoundException('Customer profile not found');
+  const idempotencyKey=dto.idempotencyKey?.trim()||undefined;
+  if(idempotencyKey&&(this.db as any)?.order?.findUnique){
+   const existingOrder=await this.db.order.findUnique({where:{idempotencyKey}});
+   if(existingOrder){
+    if(existingOrder.customerId===p.customerId)return existingOrder;
+    throw new BadRequestException('Duplicate order key is already associated with another request');
+   }
+  }
   const medicineIds=Array.isArray(requestedItems)?[...new Set((requestedItems as Array<{medicineId:string}>).map(item=>item.medicineId))]:[];
   const medicines=medicineIds.length?await this.db.medicine.findMany({where:{id:{in:medicineIds},active:true}}):[];
   if(medicineIds.length&&medicines.length!==medicineIds.length)throw new BadRequestException('One or more selected medicines are unavailable');
@@ -2205,6 +2223,7 @@ export class AppController {
     const order=await tx.order.create({data:{
      publicId:'MG-'+randomBytes(4).toString('hex').toUpperCase(),
      customerId:customer.id,
+     ...(idempotencyKey?{idempotencyKey}:{}),
      addressId,
      source:'WEB',
      status:initialStatus,
@@ -2228,14 +2247,14 @@ export class AppController {
     statusHistory:{create:{toStatus:initialStatus,actorId:p.sub,note:file?'Customer prescription submitted to Admin':'Customer order submitted to Admin'}}
    }});
    await tx.auditLog.create({data:{actorId:p.sub,action:'CUSTOMER_ORDER_CREATE',resourceType:'Order',resourceId:order.id}});
-   await tx.customerNotification.create({data:{
+   await this.createCustomerNotificationOnce(tx,{
     customerId:customer.id,
     orderId:order.id,
     type:'PRESCRIPTION_SUBMITTED',
     title:'Prescription Request Submitted',
     message:`Your prescription request ${order.publicId} has been submitted to Medigo Admin for review.`
-   }});
-   await this.notifyAdmins(tx,{
+   },{matchMessage:false});
+   await this.notifyAdminsOnce(tx,{
     type:'CUSTOMER_ORDER_PLACED',
     title:'New prescription request',
     message:`Prescription request ${order.publicId} received from customer${dto.preferredPharmacy ? ` (Preferred: ${dto.preferredPharmacy})` : ''}.`,
@@ -2243,7 +2262,14 @@ export class AppController {
     resourceId:order.id
    });
    return order;
-  });}catch(error){if(storageKey)await this.prescriptionStorage.remove(storageKey);throw error;}
+  });}catch(error){
+   if(storageKey)await this.prescriptionStorage.remove(storageKey);
+   if(idempotencyKey&&(error as any)?.code==='P2002'&&(this.db as any)?.order?.findUnique){
+    const existingOrder=await this.db.order.findUnique({where:{idempotencyKey}});
+    if(existingOrder&&existingOrder.customerId===p.customerId)return existingOrder;
+   }
+   throw error;
+  }
  }
  @Get('orders/:id/prescriptions/:fileId') @Roles('ADMIN','PHARMACY','CUSTOMER')
  async downloadPrescription(@Param('id') id:string,@Param('fileId') fileId:string,@Req() req:any){
@@ -2272,7 +2298,7 @@ export class AppController {
    await tx.pharmacyAssignment.updateMany({where:{orderId:id,active:true},data:{active:false}});
    await tx.pharmacyAssignment.create({data:{orderId:id,pharmacyId:pharmacy.id}});
    await tx.order.update({where:{id},data:{assignedPharmacyId:pharmacy.id}});
-   await this.notifyPharmacy(tx,pharmacy.id,{
+   await this.notifyPharmacyOnce(tx,pharmacy.id,{
     orderId:id,
     type:'NEW_PRESCRIPTION_ASSIGNED',
     title:'New Prescription Assigned',
@@ -2351,13 +2377,13 @@ export class AppController {
    });
    const nextStatus: OrderStatus = (transitions[o.status]||[]).includes('QUOTATION_RECEIVED') ? 'QUOTATION_RECEIVED' : 'ESTIMATED';
    const updated = await this.move(tx,o,nextStatus,req.user.sub,`Pharmacy quotation v${version} submitted: Subtotal ₹${subtotal}`);
-   await this.notifyAdmins(tx,{
+   await this.notifyAdminsOnce(tx,{
     type:'PHARMACY_QUOTATION_RECEIVED',
     title:'Pharmacy quotation received',
     message:`Pharmacy quotation received for order ${o.publicId}: Subtotal ₹${subtotal}.`,
     resourceType:'Order',
     resourceId:id
-   });
+   },{matchMessage:true});
    return {estimate,order:updated};
   });
  }
@@ -2406,18 +2432,26 @@ export class AppController {
      }
     });
    }
-   const nextStatus: OrderStatus = (transitions[o.status]||[]).includes('AWAITING_CUSTOMER_APPROVAL') ? 'AWAITING_CUSTOMER_APPROVAL' : 'ESTIMATED';
-   const updated = await this.move(tx,o,nextStatus,req.user.sub,`Admin approved pricing: Customer medicines ₹${customerMedicinePrice} (Added amount ₹${platformMargin}, Delivery ₹${deliveryCharge})`);
+   const nextStatus: OrderStatus = (transitions[o.status]||[]).includes('AWAITING_CUSTOMER_APPROVAL')
+    ? 'AWAITING_CUSTOMER_APPROVAL'
+    : (o.status === 'AWAITING_CUSTOMER_APPROVAL' ? 'AWAITING_CUSTOMER_APPROVAL' : 'ESTIMATED');
+   const pricingNote = `Admin approved pricing: Customer medicines ₹${customerMedicinePrice} (Added amount ₹${platformMargin}, Delivery ₹${deliveryCharge})`;
+   let updated;
+   if(nextStatus === o.status){
+    updated = await tx.order.findUniqueOrThrow({where:{id}});
+    await tx.orderStatusHistory.create({data:{orderId:id,fromStatus:o.status,toStatus:o.status,actorId:req.user.sub,note:pricingNote}});
+    await tx.auditLog.create({data:{actorId:req.user.sub,action:'ADMIN_PRICING_UPDATED',resourceType:'Order',resourceId:id,metadata:{finalTotal:Number(finalTotal)}}});
+   }else{
+    updated = await this.move(tx,o,nextStatus,req.user.sub,pricingNote);
+   }
    if(o.customerId){
-    await tx.customerNotification.create({
-     data:{
-      customerId:o.customerId,
-      orderId:id,
-      type:'QUOTATION_RECEIVED',
-      title:'Medicine Quotation Ready for Review',
-      message:`Your quotation for order ${o.publicId} is ready for approval. Total payable: ₹${finalTotal}.`
-     }
-    });
+    await this.createCustomerNotificationOnce(tx,{
+     customerId:o.customerId,
+     orderId:id,
+     type:'QUOTATION_RECEIVED',
+     title:'Final Quotation Ready for Review',
+     message:`Your final quotation for order ${o.publicId} is ready for approval. Total payable: ₹${finalTotal}.`
+    },{matchMessage:true});
    }
    return updated;
   });
@@ -2429,17 +2463,36 @@ export class AppController {
    if(!o)throw new NotFoundException();
    if(req.user.role==='CUSTOMER'&&o.customerId!==req.user.customerId)throw new NotFoundException();
    const isReject = dto.decision === 'REJECT' || dto.decision === 'CANCELLED';
+   if(!isReject && ['CUSTOMER_APPROVED','APPROVED'].includes(o.status)){
+    return {status:o.status,approved:true,alreadyApproved:true,order:o};
+   }
+   if(isReject && ['CUSTOMER_REJECTED','CANCELLED'].includes(o.status)){
+    return {status:o.status,rejected:true,alreadyRejected:true,order:o};
+   }
+   if(!['AWAITING_CUSTOMER_APPROVAL','ADMIN_APPROVED_QUOTATION','ESTIMATED'].includes(o.status)){
+    throw new BadRequestException('Quotation is not awaiting customer decision');
+   }
+   const latestEstimate = o.estimates?.[0];
+   if(latestEstimate?.status && ['QUOTATION_SUBMITTED','SUBMITTED_BY_PHARMACY','PENDING','CUSTOMER_REJECTED','ADMIN_REJECTED'].includes(latestEstimate.status)){
+    throw new BadRequestException('Only an admin-approved final quotation can be reviewed');
+   }
    const pharmacyId=o.assignedPharmacyId||o.pharmacyAssignments?.[0]?.pharmacyId;
+   if(latestEstimate?.id && typeof (tx as any).estimate?.update === 'function'){
+    await tx.estimate.update({
+     where:{id:latestEstimate.id},
+     data:{status:isReject?'CUSTOMER_REJECTED':'CUSTOMER_APPROVED'}
+    });
+   }
    if(isReject){
     const nextStatus: OrderStatus = (transitions[o.status]||[]).includes('CUSTOMER_REJECTED') ? 'CUSTOMER_REJECTED' : 'CANCELLED';
     const updated = await this.move(tx,o,nextStatus,req.user.sub,dto.reason ? `Customer rejected quotation: ${dto.reason}` : 'Quotation rejected by customer');
-    if(pharmacyId)await this.notifyPharmacy(tx,pharmacyId,{
+    if(pharmacyId)await this.notifyPharmacyOnce(tx,pharmacyId,{
      orderId:id,
      type:'CUSTOMER_REJECTED_QUOTATION',
      title:'Customer declined quotation',
      message:`Customer declined the quotation for order ${o.publicId}${dto.reason ? `: ${dto.reason}` : ''}.`
     });
-    await this.notifyAdmins(tx,{
+    await this.notifyAdminsOnce(tx,{
      type:'CUSTOMER_REJECTED_QUOTATION',
      title:'Customer rejected quotation',
      message:`Customer rejected quotation for order ${o.publicId}${dto.reason ? `: ${dto.reason}` : ''}.`,
@@ -2450,16 +2503,16 @@ export class AppController {
    } else {
     const nextStatus: OrderStatus = (transitions[o.status]||[]).includes('CUSTOMER_APPROVED') ? 'CUSTOMER_APPROVED' : 'APPROVED';
     const updated = await this.move(tx,o,nextStatus,req.user.sub,'Customer approved quotation');
-    if(pharmacyId)await this.notifyPharmacy(tx,pharmacyId,{
+    if(pharmacyId)await this.notifyPharmacyOnce(tx,pharmacyId,{
      orderId:id,
      type:'CUSTOMER_APPROVED_QUOTATION',
      title:'Customer approved quotation',
      message:`Customer approved the quotation for order ${o.publicId}. Awaiting payment confirmation before preparation.`
     });
-    await this.notifyAdmins(tx,{
+    await this.notifyAdminsOnce(tx,{
      type:'CUSTOMER_APPROVED_QUOTATION',
      title:'Customer approved quotation',
-     message:`Customer approved quotation for order ${o.publicId}.`,
+     message:`Customer approved quotation for order ${o.publicId}. Awaiting customer payment.`,
      resourceType:'Order',
      resourceId:id
     });
@@ -2477,8 +2530,8 @@ export class AppController {
    const o=await tx.order.findUnique({where:{id},include:{pharmacyAssignments:{where:{active:true}}}});
    if(!o)throw new NotFoundException();
    if(req.user.role==='PHARMACY'&&o.assignedPharmacyId!==req.user.pharmacyId&&!o.pharmacyAssignments.some(a=>a.pharmacyId===req.user.pharmacyId))throw new NotFoundException();
-   if(!['PAYMENT_SUCCESSFUL','APPROVED','CUSTOMER_APPROVED','PREPARING'].includes(o.status))throw new BadRequestException('Order must be approved and payment confirmed before preparation can begin');
-   if(req.user.role==='PHARMACY'&&['APPROVED','CUSTOMER_APPROVED'].includes(o.status)&&!['PAID','COD_PENDING'].includes(o.paymentStatus||'')){
+   if(!['PAYMENT_SUCCESSFUL','APPROVED','CUSTOMER_APPROVED','PAYMENT_PENDING','PAYMENT_FAILED','PREPARING'].includes(o.status))throw new BadRequestException('Order must be approved and payment confirmed before preparation can begin');
+   if(['APPROVED','CUSTOMER_APPROVED','PAYMENT_PENDING','PAYMENT_FAILED'].includes(o.status)&&!['PAID','COD_PENDING'].includes(o.paymentStatus||'')){
     throw new BadRequestException('Customer payment must be confirmed before preparation can begin');
    }
    if(o.status==='PREPARING')return o;
@@ -2496,7 +2549,7 @@ export class AppController {
    if(o.status==='READY_FOR_PICKUP')return o;
    const nextStatus: OrderStatus = (transitions[o.status]||[]).includes('READY_FOR_PICKUP') ? 'READY_FOR_PICKUP' : 'READY';
    const res = await this.move(tx,o,nextStatus,req.user.sub,'Medicines packed and ready for delivery partner pickup');
-   await this.notifyAdmins(tx,{
+   await this.notifyAdminsOnce(tx,{
     type:'ORDER_READY_FOR_PICKUP',
     title:'Order ready for pickup',
     message:`Order ${o.publicId} is packed and ready for delivery pickup.`,
@@ -2872,90 +2925,264 @@ export class AppController {
    if(o.prescriptionVerificationStatus==='REJECTED')throw new BadRequestException('Cannot provide quotation for a rejected prescription');
    const version=(await tx.estimate.count({where:{orderId:id}}))+1;
    const total=dto.items.reduce((sum,i)=>sum+Number((i.quantity*i.unitPrice).toFixed(2)),0);
-   const estimate=await tx.estimate.create({
-    data:{
-     orderId:id,
-     version,
-     total:new Prisma.Decimal(total.toFixed(2)),
-     retailTotal:new Prisma.Decimal(total.toFixed(2)),
-     partnerTotal:new Prisma.Decimal(total.toFixed(2)),
-     status:'QUOTATION_SUBMITTED',
-     note:dto.note,
-     expiresAt:new Date(Date.now()+48*3600_000),
-     items:{create:dto.items.map(i=>({description:i.description,quantity:i.quantity,unitPrice:new Prisma.Decimal(i.unitPrice),lineTotal:new Prisma.Decimal((i.quantity*i.unitPrice).toFixed(2))}))}
+    const estimate=await tx.estimate.create({
+     data:{
+      orderId:id,
+      version,
+      total:new Prisma.Decimal(total.toFixed(2)),
+      retailTotal:new Prisma.Decimal(total.toFixed(2)),
+      partnerTotal:new Prisma.Decimal(total.toFixed(2)),
+      status:req.user.role==='PHARMACY'?'QUOTATION_SUBMITTED':'ADMIN_APPROVED',
+      note:dto.note,
+      expiresAt:new Date(Date.now()+48*3600_000),
+      items:{create:dto.items.map(i=>({description:i.description,quantity:i.quantity,unitPrice:new Prisma.Decimal(i.unitPrice),lineTotal:new Prisma.Decimal((i.quantity*i.unitPrice).toFixed(2))}))}
+     }
+    });
+    await tx.order.update({where:{id},data:{retailPrice:new Prisma.Decimal(total.toFixed(2)),partnerPrice:new Prisma.Decimal(total.toFixed(2)),pharmacySettlementAmount:new Prisma.Decimal(total.toFixed(2)),prescriptionVerificationStatus:'VERIFIED'}});
+    const targetStatus: OrderStatus = req.user.role === 'PHARMACY' ? 'QUOTATION_RECEIVED' : 'ESTIMATED';
+    const updated = await this.move(tx,o,targetStatus,req.user.sub,`Quotation v${version} submitted`);
+    if(req.user.role==='PHARMACY'){
+     await this.notifyAdminsOnce(tx,{
+      type:'PHARMACY_QUOTATION_RECEIVED',
+      title:'Pharmacy quotation received',
+      message:`Pharmacy quotation received for order ${o.publicId}: Subtotal ₹${total}.`,
+      resourceType:'Order',
+      resourceId:id
+     },{matchMessage:true});
+    }else if(req.user.role==='ADMIN'&&updated.customerId){
+     await this.createCustomerNotificationOnce(tx,{
+      customerId:updated.customerId,
+      orderId:id,
+      type:'QUOTATION_RECEIVED',
+      title:'Final Quotation Ready for Review',
+      message:`Your quotation for order ${o.publicId} is ready for approval. Total payable: ₹${total.toFixed(2)}.`
+     },{matchMessage:true});
     }
+    return estimate;
    });
-   await tx.order.update({where:{id},data:{retailPrice:new Prisma.Decimal(total.toFixed(2)),partnerPrice:new Prisma.Decimal(total.toFixed(2)),pharmacySettlementAmount:new Prisma.Decimal(total.toFixed(2)),prescriptionVerificationStatus:'VERIFIED'}});
-   const targetStatus: OrderStatus = req.user.role === 'PHARMACY' ? 'QUOTATION_RECEIVED' : 'ESTIMATED';
-   const updated = await this.move(tx,o,targetStatus,req.user.sub,`Quotation v${version} submitted`);
-   if(req.user.role==='PHARMACY'){
-    await this.notifyAdmins(tx,{
-     type:'PHARMACY_QUOTATION_RECEIVED',
-     title:'Pharmacy quotation received',
-     message:`Pharmacy quotation received for order ${o.publicId}: Subtotal ₹${total}.`,
+  }
+  @Post('orders/:id/decision') @Roles('ADMIN','CUSTOMER') async decision(@Param('id') id:string,@Body() dto:DecisionDto,@Req() req:any){
+   const result=await this.db.$transaction(async tx=>{
+    const o=await tx.order.findUnique({where:{id},include:{estimates:{orderBy:{version:'desc'},take:1},pharmacyAssignments:{where:{active:true}}}});
+    if(!o)throw new NotFoundException();
+    if(req.user.role==='CUSTOMER'&&o.customerId!==req.user.customerId)throw new NotFoundException();
+    const current=o.estimates[0];
+    if(o.status!=='ESTIMATED'||!current||current.id!==dto.estimateId||current.expiresAt&&current.expiresAt<new Date())throw new BadRequestException('Estimate is stale or expired');
+    if(current.status && ['QUOTATION_SUBMITTED','SUBMITTED_BY_PHARMACY','PENDING','CUSTOMER_REJECTED','ADMIN_REJECTED'].includes(current.status)){
+     throw new BadRequestException('Only an admin-approved final quotation can be reviewed');
+    }
+    const decision=dto.decision==='APPROVED'?'APPROVED':'CANCELLED';
+    await tx.customerDecision.create({data:{orderId:id,estimateId:current.id,decision}});
+    if(typeof (tx as any).estimate?.update === 'function'){
+     await tx.estimate.update({where:{id:current.id},data:{status:dto.decision==='APPROVED'?'CUSTOMER_APPROVED':'CUSTOMER_REJECTED'}});
+    }
+    const updated=await this.move(tx,o,decision,req.user.sub,'Customer decision');
+    const pharmacyId=o.assignedPharmacyId||o.pharmacyAssignments?.[0]?.pharmacyId;
+    if(dto.decision==='APPROVED'){
+     if(pharmacyId)await this.notifyPharmacyOnce(tx,pharmacyId,{
+      orderId:id,
+      type:'CUSTOMER_APPROVED_QUOTATION',
+      title:'Customer approved quotation',
+      message:`Customer approved the quotation for order ${o.publicId}. Awaiting payment confirmation.`
+     });
+     await this.notifyAdminsOnce(tx,{
+      type:'CUSTOMER_APPROVED_QUOTATION',
+      title:'Customer approved quotation',
+      message:`Customer approved quotation for order ${o.publicId}.`,
+      resourceType:'Order',
+      resourceId:id
+     });
+    }else{
+     if(pharmacyId)await this.notifyPharmacyOnce(tx,pharmacyId,{
+      orderId:id,
+      type:'CUSTOMER_REJECTED_QUOTATION',
+      title:'Customer declined quotation',
+      message:`Customer declined the quotation for order ${o.publicId}.`
+     });
+     await this.notifyAdminsOnce(tx,{
+      type:'CUSTOMER_REJECTED_QUOTATION',
+      title:'Customer rejected quotation',
+      message:`Customer declined quotation for order ${o.publicId}.`,
+      resourceType:'Order',
+      resourceId:id
+     });
+    }
+    return updated;
+   });
+   return result;
+  }
+  @Post('orders/:id/payment') @Roles('CUSTOMER') async processOrderPayment(@Param('id') id:string,@Body() dto:CheckoutOrderDto,@Req() req:any){
+   return this.checkoutOrder(id,dto,req);
+  }
+  @Post('orders/:id/checkout') @Roles('CUSTOMER') async checkoutOrder(@Param('id') id:string,@Body() dto:CheckoutOrderDto,@Req() req:any){
+   const p=principal(req);
+   if(!p.customerId)throw new NotFoundException('Customer profile not found');
+   return this.db.$transaction(async tx=>{
+    if(typeof (tx as any).$queryRaw==='function'){
+     await (tx as any).$queryRaw`SELECT "id" FROM "Order" WHERE "id" = ${id} FOR UPDATE`;
+    }
+    const o=await tx.order.findUnique({where:{id},include:{estimates:{orderBy:{version:'desc'},take:1},pharmacyAssignments:{where:{active:true}}}});
+    if(!o||o.customerId!==p.customerId)throw new NotFoundException('Order not found');
+    if(o.prescriptionVerificationStatus==='REJECTED')throw new BadRequestException('This prescription was rejected and cannot proceed to payment');
+    if(o.prescriptionVerificationStatus==='VERIFICATION_REQUIRED')throw new BadRequestException('This prescription requires verification and cannot proceed to payment');
+    const currentEstimate=o.estimates?.[0];
+    if(!currentEstimate)throw new BadRequestException('No estimate found for this order');
+    if(currentEstimate.status && ['QUOTATION_SUBMITTED','SUBMITTED_BY_PHARMACY','PENDING','CUSTOMER_REJECTED','ADMIN_REJECTED'].includes(currentEstimate.status)){
+     throw new BadRequestException('Final quotation must be approved before payment');
+    }
+
+    const confirmedOrderStatuses: OrderStatus[] = [
+     'PAYMENT_SUCCESSFUL','PREPARING','READY','READY_FOR_PICKUP',
+     'WAITING_FOR_DELIVERY_PARTNER','DELIVERY_ACCEPTED','PICKED_UP',
+     'OUT_FOR_DELIVERY','IN_DELIVERY','DELIVERED'
+    ];
+    const isAlreadyConfirmed = confirmedOrderStatuses.includes(o.status) ||
+     (['APPROVED','CUSTOMER_APPROVED'].includes(o.status) && ['PAID','COD_PENDING'].includes(o.paymentStatus||''));
+
+    if(isAlreadyConfirmed){
+     return {
+      success:true,
+      alreadyConfirmed:true,
+      trackingActive:true,
+      order:o,
+      paymentStatus:o.paymentStatus || (dto.paymentMethod==='COD'?'COD_PENDING':'PAID'),
+      paymentRef:o.paymentRef ?? null
+     };
+    }
+
+    if(!['APPROVED','CUSTOMER_APPROVED','PAYMENT_PENDING','PAYMENT_FAILED'].includes(o.status)){
+     throw new BadRequestException('Only approved orders can be checked out');
+    }
+
+    const outcome = dto.paymentOutcome || 'SUCCESS';
+    const noteSuffix = dto.note?.trim() ? `Checkout Note: ${dto.note.trim()}` : null;
+    const mergedNotes = noteSuffix ? (o.customerNotes ? `${o.customerNotes} | ${noteSuffix}` : noteSuffix) : o.customerNotes;
+
+    if(outcome==='PENDING'){
+     const pendingRef = dto.paymentRef?.trim() || o.paymentRef || `PEND-${randomBytes(4).toString('hex').toUpperCase()}`;
+     await tx.order.update({where:{id},data:{
+      paymentMethod:dto.paymentMethod,
+      paymentStatus:'PENDING',
+      paymentRef:pendingRef,
+      customerNotes:mergedNotes
+     }});
+     let pendingOrder:any;
+     if(o.status==='PAYMENT_PENDING'){
+      pendingOrder = await tx.order.findUniqueOrThrow({where:{id}});
+      await tx.orderStatusHistory.create({data:{orderId:id,fromStatus:o.status,toStatus:'PAYMENT_PENDING',actorId:p.sub,note:`Payment pending confirmation (${dto.paymentMethod})`}});
+      await tx.auditLog.create({data:{actorId:p.sub,action:'PAYMENT_PENDING',resourceType:'Order',resourceId:id,metadata:{paymentMethod:dto.paymentMethod,paymentRef:pendingRef}}});
+      if(o.customerId){
+       await this.createCustomerNotificationOnce(tx,{
+        customerId:o.customerId,
+        orderId:id,
+        type:'ORDER_PAYMENT_PENDING',
+        title:'Payment Pending',
+        message:'Your payment is still pending confirmation. Complete payment to activate order tracking.'
+       });
+      }
+     }else{
+      pendingOrder = await this.move(tx,o,'PAYMENT_PENDING',p.sub,`Payment pending confirmation (${dto.paymentMethod})`);
+     }
+     return {
+      success:false,
+      pending:true,
+      trackingActive:false,
+      order:pendingOrder,
+      paymentStatus:'PENDING',
+      paymentRef:pendingRef
+     };
+    }
+
+    if(outcome==='FAILED'){
+     await tx.order.update({where:{id},data:{
+      paymentMethod:dto.paymentMethod,
+      paymentStatus:'FAILED',
+      paymentRef:null,
+      customerNotes:mergedNotes
+     }});
+     let failedOrder:any;
+     if(o.status==='PAYMENT_FAILED'){
+      failedOrder = await tx.order.findUniqueOrThrow({where:{id}});
+      await tx.orderStatusHistory.create({data:{orderId:id,fromStatus:o.status,toStatus:'PAYMENT_FAILED',actorId:p.sub,note:`Payment attempt failed (${dto.paymentMethod})`}});
+      await tx.auditLog.create({data:{actorId:p.sub,action:'PAYMENT_FAILED',resourceType:'Order',resourceId:id,metadata:{paymentMethod:dto.paymentMethod}}});
+      if(o.customerId){
+       await this.createCustomerNotificationOnce(tx,{
+        customerId:o.customerId,
+        orderId:id,
+        type:'ORDER_PAYMENT_FAILED',
+        title:'Payment Failed',
+        message:'Your payment could not be completed. Please retry payment to confirm your order.'
+       });
+      }
+     }else{
+      failedOrder = await this.move(tx,o,'PAYMENT_FAILED',p.sub,`Payment failed (${dto.paymentMethod})`);
+     }
+     return {
+      success:false,
+      failed:true,
+      trackingActive:false,
+      order:failedOrder,
+      paymentStatus:'FAILED',
+      paymentRef:null
+     };
+    }
+
+    const paymentStatus = dto.paymentMethod==='COD' ? 'COD_PENDING' : 'PAID';
+    const paymentRef = dto.paymentMethod==='ONLINE'
+     ? (dto.paymentRef?.trim() || `TXN-${randomBytes(5).toString('hex').toUpperCase()}`)
+     : null;
+
+    await tx.order.update({where:{id},data:{
+     paymentMethod:dto.paymentMethod,
+     paymentStatus,
+     paymentRef,
+     customerNotes:mergedNotes
+    }});
+
+    if(currentEstimate?.id && typeof (tx as any).estimate?.update === 'function' && currentEstimate.status !== 'CUSTOMER_APPROVED'){
+     await tx.estimate.update({where:{id:currentEstimate.id},data:{status:'CUSTOMER_APPROVED'}});
+    }
+
+    const targetStatus: OrderStatus = dto.paymentMethod === 'COD'
+     ? 'PREPARING'
+     : ((transitions[o.status]||[]).includes('PAYMENT_SUCCESSFUL') ? 'PAYMENT_SUCCESSFUL' : 'PREPARING');
+    const confirmedOrder = await this.move(
+     tx,
+     o,
+     targetStatus,
+     p.sub,
+     `Customer payment confirmed via ${dto.paymentMethod}${paymentRef?` (Ref: ${paymentRef})`:''}`
+    );
+
+    await this.notifyAdminsOnce(tx,{
+     type:'PAYMENT_RECEIVED',
+     title:'Order Payment Confirmed',
+     message:`Payment confirmed for order ${o.publicId} via ${dto.paymentMethod}${paymentRef ? ` (Ref: ${paymentRef})` : ''}.`,
      resourceType:'Order',
      resourceId:id
     });
-   }
-   return estimate;
-  });
- }
- @Post('orders/:id/decision') @Roles('ADMIN','CUSTOMER') async decision(@Param('id') id:string,@Body() dto:DecisionDto,@Req() req:any){
-  const result=await this.db.$transaction(async tx=>{
-   const o=await tx.order.findUnique({where:{id},include:{estimates:{orderBy:{version:'desc'},take:1},pharmacyAssignments:{where:{active:true}}}});
-   if(!o)throw new NotFoundException();
-   if(req.user.role==='CUSTOMER'&&o.customerId!==req.user.customerId)throw new NotFoundException();
-   const current=o.estimates[0];
-   if(o.status!=='ESTIMATED'||!current||current.id!==dto.estimateId||current.expiresAt&&current.expiresAt<new Date())throw new BadRequestException('Estimate is stale or expired');
-   const decision=dto.decision==='APPROVED'?'APPROVED':'CANCELLED';
-   await tx.customerDecision.create({data:{orderId:id,estimateId:current.id,decision}});
-   const updated=await this.move(tx,o,decision,req.user.sub,'Customer decision');
-   const pharmacyId=o.assignedPharmacyId||o.pharmacyAssignments?.[0]?.pharmacyId;
-   if(dto.decision==='APPROVED'&&pharmacyId)await this.notifyPharmacy(tx,pharmacyId,{
-    orderId:id,
-    type:'CUSTOMER_APPROVED_QUOTATION',
-    title:'Customer approved quotation',
-    message:`Customer approved the quotation for order ${o.publicId}. Awaiting payment confirmation.`
+
+    const pharmacyId=o.assignedPharmacyId||o.pharmacyAssignments?.[0]?.pharmacyId;
+    if(pharmacyId){
+     await this.notifyPharmacyOnce(tx,pharmacyId,{
+      orderId:id,
+      type:'PAYMENT_CONFIRMED_PREPARING',
+      title:'Order Confirmed - Payment Received',
+      message:`Order ${o.publicId} payment confirmed (${dto.paymentMethod}). Begin preparing medicines.`
+     });
+    }
+
+    await this.notifyDeliveryPartnersPaymentConfirmed(tx,{id,publicId:o.publicId,paymentMethod:dto.paymentMethod});
+
+    return {
+     success:true,
+     trackingActive:true,
+     order:confirmedOrder,
+     paymentStatus,
+     paymentRef
+    };
    });
-   return updated;
-  });
-  return result;
- }
- @Post('orders/:id/checkout') @Roles('CUSTOMER') async checkoutOrder(@Param('id') id:string,@Body() dto:CheckoutOrderDto,@Req() req:any){
-  const p=principal(req);
-  if(!p.customerId)throw new NotFoundException('Customer profile not found');
-  return this.db.$transaction(async tx=>{
-   const o=await tx.order.findUnique({where:{id},include:{estimates:{orderBy:{version:'desc'},take:1},pharmacyAssignments:{where:{active:true}}}});
-   if(!o||o.customerId!==p.customerId)throw new NotFoundException('Order not found');
-   if(!['APPROVED','CUSTOMER_APPROVED','PAYMENT_PENDING','PAYMENT_FAILED','PREPARING'].includes(o.status))throw new BadRequestException('Only approved orders can be checked out');
-    if(o.prescriptionVerificationStatus==='REJECTED')throw new BadRequestException('This prescription was rejected and cannot proceed to payment');
-    if(o.prescriptionVerificationStatus==='VERIFICATION_REQUIRED')throw new BadRequestException('This prescription requires verification and cannot proceed to payment');
-    const currentEstimate=o.estimates[0];
-   if(!currentEstimate)throw new BadRequestException('No estimate found for this order');
-    if(dto.paymentMethod==='ONLINE')throw new ServiceUnavailableException('Online checkout is unavailable until a payment provider is configured.');
-    const paymentStatus='COD_PENDING';
-    const paymentRef=null;
-   await tx.order.update({where:{id},data:{
-    paymentMethod:dto.paymentMethod,
-    paymentStatus,
-    paymentRef,
-    customerNotes:dto.note?(o.customerNotes?`${o.customerNotes} | Checkout Note: ${dto.note}`:`Checkout Note: ${dto.note}`):o.customerNotes
-   }});
-   const preparingOrder=o.status==='PREPARING'
-    ? await tx.order.findUniqueOrThrow({where:{id}})
-    : await this.move(tx,o,'PREPARING',p.sub,`Customer checked out via ${dto.paymentMethod}${paymentRef?` (Ref: ${paymentRef})`:''}`);
-   const pharmacyId=o.assignedPharmacyId||o.pharmacyAssignments?.[0]?.pharmacyId;
-   if(pharmacyId && o.status!=='PREPARING'){
-    await this.notifyPharmacy(tx,pharmacyId,{
-     orderId:id,
-     type:'PAYMENT_CONFIRMED_PREPARING',
-     title:'Order Confirmed - Payment Received',
-     message:`Order ${o.publicId} payment confirmed (${dto.paymentMethod}). Begin preparing medicines.`
-    });
-   }
-   return {success:true,order:preparingOrder,paymentStatus,paymentRef};
-  });
- }
+  }
  @Post('orders/:id/cancel') @Roles('CUSTOMER') async cancelCustomerOrder(@Param('id') id:string,@Body() dto:CustomerOrderCancelDto,@Req() req:any){
   const p=principal(req);
   if(!p.customerId)throw new NotFoundException('Customer profile not found');
@@ -2968,14 +3195,14 @@ export class AppController {
    const cancelled = await this.move(tx,o,'CANCELLED',p.sub,dto.reason?`Customer cancelled: ${dto.reason}`:'Cancelled by customer');
    const pharmacyId=o.assignedPharmacyId||o.pharmacyAssignments?.[0]?.pharmacyId;
    if(pharmacyId){
-    await this.notifyPharmacy(tx,pharmacyId,{
+    await this.notifyPharmacyOnce(tx,pharmacyId,{
      orderId:id,
      type:'ORDER_CANCELLED',
      title:'Customer cancelled order',
      message:`Customer cancelled order ${o.publicId}${dto.reason ? `: ${dto.reason}` : ''}.`
     });
    }
-   await this.notifyAdmins(tx,{
+   await this.notifyAdminsOnce(tx,{
     type:'ORDER_CANCELLED',
     title:'Customer cancelled order',
     message:`Customer cancelled order ${o.publicId}${dto.reason ? `: ${dto.reason}` : ''}.`,
@@ -2992,7 +3219,7 @@ export class AppController {
    if(req.user.role==='PHARMACY'&&o.assignedPharmacyId!==req.user.pharmacyId&&!o.pharmacyAssignments.some(a=>a.pharmacyId===req.user.pharmacyId))throw new NotFoundException();
    if(req.user.role==='DELIVERY'&&!o.deliveryAssignments.some(a=>a.partnerId===req.user.deliveryPartnerId))throw new NotFoundException();
    if(req.user.role==='PHARMACY'&&!['REVIEWING','NEEDS_DETAILS','PREPARING','READY','READY_FOR_PICKUP','WAITING_FOR_DELIVERY_PARTNER','PHARMACY_UNAVAILABLE','UNAVAILABLE'].includes(dto.status))throw new BadRequestException('Pharmacy cannot apply this status');
-   if(req.user.role==='PHARMACY'&&dto.status==='PREPARING'&&['APPROVED','CUSTOMER_APPROVED'].includes(o.status)&&!['PAID','COD_PENDING'].includes(o.paymentStatus||'')){
+   if(dto.status==='PREPARING'&&['APPROVED','CUSTOMER_APPROVED','PAYMENT_PENDING','PAYMENT_FAILED'].includes(o.status)&&!['PAID','COD_PENDING'].includes(o.paymentStatus||'')){
     throw new BadRequestException('Customer payment must be confirmed before preparation can begin');
    }
    if(req.user.role==='DELIVERY'&&!['IN_DELIVERY','OUT_FOR_DELIVERY','PICKED_UP','DELIVERED','FAILED_DELIVERY'].includes(dto.status))throw new BadRequestException('Delivery partner cannot apply this status');
@@ -3077,7 +3304,7 @@ export class AppController {
     }
    }
    if(dto.status==='NEEDS_DETAILS'){
-    await this.notifyAdmins(tx,{
+    await this.notifyAdminsOnce(tx,{
      type:'ORDER_NEEDS_DETAILS',
      title:'Order needs verification',
      message:`Order ${o.publicId} requires prescription or medicine clarification before proceeding.`,
@@ -3085,7 +3312,7 @@ export class AppController {
      resourceId:o.id
     });
    }else if(['UNAVAILABLE','PHARMACY_UNAVAILABLE'].includes(dto.status)){
-    await this.notifyAdmins(tx,{
+    await this.notifyAdminsOnce(tx,{
      type:'ORDER_UNAVAILABLE',
      title:'Pharmacy rejected / cannot fulfill order',
      message:`Pharmacy marked order ${o.publicId} as rejected/unavailable${dto.rejectionReason ? `: ${dto.rejectionReason}` : ''}.`,
@@ -3093,7 +3320,7 @@ export class AppController {
      resourceId:o.id
     });
    }else if(['READY','READY_FOR_PICKUP','WAITING_FOR_DELIVERY_PARTNER'].includes(dto.status)){
-    await this.notifyAdmins(tx,{
+    await this.notifyAdminsOnce(tx,{
      type:'ORDER_READY_FOR_PICKUP',
      title:'Order ready for pickup',
      message:`Order ${o.publicId} is packed and ready for delivery pickup.`,
@@ -3101,7 +3328,7 @@ export class AppController {
      resourceId:o.id
     });
    }else if(req.user.role==='DELIVERY'&&dto.status==='FAILED_DELIVERY'){
-    await this.notifyAdmins(tx,{
+    await this.notifyAdminsOnce(tx,{
      type:'DELIVERY_ORDER_FAILED',
      title:'Delivery issue reported',
      message:`Delivery partner reported an issue for order ${o.publicId}${dto.failureReason?`: ${dto.failureReason.replaceAll('_',' ').toLowerCase()}`:''}.`,
@@ -3116,7 +3343,15 @@ export class AppController {
   return result;
  }
  @Post('orders/:id/location') @Roles('DELIVERY') async addLocation(@Param('id') id:string,@Body() dto:LocationDto,@Req() req:any){if(dto.latitude < -90||dto.latitude > 90||dto.longitude < -180||dto.longitude > 180)throw new BadRequestException('Invalid coordinates');const a=await this.db.deliveryAssignment.findFirst({where:{orderId:id,partnerId:principal(req).deliveryPartnerId,active:true,order:{status:{in:['IN_DELIVERY','PICKED_UP','OUT_FOR_DELIVERY']}}}});if(!a)throw new NotFoundException();return this.db.deliveryLocation.create({data:{assignmentId:a.id,latitude:new Prisma.Decimal(dto.latitude),longitude:new Prisma.Decimal(dto.longitude)}})}
- @Post('orders/:id/tracking-link') @Roles('ADMIN') async createTrackingLink(@Param('id') id:string){const order=await this.db.order.findUnique({where:{id},select:{id:true,publicId:true}});if(!order)throw new NotFoundException();const raw=randomBytes(32).toString('base64url'),tokenHash=createHash('sha256').update(raw).digest('hex'),hours=Math.min(168,Math.max(1,Number(process.env.TRACKING_TOKEN_TTL_HOURS)||24)),expiresAt=new Date(Date.now()+hours*3600_000);await this.db.trackingToken.upsert({where:{orderId:id},create:{orderId:id,tokenHash,expiresAt},update:{tokenHash,expiresAt,revokedAt:null}});return {url:`${process.env.PUBLIC_BASE_URL||'http://localhost:5173'}/tracking/${raw}`,expiresAt}}
+ @Post('orders/:id/tracking-link') @Roles('ADMIN') async createTrackingLink(@Param('id') id:string){
+  const order=await this.db.order.findUnique({where:{id},select:{id:true,publicId:true,status:true,paymentStatus:true}});
+  if(!order)throw new NotFoundException();
+  const isConfirmed=['PAID','COD_PENDING'].includes(order.paymentStatus||'')||['PAYMENT_SUCCESSFUL','PREPARING','READY','READY_FOR_PICKUP','WAITING_FOR_DELIVERY_PARTNER','DELIVERY_ACCEPTED','PICKED_UP','OUT_FOR_DELIVERY','IN_DELIVERY','DELIVERED','FAILED_DELIVERY'].includes(order.status);
+  if(!isConfirmed)throw new BadRequestException('Order tracking is available only after payment is confirmed');
+  const raw=randomBytes(32).toString('base64url'),tokenHash=createHash('sha256').update(raw).digest('hex'),hours=Math.min(168,Math.max(1,Number(process.env.TRACKING_TOKEN_TTL_HOURS)||24)),expiresAt=new Date(Date.now()+hours*3600_000);
+  await this.db.trackingToken.upsert({where:{orderId:id},create:{orderId:id,tokenHash,expiresAt},update:{tokenHash,expiresAt,revokedAt:null}});
+  return {url:`${process.env.PUBLIC_BASE_URL||'http://localhost:5173'}/tracking/${raw}`,expiresAt};
+ }
 
  private async notifyPharmacy(db:Prisma.TransactionClient|PrismaService,pharmacyId:string,notification:{orderId?:string;type:string;title:string;message:string}){
   const client=(db as any)?.pharmacyNotification;
@@ -3132,7 +3367,166 @@ export class AppController {
    }
   });
  }
+ private async notifyPharmacyOnce(
+  db:Prisma.TransactionClient|PrismaService,
+  pharmacyId:string,
+  notification:{orderId?:string;type:string;title:string;message:string},
+  opts:{matchMessage?:boolean}={}
+ ){
+  const client=(db as any)?.pharmacyNotification;
+  if(!client?.create)return;
+  if(notification.orderId&&typeof client.findFirst==='function'){
+   const existing=await client.findFirst({
+    where:{
+     pharmacyId,
+     resourceId:notification.orderId,
+     type:notification.type,
+     ...(opts.matchMessage?{message:notification.message}:{})
+    },
+    select:{id:true}
+   });
+   if(existing)return;
+  }
+  await client.create({
+   data:{
+    pharmacyId,
+    resourceType:notification.orderId ? 'Order' : undefined,
+    resourceId:notification.orderId||null,
+    type:notification.type,
+    title:notification.title,
+    message:notification.message
+   }
+  });
+ }
+ private async createCustomerNotificationOnce(
+  db:Prisma.TransactionClient|PrismaService,
+  notification:{customerId:string;orderId?:string|null;type:string;title:string;message:string},
+  opts:{matchMessage?:boolean}={}
+ ){
+  const client=(db as any)?.customerNotification;
+  if(!client?.create)return;
+  if(notification.orderId&&typeof client.findFirst==='function'){
+   const existing=await client.findFirst({
+    where:{
+     customerId:notification.customerId,
+     orderId:notification.orderId,
+     type:notification.type,
+     ...(opts.matchMessage?{message:notification.message}:{})
+    },
+    select:{id:true}
+   });
+   if(existing)return;
+  }
+  await client.create({
+   data:{
+    customerId:notification.customerId,
+    orderId:notification.orderId||null,
+    type:notification.type,
+    title:notification.title,
+    message:notification.message
+   }
+  });
+ }
+ private async notifyAdminsOnce(
+  db:Prisma.TransactionClient|PrismaService,
+  notification:{type:string;title:string;message:string;resourceType?:string;resourceId?:string|null},
+  opts:{matchMessage?:boolean}={}
+ ){
+  const userClient=(db as any)?.user;
+  const admins=userClient?await userClient.findMany({where:{role:Role.ADMIN,active:true},select:{id:true}}):[];
+  if(!admins||!admins.length)return;
+  const notifClient=(db as any)?.adminNotification;
+  if(!notifClient?.createMany)return;
+  let targetAdmins=admins;
+  if(notification.resourceId&&typeof notifClient.findMany==='function'){
+   const existing=await notifClient.findMany({
+    where:{
+     recipientId:{in:admins.map((a:any)=>a.id)},
+     type:notification.type,
+     resourceId:notification.resourceId,
+     ...(opts.matchMessage?{message:notification.message}:{})
+    },
+    select:{recipientId:true}
+   });
+   const existingIds=new Set(existing.map((e:any)=>e.recipientId));
+   targetAdmins=admins.filter((a:any)=>!existingIds.has(a.id));
+  }
+  if(!targetAdmins.length)return;
+  await notifClient.createMany({data:targetAdmins.map((admin:any)=>({
+   recipientId:admin.id,
+   type:notification.type,
+   title:notification.title,
+   message:notification.message,
+   resourceType:notification.resourceType,
+   resourceId:notification.resourceId
+  }))});
+ }
+ private async notifyDeliveryPartnersPaymentConfirmed(
+  db:Prisma.TransactionClient|PrismaService,
+  order:{id:string;publicId:string;paymentMethod:string}
+ ){
+  const partnerClient=(db as any)?.deliveryPartner;
+  const notifClient=(db as any)?.deliveryPartnerNotification;
+  if(!partnerClient?.findMany||!notifClient)return;
+  const partners=await partnerClient.findMany({
+   where:{active:true,available:true,user:{is:{active:true}}},
+   select:{id:true}
+  });
+  if(!partners?.length)return;
+  let targetPartners=partners;
+  if(typeof notifClient.findMany==='function'){
+   const existing=await notifClient.findMany({
+    where:{
+     partnerId:{in:partners.map((pt:any)=>pt.id)},
+     type:'ORDER_PAYMENT_CONFIRMED',
+     resourceId:order.id
+    },
+    select:{partnerId:true}
+   });
+   const existingIds=new Set(existing.map((e:any)=>e.partnerId));
+   targetPartners=partners.filter((pt:any)=>!existingIds.has(pt.id));
+  }
+  if(!targetPartners.length)return;
+  const rows=targetPartners.map((partner:any)=>({
+   partnerId:partner.id,
+   type:'ORDER_PAYMENT_CONFIRMED',
+   title:'Confirmed Order Being Prepared Nearby',
+   message:`Payment confirmed for order ${order.publicId} (${order.paymentMethod}). Pickup offers will be sent once the pharmacy marks it ready.`,
+   resourceType:'Order',
+   resourceId:order.id
+  }));
+  if(typeof notifClient.createMany==='function'){
+   await notifClient.createMany({data:rows});
+  }else if(typeof notifClient.create==='function'){
+   for(const row of rows){
+    await notifClient.create({data:row});
+   }
+  }
+ }
  private customerOrderView(order:any){
+  const preFinalQuoteStatuses=[
+   'NEW','PRESCRIPTION_SUBMITTED','ADMIN_REVIEW','NEEDS_DETAILS',
+   'ASSIGNED','PHARMACY_ASSIGNED','AWAITING_PHARMACY_QUOTATION',
+   'REVIEWING','QUOTATION_RECEIVED',
+   'ADMIN_REJECTED','PHARMACY_UNAVAILABLE','UNAVAILABLE'
+  ];
+  const paymentConfirmedStatuses=[
+   'PAYMENT_SUCCESSFUL','PREPARING','READY','READY_FOR_PICKUP',
+   'WAITING_FOR_DELIVERY_PARTNER','DELIVERY_ACCEPTED','PICKED_UP',
+   'OUT_FOR_DELIVERY','IN_DELIVERY','DELIVERED','FAILED_DELIVERY',
+   'REFUND_PENDING','REFUNDED'
+  ];
+  const hasPaidFlag=['PAID','COD_PENDING'].includes(order.paymentStatus||'');
+  const hasConfirmedStatus=Boolean(order.status&&paymentConfirmedStatuses.includes(order.status));
+  const trackingActive=hasPaidFlag||hasConfirmedStatus;
+  const isPreFinalQuote=Boolean(order.status&&preFinalQuoteStatuses.includes(order.status));
+  const latestEstimate=order.estimates?.[0];
+  const hasExplicitUnapprovedEstimate=Boolean(
+   latestEstimate?.status&&
+   ['SUBMITTED_BY_PHARMACY','QUOTATION_SUBMITTED','PENDING'].includes(latestEstimate.status)
+  );
+  const hideQuotePricing=isPreFinalQuote||hasExplicitUnapprovedEstimate;
+  const hideTrackingDetails=Boolean(order.status&&!trackingActive);
   return {
    ...order,
    partnerDiscountPercent:undefined,
@@ -3140,18 +3534,36 @@ export class AppController {
    pharmacySettlementAmount:undefined,
    platformRevenue:undefined,
    handlingInstructions:undefined,
-   estimates:order.estimates?.map((estimate:any)=>({
-    ...estimate,
-    partnerTotal:undefined,
-    items:estimate.items?.map((item:any)=>({
-     ...item,
-     discountPercent:undefined,
-     partnerPrice:undefined
-    }))
-   })),
-   // Active ASSIGNED records are dispatch offers. Only expose a partner to
-   // customers after acceptance has been committed by the partner endpoint.
-   deliveryAssignments:order.deliveryAssignments.filter((assignment:any)=>assignment.status!=='ASSIGNED')
+   ...(hideQuotePricing?{
+    retailPrice:null,
+    platformMargin:null,
+    deliveryCharge:null,
+    customerMedicinePrice:null,
+    finalTotal:null,
+    ...(Array.isArray(order.statusHistory)?{
+     statusHistory:order.statusHistory.map((entry:any)=>
+      ['QUOTATION_RECEIVED','PHARMACY_ASSIGNED','AWAITING_PHARMACY_QUOTATION'].includes(entry?.toStatus)
+       ? {...entry,note:'Request under pharmacy & admin review'}
+       : entry
+     )
+    }:{})
+   }:{}),
+   trackingActive,
+   estimates:hideQuotePricing
+    ? []
+    : (order.estimates?.map((estimate:any)=>({
+     ...estimate,
+     partnerTotal:undefined,
+     items:estimate.items?.map((item:any)=>({
+      ...item,
+      discountPercent:undefined,
+      partnerPrice:undefined
+     }))
+    }))||[]),
+   // Active ASSIGNED records are dispatch offers. Hide delivery details before payment confirmation.
+   deliveryAssignments:hideTrackingDetails
+    ? []
+    : (order.deliveryAssignments||[]).filter((assignment:any)=>assignment.status!=='ASSIGNED')
   };
  }
  private async notifyAdmins(db:Prisma.TransactionClient|PrismaService,notification:{type:string;title:string;message:string;resourceType?:string;resourceId?:string|null}){
@@ -3194,28 +3606,23 @@ export class AppController {
   await tx.auditLog.create({data:{actorId,action:'ORDER_STATUS',resourceType:'Order',resourceId:o.id,metadata:{from:o.status,to:status}}});
   if(o.customerId){
    const messages:Partial<Record<OrderStatus,{title:string;message:string}>>={
-    PHARMACY_ASSIGNED:{title:'Order Routed',message:'Your prescription has been routed to a pharmacy for review.'},
-    AWAITING_PHARMACY_QUOTATION:{title:'Pharmacy Reviewing Request',message:'The pharmacy is reviewing your prescription and preparing an estimate.'},
-    QUOTATION_RECEIVED:{title:'Pharmacy Estimate Prepared',message:'The pharmacy submitted an estimate. Admin is finalizing customer pricing.'},
-    ADMIN_APPROVED_QUOTATION:{title:'Estimate Ready for Approval',message:'Your medicine estimate is ready for approval. Please review and accept to proceed.'},
-    AWAITING_CUSTOMER_APPROVAL:{title:'Estimate Ready for Approval',message:'Your medicine estimate is ready for approval. Please review and accept to proceed.'},
-    CUSTOMER_APPROVED:{title:'Estimate Accepted',message:'You accepted the estimate. Complete payment to begin medicine preparation.'},
-    PAYMENT_SUCCESSFUL:{title:'Payment Confirmed',message:'Your payment is confirmed. The pharmacy will begin preparing your medicines.'},
-    PAYMENT_FAILED:{title:'Payment Failed',message:'Your payment could not be completed. Please retry payment to proceed.'},
+    CUSTOMER_APPROVED:{title:'Estimate Accepted',message:'You accepted the final quotation. Complete payment to confirm your order and activate tracking.'},
+    PAYMENT_PENDING:{title:'Payment Pending',message:'Your payment is still pending confirmation. Complete payment to activate order tracking.'},
+    PAYMENT_SUCCESSFUL:{title:'Payment Confirmed',message:'Your payment is confirmed. Order tracking is now active and the pharmacy is preparing your medicines.'},
+    PAYMENT_FAILED:{title:'Payment Failed',message:'Your payment could not be completed. Please retry payment to confirm your order.'},
     READY_FOR_PICKUP:{title:'Order Packed & Ready',message:'Your medicines are packed and ready for delivery partner pickup.'},
     WAITING_FOR_DELIVERY_PARTNER:{title:'Finding Delivery Partner',message:'Your medicines are packed and waiting for a nearby delivery partner.'},
     DELIVERY_ACCEPTED:{title:'Delivery Partner Assigned',message:'A delivery partner has accepted your order and is heading to the pharmacy.'},
     PICKED_UP:{title:'Order Picked Up',message:'Your delivery partner has collected your medicines from the pharmacy.'},
     OUT_FOR_DELIVERY:{title:'Out for Delivery',message:'Your delivery partner is on the way with your medicines.'},
-    CUSTOMER_REJECTED:{title:'Estimate Declined',message:'You declined the medicine estimate for this request.'},
+    CUSTOMER_REJECTED:{title:'Estimate Declined',message:'You declined the final quotation for this request.'},
     ADMIN_REJECTED:{title:'Request Rejected',message:'Your prescription request could not be approved.'},
     PHARMACY_UNAVAILABLE:{title:'Medicines Unavailable',message:'The pharmacy could not fulfill the requested medicines.'},
-    ASSIGNED:{title:'Order Routed',message:'Your order has been routed to a pharmacy for review.'},
-    REVIEWING:{title:'Pharmacy Reviewing Request',message:'The pharmacist is checking stock and preparing your estimate.'},
-    NEEDS_DETAILS:{title:'Verification Required',message:'The pharmacist requires prescription verification or clarification before preparing an estimate.'},
-    ESTIMATED:{title:'Estimate Ready for Approval',message:'Your pharmacy has prepared an estimate. Please review and accept to proceed.'},
-    APPROVED:{title:'Estimate Accepted',message:'You accepted the estimate. Complete checkout to begin preparation.'},
-    PREPARING:{title:'Pharmacy Preparing Order',message:'The pharmacy is packing your medicine securely.'},
+    NEEDS_DETAILS:{title:'Verification Required',message:'Prescription verification or clarification is required before proceeding.'},
+    APPROVED:{title:'Estimate Accepted',message:'You accepted the final quotation. Complete checkout to confirm your order.'},
+    PREPARING:o.status==='PAYMENT_SUCCESSFUL'
+     ? {title:'Pharmacy Preparing Order',message:'The pharmacy is packing your medicine securely.'}
+     : {title:'Payment Confirmed — Preparing Order',message:'Your order is confirmed and the pharmacy is preparing your medicines.'},
     READY:{title:'Order Packed & Ready',message:'Your medicines are packed and waiting for delivery partner pickup.'},
     IN_DELIVERY:{title:'Out for Delivery',message:'Your delivery partner is on the way with your medicines.'},
     DELIVERED:{title:'Delivery Completed',message:'Your medicines have been delivered. Delivery completed successfully!'},
@@ -3224,16 +3631,13 @@ export class AppController {
     UNAVAILABLE:{title:'Medicines Unavailable',message:'The pharmacy could not fulfill the requested medicines.'}
    };
    const notif=messages[status];
-   const custNotif=(tx as any)?.customerNotification;
-   if(notif && custNotif){
-    await custNotif.create({
-     data:{
-      customerId:o.customerId,
-      orderId:o.id,
-      type:`ORDER_${status}`,
-      title:notif.title,
-      message:notif.message
-     }
+   if(notif){
+    await this.createCustomerNotificationOnce(tx,{
+     customerId:o.customerId,
+     orderId:o.id,
+     type:`ORDER_${status}`,
+     title:notif.title,
+     message:notif.message
     });
    }
   }
@@ -3243,8 +3647,12 @@ export class AppController {
   if(p.role==='CUSTOMER'&&o.customerId!==p.customerId)throw new NotFoundException();
   if(p.role==='PHARMACY'&&o.assignedPharmacyId!==p.pharmacyId&&!o.pharmacyAssignments.some((a:any)=>a.pharmacyId===p.pharmacyId))throw new NotFoundException();
   if(p.role==='DELIVERY'){
-   const activeDeliveryStatuses=['READY','READY_FOR_PICKUP','WAITING_FOR_DELIVERY_PARTNER','DELIVERY_ACCEPTED','PICKED_UP','OUT_FOR_DELIVERY','IN_DELIVERY'];
-   const isAssigned = activeDeliveryStatuses.includes(o.status) && o.deliveryAssignments?.some((a:any)=>a.partnerId===p.deliveryPartnerId&&a.active&&['ACCEPTED','ARRIVED_AT_PHARMACY','PICKED_UP'].includes(a.status));
+   const deliveryVisibleStatuses=['READY','READY_FOR_PICKUP','WAITING_FOR_DELIVERY_PARTNER','DELIVERY_ACCEPTED','PICKED_UP','OUT_FOR_DELIVERY','IN_DELIVERY','DELIVERED','FAILED_DELIVERY'];
+   const isHistoryStatus=['DELIVERED','FAILED_DELIVERY'].includes(o.status);
+   const isAssigned = deliveryVisibleStatuses.includes(o.status) && (
+    o.assignedDeliveryPartnerId === p.deliveryPartnerId ||
+    o.deliveryAssignments?.some((a:any)=>a.partnerId===p.deliveryPartnerId&&(a.active||isHistoryStatus)&&(!a.status||['ACCEPTED','ARRIVED_AT_PHARMACY','PICKED_UP','DELIVERED'].includes(a.status)))
+   );
    const isOpenOffer = !o.assignedDeliveryPartnerId && ['READY_FOR_PICKUP','WAITING_FOR_DELIVERY_PARTNER','READY'].includes(o.status) && o.deliveryAssignments?.some((a:any)=>a.partnerId===p.deliveryPartnerId&&a.active&&a.status==='ASSIGNED');
    if(!isAssigned && !isOpenOffer)throw new NotFoundException();
   }
@@ -3607,7 +4015,14 @@ export class AppController {
    });
  }
  @Get('admin/audit') @Roles('ADMIN') audit(){return this.db.auditLog.findMany({take:100,orderBy:{createdAt:'desc'}})}
- @Public() @Get('tracking/:token') async tracking(@Param('token') token:string){const tokenHash=createHash('sha256').update(token).digest('hex'),t=await this.db.trackingToken.findUnique({where:{tokenHash},include:{order:{select:{publicId:true,status:true,statusHistory:{select:{toStatus:true,createdAt:true},orderBy:{createdAt:'desc'},take:8}}}}});if(!t||t.revokedAt||t.expiresAt<new Date())throw new NotFoundException();return t.order}
+ @Public() @Get('tracking/:token') async tracking(@Param('token') token:string){
+  const tokenHash=createHash('sha256').update(token).digest('hex');
+  const t=await this.db.trackingToken.findUnique({where:{tokenHash},include:{order:{select:{publicId:true,status:true,paymentStatus:true,statusHistory:{select:{toStatus:true,createdAt:true},orderBy:{createdAt:'desc'},take:8}}}}});
+  if(!t||t.revokedAt||t.expiresAt<new Date())throw new NotFoundException();
+  const isConfirmed=['PAID','COD_PENDING'].includes(t.order.paymentStatus||'')||['PAYMENT_SUCCESSFUL','PREPARING','READY','READY_FOR_PICKUP','WAITING_FOR_DELIVERY_PARTNER','DELIVERY_ACCEPTED','PICKED_UP','OUT_FOR_DELIVERY','IN_DELIVERY','DELIVERED','FAILED_DELIVERY'].includes(t.order.status);
+  if(!isConfirmed)throw new NotFoundException('Order tracking is unavailable until payment is confirmed');
+  return t.order;
+ }
  @Public() @Get('webhooks/whatsapp') verifyWebhook(@Query('hub.mode') mode:string,@Query('hub.verify_token') token:string,@Query('hub.challenge') challenge:string){if(mode==='subscribe'&&token===process.env.WHATSAPP_VERIFY_TOKEN)return challenge;throw new UnauthorizedException()}
  @Public() @Post('webhooks/whatsapp') async whatsapp(@Req() req:any,@Body() body:any){const signature=req.headers['x-hub-signature-256'];if(process.env.WHATSAPP_ADAPTER!=='mock'){const secret=process.env.WHATSAPP_APP_SECRET;if(!secret||!signature)throw new UnauthorizedException();const expected='sha256='+createHmac('sha256',secret).update(req.rawBody||JSON.stringify(body)).digest('hex');if(signature.length!==expected.length||!timingSafeEqual(Buffer.from(signature),Buffer.from(expected)))throw new UnauthorizedException()}const hash=createHash('sha256').update(JSON.stringify(body)).digest('hex'),eventId=body?.eventId||body?.messages?.[0]?.id||hash;await this.db.webhookEvent.upsert({where:{providerEventId:eventId},create:{providerEventId:eventId,eventType:'whatsapp',payloadHash:hash},update:{}});await this.jobs.webhook(eventId,{type:'whatsapp',body});return {received:true}}
 }

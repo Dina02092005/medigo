@@ -93,7 +93,7 @@ export const Profile: React.FC<ProfileProps> = ({
                 height: 68,
                 borderRadius: '50%',
                 backgroundColor: 'var(--color-primary)',
-                color: '#fff',
+                color: 'var(--color-card)',
                 fontSize: 26,
                 fontWeight: 600,
                 display: 'flex',
@@ -101,7 +101,7 @@ export const Profile: React.FC<ProfileProps> = ({
                 justifyContent: 'center',
                 overflow: 'hidden',
                 boxShadow: '0 2px 8px rgba(0,0,0,0.08)',
-                border: '2px solid #E5E7EB',
+                border: '2px solid var(--color-border)',
               }}
             >
               {avatarUrl && !imgError ? (
@@ -227,12 +227,12 @@ export const Profile: React.FC<ProfileProps> = ({
         </div>
 
         {savedAddresses.length === 0 ? (
-          <div style={{ textAlign: 'center', padding: '36px 16px', background: '#f9fbf9', borderRadius: 12, border: '1px dashed #D9E2DC' }}>
-            <div style={{ width: 48, height: 48, borderRadius: '50%', background: '#EBF5EE', color: '#146C43', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 12px' }}>
+          <div className="empty-state-card empty-state-card-dashed">
+            <div className="empty-state-icon empty-state-icon-sm">
               <MapPin size={24} />
             </div>
-            <strong style={{ display: 'block', margin: '0 0 6px', fontSize: 15, color: '#202824' }}>No Addresses Saved</strong>
-            <p style={{ margin: '0 auto 16px', maxWidth: 400, fontSize: 13, color: '#66716B' }}>
+            <strong className="empty-state-title" style={{ display: 'block', margin: '0 0 6px', fontSize: 15 }}>No Addresses Saved</strong>
+            <p className="empty-state-desc" style={{ margin: '0 auto 16px', maxWidth: 400, fontSize: 13 }}>
               Add your home, office, or parents address to enable express doorstep delivery from verified local pharmacies.
             </p>
             <button
@@ -341,7 +341,7 @@ export const Profile: React.FC<ProfileProps> = ({
                         title="Remove Address"
                         style={{
                           padding: '5px 8px',
-                          border: '1px solid #fee2e2',
+                          border: '1px solid var(--color-danger-border)',
                           borderRadius: 6,
                           background: 'var(--color-danger-light)',
                           color: 'var(--color-danger)',
