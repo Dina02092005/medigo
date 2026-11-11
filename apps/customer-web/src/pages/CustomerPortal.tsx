@@ -2790,7 +2790,6 @@ export default function CustomerPortal() {
                 setActiveNav('order-tracking', ord.publicId);
               }}
               onSetPreferredPharmacy={setPreferredPharmacy}
-              onOpenNursing={() => changeServiceModule('nursing')}
             />
           )}
 
