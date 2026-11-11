@@ -108,6 +108,9 @@ class AdminNursingNurseUpdateDto {
  @IsOptional() @IsBoolean() active?:boolean;
  @IsOptional() @IsBoolean() verified?:boolean;
 }
+class NurseVisitStatusDto {
+ @IsIn(['IN_PROGRESS','COMPLETED']) status:'IN_PROGRESS'|'COMPLETED';
+}
 class ItemDto { @IsString() description:string; @IsInt() @Min(1) quantity:number; @Type(()=>Number) @IsNumber({maxDecimalPlaces:2}) @Min(0) unitPrice:number }
 class EstimateDto { @IsArray() @ValidateNested({each:true}) @Type(()=>ItemDto) items:ItemDto[]; @IsOptional() @IsString() note?:string }
 class AssignDto { @IsString() pharmacyId:string }
@@ -850,20 +853,22 @@ export class AppController {
  }
  @Public() @Throttle({default:{limit:30,ttl:60000}}) @Post('auth/login') async login(@Body() dto:LoginDto){
   const user=await this.db.user.findUnique({where:{email:dto.email.toLowerCase()},select:{
-   id:true,email:true,passwordHash:true,role:true,active:true,pharmacyId:true,customerId:true,deliveryPartnerId:true,avatarUrl:true,
+   id:true,email:true,passwordHash:true,role:true,active:true,pharmacyId:true,customerId:true,deliveryPartnerId:true,homeNurseId:true,avatarUrl:true,
    customer:{select:{avatarUrl:true}},
+   homeNurse:{select:{id:true,name:true,phone:true,active:true,verifiedAt:true}},
    registration:{select:{role:true,status:true,name:true,phone:true,addressLine1:true,area:true,city:true,state:true,postalCode:true,identityDocumentType:true,identityDocumentRefEncrypted:true,panNumberEncrypted:true,drivingLicenseRefEncrypted:true,identityDocumentFileKey:true,panDocumentFileKey:true,drivingLicenseFileKey:true,ageConfirmed:true,vehicleType:true}}
   }});
   if(!user||!(await bcrypt.compare(dto.password,user.passwordHash)))throw new UnauthorizedException('Invalid email or password');
+  if(user.role===Role.HOME_NURSE&&(!user.homeNurseId||user.homeNurseId!==user.homeNurse?.id||!user.homeNurse.active||!user.homeNurse.verifiedAt))throw new UnauthorizedException('Invalid email or password');
   const registrationSetup=!user.active&&user.role===Role.DELIVERY&&user.registration?.role===Role.DELIVERY&&user.registration.status==='PENDING';
   if(!user.active&&!registrationSetup)throw new UnauthorizedException('Invalid email or password');
   const accessToken=await this.jwt.signAsync({
    sub:user.id,email:user.email,role:user.role,pwdv:createHash('sha256').update(user.passwordHash).digest('hex'),pharmacyId:user.pharmacyId,customerId:user.customerId,
-   deliveryPartnerId:user.deliveryPartnerId,...(registrationSetup?{registrationSetup:true}:{})
+   deliveryPartnerId:user.deliveryPartnerId,homeNurseId:user.homeNurseId,...(registrationSetup?{registrationSetup:true}:{})
   },{expiresIn:dto.rememberMe&&user.role===Role.ADMIN?'30d':'8h'});
   await this.db.auditLog.create({data:{actorId:user.id,action:registrationSetup?'REGISTRATION_SETUP_LOGIN':'AUTH_LOGIN',resourceType:'User',resourceId:user.id}});
   const resolvedAvatarUrl=user.avatarUrl||user.customer?.avatarUrl||null;
-  return {accessToken,user:{id:user.id,email:user.email,role:user.role,customerId:user.customerId,avatarUrl:resolvedAvatarUrl,...(registrationSetup?{registrationRequired:true,registration:{name:user.registration!.name,phone:user.registration!.phone}}:{})}};
+  return {accessToken,user:{id:user.id,email:user.email,role:user.role,customerId:user.customerId,avatarUrl:resolvedAvatarUrl,...(user.role===Role.HOME_NURSE&&user.homeNurse?{homeNurse:{id:user.homeNurse.id,name:user.homeNurse.name,phone:user.homeNurse.phone}}:{}),...(registrationSetup?{registrationRequired:true,registration:{name:user.registration!.name,phone:user.registration!.phone}}:{})}};
  }
  @Public() @Throttle({default:{limit:3,ttl:300000}}) @Post('auth/admin-password-reset/send') async sendAdminPasswordReset(@Body() dto:EmailOtpDto){
   const email=dto.email.trim().toLowerCase();
@@ -923,7 +928,7 @@ export class AppController {
   return {updated:result.count};
  }
  @Get('auth/me') me(@Req() req:any){return {id:req.user.sub,role:req.user.role,email:req.user.email}}
-  @RegistrationSetup() @Post('auth/logout') @Roles('ADMIN','PHARMACY','DELIVERY','CUSTOMER') async logout(@Req() req:any){
+  @RegistrationSetup() @Post('auth/logout') @Roles('ADMIN','PHARMACY','DELIVERY','HOME_NURSE','CUSTOMER') async logout(@Req() req:any){
    const p=principal(req);
    await this.db.$transaction(async tx=>{
    await tx.auditLog.create({data:{actorId:p.sub,action:'AUTH_LOGOUT',resourceType:'User',resourceId:p.sub}});
@@ -1081,6 +1086,31 @@ export class AppController {
  @Get('admin/nursing/bookings') @Roles('ADMIN') async adminNursingBookings(@Query('status') status?:string){
   const where=status&&Object.values(NursingBookingStatus).includes(status as NursingBookingStatus)?{status:status as NursingBookingStatus}:{};
   return this.db.nursingBooking.findMany({where,orderBy:[{scheduledAt:'asc'},{createdAt:'desc'}],include:{customer:{select:{id:true,name:true,phone:true}},homeNurse:{select:{id:true,name:true,phone:true,active:true,verifiedAt:true}}}});
+ }
+ @Get('nursing/profile') @Roles('HOME_NURSE') async homeNurseProfile(@Req() req:any){
+  const nurseId=principal(req).homeNurseId;
+  if(!nurseId)throw new NotFoundException('Home nurse profile not found.');
+  const nurse=await this.db.homeNurse.findUnique({where:{id:nurseId},select:{id:true,name:true,phone:true,email:true,specialties:true,serviceAreas:true,active:true,verifiedAt:true}});
+  if(!nurse||!nurse.active||!nurse.verifiedAt)throw new ForbiddenException('Home nurse access is not active.');
+  return nurse;
+ }
+ @Get('nursing/bookings') @Roles('HOME_NURSE') async homeNurseBookings(@Req() req:any){
+  const nurseId=principal(req).homeNurseId;
+  if(!nurseId)throw new NotFoundException('Home nurse profile not found.');
+  return this.db.nursingBooking.findMany({where:{homeNurseId:nurseId},orderBy:[{scheduledAt:'asc'},{createdAt:'desc'}],take:100,select:{id:true,serviceType:true,scheduledAt:true,durationMinutes:true,status:true,customerNotes:true,addressSnapshot:true,quotedPrice:true,createdAt:true,updatedAt:true,customer:{select:{id:true,name:true,phone:true}}}});
+ }
+ @Patch('nursing/bookings/:id/status') @Roles('HOME_NURSE') async updateHomeNurseVisitStatus(@Param('id') id:string,@Body() dto:NurseVisitStatusDto,@Req() req:any){
+  const nurseId=principal(req).homeNurseId;
+  if(!nurseId)throw new NotFoundException('Home nurse profile not found.');
+  const fromStatus=dto.status==='IN_PROGRESS'?NursingBookingStatus.ASSIGNED:NursingBookingStatus.IN_PROGRESS;
+  const result=await this.db.nursingBooking.updateMany({where:{id,homeNurseId:nurseId,status:fromStatus},data:{status:dto.status}});
+  if(!result.count){
+   const assigned=await this.db.nursingBooking.findFirst({where:{id,homeNurseId:nurseId},select:{status:true}});
+   if(!assigned)throw new NotFoundException('Assigned visit not found.');
+   throw new BadRequestException(`This visit cannot move from ${assigned.status.toLowerCase().replaceAll('_',' ')} to ${dto.status.toLowerCase().replaceAll('_',' ')}.`);
+  }
+  await this.db.auditLog.create({data:{actorId:principal(req).sub,action:'HOME_NURSE_VISIT_STATUS_UPDATE',resourceType:'NursingBooking',resourceId:id,metadata:{fromStatus,toStatus:dto.status}}});
+  return this.db.nursingBooking.findUnique({where:{id},select:{id:true,status:true,updatedAt:true}});
  }
  @Get('admin/nursing/nurses') @Roles('ADMIN') async adminNursingNurses(){
   return this.db.homeNurse.findMany({orderBy:[{active:'desc'},{name:'asc'}],include:{_count:{select:{bookings:true}}}});
