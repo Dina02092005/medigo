@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, Header, Logger, Optional, Param, Patch, Post, Query, Req, UnauthorizedException, NotFoundException, BadRequestException, ForbiddenException, HttpException, HttpStatus, ServiceUnavailableException, StreamableFile, UploadedFile, UploadedFiles, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor, FilesInterceptor } from '@nestjs/platform-express';
 import { JwtService } from '@nestjs/jwt';
-import { Prisma, OrderStatus, Role } from '@prisma/client';
+import { Prisma, OrderStatus, NursingBookingStatus, Role } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'crypto';
 import { IsArray, IsBoolean, IsEmail, IsEnum, IsIn, IsInt, IsNumber, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
@@ -90,6 +90,23 @@ class UpdateDeliveryProfileDto {
  @IsOptional() @IsString() @MinLength(2) @MaxLength(100) state?:string;
  @IsOptional() @IsString() @Matches(/^\d{6}$/) postalCode?:string;
  @IsOptional() @IsIn(['CYCLE','E_BIKE','TWO_WHEELER']) vehicleType?:'CYCLE'|'E_BIKE'|'TWO_WHEELER';
+}
+class AdminNursingBookingUpdateDto {
+ @IsOptional() @IsEnum(NursingBookingStatus) status?:NursingBookingStatus;
+ @IsOptional() @IsString() @MaxLength(80) homeNurseId?:string|null;
+ @IsOptional() @Type(()=>Number) @IsNumber({maxDecimalPlaces:2}) @Min(0) quotedPrice?:number|null;
+}
+class AdminNursingNurseCreateDto {
+ @IsString() @MinLength(2) @MaxLength(120) name:string;
+ @IsString() @Matches(/^\+?[0-9 ()-]{7,20}$/) phone:string;
+ @IsOptional() @IsEmail() email?:string;
+ @IsString() @MinLength(3) @MaxLength(80) licenseRef:string;
+ @IsArray() @IsString({each:true}) @MaxLength(80,{each:true}) specialties:string[];
+ @IsArray() @IsString({each:true}) @MaxLength(100,{each:true}) serviceAreas:string[];
+}
+class AdminNursingNurseUpdateDto {
+ @IsOptional() @IsBoolean() active?:boolean;
+ @IsOptional() @IsBoolean() verified?:boolean;
 }
 class ItemDto { @IsString() description:string; @IsInt() @Min(1) quantity:number; @Type(()=>Number) @IsNumber({maxDecimalPlaces:2}) @Min(0) unitPrice:number }
 class EstimateDto { @IsArray() @ValidateNested({each:true}) @Type(()=>ItemDto) items:ItemDto[]; @IsOptional() @IsString() note?:string }
@@ -1060,6 +1077,60 @@ export class AppController {
    if((error as any)?.code==='P2002')throw new BadRequestException('A profile with this phone number already exists');
    throw error;
   }
+ }
+ @Get('admin/nursing/bookings') @Roles('ADMIN') async adminNursingBookings(@Query('status') status?:string){
+  const where=status&&Object.values(NursingBookingStatus).includes(status as NursingBookingStatus)?{status:status as NursingBookingStatus}:{};
+  return this.db.nursingBooking.findMany({where,orderBy:[{scheduledAt:'asc'},{createdAt:'desc'}],include:{customer:{select:{id:true,name:true,phone:true}},homeNurse:{select:{id:true,name:true,phone:true,active:true,verifiedAt:true}}}});
+ }
+ @Get('admin/nursing/nurses') @Roles('ADMIN') async adminNursingNurses(){
+  return this.db.homeNurse.findMany({orderBy:[{active:'desc'},{name:'asc'}],include:{_count:{select:{bookings:true}}}});
+ }
+ @Post('admin/nursing/nurses') @Roles('ADMIN') async createNursingNurse(@Body() dto:AdminNursingNurseCreateDto,@Req() req:any){
+  try{
+   const nurse=await this.db.homeNurse.create({data:{name:dto.name.trim(),phone:dto.phone.trim(),email:dto.email?.trim().toLowerCase(),licenseRef:dto.licenseRef.trim(),specialties:dto.specialties.map(value=>value.trim()).filter(Boolean),serviceAreas:dto.serviceAreas.map(value=>value.trim()).filter(Boolean),active:false}});
+   await this.db.auditLog.create({data:{actorId:principal(req).sub,action:'HOME_NURSE_CREATE',resourceType:'HomeNurse',resourceId:nurse.id,metadata:{credentialReviewRequired:true}}});
+   return nurse;
+  }catch(error){if((error as any)?.code==='P2002')throw new BadRequestException('A nurse with this phone number or email already exists.');throw error;}
+ }
+ @Patch('admin/nursing/nurses/:id') @Roles('ADMIN') async updateNursingNurse(@Param('id') id:string,@Body() dto:AdminNursingNurseUpdateDto,@Req() req:any){
+  const current=await this.db.homeNurse.findUnique({where:{id},select:{id:true,verifiedAt:true}});
+  if(!current)throw new NotFoundException('Home nurse not found.');
+  const verifiedAt=dto.verified===undefined?current.verifiedAt:dto.verified?current.verifiedAt||new Date():null;
+  if(dto.active===true&&!verifiedAt)throw new BadRequestException('Verify the nurse credentials before activating this profile.');
+  const updated=await this.db.homeNurse.update({where:{id},data:{...(dto.active!==undefined?{active:dto.active}:{}),verifiedAt},include:{_count:{select:{bookings:true}}}});
+  await this.db.auditLog.create({data:{actorId:principal(req).sub,action:'HOME_NURSE_UPDATE',resourceType:'HomeNurse',resourceId:id,metadata:{active:dto.active??null,verified:dto.verified??null}}});
+  return updated;
+ }
+ @Patch('admin/nursing/bookings/:id') @Roles('ADMIN') async updateNursingBooking(@Param('id') id:string,@Body() dto:AdminNursingBookingUpdateDto,@Req() req:any){
+  const current=await this.db.nursingBooking.findUnique({where:{id},select:{id:true,status:true,homeNurseId:true}});
+  if(!current)throw new NotFoundException('Nursing booking not found.');
+  if(current.status==='COMPLETED'||current.status==='CANCELLED')throw new BadRequestException('A completed or cancelled booking cannot be changed.');
+  const transitions:Record<NursingBookingStatus,NursingBookingStatus[]>={
+   REQUESTED:[NursingBookingStatus.CONFIRMED,NursingBookingStatus.ASSIGNED,NursingBookingStatus.CANCELLED],
+   CONFIRMED:[NursingBookingStatus.ASSIGNED,NursingBookingStatus.IN_PROGRESS,NursingBookingStatus.CANCELLED],
+   ASSIGNED:[NursingBookingStatus.IN_PROGRESS,NursingBookingStatus.CANCELLED],
+   IN_PROGRESS:[NursingBookingStatus.COMPLETED,NursingBookingStatus.CANCELLED],
+   COMPLETED:[],CANCELLED:[]
+  };
+  if(dto.status!==undefined&&dto.status!==current.status&&!transitions[current.status].includes(dto.status))throw new BadRequestException(`Cannot move a ${current.status.toLowerCase().replaceAll('_',' ')} visit to ${dto.status.toLowerCase().replaceAll('_',' ')}.`);
+  const effectiveNurseId=dto.homeNurseId===undefined?current.homeNurseId:dto.homeNurseId;
+  const nurseRequiredStatuses:NursingBookingStatus[]=[NursingBookingStatus.ASSIGNED,NursingBookingStatus.IN_PROGRESS,NursingBookingStatus.COMPLETED];
+  if(dto.status&&nurseRequiredStatuses.includes(dto.status)&&!effectiveNurseId)throw new BadRequestException('Assign an active, verified nurse before progressing this visit.');
+  const data:Prisma.NursingBookingUpdateInput={};
+  if(dto.status!==undefined)data.status=dto.status;
+  if(dto.quotedPrice!==undefined)data.quotedPrice=dto.quotedPrice===null?null:new Prisma.Decimal(dto.quotedPrice);
+  if(dto.homeNurseId!==undefined){
+   if(dto.homeNurseId===null){data.homeNurse={disconnect:true};}
+   else{
+    const nurse=await this.db.homeNurse.findUnique({where:{id:dto.homeNurseId},select:{id:true,active:true,verifiedAt:true}});
+    if(!nurse||!nurse.active||!nurse.verifiedAt)throw new BadRequestException('Choose an active, verified home nurse.');
+    data.homeNurse={connect:{id:nurse.id}};
+    if(dto.status===undefined)data.status=NursingBookingStatus.ASSIGNED;
+   }
+  }
+  const updated=await this.db.nursingBooking.update({where:{id},data,include:{customer:{select:{id:true,name:true,phone:true}},homeNurse:{select:{id:true,name:true,phone:true}}}});
+  await this.db.auditLog.create({data:{actorId:principal(req).sub,action:'NURSING_BOOKING_UPDATE',resourceType:'NursingBooking',resourceId:id,metadata:{status:dto.status??null,nurseChanged:dto.homeNurseId!==undefined,priceChanged:dto.quotedPrice!==undefined}}});
+  return updated;
  }
  @RegistrationSetup() @Get('delivery/profile') @Roles('DELIVERY') async deliveryProfile(@Req() req:any){
   if(principal(req).registrationSetup){

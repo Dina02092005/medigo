@@ -79,8 +79,8 @@ type AdminNotification = { id: string; type: string; title: string; message: str
 
 const apiUrl = import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 'http://localhost:3000/api' : '/api');
 const medigoLogo = new URL('../medigo-logo.png', import.meta.url).href;
-const adminPages = ['Dashboard', 'Prescription Requests', 'Pharmacy Quotations', 'Orders', 'Financials', 'Pharmacies', 'Delivery partners', 'Medicines', 'Customers', 'Support queries', 'Reports', 'Audit log'];
-const adminNavigationPages = ['Dashboard', 'Orders', 'Financials', 'Masters', 'Medicines', 'Support queries', 'Reports', 'Audit log'];
+const adminPages = ['Dashboard', 'Prescription Requests', 'Pharmacy Quotations', 'Orders', 'Financials', 'Home Nursing', 'Pharmacies', 'Delivery partners', 'Medicines', 'Customers', 'Support queries', 'Reports', 'Audit log'];
+const adminNavigationPages = ['Dashboard', 'Orders', 'Financials', 'Home Nursing', 'Masters', 'Medicines', 'Support queries', 'Reports', 'Audit log'];
 const adminInternalPages = ['Manage pharmacy access', 'Manage delivery access', 'Pharmacy table', 'Delivery partner table', 'Delivery partner activity', 'Delivery disputes', 'Notification history', 'Add pharmacy', 'Add delivery partner', 'Add medicine'];
 const adminBreadcrumbParents: Record<string, string> = {
   'Prescription Requests': 'Orders',

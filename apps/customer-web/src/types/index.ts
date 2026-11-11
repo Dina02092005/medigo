@@ -352,6 +352,7 @@ export function isOrderTrackable(order: Order | null | undefined): boolean {
 
 export type NavItem =
   | 'dashboard'
+  | 'nursing'
   | 'pharmacies'
   | 'pharmacy-detail'
   | 'medicines'

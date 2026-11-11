@@ -167,6 +167,11 @@ export default function CustomerPortal() {
   });
   const activeNav = routeState.nav;
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+  const [serviceModule, setServiceModule] = useState<'medicine' | 'nursing'>(() => {
+    if (typeof window === 'undefined') return 'medicine';
+    if (parseRoute(window.location.pathname).nav === 'nursing') return 'nursing';
+    return window.localStorage.getItem('medigo_customer_service_module') === 'nursing' ? 'nursing' : 'medicine';
+  });
 
   // Track navigation history stack so Back can accurately return to the previous page
   const navHistoryRef = useRef<Array<{ nav: NavItem; param?: string }>>([]);
@@ -194,6 +199,18 @@ export default function CustomerPortal() {
       return { nav: nextNav, path: targetPath, param };
     });
   }, []);
+
+  const changeServiceModule = useCallback((module: 'medicine' | 'nursing') => {
+    setServiceModule(module);
+    try { window.localStorage.setItem('medigo_customer_service_module', module); } catch { /* storage may be unavailable */ }
+    setActiveNav(module === 'nursing' ? 'nursing' : 'dashboard');
+    setMobileDrawerOpen(false);
+  }, [setActiveNav]);
+
+  useEffect(() => {
+    if (serviceModule === 'nursing' && activeNav === 'dashboard') setActiveNav('nursing', true);
+    if (serviceModule === 'medicine' && activeNav === 'nursing') setActiveNav('dashboard', true);
+  }, [activeNav, serviceModule, setActiveNav]);
 
   const handleBack = useCallback((fallbackNav: NavItem = 'dashboard', fallbackParam?: string) => {
     if (navHistoryRef.current.length > 0) {
@@ -246,6 +263,7 @@ export default function CustomerPortal() {
   useEffect(() => {
     const titles: Record<NavItem, string> = {
       dashboard: 'Dashboard',
+      nursing: 'Home Nursing',
       pharmacies: 'Select Pharmacy',
       'pharmacy-detail': 'Pharmacy Details',
       medicines: 'Search Medicines',
@@ -2430,7 +2448,7 @@ export default function CustomerPortal() {
           <img src="/medigo-logo.png" alt="Medigo" className="sidebar-brand-logo" />
           <div>
             <div className="sidebar-brand-title">MEDIGO</div>
-            <div className="sidebar-brand-sub">HEALTHCARE &amp; PHARMACY</div>
+            <div className="sidebar-brand-sub">{serviceModule === 'nursing' ? 'HOME NURSING' : 'HEALTHCARE &amp; PHARMACY'}</div>
           </div>
           <button
             type="button"
@@ -2439,6 +2457,15 @@ export default function CustomerPortal() {
             onClick={(event) => { event.stopPropagation(); setMobileDrawerOpen(false); }}
           >
             <X size={21} />
+          </button>
+        </div>
+
+        <div className="service-module-switch" role="group" aria-label="Choose MediGo service">
+          <button type="button" className={serviceModule === 'medicine' ? 'active' : ''} aria-pressed={serviceModule === 'medicine'} onClick={() => changeServiceModule('medicine')}>
+            <span aria-hidden="true">＋</span><span>Medicine</span>
+          </button>
+          <button type="button" className={serviceModule === 'nursing' ? 'active' : ''} aria-pressed={serviceModule === 'nursing'} onClick={() => changeServiceModule('nursing')}>
+            <Heart size={15} /><span>Nursing</span>
           </button>
         </div>
 
@@ -2459,7 +2486,22 @@ export default function CustomerPortal() {
           bounce
           showIndicators={false}
           showBadges
-          items={[
+          items={(serviceModule === 'nursing' ? [
+            {
+              icon: <Heart size={19} />,
+              label: 'Nursing Home',
+              className: 'nav-dashboard',
+              active: activeNav === 'nursing',
+              onClick: () => { setActiveNav('nursing'); setMobileDrawerOpen(false); },
+            },
+            {
+              icon: <NavSupportIcon size={19} />,
+              label: 'Care Support',
+              className: 'nav-support',
+              active: activeNav === 'support',
+              onClick: () => { setActiveNav('support'); setMobileDrawerOpen(false); },
+            },
+          ] : [
             {
               icon: <NavHomeIcon size={19} />,
               label: 'Dashboard',
@@ -2508,7 +2550,7 @@ export default function CustomerPortal() {
               active: activeNav === 'support',
               onClick: () => { setActiveNav('support'); setMobileDrawerOpen(false); },
             },
-          ] satisfies DockItemData[]}
+          ]) satisfies DockItemData[]}
         />
 
         <div className="sidebar-footer">
@@ -2748,7 +2790,31 @@ export default function CustomerPortal() {
                 setActiveNav('order-tracking', ord.publicId);
               }}
               onSetPreferredPharmacy={setPreferredPharmacy}
+              onOpenNursing={() => changeServiceModule('nursing')}
             />
+          )}
+
+          {activeNav === 'nursing' && (
+            <section className="nursing-page">
+              <div className="nursing-hero">
+                <span className="nursing-eyebrow">MEDIGO HOME NURSING</span>
+                <h1>Skilled care, in the comfort of home.</h1>
+                <p>Book a visit from a verified nursing professional for everyday recovery and care needs.</p>
+              </div>
+              <div className="nursing-service-grid">
+                {[
+                  ['♧', 'Post-operative care', 'Wound care, recovery checks and support after a procedure.'],
+                  ['♡', 'Elder care', 'Attentive help with daily wellbeing and routine health checks.'],
+                  ['＋', 'Nursing procedures', 'In-home nursing visits for care advised by your clinician.'],
+                  ['◷', 'Vitals monitoring', 'Blood pressure, temperature and other routine observations.'],
+                ].map(([icon, title, description]) => <article className="nursing-service-card" key={title}><span aria-hidden="true">{icon}</span><h2>{title}</h2><p>{description}</p></article>)}
+              </div>
+              <div className="nursing-booking-card">
+                <div><span className="nursing-eyebrow">COMING TO YOUR AREA</span><h2>Tell us what care you need</h2><p>We’re preparing verified nurse availability and secure visit booking for your location.</p></div>
+                <button type="button" onClick={() => setGlobalNotice('Home nursing bookings are being set up. Please check back soon.')}>Explore nursing care <span aria-hidden="true">→</span></button>
+              </div>
+              <button className="nursing-back-link" type="button" onClick={() => changeServiceModule('medicine')}>← Back to medicines</button>
+            </section>
           )}
 
           {/* VIEW 2: SELECT PHARMACY & PHARMACY DETAILS */}
