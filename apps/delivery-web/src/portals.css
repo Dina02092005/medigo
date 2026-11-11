@@ -5270,3 +5270,8 @@ body {
     flex: 1 1 100%;
   }
 }
+.portal-role-picker { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin: 0 0 18px; padding: 5px; border: 1px solid #e3ece6; border-radius: 12px; background: #f6f9f6; }
+.portal-role-picker button { min-height: 40px; padding: 8px 10px; border: 1px solid transparent; border-radius: 9px; background: transparent; color: #65766b; font: 700 12px 'DM Sans', Arial, sans-serif; cursor: pointer; transition: color .16s ease, background .16s ease, box-shadow .16s ease; }
+.portal-role-picker button:hover { color: #236b47; }
+.portal-role-picker button.selected { border-color: #d4e8dc; background: #fff; color: #236b47; box-shadow: 0 2px 7px rgba(28, 74, 48, .08); }
+@media (max-width: 420px) { .portal-role-picker button { font-size: 11px; padding-inline: 5px; } }

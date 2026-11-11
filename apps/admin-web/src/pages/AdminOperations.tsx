@@ -106,6 +106,8 @@ type Metrics = {
   statusCounts: Array<{ status: string; count: number }>;
   daily: Array<{ day: string; count: number }>;
 };
+type NursingNurse = { id: string; name: string; phone: string; licenseRef?: string | null; active: boolean; verifiedAt?: string | null; specialties: string[]; serviceAreas: string[]; _count: { bookings: number } };
+type NursingBooking = { id: string; serviceType: string; scheduledAt: string; durationMinutes: number; status: string; customerNotes?: string | null; addressSnapshot: unknown; quotedPrice?: string | number | null; customer: { id: string; name?: string | null; phone: string }; homeNurse?: { id: string; name: string; phone: string } | null };
 
 const inputClass = 'admin-input';
 function identityDocumentPattern(type: string) {
@@ -148,6 +150,7 @@ export default function AdminOperations({
     );
   }
   if (page === 'Financials') return <FinancialManagement request={request} openOrder={openOrder} />;
+  if (page === 'Home Nursing') return <HomeNursingOperations request={request} />;
   if (page === 'Notification history') return <NotificationHistory request={request} openNotification={openNotification} />;
   if (page === 'Masters') return <MastersHome navigate={navigate} />;
   if (page === 'Pharmacies' || page === 'Delivery partners') {
@@ -166,6 +169,118 @@ export default function AdminOperations({
   if (page === 'Audit log') return <AuditLog request={request} />;
   if (page === 'Support queries') return <SupportQueries request={request} />;
   return null;
+}
+
+function HomeNursingOperations({ request }: { request: Request }) {
+  const [bookings, setBookings] = useState<NursingBooking[]>([]);
+  const [nurses, setNurses] = useState<NursingNurse[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [busyId, setBusyId] = useState('');
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [statusFilter, setStatusFilter] = useState('ALL');
+  const [nurseFormOpen, setNurseFormOpen] = useState(false);
+  const [nurseDraft, setNurseDraft] = useState({ name: '', phone: '', email: '', licenseRef: '', specialties: '', serviceAreas: '' });
+  const [drafts, setDrafts] = useState<Record<string, { status: string; homeNurseId: string; quotedPrice: string }>>({});
+
+  const load = async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const [bookingRows, nurseRows] = await Promise.all([
+        request<NursingBooking[]>('/admin/nursing/bookings'),
+        request<NursingNurse[]>('/admin/nursing/nurses'),
+      ]);
+      setBookings(bookingRows);
+      setNurses(nurseRows);
+      setDrafts(Object.fromEntries(bookingRows.map((booking) => [booking.id, {
+        status: booking.status,
+        homeNurseId: booking.homeNurse?.id || '',
+        quotedPrice: booking.quotedPrice == null ? '' : String(booking.quotedPrice),
+      }])));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not load nursing operations.');
+    } finally { setLoading(false); }
+  };
+  useEffect(() => { void load(); }, [request]);
+
+  async function save(booking: NursingBooking) {
+    const draft = drafts[booking.id];
+    if (!draft || busyId) return;
+    setBusyId(booking.id); setError(''); setNotice('');
+    try {
+      const updated = await request<NursingBooking>(`/admin/nursing/bookings/${booking.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          status: draft.status,
+          homeNurseId: draft.homeNurseId || null,
+          quotedPrice: draft.quotedPrice === '' ? null : Number(draft.quotedPrice),
+        }),
+      });
+      setBookings((rows) => rows.map((row) => row.id === updated.id ? updated : row));
+      setDrafts((rows) => ({ ...rows, [updated.id]: { status: updated.status, homeNurseId: updated.homeNurse?.id || '', quotedPrice: updated.quotedPrice == null ? '' : String(updated.quotedPrice) } }));
+      setNotice('Booking updated and recorded in the audit log.');
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not update booking.'); }
+    finally { setBusyId(''); }
+  }
+
+  async function addNurse(event: FormEvent) {
+    event.preventDefault();
+    setBusyId('new-nurse'); setError(''); setNotice('');
+    try {
+      await request<NursingNurse>('/admin/nursing/nurses', { method: 'POST', body: JSON.stringify({
+        ...nurseDraft,
+        specialties: nurseDraft.specialties.split(',').map((value) => value.trim()).filter(Boolean),
+        serviceAreas: nurseDraft.serviceAreas.split(',').map((value) => value.trim()).filter(Boolean),
+      }) });
+      setNurseDraft({ name: '', phone: '', email: '', licenseRef: '', specialties: '', serviceAreas: '' });
+      setNurseFormOpen(false); setNotice('Nurse profile added. Review credentials before activating the profile.');
+      await load();
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not add nurse profile.'); }
+    finally { setBusyId(''); }
+  }
+
+  async function updateNurse(nurse: NursingNurse, verified: boolean, active: boolean) {
+    setBusyId(nurse.id); setError(''); setNotice('');
+    try {
+      await request<NursingNurse>(`/admin/nursing/nurses/${nurse.id}`, { method: 'PATCH', body: JSON.stringify({ verified, active }) });
+      setNotice(verified ? active ? 'Nurse credentials verified and profile activated.' : 'Nurse credentials verified.' : 'Nurse profile deactivated.');
+      await load();
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not update nurse profile.'); }
+    finally { setBusyId(''); }
+  }
+
+  const visibleBookings = statusFilter === 'ALL' ? bookings : bookings.filter((booking) => booking.status === statusFilter);
+  const verifiedNurses = nurses.filter((nurse) => nurse.active && nurse.verifiedAt);
+  return <section className="workspace nursing-operations">
+    <header className="support-section-heading">
+      <span className="eyebrow">CARE SERVICES</span><h2>Home nursing operations</h2>
+      <p>Review visit requests, assign verified nurses, set quoted prices, and track visit status.</p>
+    </header>
+    {error && <p className="error" role="alert">{error}</p>}{notice && <p className="success" role="status">{notice}</p>}
+    <section className="admin-nursing-summary" aria-label="Nursing operations summary">
+      <article><span>Visit requests</span><strong>{bookings.length}</strong></article>
+      <article><span>Awaiting confirmation</span><strong>{bookings.filter((booking) => booking.status === 'REQUESTED').length}</strong></article>
+      <article><span>Verified nurses</span><strong>{verifiedNurses.length}</strong></article>
+      <article><span>Scheduled visits</span><strong>{bookings.filter((booking) => ['CONFIRMED', 'ASSIGNED'].includes(booking.status)).length}</strong></article>
+    </section>
+    <section className="admin-nursing-nurses panel">
+      <div className="nursing-admin-section-heading"><div><h3>Nurse directory</h3><p>Only active, verified nurses can be assigned to visits.</p></div><div className="nursing-directory-actions"><button className="quiet" type="button" onClick={() => void load()}>Refresh</button><button className="primary" type="button" onClick={() => setNurseFormOpen((open) => !open)}>{nurseFormOpen ? 'Close form' : 'Add nurse'}</button></div></div>
+      {nurseFormOpen && <form className="admin-nurse-create-form" onSubmit={(event) => void addNurse(event)}><label>Full name<input required minLength={2} maxLength={120} value={nurseDraft.name} onChange={(event) => setNurseDraft({ ...nurseDraft, name: event.target.value })} /></label><label>Phone<input required type="tel" minLength={7} maxLength={20} value={nurseDraft.phone} onChange={(event) => setNurseDraft({ ...nurseDraft, phone: event.target.value })} /></label><label>Email <small>(optional)</small><input type="email" value={nurseDraft.email} onChange={(event) => setNurseDraft({ ...nurseDraft, email: event.target.value })} /></label><label>Professional licence / registration ref<input required minLength={3} maxLength={80} value={nurseDraft.licenseRef} onChange={(event) => setNurseDraft({ ...nurseDraft, licenseRef: event.target.value })} /></label><label>Specialties <small>comma separated</small><input value={nurseDraft.specialties} onChange={(event) => setNurseDraft({ ...nurseDraft, specialties: event.target.value })} /></label><label>Service areas <small>comma separated</small><input value={nurseDraft.serviceAreas} onChange={(event) => setNurseDraft({ ...nurseDraft, serviceAreas: event.target.value })} /></label><button className="primary" disabled={busyId === 'new-nurse'}>{busyId === 'new-nurse' ? 'Saving…' : 'Add nurse profile'}</button></form>}
+      {loading ? <p className="muted">Loading nurse directory…</p> : nurses.length ? <div className="table-wrap"><table><thead><tr><th>Nurse</th><th>Phone</th><th>Specialties</th><th>Areas</th><th>Status</th><th>Visits</th><th>Actions</th></tr></thead><tbody>{nurses.map((nurse) => <tr key={nurse.id}><td>{nurse.name}<small className="nurse-license-ref">Licence: {nurse.licenseRef}</small></td><td>{nurse.phone}</td><td>{nurse.specialties.join(', ') || '—'}</td><td>{nurse.serviceAreas.join(', ') || '—'}</td><td>{nurse.verifiedAt ? nurse.active ? 'Verified · active' : 'Verified · inactive' : 'Verification required'}</td><td>{nurse._count.bookings}</td><td>{!nurse.verifiedAt ? <button type="button" className="quiet" disabled={busyId === nurse.id} onClick={() => void updateNurse(nurse, true, true)}>Verify & activate</button> : <button type="button" className="quiet" disabled={busyId === nurse.id} onClick={() => void updateNurse(nurse, true, !nurse.active)}>{nurse.active ? 'Deactivate' : 'Activate'}</button>}</td></tr>)}</tbody></table></div> : <p className="muted empty">No nurse profiles yet. Add a nurse to begin credential review.</p>}
+    </section>
+    <section className="admin-nursing-bookings panel">
+      <div className="nursing-admin-section-heading"><div><h3>Visit requests</h3><p>Customer address details are visible only to authorized administrators and the assigned care team.</p></div><label className="nursing-status-filter">Status<select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option value="ALL">All statuses</option>{['REQUESTED','CONFIRMED','ASSIGNED','IN_PROGRESS','COMPLETED','CANCELLED'].map((status) => <option key={status}>{status}</option>)}</select></label></div>
+      {loading ? <p className="muted">Loading visit requests…</p> : visibleBookings.length ? <div className="admin-nursing-booking-list">{visibleBookings.map((booking) => {
+        const draft = drafts[booking.id] || { status: booking.status, homeNurseId: booking.homeNurse?.id || '', quotedPrice: '' };
+        const address = booking.addressSnapshot && typeof booking.addressSnapshot === 'object' ? booking.addressSnapshot as Record<string, unknown> : {};
+        return <article className="admin-nursing-booking" key={booking.id}>
+          <div className="admin-nursing-booking-info"><div className="admin-nursing-booking-title"><strong>{booking.serviceType.replaceAll('_', ' ')}</strong><span className={`nursing-status-badge ${booking.status.toLowerCase()}`}>{booking.status.replaceAll('_', ' ')}</span></div><p>{booking.customer.name || 'Customer'} · {booking.customer.phone}</p><p>{new Date(booking.scheduledAt).toLocaleString()} · {booking.durationMinutes} min</p><p>{[address.line1, address.area, address.city, address.postalCode].filter(Boolean).join(', ') || 'Address unavailable'}</p>{booking.customerNotes && <p className="nursing-customer-notes">“{booking.customerNotes}”</p>}</div>
+          <div className="admin-nursing-booking-controls"><label>Assign verified nurse<select value={draft.homeNurseId} onChange={(event) => setDrafts((rows) => ({ ...rows, [booking.id]: { ...draft, homeNurseId: event.target.value } }))}><option value="">Unassigned</option>{verifiedNurses.map((nurse) => <option key={nurse.id} value={nurse.id}>{nurse.name} · {nurse.serviceAreas.join(', ') || 'No area set'}</option>)}</select></label><label>Status<select value={draft.status} onChange={(event) => setDrafts((rows) => ({ ...rows, [booking.id]: { ...draft, status: event.target.value } }))}>{['REQUESTED','CONFIRMED','ASSIGNED','IN_PROGRESS','COMPLETED','CANCELLED'].map((status) => <option key={status}>{status}</option>)}</select></label><label>Quoted price (₹)<input type="number" min="0" step="0.01" value={draft.quotedPrice} onChange={(event) => setDrafts((rows) => ({ ...rows, [booking.id]: { ...draft, quotedPrice: event.target.value } }))} /></label><button className="primary" type="button" disabled={busyId === booking.id || ['COMPLETED','CANCELLED'].includes(booking.status)} onClick={() => void save(booking)}>{busyId === booking.id ? 'Saving…' : 'Save changes'}</button></div>
+        </article>;
+      })}</div> : <p className="muted empty">{bookings.length ? 'No visit requests match this filter.' : 'No nursing requests have been received yet.'}</p>}
+    </section>
+  </section>;
 }
 
 function MastersHome({ navigate }: { navigate: (page: string) => void }) {

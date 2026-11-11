@@ -225,6 +225,7 @@ export default function DeliveryPortal() {
   const savedPhotoPreview = useRef('');
   const lastRegistrationStatus = useRef<{ token: string; status: string } | null>(null);
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
+  const [loginRole, setLoginRole] = useState<'DELIVERY' | 'HOME_NURSE'>('DELIVERY');
   const [showPassword, setShowPassword] = useState(false);
   const [orders, setOrders] = useState<Order[]>([]);
   const [notifications, setNotifications] = useState<DeliveryNotification[]>([]);
@@ -726,7 +727,12 @@ export default function DeliveryPortal() {
         method: 'POST',
         body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
       });
-      if (session.user.role !== 'DELIVERY') throw new Error('Use a delivery partner account to access this portal.');
+      if (session.user.role !== loginRole) throw new Error(loginRole === 'HOME_NURSE'
+        ? 'This account is not registered as a home nurse. Choose Delivery partner if that is your account type.'
+        : 'This account is not registered as a delivery partner. Choose Home nurse if that is your account type.');
+      if (loginRole === 'HOME_NURSE') {
+        throw new Error('Home nurse sign-in is reserved for approved nursing accounts. Nurse access is not enabled yet.');
+      }
       localStorage.setItem(tokenKey, session.accessToken);
       if (session.user.registrationRequired) {
         localStorage.setItem(registrationSetupKey, 'true');
@@ -1409,6 +1415,11 @@ export default function DeliveryPortal() {
             <p className="medigo-card-subheading">
               {authMode === 'login' ? 'Sign in to continue to your account.' : 'Register to deliver essential medicines safely in your city.'}
             </p>
+
+            {authMode === 'login' && <div className="portal-role-picker" role="group" aria-label="Choose portal role">
+              <button type="button" className={loginRole === 'DELIVERY' ? 'selected' : ''} aria-pressed={loginRole === 'DELIVERY'} onClick={() => { setLoginRole('DELIVERY'); setError(''); }}>Delivery partner</button>
+              <button type="button" className={loginRole === 'HOME_NURSE' ? 'selected' : ''} aria-pressed={loginRole === 'HOME_NURSE'} onClick={() => { setLoginRole('HOME_NURSE'); setError(''); }}>Home nurse</button>
+            </div>}
 
             {error && <p className="delivery-error" role="alert">{error}</p>}
             {notice && <p className="delivery-success" role="status">{notice}</p>}

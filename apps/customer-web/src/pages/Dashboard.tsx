@@ -47,6 +47,7 @@ export interface DashboardProps {
   onProceedToPayment?: (order: Order) => void;
   onTrackOrder: (order: Order) => void;
   onSetPreferredPharmacy?: (pharmacyName: string) => void;
+  onOpenNursing?: () => void;
 }
 
 export const Dashboard: React.FC<DashboardProps> = ({
@@ -61,6 +62,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
   onProceedToPayment,
   onTrackOrder,
   onSetPreferredPharmacy,
+  onOpenNursing,
 }) => {
   const safePharmacies = Array.isArray(pharmacies) && pharmacies.length > 0 ? pharmacies : [];
   const safePharmacy =
@@ -91,6 +93,20 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
   return (
     <div>
+      <section className="service-switcher" aria-label="Choose a MediGo service">
+        <div className="service-switcher-heading">
+          <span className="service-switcher-mark" aria-hidden="true">M</span>
+          <div><strong>One app, care that fits</strong><small>Choose what you need today</small></div>
+        </div>
+        <div className="service-switcher-options">
+          <button type="button" className="service-switcher-option selected" aria-current="page">
+            <span className="service-switcher-icon" aria-hidden="true">＋</span><span><strong>Medicine</strong><small>Pharmacy & doorstep delivery</small></span><span className="service-switcher-arrow" aria-hidden="true">✓</span>
+          </button>
+          <button type="button" className="service-switcher-option nursing" onClick={onOpenNursing}>
+            <span className="service-switcher-icon" aria-hidden="true">♡</span><span><strong>Home nursing</strong><small>Trusted care at your home</small></span><span className="service-switcher-arrow" aria-hidden="true">→</span>
+          </button>
+        </div>
+      </section>
       {/* Healthcare Hero Banner */}
       <div className="dashboard-hero-card">
         <div className="dashboard-hero-content">
