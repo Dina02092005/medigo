@@ -369,9 +369,11 @@ describe('pharmacy settlement notifications',()=>{
   const order={
    id:'order-1',
    publicId:'MG-001',
+   status:'DELIVERED',
    assignedPharmacyId:'pharmacy-1',
    pharmacySettlementAmount:450,
    partnerPrice:450,
+   paymentStatus:'PAID',
    pharmacySettlementStatus:'PENDING',
    pharmacyAssignments:[]
   };
@@ -381,28 +383,33 @@ describe('pharmacy settlement notifications',()=>{
     findUnique:jest.fn().mockResolvedValue(order),
     update:jest.fn().mockResolvedValue(updatedOrder)
    },
+   pharmacySettlementRecord:{create:jest.fn().mockResolvedValue({id:'settlement-1',reference:'UTR-123'})},
    auditLog:{create:jest.fn().mockResolvedValue({})},
    pharmacyNotification:{create:jest.fn().mockResolvedValue({})}
   };
   const db:any={$transaction:jest.fn((callback:any)=>callback(tx))};
   const controller=new AppController(db,{} as any,{} as any,{} as any,{} as any,{} as any);
 
-  await expect(controller.settlePharmacy('order-1',{user:{sub:'admin-1'}})).resolves.toMatchObject({
+  await expect(controller.settlePharmacy('order-1',{settlementReference:'UTR-123'},{user:{sub:'admin-1'}})).resolves.toMatchObject({
    settled:true,
-   order:updatedOrder
+   order:updatedOrder,
+   record:{id:'settlement-1'}
   });
+  expect(tx.pharmacySettlementRecord.create).toHaveBeenCalledWith({data:expect.objectContaining({
+   orderId:'order-1',amount:expect.anything(),reference:'UTR-123',actorId:'admin-1'
+  })});
   expect(tx.pharmacyNotification.create).toHaveBeenCalledWith({data:{
    pharmacyId:'pharmacy-1',
    resourceType:'Order',
    resourceId:'order-1',
    type:'PHARMACY_PAYMENT_SETTLED',
    title:'Pharmacy payment marked as settled',
-   message:'Payment of ₹450.00 for order MG-001 has been marked as settled by MediGo admin.'
+   message:'Payment of ₹450.00 for order MG-001 has been marked as settled by MediGo admin. Reference: UTR-123.'
   }});
   expect(tx.auditLog.create).toHaveBeenCalled();
  });
 
- it('does not send duplicate settlement notifications for an already settled order',async()=>{
+ it('rejects duplicate settlement records for an already settled order',async()=>{
   const order={
    id:'order-1',
    publicId:'MG-001',
@@ -418,13 +425,28 @@ describe('pharmacy settlement notifications',()=>{
   const db:any={$transaction:jest.fn((callback:any)=>callback(tx))};
   const controller=new AppController(db,{} as any,{} as any,{} as any,{} as any,{} as any);
 
-  await expect(controller.settlePharmacy('order-1',{user:{sub:'admin-1'}})).resolves.toMatchObject({
-   settled:true,
-   order
-  });
+  await expect(controller.settlePharmacy('order-1',{settlementReference:'UTR-123'},{user:{sub:'admin-1'}})).rejects.toThrow('already been recorded');
   expect(tx.order.update).not.toHaveBeenCalled();
   expect(tx.auditLog.create).not.toHaveBeenCalled();
   expect(tx.pharmacyNotification.create).not.toHaveBeenCalled();
+ });
+
+ it('does not allow pharmacy settlement before delivery',async()=>{
+  const order={
+   id:'order-1',
+   publicId:'MG-001',
+   status:'READY',
+   assignedPharmacyId:'pharmacy-1',
+   pharmacySettlementAmount:450,
+   paymentStatus:'PAID',
+   pharmacySettlementStatus:'PENDING'
+  };
+  const tx:any={order:{findUnique:jest.fn().mockResolvedValue(order),update:jest.fn()}};
+  const db:any={$transaction:jest.fn((callback:any)=>callback(tx))};
+  const controller=new AppController(db,{} as any,{} as any,{} as any,{} as any,{} as any);
+
+  await expect(controller.settlePharmacy('order-1',{settlementReference:'UTR-123'},{user:{sub:'admin-1'}})).rejects.toThrow('after the order is delivered');
+  expect(tx.order.update).not.toHaveBeenCalled();
  });
 });
 
@@ -1287,6 +1309,92 @@ describe('admin payouts and earnings disputes', () => {
 });
 
 
+describe('service area availability and nursing bookings', () => {
+  it('creates a service area with the form-provided active value', async () => {
+    const area = { id: 'area-1', name: 'Adyar', city: 'Chennai', locality: 'Adyar', postalCode: '600020', active: true };
+    const tx: any = {
+      serviceArea: {
+        create: jest.fn().mockResolvedValue(area),
+        findUniqueOrThrow: jest.fn().mockResolvedValue(area),
+      },
+      auditLog: { create: jest.fn().mockResolvedValue({}) },
+    };
+    const db: any = { $transaction: jest.fn((callback: any) => callback(tx)) };
+    const controller = new AppController(db, {} as any, {} as any, {} as any, {} as any, {} as any);
+
+    await controller.createAdminServiceArea({
+      name: 'Adyar',
+      city: 'Chennai',
+      locality: 'Adyar',
+      postalCode: '600020',
+      active: true,
+    }, { user: { role: 'ADMIN', sub: 'admin-1' } });
+
+    expect(tx.serviceArea.create).toHaveBeenCalledWith({
+      data: { name: 'Adyar', city: 'Chennai', locality: 'Adyar', postalCode: '600020', active: true },
+    });
+  });
+
+  it('reports the active service types and eligible providers for a covered address', async () => {
+    const area = {
+      id: 'area-1',
+      name: 'Adyar',
+      city: 'Chennai',
+      locality: 'Adyar',
+      postalCode: '600020',
+      pharmacies: [{ pharmacyId: 'pharm-1' }],
+      deliveryPartners: [{ deliveryPartnerId: 'delivery-1' }],
+      homeNurses: [],
+    };
+    const db: any = { serviceArea: { findMany: jest.fn().mockResolvedValue([area]) } };
+    const controller = new AppController(db, {} as any, {} as any, {} as any, {} as any, {} as any);
+
+    await expect(controller.serviceAreaAvailability('600020')).resolves.toEqual({
+      serviceable: true,
+      area: { id: 'area-1', name: 'Adyar', city: 'Chennai', locality: 'Adyar', postalCode: '600020' },
+      services: { medicine: true, delivery: true, homeNursing: false },
+      providers: { pharmacies: 1, deliveryPartners: 1, homeNurses: 0 },
+    });
+    expect(db.serviceArea.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { active: true, postalCode: '600020' },
+    }));
+  });
+
+  it('creates a nursing request only when an assigned active nurse covers the saved address', async () => {
+    const address = {
+      id: 'address-1',
+      customerId: 'customer-1',
+      label: 'Home',
+      line1: '12 Gandhi Street',
+      area: 'Adyar',
+      city: 'Chennai',
+      postalCode: '600020',
+    };
+    const tx: any = {
+      address: { findFirst: jest.fn().mockResolvedValue(address) },
+      serviceArea: { findMany: jest.fn().mockResolvedValue([{ homeNurses: [{ homeNurseId: 'nurse-1' }] }]) },
+      nursingBooking: { create: jest.fn().mockResolvedValue({ id: 'booking-1' }) },
+      auditLog: { create: jest.fn().mockResolvedValue({}) },
+      user: { findMany: jest.fn().mockResolvedValue([]) },
+    };
+    const db: any = { $transaction: jest.fn((callback: any) => callback(tx)) };
+    const controller = new AppController(db, {} as any, {} as any, {} as any, {} as any, {} as any);
+    const scheduledAt = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+
+    await expect(controller.createCustomerNursingBooking(
+      { serviceType: 'ELDER_CARE', addressId: 'address-1', scheduledAt },
+      { user: { role: 'CUSTOMER', sub: 'user-1', customerId: 'customer-1' } },
+    )).resolves.toEqual({ id: 'booking-1' });
+    expect(tx.nursingBooking.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        customerId: 'customer-1',
+        serviceType: 'ELDER_CARE',
+        addressSnapshot: expect.objectContaining({ area: 'Adyar', city: 'Chennai', postalCode: '600020' }),
+      }),
+    }));
+  });
+});
+
 describe('prescription upload and validation workflow', () => {
   const validPdfBuffer = Buffer.from('%PDF-1.4 test prescription %%EOF');
   const validPdfFile = {
@@ -1361,6 +1469,7 @@ describe('prescription upload and validation workflow', () => {
       auditLog: { create: jest.fn().mockResolvedValue({}) },
       customerNotification: { create: jest.fn().mockResolvedValue({}) },
       user: { findMany: jest.fn().mockResolvedValue([]) },
+      serviceArea: { findMany: jest.fn().mockResolvedValue([{ id: 'area-1', pharmacies: [{ pharmacyId: 'pharm-1' }], deliveryPartners: [], homeNurses: [] }]) },
       adminNotification: { createMany: jest.fn().mockResolvedValue({}) }
     };
     const db: any = {
@@ -1368,7 +1477,7 @@ describe('prescription upload and validation workflow', () => {
       medicine: { findMany: jest.fn().mockResolvedValue([{ id: 'med-1', name: 'Dolo', strength: '650mg', dosageForm: 'Tablet', active: true }]) },
       $transaction: jest.fn((cb: any) => cb(tx))
     };
-    const storage: any = { write: jest.fn().mockResolvedValue(undefined) };
+    const storage: any = { write: jest.fn().mockResolvedValue(undefined), remove: jest.fn().mockResolvedValue(undefined) };
     const controller = new AppController(db, {} as any, {} as any, storage, {} as any, {} as any);
 
     const order = await controller.createCustomerOrder(
@@ -1376,6 +1485,9 @@ describe('prescription upload and validation workflow', () => {
         items: JSON.stringify([{ medicineId: 'med-1', quantity: 5, prescribedQuantity: 10 }]),
         pharmacyId: 'pharm-1',
         phone: '9840166542',
+        area: 'Adyar',
+        city: 'Chennai',
+        postalCode: '600020',
         prescriptionIssueDate: issueDateStr,
         isIssueDateUnconfirmed: 'true'
       },
@@ -1508,6 +1620,7 @@ describe('prescription upload and validation workflow', () => {
           create: jest.fn().mockResolvedValue({ id: 'addr-1' }),
           findFirst: jest.fn().mockResolvedValue(null),
         },
+        serviceArea: { findMany: jest.fn().mockResolvedValue([{ id: 'area-1', pharmacies: [{ pharmacyId: 'pharm-1' }], deliveryPartners: [], homeNurses: [] }]) },
         auditLog: { create: jest.fn().mockResolvedValue({}) },
         customerNotification: { create: jest.fn().mockResolvedValue({}) },
         file: { create: jest.fn().mockResolvedValue({ id: 'file-1' }) },
@@ -1544,6 +1657,7 @@ describe('prescription upload and validation workflow', () => {
           line1: '12, North Beach Rd',
           area: 'Adyar',
           city: 'Chennai',
+          postalCode: '600020',
           preferredPharmacy: 'Apollo Care',
           pharmacyId: 'apollo-pharmacy-attempted-bypass',
           prescriptionIssueDate: '2026-10-15',
@@ -1569,6 +1683,7 @@ describe('prescription upload and validation workflow', () => {
         publicId: 'REQ-2026-001',
         status: 'PRESCRIPTION_SUBMITTED',
         assignedPharmacyId: null,
+        address: { city: 'Chennai', area: 'Adyar', postalCode: '600020' },
       };
       const tx: any = {
         order: {
@@ -1584,6 +1699,7 @@ describe('prescription upload and validation workflow', () => {
           updateMany: jest.fn().mockResolvedValue({ count: 0 }),
           create: jest.fn().mockResolvedValue({ id: 'pa-1' }),
         },
+        serviceArea: { findMany: jest.fn().mockResolvedValue([{ pharmacies: [{ pharmacyId: 'pharm-1' }], deliveryPartners: [], homeNurses: [] }]) },
         orderStatusHistory: { create: jest.fn().mockResolvedValue({}) },
         auditLog: { create: jest.fn().mockResolvedValue({}) },
         user: { findMany: jest.fn().mockResolvedValue([{ id: 'admin-1' }]) },
@@ -2309,6 +2425,7 @@ describe('Quotation, notification gating, payment, and tracking workflow', () =>
       status: 'PAYMENT_FAILED',
       paymentStatus: 'FAILED',
       customerId: 'cust-1',
+      address: { postalCode: '600020' },
       assignedPharmacyId: 'pharm-1',
       estimates: [{ id: 'est-1', status: 'ADMIN_APPROVED' }],
       pharmacyAssignments: [{ pharmacyId: 'pharm-1', active: true }],
@@ -2328,6 +2445,7 @@ describe('Quotation, notification gating, payment, and tracking workflow', () =>
       user: { findMany: jest.fn().mockResolvedValue([{ id: 'admin-1' }]) },
       adminNotification: { findMany: jest.fn().mockResolvedValue([]), createMany: jest.fn().mockResolvedValue({ count: 1 }) },
       pharmacyNotification: { findFirst: jest.fn().mockResolvedValue(null), create: jest.fn().mockResolvedValue({}) },
+      serviceArea: { findMany: jest.fn().mockResolvedValue([{ id: 'area-1' }]) },
       deliveryPartner: { findMany: jest.fn().mockResolvedValue([{ id: 'dp-1' }]) },
       deliveryPartnerNotification: { findMany: jest.fn().mockResolvedValue([]), createMany: jest.fn().mockResolvedValue({ count: 1 }) },
     };
@@ -2355,6 +2473,15 @@ describe('Quotation, notification gating, payment, and tracking workflow', () =>
     expect(tx.deliveryPartnerNotification.createMany).toHaveBeenCalledWith({
       data: [expect.objectContaining({ partnerId: 'dp-1', type: 'ORDER_PAYMENT_CONFIRMED', resourceId: 'ord-pay-ok' })],
     });
+    expect(tx.serviceArea.findMany).toHaveBeenCalledWith({
+      where: { active: true, postalCode: '600020' },
+      select: { id: true },
+    });
+    expect(tx.deliveryPartner.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({
+        serviceAreas: { some: { serviceAreaId: { in: ['area-1'] } } },
+      }),
+    }));
 
     // Idempotent repeat payment returns alreadyConfirmed without duplicate notifications
     tx.order.findUnique.mockResolvedValue({ ...retryableOrder, status: 'PAYMENT_SUCCESSFUL', paymentStatus: 'PAID', paymentRef: 'UPI-889900' });

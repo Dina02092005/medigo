@@ -32,7 +32,7 @@ type Order = {
   assignedDeliveryPartnerId?: string | null;
   customerNotes?: string | null;
   customer?: { name?: string; phone?: string };
-  address?: { line1: string; area: string; city: string; latitude?: number | null; longitude?: number | null };
+  address?: { line1: string; area: string; city: string; postalCode?: string; latitude?: number | null; longitude?: number | null };
   statusHistory?: Array<{ id: string; fromStatus?: string | null; toStatus: string; createdAt: string; note?: string | null }>;
   items?: Array<{ id: string; description: string; quantity: number }>;
   files?: Array<{ id: string; originalName: string }>;
@@ -46,6 +46,7 @@ type Order = {
   deliveryAttempts?: Array<{ attemptNumber: number; outcome: string; reason?: string | null; notes?: string | null; createdAt: string }>;
 };
 type Choice = { id: string; name: string; active?: boolean; available?: boolean; area?: string };
+type ServiceAreaChoice = { id: string; active: boolean; postalCode: string; pharmacies: Array<{ pharmacy: { id: string } }> };
 type Registration = {
   id: string;
   role: string;
@@ -79,12 +80,19 @@ type AdminNotification = { id: string; type: string; title: string; message: str
 
 const apiUrl = import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 'http://localhost:3000/api' : '/api');
 const medigoLogo = new URL('../medigo-logo.png', import.meta.url).href;
-const adminPages = ['Dashboard', 'Prescription Requests', 'Pharmacy Quotations', 'Orders', 'Financials', 'Home Nursing', 'Pharmacies', 'Delivery partners', 'Medicines', 'Customers', 'Support queries', 'Reports', 'Audit log'];
-const adminNavigationPages = ['Dashboard', 'Orders', 'Financials', 'Home Nursing', 'Masters', 'Medicines', 'Support queries', 'Reports', 'Audit log'];
-const adminInternalPages = ['Manage pharmacy access', 'Manage delivery access', 'Pharmacy table', 'Delivery partner table', 'Delivery partner activity', 'Delivery disputes', 'Notification history', 'Add pharmacy', 'Add delivery partner', 'Add medicine'];
+const adminPages = ['Dashboard', 'Prescription Requests', 'Pharmacy Quotations', 'Orders', 'Financials', 'Transactions', 'Pharmacy Settlements', 'Delivery Settlements', 'Refunds', 'Refunds & Cancellations', 'Home Nursing', 'Pharmacies', 'Delivery partners', 'Medicines', 'Customers', 'Support queries', 'Reports', 'Audit log'];
+const adminNavigationPages = ['Dashboard', 'Orders', 'Financials', 'Masters', 'Medicines', 'Support queries', 'Reports', 'Audit log'];
+const adminInternalPages = ['Manage pharmacy access', 'Manage delivery access', 'Pharmacy table', 'Delivery partner table', 'Delivery partner activity', 'Delivery disputes', 'Notification history', 'Service Areas', 'Add pharmacy', 'Add delivery partner', 'Add medicine'];
 const adminBreadcrumbParents: Record<string, string> = {
   'Prescription Requests': 'Orders',
   'Pharmacy Quotations': 'Orders',
+  Transactions: 'Financials',
+  'Pharmacy Settlements': 'Financials',
+  'Delivery Settlements': 'Financials',
+  Refunds: 'Financials',
+  'Refunds & Cancellations': 'Financials',
+  'Home Nursing': 'Masters',
+  'Service Areas': 'Masters',
   Customers: 'Masters',
   Pharmacies: 'Masters',
   'Delivery partners': 'Masters',
@@ -102,9 +110,10 @@ function pageSlug(page: string) {
   return page.toLowerCase().replace(/\s+/g, '-');
 }
 
-function adminNavigationGroup(page: string): 'orders' | 'masters' | null {
+function adminNavigationGroup(page: string): 'orders' | 'masters' | 'financials' | null {
   if (['Orders', 'Prescription Requests', 'Pharmacy Quotations'].includes(page)) return 'orders';
-  if (['Masters', 'Customers', 'Pharmacies', 'Delivery partners', 'Pharmacy table', 'Delivery partner table', 'Manage pharmacy access', 'Manage delivery access', 'Delivery partner activity', 'Delivery disputes', 'Add pharmacy', 'Add delivery partner'].includes(page)) return 'masters';
+  if (['Financials', 'Transactions', 'Pharmacy Settlements', 'Delivery Settlements', 'Refunds', 'Refunds & Cancellations'].includes(page)) return 'financials';
+  if (['Masters', 'Home Nursing', 'Service Areas', 'Customers', 'Pharmacies', 'Delivery partners', 'Pharmacy table', 'Delivery partner table', 'Manage pharmacy access', 'Manage delivery access', 'Delivery partner activity', 'Delivery disputes', 'Add pharmacy', 'Add delivery partner'].includes(page)) return 'masters';
   return null;
 }
 
@@ -309,8 +318,8 @@ function DashboardApp({ application }: { application: Role }) {
   });
   const [registrationOpen, setRegistrationOpen] = useState(false);
   const [page, setPage] = useState(() => pageFromLocation(application));
-  const [openPartnerMenu, setOpenPartnerMenu] = useState<'orders' | 'masters' | 'pharmacies' | 'delivery' | null>(null);
-  const [hoveredNavigationGroup, setHoveredNavigationGroup] = useState<'orders' | 'masters' | null>(null);
+  const [openPartnerMenu, setOpenPartnerMenu] = useState<'orders' | 'masters' | 'financials' | 'pharmacies' | 'delivery' | null>(null);
+  const [hoveredNavigationGroup, setHoveredNavigationGroup] = useState<'orders' | 'masters' | 'financials' | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [adminSidebarOpen, setAdminSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -320,6 +329,7 @@ function DashboardApp({ application }: { application: Role }) {
   const [selected, setSelected] = useState<Order | null>(null);
   const [registrations, setRegistrations] = useState<Registration[]>([]);
   const [pharmacies, setPharmacies] = useState<Choice[]>([]);
+  const [serviceAreas, setServiceAreas] = useState<ServiceAreaChoice[]>([]);
   const [partners, setPartners] = useState<Choice[]>([]);
   const [metrics, setMetrics] = useState<{
     ordersToday: number;
@@ -535,6 +545,7 @@ function DashboardApp({ application }: { application: Role }) {
     if (application === 'ADMIN') {
       void request<Registration[]>('/admin/registrations').then(setRegistrations).catch((cause) => setError(cause.message));
       void request<Choice[]>('/admin/pharmacies').then(setPharmacies).catch((cause) => setError(cause.message));
+      void request<ServiceAreaChoice[]>('/admin/service-areas').then(setServiceAreas).catch((cause) => setError(cause.message));
       void request<Choice[]>('/admin/delivery-partners').then(setPartners).catch((cause) => setError(cause.message));
       void request<typeof metrics>('/admin/metrics').then((result) => setMetrics(result as typeof metrics)).catch((cause) => setError(cause.message));
     }
@@ -801,7 +812,7 @@ function DashboardApp({ application }: { application: Role }) {
       {application === 'PHARMACY' ? <>
         {navigation.map((item) => <button className={page === item || (item === 'Orders' && ['Order List', 'Order Approval'].includes(page)) ? 'nav active' : 'nav'} key={item} aria-label={sidebarCollapsed ? item : undefined} data-tooltip={sidebarCollapsed ? item : undefined} onClick={() => navigateToPage(item)}><span className="pharmacy-nav-icon" aria-hidden="true">{pharmacyNavIcon(item)}</span><span className="pharmacy-nav-label">{item}</span></button>)}
       </> : navigation.map((item) => {
-        if (application !== 'ADMIN' || !['Orders', 'Masters', 'Pharmacies', 'Delivery partners'].includes(item)) {
+        if (application !== 'ADMIN' || !['Orders', 'Financials', 'Masters', 'Pharmacies', 'Delivery partners'].includes(item)) {
           const active = page === item || (item === 'Medicines' && page === 'Add medicine');
           return <button className={active ? 'nav active' : 'nav'} key={item} onClick={() => navigateToPage(item)}>
             <span>{item}</span>
@@ -809,29 +820,33 @@ function DashboardApp({ application }: { application: Role }) {
         }
         const orders = item === 'Orders';
         const masters = item === 'Masters';
+        const financials = item === 'Financials';
         const pharmacies = item === 'Pharmacies';
         const tablePage = pharmacies ? 'Pharmacy table' : 'Delivery partner table';
         const accessPage = pharmacies ? 'Manage pharmacy access' : 'Manage delivery access';
-        const masterPages = ['Masters', 'Customers', 'Pharmacies', 'Delivery partners', 'Pharmacy table', 'Delivery partner table', 'Manage pharmacy access', 'Manage delivery access', 'Delivery partner activity', 'Delivery disputes', 'Add pharmacy', 'Add delivery partner'];
+        const masterPages = ['Masters', 'Customers', 'Pharmacies', 'Delivery partners', 'Home Nursing', 'Service Areas', 'Pharmacy table', 'Delivery partner table', 'Manage pharmacy access', 'Manage delivery access', 'Delivery partner activity', 'Delivery disputes', 'Add pharmacy', 'Add delivery partner'];
         const orderPages = ['Orders', 'Prescription Requests', 'Pharmacy Quotations'];
+        const financialPages = ['Financials', 'Transactions', 'Pharmacy Settlements', 'Delivery Settlements', 'Refunds', 'Refunds & Cancellations'];
         const active = orders
           ? orderPages.includes(page)
           : masters
             ? masterPages.includes(page)
-            : page === item || page === tablePage || page === accessPage || page === (pharmacies ? 'Add pharmacy' : 'Add delivery partner');
-        const group = orders ? 'orders' : masters ? 'masters' : pharmacies ? 'pharmacies' : 'delivery';
+            : financials ? financialPages.includes(page)
+              : page === item || page === tablePage || page === accessPage || page === (pharmacies ? 'Add pharmacy' : 'Add delivery partner');
+        const group = orders ? 'orders' : masters ? 'masters' : financials ? 'financials' : pharmacies ? 'pharmacies' : 'delivery';
         const expanded = openPartnerMenu === group || hoveredNavigationGroup === group;
-        return <div className={`admin-nav-group${active ? ' active' : ''}${expanded ? ' expanded' : ''}`} key={item} onMouseEnter={() => { if (orders || masters) setHoveredNavigationGroup(orders ? 'orders' : 'masters'); }} onMouseLeave={() => { if (orders || masters) setHoveredNavigationGroup(null); }}>
+        return <div className={`admin-nav-group${active ? ' active' : ''}${expanded ? ' expanded' : ''}`} key={item} onMouseEnter={() => { if (orders || masters || financials) setHoveredNavigationGroup(group as 'orders' | 'masters' | 'financials'); }} onMouseLeave={() => { if (orders || masters || financials) setHoveredNavigationGroup(null); }}>
           <div className="admin-nav-group-heading">
             <button type="button" className={`nav admin-nav-link${active ? ' active' : ''}`} aria-current={active ? 'page' : undefined} aria-expanded={expanded} aria-controls={`admin-menu-${group}`} onClick={() => {
-              if (orders) {
+              if (orders || financials) {
                 setHoveredNavigationGroup(null);
                 if (openPartnerMenu === group) {
                   setOpenPartnerMenu(null);
                   return;
                 }
-                setOpenPartnerMenu('orders');
-                if (page !== 'Prescription Requests') navigateToPage('Prescription Requests');
+                setOpenPartnerMenu(group as 'orders' | 'financials');
+                const destination = orders ? 'Prescription Requests' : 'Financials';
+                if (page !== destination) navigateToPage(destination);
                 return;
               }
               if (masters) {
@@ -864,8 +879,16 @@ function DashboardApp({ application }: { application: Role }) {
                 <span>{entry.label}</span>
                 {entry.count !== undefined && entry.count > 0 && <span className="admin-nav-count" aria-label={`${entry.count} pending`}>{entry.count > 99 ? '99+' : entry.count}</span>}
               </button>)}
+            </> : financials ? <>
+              {[
+                { label: 'Overview', page: 'Financials' },
+                { label: 'Transactions', page: 'Transactions' },
+                { label: 'Pharmacy settlements', page: 'Pharmacy Settlements' },
+                { label: 'Delivery settlements', page: 'Delivery Settlements' },
+                { label: 'Refunds', page: 'Refunds' },
+              ].map((entry) => <button key={entry.page} type="button" className={page === entry.page || (entry.page === 'Refunds' && page === 'Refunds & Cancellations') ? 'active' : ''} tabIndex={expanded ? 0 : -1} onClick={() => navigateToPage(entry.page)}>{entry.label}</button>)}
             </> : masters ? <>
-              {['Customers', 'Pharmacies', 'Delivery partners'].map((masterPage) => <button key={masterPage} type="button" className={page === masterPage || (masterPage === 'Pharmacies' && ['Pharmacy table', 'Manage pharmacy access', 'Add pharmacy'].includes(page)) || (masterPage === 'Delivery partners' && ['Delivery partner table', 'Manage delivery access', 'Add delivery partner'].includes(page)) ? 'active' : ''} tabIndex={expanded ? 0 : -1} onClick={() => navigateToPage(masterPage)}>{masterPage}</button>)}
+              {['Customers', 'Pharmacies', 'Delivery partners', 'Home Nursing', 'Service Areas'].map((masterPage) => <button key={masterPage} type="button" className={page === masterPage || (masterPage === 'Pharmacies' && ['Pharmacy table', 'Manage pharmacy access', 'Add pharmacy'].includes(page)) || (masterPage === 'Delivery partners' && ['Delivery partner table', 'Manage delivery access', 'Add delivery partner'].includes(page)) ? 'active' : ''} tabIndex={expanded ? 0 : -1} onClick={() => navigateToPage(masterPage)}>{masterPage}</button>)}
             </> : <>
               <button type="button" className={page === accessPage ? 'active' : ''} tabIndex={expanded ? 0 : -1} onClick={() => navigateToPage(accessPage)}>Manage access</button>
               <button type="button" className={page === tablePage || page === (pharmacies ? 'Add pharmacy' : 'Add delivery partner') ? 'active' : ''} tabIndex={expanded ? 0 : -1} onClick={() => navigateToPage(tablePage)}>{pharmacies ? 'Pharmacy table' : 'Delivery partner table'}</button>
@@ -962,14 +985,15 @@ function DashboardApp({ application }: { application: Role }) {
           </>}
         </nav>}
         {!(application === 'ADMIN' && !selected && ['Prescription Requests', 'Pharmacy Quotations'].includes(page)) && <>
-          {page !== 'Masters' && !(application === 'ADMIN' && page === 'Dashboard' && !selected) && <p className="eyebrow">{['Customers', 'Pharmacies', 'Delivery partners'].includes(page) ? 'MASTERS' : page === 'Add medicine' ? 'MEDICINES' : page.toUpperCase()}</p>}
+          {['Customers', 'Pharmacies', 'Delivery partners'].includes(page) && <p className="eyebrow">MASTERS</p>}
+          {page === 'Add medicine' && <p className="eyebrow">MEDICINES</p>}
           <h1 className={page === 'Masters' ? 'admin-masters-title' : undefined}>{selected ? 'Order ' + selected.publicId : page === 'Add medicine' ? 'Add Medicine' : page === 'Orders' ? 'Order list' : page === 'Prescription Requests' ? 'Requests' : page === 'Pharmacy Quotations' ? 'Quotations' : page}</h1>
         </>}
         {!selected && application === 'ADMIN' && page === 'Dashboard' && <p className="page-subtitle">Order activity and operational priorities at a glance.</p>}
         {error && <p className="error">{error}</p>}
         {notice && <p className="success">{notice}</p>}
         {busy && <p className="muted">Loading...</p>}
-        {selected ? <OrderDetails key={selected.id} application={application} order={selected} pharmacies={pharmacies} mutate={mutate} back={backFromOrder} download={downloadPrescription} onError={(message) => setError(message)} />
+        {selected ? <OrderDetails key={selected.id} application={application} order={selected} pharmacies={pharmacies} serviceAreas={serviceAreas} mutate={mutate} back={backFromOrder} download={downloadPrescription} onError={(message) => setError(message)} />
           : application === 'ADMIN' && ['Manage pharmacy access', 'Manage delivery access'].includes(page) ? <PartnerAccessRequests role={page === 'Manage pharmacy access' ? 'PHARMACY' : 'DELIVERY'} registrations={registrations} onReview={reviewRegistration} onVerifyDocuments={verifyRegistrationDocuments} onOpenDocument={openRegistrationDocument} />
           : application === 'ADMIN' && page === 'Dashboard' ? <><AdminOverview metrics={metrics} pharmacies={pharmacies.length} deliveryPartners={partners.length} navigate={navigateToPage} /><OrdersPanel orders={orders} openOrder={openOrder} total={orderFilters.total} page={orderFilters.page} filters={orderFilters} onFiltersChange={updateOrderFilters} /><button className="quiet" onClick={() => navigateToPage('Reports')}>View reports</button></>
           : application === 'ADMIN' && page === 'Orders' ? <OrdersPanel orders={orders} openOrder={openOrder} total={orderFilters.total} page={orderFilters.page} filters={orderFilters} onFiltersChange={updateOrderFilters} showStatusTabs />
@@ -1490,8 +1514,8 @@ function OrdersPanel({
     return () => window.clearTimeout(timer);
   }, [search, filters?.query, onFiltersChange]);
 
-  return <section className="panel">
-    <h2>{!showCustomerDetails || (page === 1 && showFilters) ? 'Orders' : 'Recent orders'} <span className="muted">{total} results</span></h2>
+  return <section className={`panel admin-orders-panel${showStatusTabs ? ' admin-orders-page' : ''}`}>
+    {!showStatusTabs && <h2>{!showCustomerDetails || (page === 1 && showFilters) ? 'Orders' : 'Recent orders'} <span className="muted">{total} results</span></h2>}
     {showFilters && <div className="admin-toolbar order-toolbar">
       <input className="admin-input" aria-label="Search orders" placeholder="Search order ID or customer name" value={search} onChange={(event) => setSearch(event.target.value)} />
       {!showStatusTabs && showStatusFilter && <label className="order-status-control"><span>Status</span><select className="admin-input" aria-label="Filter by status" value={filters?.status || ''} onChange={(event) => onFiltersChange?.({ status: event.target.value, page: 1 })}>
@@ -1510,25 +1534,36 @@ function OrdersPanel({
         const orderSummary = order.items?.length
           ? `${order.items[0].description}${order.items.length > 1 ? ` +${order.items.length - 1} more` : ''}`
           : order.files?.length ? 'Prescription attached' : 'Order details unavailable';
-        return <tr key={order.id} onClick={() => openOrder(order.id)}><td><button className="text-button">{order.publicId}</button></td><td>{showCustomerDetails ? order.customer?.name || order.customer?.phone || 'Customer' : orderSummary}</td>{showCustomerDetails && <td>{order.pharmacyAssignments?.[0]?.pharmacy?.name || 'Unassigned'}</td>}<td><span className="status">{formatOrderStatus(order.status)}</span></td><td><span className={isAwaiting && ageHours >= 24 ? 'overdue' : ''}>{age}</span></td><td>{new Date(order.createdAt).toLocaleDateString()}</td></tr>;
+        return <tr key={order.id} onClick={() => openOrder(order.id)}>
+          <td data-label="Order"><button className="text-button">{order.publicId}</button></td>
+          <td data-label={showCustomerDetails ? 'Customer' : 'Details'}>{showCustomerDetails ? order.customer?.name || order.customer?.phone || 'Customer' : orderSummary}</td>
+          {showCustomerDetails && <td data-label="Pharmacy">{order.pharmacyAssignments?.[0]?.pharmacy?.name || 'Unassigned'}</td>}
+          <td data-label="Status"><span className="status">{formatOrderStatus(order.status)}</span></td>
+          <td data-label="Age"><span className={isAwaiting && ageHours >= 24 ? 'overdue' : ''}>{age}</span></td>
+          <td data-label="Created">{new Date(order.createdAt).toLocaleDateString()}</td>
+        </tr>;
       })}</tbody></table>{orders.length === 0 && <p className="muted empty">No orders found.</p>}</div>
     {onFiltersChange && (() => {
       const pageSize = filters?.pageSize || 25;
       const pageCount = Math.max(1, Math.ceil(total / pageSize));
       return <div className="admin-pagination">
-        <span className="muted">Page {page} of {pageCount}</span>
+        <span className="muted admin-pagination-page">Page <strong>{page}</strong> of {pageCount}</span>
         <div className="admin-page-controls"><label className="admin-page-size">Rows per page<select className="admin-input" aria-label="Rows per page" value={pageSize} onChange={(event) => onFiltersChange({ pageSize: Number(event.target.value), page: 1 })}><option value={10}>10</option><option value={25}>25</option><option value={50}>50</option></select></label><div className="actions"><button disabled={page <= 1} onClick={() => onFiltersChange({ page: page - 1 })}>Previous</button><button disabled={page >= pageCount} onClick={() => onFiltersChange({ page: page + 1 })}>Next</button></div></div>
       </div>;
     })()}
   </section>;
 }
 
-function OrderDetails({ application, order, pharmacies, mutate, back, download, onError }: { application: Role; order: Order; pharmacies: Choice[]; mutate: (path: string, body: unknown, message: string) => Promise<void>; back: () => void; download: (orderId: string, fileId: string, filename: string) => Promise<void>; onError: (message: string) => void }) {
+function OrderDetails({ application, order, pharmacies, serviceAreas, mutate, back, download, onError }: { application: Role; order: Order; pharmacies: Choice[]; serviceAreas: ServiceAreaChoice[]; mutate: (path: string, body: unknown, message: string) => Promise<void>; back: () => void; download: (orderId: string, fileId: string, filename: string) => Promise<void>; onError: (message: string) => void }) {
   const pharmacy = order.pharmacyAssignments?.[0]?.pharmacy;
   const delivery = order.deliveryAssignments?.[0];
   const latestDeliveryLocation = delivery?.locations?.[0];
   const deliveryLatitude = Number(latestDeliveryLocation?.latitude);
   const deliveryLongitude = Number(latestDeliveryLocation?.longitude);
+  const eligiblePharmacyIds = new Set(serviceAreas
+    .filter((area) => area.active && area.postalCode === order.address?.postalCode)
+    .flatMap((area) => area.pharmacies.map(({ pharmacy }) => pharmacy.id)));
+  const eligiblePharmacies = pharmacies.filter((item) => item.active !== false && eligiblePharmacyIds.has(item.id));
   const hasDeliveryLocation = Number.isFinite(deliveryLatitude)
     && Number.isFinite(deliveryLongitude)
     && deliveryLatitude >= -90
@@ -1701,11 +1736,12 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
       <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
         <select id="pharmacy-assign-select" className="admin-input" style={{ flex: 1, minWidth: 260 }} defaultValue={order.assignedPharmacyId || ''}>
           <option value="">Select registered pharmacy partner...</option>
-          {pharmacies.filter((p) => p.active !== false).map((p) => <option key={p.id} value={p.id}>
+          {eligiblePharmacies.map((p) => <option key={p.id} value={p.id}>
             {p.name} ({p.area || 'Partner'})
           </option>)}
         </select>
-        <button className="primary" onClick={() => {
+        {eligiblePharmacies.length === 0 && <small>No active pharmacies assigned to PIN {order.address?.postalCode || '—'}.</small>}
+        <button className="primary" disabled={eligiblePharmacies.length === 0} onClick={() => {
           const select = document.getElementById('pharmacy-assign-select') as HTMLSelectElement;
           const pharmacyId = select?.value;
           if (!pharmacyId) { onError('Please select a pharmacy partner.'); return; }
@@ -1897,9 +1933,7 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
         {application === 'ADMIN' && <div>
           <span className="muted">PHARMACY SETTLEMENT</span>
           <strong>{order.pharmacySettlementStatus || 'PENDING'}</strong>
-          {order.pharmacySettlementStatus !== 'SETTLED' && <button className="text-button" style={{ marginTop: 4, display: 'block' }} onClick={() => void mutate(`/admin/orders/${order.id}/settle-pharmacy`, {}, 'Pharmacy settlement recorded')}>
-            Mark Settle Done
-          </button>}
+          {order.pharmacySettlementStatus !== 'SETTLED' && <small className="muted" style={{ display: 'block', marginTop: 4 }}>Record payment reference in Financials → Pharmacy settlements.</small>}
         </div>}
       </div>
     </div>}

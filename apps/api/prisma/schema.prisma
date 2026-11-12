@@ -206,6 +206,7 @@ model Pharmacy {
   assignments               PharmacyAssignment[]
   assignedOrders            Order[]                @relation("PharmacyAssignedOrders")
   notifications             PharmacyNotification[]
+  serviceAreas              PharmacyServiceArea[]
 
   @@index([area, active])
 }
@@ -268,6 +269,54 @@ model DeliveryPartner {
   earnings                     DeliveryEarning[]
   payouts                      DeliveryPayout[]
   earningsDisputes             DeliveryEarningsDispute[]
+  serviceAreas                 DeliveryPartnerServiceArea[]
+}
+
+model ServiceArea {
+  id            String                    @id @default(cuid())
+  name          String
+  city          String
+  locality      String
+  postalCode    String
+  active        Boolean                   @default(true)
+  createdAt     DateTime                  @default(now())
+  updatedAt     DateTime                  @updatedAt
+  pharmacies    PharmacyServiceArea[]
+  deliveryPartners DeliveryPartnerServiceArea[]
+  homeNurses    HomeNurseServiceArea[]
+
+  @@unique([city, locality, postalCode])
+  @@index([active, city, locality])
+}
+
+model PharmacyServiceArea {
+  serviceAreaId String
+  pharmacyId    String
+  serviceArea   ServiceArea @relation(fields: [serviceAreaId], references: [id], onDelete: Cascade)
+  pharmacy      Pharmacy    @relation(fields: [pharmacyId], references: [id], onDelete: Cascade)
+
+  @@id([serviceAreaId, pharmacyId])
+  @@index([pharmacyId])
+}
+
+model DeliveryPartnerServiceArea {
+  serviceAreaId     String
+  deliveryPartnerId String
+  serviceArea       ServiceArea    @relation(fields: [serviceAreaId], references: [id], onDelete: Cascade)
+  deliveryPartner   DeliveryPartner @relation(fields: [deliveryPartnerId], references: [id], onDelete: Cascade)
+
+  @@id([serviceAreaId, deliveryPartnerId])
+  @@index([deliveryPartnerId])
+}
+
+model HomeNurseServiceArea {
+  serviceAreaId String
+  homeNurseId   String
+  serviceArea   ServiceArea @relation(fields: [serviceAreaId], references: [id], onDelete: Cascade)
+  homeNurse     HomeNurse   @relation(fields: [homeNurseId], references: [id], onDelete: Cascade)
+
+  @@id([serviceAreaId, homeNurseId])
+  @@index([homeNurseId])
 }
 
 model HomeNurse {
@@ -282,6 +331,7 @@ model HomeNurse {
   verifiedAt   DateTime?
   user         User?
   bookings     NursingBooking[]
+  assignedServiceAreas HomeNurseServiceArea[]
   createdAt    DateTime         @default(now())
 
   @@index([active, verifiedAt])
@@ -382,6 +432,8 @@ model Order {
   platformRevenue                Decimal?              @db.Decimal(12, 2)
   refundStatus                   String?
   refundAmount                   Decimal?              @db.Decimal(12, 2)
+  refundReference                String?
+  refundNote                     String?
   assignedPharmacyId             String?
   assignedPharmacy               Pharmacy?             @relation("PharmacyAssignedOrders", fields: [assignedPharmacyId], references: [id])
   assignedDeliveryPartnerId      String?
@@ -398,6 +450,7 @@ model Order {
   deliveryVerification           DeliveryVerification?
   deliveryAttempts               DeliveryAttempt[]
   deliveryEarning                DeliveryEarning?
+  pharmacySettlementRecords      PharmacySettlementRecord[]
   trackingToken                  TrackingToken?
   requiresTemperatureControl     Boolean               @default(false)
   handlingInstructions           String?
@@ -589,6 +642,20 @@ model DeliveryEarning {
   @@index([partnerId, createdAt])
   @@index([partnerId, status])
   @@index([payoutId])
+}
+
+model PharmacySettlementRecord {
+  id          String   @id @default(cuid())
+  orderId     String
+  amount      Decimal  @db.Decimal(12, 2)
+  reference   String
+  notes       String?
+  actorId     String?
+  createdAt   DateTime @default(now())
+  order       Order    @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  @@index([createdAt])
+  @@index([orderId, createdAt])
 }
 
 model DeliveryLocation {
