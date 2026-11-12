@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo, useCallback, useRef, type FormEvent } from 'react';
+import React, { useEffect, useLayoutEffect, useState, useMemo, useCallback, useRef, type FormEvent } from 'react';
 import '../customer.css';
 import Dock, { type DockItemData } from '../components/Dock';
 import {
@@ -161,9 +161,18 @@ async function request<T>(path: string, token: string, options: RequestInit = {}
 // =========================================================================
 
 export default function CustomerPortal() {
+  const [token, setToken] = useState(() => (typeof window !== 'undefined' ? localStorage.getItem(tokenKey) || '' : ''));
+  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
+
   // Navigation & View State (with URL routing synchronization)
   const [routeState, setRouteState] = useState<RouteInfo>(() => {
-    return typeof window !== 'undefined' ? parseRoute(window.location.pathname) : { nav: 'dashboard', path: '/' };
+    if (typeof window === 'undefined') return { nav: 'login', path: '/login' };
+    const parsed = parseRoute(window.location.pathname);
+    const hasToken = Boolean(localStorage.getItem(tokenKey));
+    if (!hasToken && parsed.nav !== 'register') {
+      return { nav: 'login', path: getPathForNav('login') };
+    }
+    return parsed;
   });
   const activeNav = routeState.nav;
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
@@ -208,9 +217,17 @@ export default function CustomerPortal() {
   }, [setActiveNav]);
 
   useEffect(() => {
+    if (!token) return;
     if (serviceModule === 'nursing' && activeNav === 'dashboard') setActiveNav('nursing', true);
     if (serviceModule === 'medicine' && activeNav === 'nursing') setActiveNav('dashboard', true);
-  }, [activeNav, serviceModule, setActiveNav]);
+  }, [activeNav, serviceModule, setActiveNav, token]);
+
+  useEffect(() => {
+    if (!token && activeNav !== 'login' && activeNav !== 'register') {
+      setAuthMode('login');
+      setActiveNav('login', true);
+    }
+  }, [activeNav, setActiveNav, token]);
 
   const handleBack = useCallback((fallbackNav: NavItem = 'dashboard', fallbackParam?: string) => {
     if (navHistoryRef.current.length > 0) {
@@ -243,6 +260,15 @@ export default function CustomerPortal() {
   useEffect(() => {
     if (typeof window !== 'undefined') {
       const initial = parseRoute(window.location.pathname);
+      const hasToken = Boolean(localStorage.getItem(tokenKey));
+      if (!hasToken && initial.nav !== 'register') {
+        setAuthMode('login');
+        const loginPath = getPathForNav('login');
+        if (window.location.pathname !== loginPath) {
+          window.history.replaceState({ nav: 'login' }, '', loginPath);
+        }
+        return;
+      }
       if (initial.nav === 'login') setAuthMode('login');
       if (initial.nav === 'register') setAuthMode('register');
       const expectedPath = getPathForNav(initial.nav, initial.param);
@@ -300,12 +326,14 @@ export default function CustomerPortal() {
     }
   });
 
-  useEffect(() => {
-    document.documentElement.setAttribute('data-theme', theme);
+  const isAuthScreen = activeNav === 'login' || activeNav === 'register';
+
+  useLayoutEffect(() => {
+    document.documentElement.setAttribute('data-theme', isAuthScreen ? 'light' : theme);
     try {
       localStorage.setItem('medigo_customer_theme', theme);
     } catch { }
-  }, [theme]);
+  }, [theme, isAuthScreen]);
 
   const toggleTheme = useCallback(() => {
     setTheme((prev) => (prev === 'light' ? 'dark' : 'light'));
@@ -324,8 +352,6 @@ export default function CustomerPortal() {
     }
   }, [splashVisible]);
 
-  const [token, setToken] = useState(() => localStorage.getItem(tokenKey) || '');
-  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
   const [email, setEmail] = useState(() => {
     const saved = localStorage.getItem('medigo_customer_email');
     return saved && !saved.includes('medigo.local') ? saved : '';
@@ -1061,7 +1087,8 @@ export default function CustomerPortal() {
     setActiveEstimateOrder(SAMPLE_ORDERS[0]);
     setActiveTrackingOrder(SAMPLE_ORDERS[2]);
     setLogoutConfirmModal(false);
-    setActiveNav('dashboard');
+    setAuthMode('login');
+    setActiveNav('login', true);
   }
 
   // Selected Pharmacy info
@@ -1927,19 +1954,6 @@ export default function CustomerPortal() {
   if (activeNav === 'login' || activeNav === 'register') {
     return (
       <div className="auth-viewport">
-        {/* Floating Theme Toggle */}
-        <div className="auth-theme-toggle-wrap">
-          <button
-            type="button"
-            className="auth-theme-toggle-btn"
-            onClick={toggleTheme}
-            title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-            aria-label={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-          >
-            {theme === 'dark' ? <Sun size={15} className="theme-toggle-sun" /> : <Moon size={15} className="theme-toggle-moon" />}
-            <span>{theme === 'dark' ? 'Light mode' : 'Dark mode'}</span>
-          </button>
-        </div>
         {/* Background decorative botanical ambient elements */}
         <div className="auth-bg-decor" aria-hidden="true">
           <div className="auth-decor-curve-top-right" />
