@@ -4698,7 +4698,8 @@ strong, b {
 .nursing-booking-card { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 18px 24px; border: 1px solid var(--color-border); border-radius: 14px; background: var(--color-card); }
 .nursing-booking-card h2 { margin: 5px 0 4px; color: var(--color-text-primary); font-size: 19px; }
 .nursing-booking-card p { margin: 0; color: var(--color-text-secondary); font-size: 13px; line-height: 1.45; }
-.nursing-booking-card button { flex: 0 0 auto; padding: 11px 18px; border: 0; border-radius: 10px; background: #21824f; color: white; font-weight: 700; font-size: 13.5px; cursor: pointer; }
+.nursing-booking-card > button, .nursing-booking-submit { flex: 0 0 auto; padding: 11px 18px; border: 0; border-radius: 10px; background: #21824f; color: white; font-weight: 700; font-size: 13.5px; cursor: pointer; }
+.nursing-booking-submit:disabled { opacity: .55; cursor: not-allowed; }
 .nursing-back-link { margin-top: 14px; padding: 6px 0; border: 0; background: none; color: #25754b; font-weight: 700; font-size: 13.5px; cursor: pointer; }
 @media (max-width: 900px) { .nursing-service-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 480px) { .nursing-hero { padding: 20px 18px; border-radius: 14px; } .nursing-service-grid { grid-template-columns: 1fr; gap: 10px; } .nursing-service-card { padding: 14px 16px; } .nursing-booking-card { align-items: flex-start; flex-direction: column; padding: 16px 18px; gap: 14px; } }
@@ -6310,11 +6311,13 @@ body,
   color: #F5F5F5;
   border: 1px solid #292929;
 }
-[data-theme="dark"] .nursing-booking-card button {
+[data-theme="dark"] .nursing-booking-card > button,
+[data-theme="dark"] .nursing-booking-submit {
   background: #FACC15;
   color: #111111;
 }
-[data-theme="dark"] .nursing-booking-card button:hover {
+[data-theme="dark"] .nursing-booking-card > button:hover,
+[data-theme="dark"] .nursing-booking-submit:hover:not(:disabled) {
   background: #EAB308;
 }
 [data-theme="dark"] .nursing-back-link { color: #F5F5F5; }
