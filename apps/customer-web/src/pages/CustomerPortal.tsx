@@ -430,6 +430,15 @@ export default function CustomerPortal() {
   const [selectedPharmacyId, setSelectedPharmacyId] = useState<string>('seed-apollo');
   const [savedAddresses, setSavedAddresses] = useState<Address[]>([]);
   const [selectedAddress, setSelectedAddress] = useState<Address | null>(null);
+  const [nursingServiceType, setNursingServiceType] = useState('Post-operative care');
+  const [nursingScheduledAt, setNursingScheduledAt] = useState('');
+  const [nursingCustomerNotes, setNursingCustomerNotes] = useState('');
+  const [nursingCoverage, setNursingCoverage] = useState<{
+    loading: boolean;
+    serviceable?: boolean;
+    homeNursingAvailable?: boolean;
+    error?: string;
+  }>({ loading: false });
   const [notifications, setNotifications] = useState<CustomerNotification[]>(() =>
     localStorage.getItem(tokenKey) ? [] : SAMPLE_NOTIFICATIONS
   );
@@ -763,6 +772,45 @@ export default function CustomerPortal() {
         : nearestAreaPharmacy.id
     );
   }, [pharmacies, selectedAddress?.area]);
+
+  useEffect(() => {
+    if (activeNav !== 'nursing' || !selectedAddress) {
+      setNursingCoverage({ loading: false });
+      return;
+    }
+    let active = true;
+    setNursingCoverage({ loading: true });
+    const query = new URLSearchParams({ postalCode: selectedAddress.postalCode || '' });
+    const checkCoverage = () => {
+      void request<{
+        serviceable: boolean;
+        services: { homeNursing: boolean };
+      }>(`/service-areas/availability?${query.toString()}`, '')
+        .then((result) => {
+          if (active) {
+            setNursingCoverage({
+              loading: false,
+              serviceable: result.serviceable,
+              homeNursingAvailable: result.services.homeNursing,
+            });
+          }
+        })
+        .catch((cause) => {
+          if (active) {
+            setNursingCoverage({
+              loading: false,
+              error: cause instanceof Error ? cause.message : 'Could not check nursing coverage.',
+            });
+          }
+        });
+    };
+    checkCoverage();
+    const interval = window.setInterval(checkCoverage, 15_000);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+    };
+  }, [activeNav, selectedAddress?.area, selectedAddress?.city, selectedAddress?.postalCode]);
 
   const normalizedEmail = email.trim().toLowerCase();
   const registrationErrors = useMemo(() => {
@@ -1144,11 +1192,37 @@ export default function CustomerPortal() {
       setAddressManagerModal(true);
       return;
     }
-    // In the new centrally managed workflow, direct pharmacy selection is not required for prescriptions
-
     requestInFlight.current = true;
     setBusy(true);
     setGlobalError('');
+    if (token) {
+      try {
+        const query = new URLSearchParams({ postalCode: selectedAddress.postalCode || '' });
+        const coverage = await request<{
+          serviceable: boolean;
+          services: { medicine: boolean };
+        }>(`/service-areas/availability?${query.toString()}`, '');
+        if (!coverage.serviceable) {
+          setGlobalError(`PIN code ${selectedAddress.postalCode || '(missing)'} is not currently covered by an active service area.`);
+          requestInFlight.current = false;
+          setBusy(false);
+          return;
+        }
+        if (!coverage.services.medicine) {
+          setGlobalError('This PIN code is covered, but no active pharmacy is assigned to it yet. Please contact support.');
+          requestInFlight.current = false;
+          setBusy(false);
+          return;
+        }
+      } catch (cause) {
+        setGlobalError(cause instanceof Error ? cause.message : 'Could not verify delivery coverage.');
+        requestInFlight.current = false;
+        setBusy(false);
+        return;
+      }
+    }
+    // In the new centrally managed workflow, direct pharmacy selection is not required for prescriptions
+
     try {
       const liveIdMap: Record<string, string> = {
         'med-paracetamol-500': 'cmvh46vle00007ka4ot6lfazg',
@@ -1378,6 +1452,53 @@ export default function CustomerPortal() {
       }
     } catch (cause: any) {
       setGlobalError(cause instanceof Error ? cause.message : 'Could not record quotation decision.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submitNursingBooking() {
+    if (busy) return;
+    if (!token) {
+      setGlobalError('Please sign in to request a home nursing visit.');
+      return;
+    }
+    if (!selectedAddress) {
+      setGlobalError('Choose a saved address for the nursing visit.');
+      setAddressManagerModal(true);
+      return;
+    }
+    if (!nursingCoverage.homeNursingAvailable) {
+      setGlobalError('Home nursing is not currently available at this address.');
+      return;
+    }
+    if (!nursingScheduledAt) {
+      setGlobalError('Choose a date and time for the nursing visit.');
+      return;
+    }
+    const scheduledAt = new Date(nursingScheduledAt);
+    if (!Number.isFinite(scheduledAt.getTime()) || scheduledAt.getTime() <= Date.now()) {
+      setGlobalError('Choose a future date and time for the nursing visit.');
+      return;
+    }
+
+    setBusy(true);
+    setGlobalError('');
+    try {
+      await request('/customer/nursing/bookings', token, {
+        method: 'POST',
+        body: JSON.stringify({
+          serviceType: nursingServiceType,
+          addressId: selectedAddress.id,
+          scheduledAt: scheduledAt.toISOString(),
+          customerNotes: nursingCustomerNotes.trim() || undefined,
+        }),
+      });
+      setNursingScheduledAt('');
+      setNursingCustomerNotes('');
+      setGlobalNotice('Your home nursing visit request was sent. We will confirm nurse availability.');
+    } catch (cause) {
+      setGlobalError(cause instanceof Error ? cause.message : 'Could not submit the nursing visit request.');
     } finally {
       setBusy(false);
     }
@@ -2809,8 +2930,62 @@ export default function CustomerPortal() {
                 ].map(([icon, title, description]) => <article className="nursing-service-card" key={title}><span aria-hidden="true">{icon}</span><h2>{title}</h2><p>{description}</p></article>)}
               </div>
               <div className="nursing-booking-card">
-                <div><span className="nursing-eyebrow">COMING TO YOUR AREA</span><h2>Tell us what care you need</h2><p>We’re preparing verified nurse availability and secure visit booking for your location.</p></div>
-                <button type="button" onClick={() => setGlobalNotice('Home nursing bookings are being set up. Please check back soon.')}>Explore nursing care <span aria-hidden="true">→</span></button>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <span className="nursing-eyebrow">HOME NURSING</span>
+                  <h2>Request a visit</h2>
+                  <p>We’ll check coverage for your address and send your request to the nursing team.</p>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', marginTop: 14 }}>
+                    <span style={{ color: 'var(--color-text-secondary)', fontSize: 13 }}>
+                      {selectedAddress
+                        ? `${selectedAddress.label}: ${selectedAddress.area}, ${selectedAddress.city} ${selectedAddress.postalCode || ''}`
+                        : 'Choose an address to check coverage'}
+                    </span>
+                    <button type="button" className="btn-outline" style={{ width: 'auto' }} onClick={() => setAddressManagerModal(true)}>
+                      {selectedAddress ? 'Change address' : 'Choose address'}
+                    </button>
+                  </div>
+                  {nursingCoverage.loading && <p role="status" style={{ marginTop: 10 }}>Checking current coverage…</p>}
+                  {!nursingCoverage.loading && nursingCoverage.error && (
+                    <p role="alert" style={{ marginTop: 10, color: 'var(--color-danger)' }}>{nursingCoverage.error}</p>
+                  )}
+                  {!nursingCoverage.loading && !nursingCoverage.error && nursingCoverage.serviceable === false && (
+                    <p role="status" style={{ marginTop: 10 }}>We don’t currently serve this location.</p>
+                  )}
+                  {!nursingCoverage.loading && nursingCoverage.serviceable && !nursingCoverage.homeNursingAvailable && (
+                    <p role="status" style={{ marginTop: 10 }}>The location is covered, but no home nurses are currently assigned there.</p>
+                  )}
+                  {!nursingCoverage.loading && nursingCoverage.homeNursingAvailable && (
+                    <p role="status" style={{ marginTop: 10, color: 'var(--color-success-text)' }}>Home nursing is currently available at this address.</p>
+                  )}
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12, marginTop: 16 }}>
+                    <label style={{ display: 'grid', gap: 6, color: 'var(--color-text-secondary)', fontSize: 12, fontWeight: 600 }}>
+                      Care needed
+                      <select className="form-input" value={nursingServiceType} onChange={(event) => setNursingServiceType(event.target.value)}>
+                        <option value="POST_OPERATIVE_CARE">Post-operative care</option>
+                        <option value="ELDER_CARE">Elder care</option>
+                        <option value="NURSING_PROCEDURE">Nursing procedure</option>
+                        <option value="VITALS_MONITORING">Vitals monitoring</option>
+                      </select>
+                    </label>
+                    <label style={{ display: 'grid', gap: 6, color: 'var(--color-text-secondary)', fontSize: 12, fontWeight: 600 }}>
+                      Preferred visit date and time
+                      <input className="form-input" type="datetime-local" value={nursingScheduledAt} onChange={(event) => setNursingScheduledAt(event.target.value)} />
+                    </label>
+                  </div>
+                  <label style={{ display: 'grid', gap: 6, marginTop: 12, color: 'var(--color-text-secondary)', fontSize: 12, fontWeight: 600 }}>
+                    Notes for the nursing team (optional)
+                    <textarea className="form-input" rows={3} maxLength={1000} value={nursingCustomerNotes} onChange={(event) => setNursingCustomerNotes(event.target.value)} />
+                  </label>
+                  <button
+                    type="button"
+                    className="nursing-booking-submit"
+                    disabled={busy || nursingCoverage.loading || !selectedAddress || !nursingCoverage.homeNursingAvailable}
+                    onClick={() => void submitNursingBooking()}
+                    style={{ marginTop: 14 }}
+                  >
+                    {busy ? 'Sending request…' : 'Request a nursing visit'} <span aria-hidden="true">→</span>
+                  </button>
+                </div>
               </div>
               <button className="nursing-back-link" type="button" onClick={() => changeServiceModule('medicine')}>← Back to medicines</button>
             </section>
@@ -3021,7 +3196,7 @@ export default function CustomerPortal() {
                 }
                 setGlobalNotice('All notifications marked as read.');
               }}
-              onSelectNotification={(notif) => {
+              onSelectNotification={async (notif) => {
                 if (!notif.readAt) {
                   const nowIso = new Date().toISOString();
                   setNotifications((prev) => prev.map((n) => (n.id === notif.id ? { ...n, readAt: nowIso } : n)));
@@ -3029,7 +3204,19 @@ export default function CustomerPortal() {
                     void request(`/customer/notifications/${notif.id}/read`, token, { method: 'PATCH', body: '{}' }).catch(() => { });
                   }
                 }
-                const ord = orders.find((o) => o.id === notif.orderId || (notif.message && notif.message.includes(o.publicId)));
+                let ord = notif.orderId
+                  ? orders.find((o) => o.id === notif.orderId)
+                  : orders.find((o) => notif.message && notif.message.includes(o.publicId));
+                if (notif.orderId && token) {
+                  try {
+                    const loadedOrder = await request<Order>(`/orders/${notif.orderId}`, token);
+                    ord = loadedOrder;
+                    setOrders((prev) => [loadedOrder, ...prev.filter((o) => o.id !== loadedOrder.id)]);
+                  } catch (error) {
+                    setGlobalError(error instanceof Error ? error.message : 'Could not load the order for this notification.');
+                    return;
+                  }
+                }
                 if (ord) {
                   if (isAwaitingCustomerQuotationReview(ord)) {
                     setActiveEstimateOrder(ord);

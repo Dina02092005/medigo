@@ -172,6 +172,10 @@ export function formatRequiredStatus(
   const normNotes = (notes || '').toLowerCase();
   const normVerification = (verificationStatus || '').toUpperCase().trim();
 
+  if (normStatus === 'CANCELLED') {
+    return normNotes.includes('expired') ? 'Expired' : 'Cancelled';
+  }
+
   if (
     normVerification === 'REJECTED' ||
     normStatus === 'PHARMACY_UNAVAILABLE' ||
@@ -239,7 +243,7 @@ export function formatRequiredStatus(
   if (normStatus === 'FAILED_DELIVERY') {
     return 'Delivery Failed';
   }
-  if (normStatus === 'CANCELLED' || normStatus === 'CUSTOMER_REJECTED') {
+  if (normStatus === 'CUSTOMER_REJECTED') {
     if (normNotes.includes('expired')) {
       return 'Expired';
     }
@@ -372,5 +376,4 @@ export type NavItem =
   | 'order-tracking'
   | 'login'
   | 'register';
-
 
