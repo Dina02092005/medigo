@@ -530,7 +530,7 @@ tbody tr:hover { background: #f8fafc; }
   MediGo Pharmacy Workspace — Minimalist Modern Theme
    ========================================================================== */
 .pharmacy-shell {
-  --ph-bg: #f8fafc;
+  --ph-bg: #fff;
   --ph-surface: #ffffff;
   --ph-surface-subtle: #f1f5f9;
   --ph-surface-hover: #f8fafc;
@@ -4295,7 +4295,7 @@ tbody tr:hover { background: #f8fafc; }
 
 /* Pharmacy workspace visual refresh */
 .pharmacy-shell {
-  --ph-bg: #f5f8f6;
+  --ph-bg: #fff;
   --ph-surface: #ffffff;
   --ph-surface-subtle: #f0f6f2;
   --ph-surface-hover: #f4f8f5;
