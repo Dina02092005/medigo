@@ -318,6 +318,7 @@ function DashboardApp({ application }: { application: Role }) {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [adminSidebarOpen, setAdminSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [adminDarkMode, setAdminDarkMode] = useState(() => localStorage.getItem('medigo-admin-theme') === 'dark');
   const [pharmacyDarkMode, setPharmacyDarkMode] = useState(() => localStorage.getItem('medigo-pharmacy-theme') === 'dark');
   const [orders, setOrders] = useState<Order[]>([]);
   const [orderFilters, setOrderFilters] = useState<OrderFilters>({ query: '', status: '', page: 1, pageSize: 25, total: 0 });
@@ -392,6 +393,14 @@ function DashboardApp({ application }: { application: Role }) {
     setPharmacyDarkMode((dark) => {
       const next = !dark;
       localStorage.setItem('medigo-pharmacy-theme', next ? 'dark' : 'light');
+      return next;
+    });
+  }
+
+  function toggleAdminTheme() {
+    setAdminDarkMode((dark) => {
+      const next = !dark;
+      localStorage.setItem('medigo-admin-theme', next ? 'dark' : 'light');
       return next;
     });
   }
@@ -791,7 +800,7 @@ function DashboardApp({ application }: { application: Role }) {
     localStorage.setItem(pharmacyReadNotificationsKey(email), JSON.stringify([...readIds]));
     setPharmacyReadVersion((version) => version + 1);
   }
-  return <div className={'dashboard-shell ' + (application === 'PHARMACY' ? `pharmacy-shell${sidebarOpen ? '' : ' pharmacy-sidebar-closed'}${sidebarCollapsed ? ' pharmacy-sidebar-collapsed' : ''}${pharmacyDarkMode ? ' pharmacy-dark' : ''}` : application === 'ADMIN' ? `admin-mobile-navigation${adminSidebarOpen ? ' is-open' : ''}` : '')}>
+  return <div className={'dashboard-shell ' + (application === 'PHARMACY' ? `pharmacy-shell${sidebarOpen ? '' : ' pharmacy-sidebar-closed'}${sidebarCollapsed ? ' pharmacy-sidebar-collapsed' : ''}${pharmacyDarkMode ? ' pharmacy-dark' : ''}` : application === 'ADMIN' ? `admin-mobile-navigation${adminSidebarOpen ? ' is-open' : ''}${adminDarkMode ? ' admin-dark' : ''}` : '')}>
     {application === 'ADMIN' && adminSidebarOpen && <button type="button" className="admin-sidebar-backdrop" aria-label="Close navigation menu" onClick={() => setAdminSidebarOpen(false)} />}
     <aside className="sidebar" id={application === 'ADMIN' ? 'admin-sidebar-navigation' : undefined}>
       <div className="pharmacy-brand-row">
@@ -901,6 +910,9 @@ function DashboardApp({ application }: { application: Role }) {
           </>}
         </nav> : <span>Pharmacy workspace</span>}
         <div className="topbar-actions">
+          {application === 'ADMIN' && <button type="button" className="admin-theme-toggle" aria-label={adminDarkMode ? 'Switch to light mode' : 'Switch to dark mode'} title={adminDarkMode ? 'Switch to light mode' : 'Switch to dark mode'} onClick={toggleAdminTheme}>
+            <InlineIcon name={adminDarkMode ? 'sun' : 'moon'} size={16} />
+          </button>}
           {application === 'PHARMACY' && <button className="pharmacy-theme-toggle" aria-label={pharmacyDarkMode ? 'Switch to light mode' : 'Switch to dark mode'} title={pharmacyDarkMode ? 'Switch to light mode' : 'Switch to dark mode'} onClick={togglePharmacyTheme}>
             <InlineIcon name={pharmacyDarkMode ? 'sun' : 'moon'} size={16} />
           </button>}
