@@ -341,7 +341,7 @@ describe('admin notification history and read state',()=>{
   await expect(controller.signup({
    email:'pharmacy@example.test',password:'pharmacy-password',role:'PHARMACY',name:'Pharmacy Contact',
    phone:'9876543210',organizationName:'Northside Pharmacy',area:'Adyar',emailVerificationToken:'verified-email-token'
-  } as any)).resolves.toEqual({pendingApproval:true,message:'Registration submitted for review'});
+  } as any,{ip:'127.0.0.1',headers:{}})).resolves.toEqual({pendingApproval:true,message:'Registration submitted for review'});
 
   expect(tx.adminNotification.createMany).toHaveBeenCalledWith({data:[expect.objectContaining({
    recipientId:'admin-1',type:'PHARMACY_REGISTRATION_SUBMITTED',
@@ -467,6 +467,7 @@ describe('admin password recovery',()=>{
  it('updates only an active admin password after consuming its email verification',async()=>{
   const tx:any={
    user:{findFirst:jest.fn().mockResolvedValue({id:'admin-1'}),update:jest.fn().mockResolvedValue({})},
+   authSession:{updateMany:jest.fn().mockResolvedValue({count:1})},
    auditLog:{create:jest.fn().mockResolvedValue({})}
   };
   const db:any={$transaction:jest.fn((callback:any)=>callback(tx))};
@@ -484,6 +485,7 @@ describe('admin password recovery',()=>{
   const update = tx.user.update.mock.calls[0][0];
   expect(update.where).toEqual({id:'admin-1'});
   expect(update.data.passwordHash).not.toBe('Admin-recovery-123');
+  expect(tx.authSession.updateMany).toHaveBeenCalledWith({where:{userId:'admin-1',revokedAt:null},data:{revokedAt:expect.any(Date)}});
   expect(tx.auditLog.create).toHaveBeenCalledWith({data:{actorId:'admin-1',action:'ADMIN_PASSWORD_RESET',resourceType:'User',resourceId:'admin-1'}});
  });
 });
@@ -507,7 +509,7 @@ describe('delivery partner profile and availability',()=>{
  describe('delivery partner registration and profile updates',()=>{
   it('does not allow the generic signup contract to create incomplete delivery applications',async()=>{
    const controller=new AppController({} as any,{} as any,{} as any,{} as any,{} as any,{} as any);
-   await expect(controller.signup({role:'DELIVERY'} as any)).rejects.toThrow('complete delivery registration form');
+   await expect(controller.signup({role:'DELIVERY'} as any,{ip:'127.0.0.1',headers:{}})).rejects.toThrow('complete delivery registration form');
   });
   it('allows an incomplete applicant to sign in only to continue registration',async()=>{
    const registration={role:'DELIVERY',status:'PENDING',name:'Driver Name',phone:'+919876543210',addressLine1:null,area:null,city:null,state:null,postalCode:null,identityDocumentType:null,identityDocumentRefEncrypted:null,panNumberEncrypted:null,drivingLicenseRefEncrypted:null,ageConfirmed:false,vehicleType:null};
@@ -515,7 +517,7 @@ describe('delivery partner profile and availability',()=>{
    const db:any={user:{findUnique:jest.fn().mockResolvedValue(user)},auditLog:{create:jest.fn().mockResolvedValue({})}};
    const jwt:any={signAsync:jest.fn().mockResolvedValue('registration-setup-token')};
    const controller=new AppController(db,jwt,{} as any,{} as any,{} as any,{} as any);
-   await expect(controller.login({email:'driver@example.test',password:'secret-password'} as any)).resolves.toMatchObject({
+   await expect(controller.login({email:'driver@example.test',password:'secret-password'} as any,{ip:'127.0.0.1',headers:{}})).resolves.toMatchObject({
     accessToken:'registration-setup-token',user:{registrationRequired:true,registration:{name:'Driver Name',phone:'+919876543210'}}
    });
    expect(jwt.signAsync).toHaveBeenCalledWith(expect.objectContaining({registrationSetup:true,role:'DELIVERY'}),{expiresIn:'8h'});
@@ -533,7 +535,7 @@ describe('delivery partner profile and availability',()=>{
    const jwt:any={signAsync:jest.fn().mockResolvedValue('registration-setup-token')};
    const controller=new AppController(db,jwt,{} as any,{} as any,{} as any,{} as any);
 
-   await expect(controller.login({email:'driver@example.test',password:'secret-password'} as any)).resolves.toMatchObject({
+   await expect(controller.login({email:'driver@example.test',password:'secret-password'} as any,{ip:'127.0.0.1',headers:{}})).resolves.toMatchObject({
     accessToken:'registration-setup-token',user:{registrationRequired:true}
    });
    expect(jwt.signAsync).toHaveBeenCalledWith(expect.objectContaining({registrationSetup:true,role:'DELIVERY'}),{expiresIn:'8h'});

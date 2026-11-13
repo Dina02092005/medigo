@@ -236,7 +236,7 @@
 .partner-create-layout .onboarding-footer{position:sticky;bottom:0;z-index:2;background:#ffffffed;backdrop-filter:blur(8px)}
 .admin-nav-group{width:100%;margin:3px 0}
 .admin-nav-group-heading{display:flex;align-items:center;gap:4px}
-.admin-nav-group-heading>.admin-nav-link{flex:1;min-width:0;margin:0}
+.admin-nav-group-heading>.admin-nav-link{display:flex;flex:1;min-width:0;width:100%;align-items:center;justify-content:space-between;gap:10px;margin:0;text-align:left}
 .admin-nav-group-heading>.admin-nav-link.active{background:#edf5f0;color:#195945}
 .admin-nav-submenu{display:grid;max-height:0;gap:3px;margin:0 0 0 12px;padding:0 0 0 12px;overflow:hidden;border-left:1px solid #dce9df;opacity:0;visibility:hidden;transition:max-height .2s ease,margin .2s ease,padding .2s ease,opacity .16s ease,visibility .16s ease}
 .admin-nav-group.expanded .admin-nav-submenu{max-height:240px;margin-top:4px;margin-bottom:5px;padding-top:3px;padding-bottom:3px;opacity:1;visibility:visible}
@@ -1430,4 +1430,236 @@
   .financial-payout-actions button,.financial-settlement-fields button{min-height:38px}
   .financial-table tbody tr:last-child td{border-bottom:1px solid #edf1ee}
   .financial-table tbody tr:last-child td:last-child{border-bottom:0}
+}
+
+/* Admin operations: quiet, high-contrast workspace styling. */
+.admin-mobile-navigation{
+  --admin-accent:#23664f;
+  --admin-accent-dark:#194d3b;
+  --admin-canvas:#f5f5f0;
+  --admin-border:#dfe5dd;
+  color:#24332c;
+  background:var(--admin-canvas);
+}
+.admin-mobile-navigation .main{background:var(--admin-canvas)}
+.admin-mobile-navigation .sidebar{background:#fff;border-right:1px solid #dfe5dd;box-shadow:none}
+.admin-mobile-navigation .brand{color:#173d30}
+.admin-mobile-navigation .brand small{color:#728278}
+.admin-mobile-navigation .sidebar>.eyebrow{color:#64766b}
+.admin-mobile-navigation .sidebar>.nav,
+.admin-mobile-navigation .admin-nav-group-heading>.nav{color:#43564b}
+.admin-mobile-navigation .sidebar>.nav:hover,
+.admin-mobile-navigation .admin-nav-group-heading>.nav:hover{background:#f0f4ef;color:#1c533e}
+.admin-mobile-navigation .sidebar>.nav.active,
+.admin-mobile-navigation .admin-nav-group-heading>.nav.active{background:#e8f0e9;color:#194d3b;box-shadow:inset 3px 0 #23664f}
+.admin-mobile-navigation .admin-nav-submenu{border-left-color:#d6e2d7}
+.admin-mobile-navigation .admin-nav-submenu button{color:#52645a}
+.admin-mobile-navigation .admin-nav-submenu button.active{background:#edf3ed;color:#194d3b}
+.admin-mobile-navigation .admin-nav-submenu{display:none}
+.orders-home-card .admin-partner-operation-copy{width:100%}
+.orders-home-card .orders-home-card-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.orders-home-card .orders-home-card-heading>strong{min-width:0}
+.orders-home-card .orders-pending-count{display:inline-flex;flex:none;align-items:center;gap:5px;margin-top:1px;padding:5px 8px;border:1px solid #e1e7e1;border-radius:6px;background:#f5f7f4;color:#53645a;font-size:10px;font-weight:600;line-height:1}
+.orders-home-card .orders-pending-count b{color:#34483b;font-size:12px;font-variant-numeric:tabular-nums}
+.orders-home-card .orders-pending-count.has-pending{border-color:#c7dfce;background:#edf5ef;color:#35664b}
+.orders-home-card .orders-pending-count.has-pending b{color:#215d3f}
+.orders-home-cards{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:520px){.orders-home-card .orders-home-card-heading{gap:8px}.orders-home-card .orders-pending-count{padding:5px 7px}}
+@media(max-width:620px){.orders-home-cards{grid-template-columns:minmax(0,1fr)}}
+.delivery-partner-performance>.support-query-back{margin-bottom:12px}
+.delivery-partner-performance-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:18px}
+.delivery-partner-performance-heading .eyebrow{margin:0 0 5px;color:#64766b}
+.delivery-partner-performance-heading h2{margin:0 0 5px;color:#263a30;font-size:20px}
+.delivery-partner-performance-heading p.muted{margin:0}
+.delivery-partner-performance-heading .status{flex:none}
+.delivery-partner-performance-heading .status.inactive{background:#f3eee8;color:#7a5a3c}
+.delivery-partner-performance-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.delivery-partner-performance-metrics article{display:grid;align-content:space-between;gap:15px;min-height:82px;padding:13px;border:1px solid #e2e8e1;border-radius:7px;background:#f8faf7}
+.delivery-partner-performance-metrics article span{color:#68796e;font-size:10px;font-weight:700;line-height:1.4}
+.delivery-partner-performance-metrics article strong{color:#244b39;font-size:20px;font-variant-numeric:tabular-nums;line-height:1.1}
+.delivery-partner-performance-note{margin:14px 0 0}
+@media(max-width:950px){.delivery-partner-performance-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:620px){.delivery-partner-performance-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.delivery-partner-performance-heading{align-items:flex-start}.delivery-partner-performance-heading h2{font-size:18px}}
+.admin-mobile-navigation .user-bottom{color:#516157}
+.admin-mobile-navigation .topbar{border-bottom:1px solid #dfe5dd;background:#fff;box-shadow:none;backdrop-filter:none}
+.admin-mobile-navigation .breadcrumbs{color:#34463b}
+.admin-mobile-navigation .breadcrumb-link{color:#65766b}
+.admin-mobile-navigation .breadcrumb-current{color:#25372d;font-weight:700}
+.admin-mobile-navigation .content{max-width:1450px;padding-top:27px}
+.admin-mobile-navigation .content h1{margin-bottom:20px;color:#20332a;font-size:26px;letter-spacing:-.45px}
+.admin-mobile-navigation .content .page-subtitle{margin-top:-11px;color:#596b60;font-size:13px}
+.admin-mobile-navigation .muted{color:#697a70}
+.admin-mobile-navigation .panel,
+.admin-mobile-navigation .metric,
+.admin-mobile-navigation .admin-metric,
+.admin-mobile-navigation .chart-card{border-color:#dfe5dd;border-radius:8px;box-shadow:none}
+.admin-mobile-navigation .panel{padding:19px;background:#fff}
+.admin-mobile-navigation .panel h2{color:#263a30}
+.admin-mobile-navigation .admin-metric,
+.admin-mobile-navigation .chart-card,
+.admin-mobile-navigation .admin-prescription-request,
+.admin-mobile-navigation .notification-history-entry,
+.admin-mobile-navigation .support-ticket-card{transition:border-color .15s ease}
+.admin-mobile-navigation .admin-metric:hover,
+.admin-mobile-navigation .chart-card:hover,
+.admin-mobile-navigation .admin-prescription-request:hover,
+.admin-mobile-navigation .notification-history-entry:hover,
+.admin-mobile-navigation .support-ticket-card:hover{border-color:#bdcfc0;box-shadow:none;transform:none}
+.admin-mobile-navigation .table-wrap{border:1px solid #dfe5dd;border-radius:7px;background:#fff}
+.admin-mobile-navigation .table-wrap th{background:#f2f4ef;color:#52645a;font-size:10px;letter-spacing:.55px}
+.admin-mobile-navigation .table-wrap td{color:#33473b}
+.admin-mobile-navigation .table-wrap tbody tr:hover{background:#f5f7f3}
+.admin-mobile-navigation .table-wrap tbody tr:last-child td{border-bottom:0}
+.admin-mobile-navigation button:not(.nav):not(.text-button){border-radius:6px;box-shadow:none}
+.admin-mobile-navigation .primary{background:#23664f;border-color:#23664f;color:#fff}
+.admin-mobile-navigation .primary:hover:not(:disabled){background:#194d3b;border-color:#194d3b;box-shadow:none}
+.admin-mobile-navigation button:focus-visible,
+.admin-mobile-navigation a:focus-visible,
+.admin-mobile-navigation input:focus-visible,
+.admin-mobile-navigation select:focus-visible,
+.admin-mobile-navigation textarea:focus-visible{outline:3px solid #23664f35;outline-offset:2px}
+.admin-mobile-navigation .content>section.workspace,
+.admin-mobile-navigation .content>section.panel{animation:none}
+@media(max-width:760px){
+  .admin-mobile-navigation .content h1{font-size:23px}
+  .admin-mobile-navigation .panel{padding:15px}
+}
+@media(max-width:620px){
+  .admin-mobile-navigation .breadcrumbs{flex:1 1 auto;gap:7px;min-width:0;overflow:hidden;white-space:nowrap}
+  .admin-mobile-navigation .breadcrumbs>.breadcrumb-link:not(:first-child){display:none}
+  .admin-mobile-navigation .breadcrumbs>.breadcrumb-separator:not(:nth-last-child(2)){display:none}
+  .admin-mobile-navigation .breadcrumbs>.breadcrumb-link:first-child{flex:none;white-space:nowrap}
+  .admin-mobile-navigation .breadcrumbs>.breadcrumb-current{display:block;min-width:0;max-width:min(42vw,160px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .admin-mobile-navigation .topbar-actions{flex:none}
+  .admin-mobile-navigation .notification-trigger{flex:none}
+}
+
+.pharmacy-directory-table{min-width:940px}
+.pharmacy-directory-table th{padding-top:13px;padding-bottom:13px;background:#f5f7f4;color:#64766b;font-size:10px;letter-spacing:.55px}
+.pharmacy-directory-table td{padding-top:16px;padding-bottom:16px;vertical-align:middle}
+.pharmacy-directory-table tbody tr:hover{background:#f8faf7}
+.pharmacy-directory-table td:first-child{color:#20382d;font-size:13px;font-weight:700}
+.pharmacy-directory-table td:nth-child(3){color:#5f7167;font-variant-numeric:tabular-nums}
+.pharmacy-directory-table td:nth-child(4){min-width:205px}
+.pharmacy-directory-table td:nth-child(4) .status{display:inline-block;padding:5px 9px;font-size:10px;line-height:1.2}
+.pharmacy-directory-table td:nth-child(4) small{display:block;margin-top:6px;color:#7a8980;font-size:10px;line-height:1.35}
+.pharmacy-directory-table td:nth-child(4) .status:not(.overdue){background:#fff4db;color:#815b15}
+.pharmacy-directory-table td:nth-child(4) .status.overdue{background:#fbe9e7;color:#a43f38}
+.pharmacy-directory-table td:nth-child(5) .status{display:inline-block;min-width:61px;text-align:center}
+.pharmacy-directory-table td:last-child{min-width:345px}
+.pharmacy-directory-table td:last-child .actions{flex-wrap:nowrap;align-items:center;gap:8px}
+.pharmacy-directory-table td:last-child button{min-height:38px;padding:8px 12px;white-space:nowrap}
+.pharmacy-directory-table td:last-child button:nth-child(2){box-shadow:0 2px 5px #23664f20}
+.partner-directory-table{min-width:780px}
+.partner-directory-table th{padding-top:13px;padding-bottom:13px;background:#f5f7f4;color:#64766b;font-size:10px;letter-spacing:.55px}
+.partner-directory-table td{padding-top:15px;padding-bottom:15px;vertical-align:middle}
+.partner-directory-table td:first-child{color:#20382d;font-size:13px;font-weight:700}
+.partner-directory-table td:last-child{min-width:265px}
+.partner-directory-table td:last-child .actions{flex-wrap:nowrap;gap:7px}
+.partner-directory-table td:last-child button{min-height:38px;padding:8px 11px;white-space:nowrap}
+
+@media(max-width:700px){
+  .admin-mobile-navigation .table-wrap:has(.pharmacy-directory-table),
+  .admin-mobile-navigation .table-wrap:has(.partner-directory-table),
+  .admin-mobile-navigation .table-wrap:has(.admin-responsive-table),
+  .admin-mobile-navigation .table-wrap:has(.delivery-assignment-table){overflow:visible;border:0;background:transparent}
+  .dashboard-shell.admin-mobile-navigation .pharmacy-directory-table{display:block;width:100%;min-width:0;max-width:100%;white-space:normal;border:0}
+  .admin-mobile-navigation .pharmacy-directory-table thead{display:none}
+  .admin-mobile-navigation .pharmacy-directory-table tbody{display:grid;gap:12px}
+  .admin-mobile-navigation .pharmacy-directory-table tbody tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));min-width:0;overflow:hidden;border:1px solid #dfe5dd;border-radius:9px;background:#fff}
+  .admin-mobile-navigation .pharmacy-directory-table tbody tr:hover{background:#fff}
+  .admin-mobile-navigation .pharmacy-directory-table tbody td{display:grid;align-content:start;gap:5px;min-width:0;padding:11px 12px;border-bottom:1px solid #eef2ee;white-space:normal;overflow-wrap:anywhere;font-size:12px;line-height:1.35}
+  .admin-mobile-navigation .pharmacy-directory-table tbody td::before{color:#77877d;font-size:9px;font-weight:700;letter-spacing:.5px;text-transform:uppercase}
+  .admin-mobile-navigation .pharmacy-directory-table tbody td:nth-child(1){grid-column:1/-1;padding-top:13px;background:#f7faf7;font-size:14px}
+  .admin-mobile-navigation .pharmacy-directory-table tbody td:nth-child(1)::before{content:"Pharmacy"}
+  .admin-mobile-navigation .pharmacy-directory-table tbody td:nth-child(2)::before{content:"Area"}
+  .admin-mobile-navigation .pharmacy-directory-table tbody td:nth-child(3)::before{content:"License"}
+  .admin-mobile-navigation .pharmacy-directory-table tbody td:nth-child(4)::before{content:"Compliance"}
+  .admin-mobile-navigation .pharmacy-directory-table tbody td:nth-child(5)::before{content:"Account status"}
+  .admin-mobile-navigation .pharmacy-directory-table tbody td:nth-child(4){min-width:0}
+  .admin-mobile-navigation .pharmacy-directory-table tbody td:nth-child(6){grid-column:1/-1;min-width:0;border-bottom:0}
+  .admin-mobile-navigation .pharmacy-directory-table tbody td:nth-child(6)::before{content:"Actions"}
+  .admin-mobile-navigation .pharmacy-directory-table td:last-child .actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+  .admin-mobile-navigation .pharmacy-directory-table td:last-child button{width:100%;min-width:0;min-height:40px;padding:8px 7px;font-size:11px}
+  .dashboard-shell.admin-mobile-navigation .partner-directory-table,
+  .dashboard-shell.admin-mobile-navigation .admin-responsive-table,
+  .dashboard-shell.admin-mobile-navigation .delivery-assignment-table{display:block;width:100%;min-width:0;max-width:100%;white-space:normal;border:0}
+  .admin-mobile-navigation .partner-directory-table thead,
+  .admin-mobile-navigation .admin-responsive-table thead,
+  .admin-mobile-navigation .delivery-assignment-table thead{display:none}
+  .admin-mobile-navigation .partner-directory-table tbody,
+  .admin-mobile-navigation .admin-responsive-table tbody,
+  .admin-mobile-navigation .delivery-assignment-table tbody{display:grid;gap:10px}
+  .admin-mobile-navigation .partner-directory-table tbody tr,
+  .admin-mobile-navigation .admin-responsive-table tbody tr,
+  .admin-mobile-navigation .delivery-assignment-table tbody tr,
+  .admin-mobile-navigation .admin-nursing-nurses .table-wrap tbody tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));min-width:0;overflow:hidden;border:1px solid #dfe5dd;border-radius:9px;background:#fff}
+  .admin-mobile-navigation .partner-directory-table tbody tr:hover,
+  .admin-mobile-navigation .admin-responsive-table tbody tr:hover,
+  .admin-mobile-navigation .delivery-assignment-table tbody tr:hover{background:#fff}
+  .admin-mobile-navigation .partner-directory-table tbody td,
+  .admin-mobile-navigation .admin-responsive-table tbody td,
+  .admin-mobile-navigation .delivery-assignment-table tbody td,
+  .admin-mobile-navigation .admin-nursing-nurses .table-wrap tbody td{display:grid;align-content:start;gap:5px;min-width:0;padding:10px 11px;border-bottom:1px solid #eef2ee;white-space:normal;overflow-wrap:anywhere;font-size:11px;line-height:1.35}
+  .admin-mobile-navigation .partner-directory-table tbody td::before,
+  .admin-mobile-navigation .admin-responsive-table tbody td::before,
+  .admin-mobile-navigation .delivery-assignment-table tbody td::before,
+  .admin-mobile-navigation .admin-nursing-nurses .table-wrap tbody td::before{color:#77877d;font-size:9px;font-weight:700;letter-spacing:.45px;text-transform:uppercase}
+  .admin-mobile-navigation .partner-directory-table tbody td:nth-child(1),
+  .admin-mobile-navigation .admin-responsive-table tbody td:nth-child(1),
+  .admin-mobile-navigation .delivery-assignment-table tbody td:nth-child(1),
+  .admin-mobile-navigation .admin-nursing-nurses .table-wrap tbody td:nth-child(1){grid-column:1/-1;padding-top:12px;background:#f7faf7;color:#20382d;font-size:13px;font-weight:700}
+  .admin-mobile-navigation .partner-directory-table tbody td:nth-child(1)::before{content:"Partner"}
+  .admin-mobile-navigation .partner-directory-table tbody td:nth-child(2)::before{content:"Phone"}
+  .admin-mobile-navigation .partner-directory-table tbody td:nth-child(3)::before{content:"Login"}
+  .admin-mobile-navigation .partner-directory-table tbody td:nth-child(4)::before{content:"Status"}
+  .admin-mobile-navigation .partner-directory-table tbody td:nth-child(5){grid-column:1/-1;border-bottom:0}
+  .admin-mobile-navigation .partner-directory-table tbody td:nth-child(5)::before{content:"Actions"}
+  .admin-mobile-navigation .partner-directory-table td:last-child .actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+  .admin-mobile-navigation .partner-directory-table td:last-child button{width:100%;min-width:0;min-height:40px;padding:8px 7px;font-size:11px}
+  .admin-mobile-navigation .medicine-catalog-table tbody td:nth-child(1)::before{content:"Medicine"}
+  .admin-mobile-navigation .medicine-catalog-table tbody td:nth-child(2)::before{content:"Strength"}
+  .admin-mobile-navigation .medicine-catalog-table tbody td:nth-child(3)::before{content:"Dosage form"}
+  .admin-mobile-navigation .medicine-catalog-table tbody td:nth-child(4)::before{content:"Status"}
+  .admin-mobile-navigation .medicine-catalog-table tbody td:nth-child(5){grid-column:1/-1;border-bottom:0}
+  .admin-mobile-navigation .medicine-catalog-table tbody td:nth-child(5)::before{content:"Actions"}
+  .admin-mobile-navigation .medicine-catalog-table td:last-child .actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+  .admin-mobile-navigation .medicine-catalog-table td:last-child button{min-height:40px}
+  .admin-mobile-navigation .customer-directory-table tbody td:nth-child(1)::before{content:"Customer"}
+  .admin-mobile-navigation .customer-directory-table tbody td:nth-child(2)::before{content:"Phone"}
+  .admin-mobile-navigation .customer-directory-table tbody td:nth-child(3)::before{content:"Email"}
+  .admin-mobile-navigation .customer-directory-table tbody td:nth-child(4)::before{content:"Orders"}
+  .admin-mobile-navigation .customer-directory-table tbody td:nth-child(5){grid-column:1/-1;border-bottom:0}
+  .admin-mobile-navigation .customer-directory-table tbody td:nth-child(5)::before{content:"Actions"}
+  .admin-mobile-navigation .customer-directory-table tbody td:nth-child(5) button{width:100%;min-height:40px}
+  .admin-mobile-navigation .audit-log-table tbody td:nth-child(1)::before{content:"Action"}
+  .admin-mobile-navigation .audit-log-table tbody td:nth-child(2)::before{content:"Resource"}
+  .admin-mobile-navigation .audit-log-table tbody td:nth-child(3)::before{content:"Resource ID"}
+  .admin-mobile-navigation .audit-log-table tbody td:nth-child(4)::before{content:"Actor ID"}
+  .admin-mobile-navigation .audit-log-table tbody td:nth-child(5)::before{content:"Time"}
+  .admin-mobile-navigation .delivery-assignment-table tbody td:nth-child(1)::before{content:"Order"}
+  .admin-mobile-navigation .delivery-assignment-table tbody td:nth-child(2)::before{content:"Status"}
+  .admin-mobile-navigation .delivery-assignment-table tbody td:nth-child(3)::before{content:"Area"}
+  .admin-mobile-navigation .delivery-assignment-table tbody td:nth-child(4)::before{content:"PIN code"}
+  .admin-mobile-navigation .delivery-assignment-table tbody td:nth-child(5)::before{content:"Ready since"}
+  .admin-mobile-navigation .delivery-assignment-table tbody td:nth-child(6)::before{content:"Time ready"}
+  .admin-mobile-navigation .delivery-assignment-table tbody td:nth-child(7){grid-column:1/-1;border-bottom:0}
+  .admin-mobile-navigation .delivery-assignment-table tbody td:nth-child(7)::before{content:"Delivery actions"}
+  .admin-mobile-navigation .delivery-assignment-table td:last-child .admin-toolbar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;gap:7px;margin:0}
+  .admin-mobile-navigation .delivery-assignment-table td:last-child .admin-toolbar select,
+  .admin-mobile-navigation .delivery-assignment-table td:last-child .admin-toolbar input{grid-column:1/-1;width:100%;min-width:0}
+  .admin-mobile-navigation .delivery-assignment-table td:last-child .admin-toolbar button{width:100%;min-height:40px;align-self:stretch}
+  .admin-mobile-navigation .admin-nursing-nurses .table-wrap{overflow:visible;border:0;background:transparent}
+  .dashboard-shell.admin-mobile-navigation .admin-nursing-nurses .table-wrap table{display:block;width:100%;min-width:0;white-space:normal;border:0}
+  .admin-mobile-navigation .admin-nursing-nurses .table-wrap thead{display:none}
+  .admin-mobile-navigation .admin-nursing-nurses .table-wrap tbody{display:grid;gap:10px}
+  .admin-mobile-navigation .admin-nursing-nurses .table-wrap tbody td:nth-child(1)::before{content:"Nurse"}
+  .admin-mobile-navigation .admin-nursing-nurses .table-wrap tbody td:nth-child(2)::before{content:"Phone"}
+  .admin-mobile-navigation .admin-nursing-nurses .table-wrap tbody td:nth-child(3)::before{content:"Specialties"}
+  .admin-mobile-navigation .admin-nursing-nurses .table-wrap tbody td:nth-child(4)::before{content:"Areas"}
+  .admin-mobile-navigation .admin-nursing-nurses .table-wrap tbody td:nth-child(5)::before{content:"Status"}
+  .admin-mobile-navigation .admin-nursing-nurses .table-wrap tbody td:nth-child(6)::before{content:"Visits"}
+  .admin-mobile-navigation .admin-nursing-nurses .table-wrap tbody td:nth-child(7){grid-column:1/-1;border-bottom:0}
+  .admin-mobile-navigation .admin-nursing-nurses .table-wrap tbody td:nth-child(7)::before{content:"Actions"}
+  .admin-mobile-navigation .admin-nursing-nurses .table-wrap tbody td:nth-child(7) button{width:100%;min-height:40px}
 }
