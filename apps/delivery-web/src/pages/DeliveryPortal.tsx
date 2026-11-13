@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import '../portals.css';
+import '../../../shared-assets/medigo-card-background.css';
 import { InlineIcon } from '../components/InlineIcon';
 
 type Session = { accessToken: string; user: { id: string; email: string; role: string; homeNurse?: { id: string; name: string; phone: string }; registrationRequired?: boolean; registration?: { name: string; phone: string } } };

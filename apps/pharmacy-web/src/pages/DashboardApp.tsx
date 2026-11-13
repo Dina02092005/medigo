@@ -11,6 +11,7 @@ import {
   type PharmacyWorkflowFilter,
 } from '../services/order-statuses';
 import '../dashboard.css';
+import '../../../shared-assets/medigo-card-background.css';
 
 type Role = 'ADMIN' | 'PHARMACY';
 type Session = { accessToken: string; user: { email: string; role: Role } };

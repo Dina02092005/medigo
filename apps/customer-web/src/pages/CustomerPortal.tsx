@@ -1,5 +1,6 @@
 import React, { useEffect, useLayoutEffect, useState, useMemo, useCallback, useRef, type FormEvent } from 'react';
 import '../customer.css';
+import '../../../shared-assets/medigo-card-background.css';
 import Dock, { type DockItemData } from '../components/Dock';
 import {
   type Session,
