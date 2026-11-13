@@ -1788,12 +1788,13 @@ html, body {
 }
 
 .sidebar-header {
-  height: 68px;
-  min-height: 68px;
+  height: 64px;
+  min-height: 64px;
+  box-sizing: border-box;
   padding: 0 16px;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   border-bottom: 1px solid var(--color-border);
   cursor: pointer;
   background-color: #FFFFFF;
@@ -1805,8 +1806,8 @@ html, body {
 }
 
 .sidebar-brand-logo {
-  width: 44px;
-  height: 44px;
+  width: 40px;
+  height: 40px;
   object-fit: contain;
   flex-shrink: 0;
 }
@@ -1820,10 +1821,12 @@ html, body {
 }
 
 .sidebar-brand-sub {
-  font-size: 10px;
+  font-size: 9.5px;
   color: var(--color-text-secondary);
   font-weight: 700;
-  letter-spacing: 0.4px;
+  letter-spacing: 0.35px;
+  line-height: 1.2;
+  white-space: nowrap;
   text-transform: uppercase;
 }
 
@@ -1988,8 +1991,9 @@ html, body {
 }
 
 .medigo-topbar {
-  height: 60px;
-  min-height: 60px;
+  height: 64px;
+  min-height: 64px;
+  box-sizing: border-box;
   background-color: #FFFFFF;
   border-bottom: 1px solid var(--color-border);
   display: flex;
@@ -2152,8 +2156,8 @@ html, body {
    5. DASHBOARD HERO BANNER (MATCHING REFERENCE IMAGE)
    ========================================================================= */
 .dashboard-hero-card {
-  background: #FFFFFF;
-  border: 1px solid #D9E2DC;
+  background: radial-gradient(circle at 82% 25%, rgba(255, 255, 255, 0.34), transparent 23%), linear-gradient(120deg, #e4f6eb, #f4f8e8 58%, #e8f3ee);
+  border: 1px solid #d4eadc;
   border-radius: 16px;
   padding: 24px 28px;
   margin-bottom: 22px;
@@ -2224,19 +2228,34 @@ html, body {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  background: #FFFFFF;
-  color: #146C43;
   font-weight: 700;
   font-size: 13px;
   padding: 8px 16px;
   border-radius: 8px;
-  border: 1.5px solid #146C43;
   cursor: pointer;
   transition: all 0.15s ease;
   font-family: inherit;
 }
 
-.hero-btn-light:hover,
+.hero-btn-light {
+  background: #82C34F;
+  color: #0E3B23;
+  border: 1.5px solid #82C34F;
+}
+
+.hero-btn-light:hover {
+  background: #72B33F;
+  border-color: #72B33F;
+  color: #0A2E1B;
+  transform: translateY(-1px);
+}
+
+.hero-btn-ghost {
+  background: #FFFFFF;
+  color: #146C43;
+  border: 1.5px solid #146C43;
+}
+
 .hero-btn-ghost:hover {
   background: #F0FDF4;
   border-color: #0F5132;
@@ -3444,8 +3463,9 @@ html, body {
 /* Floating Global Toast Notifications */
 .global-toast-container {
   position: fixed;
-  bottom: 24px;
+  top: 76px;
   right: 24px;
+  max-width: min(460px, calc(100vw - 32px));
   z-index: 9999;
   display: flex;
   flex-direction: column;
@@ -3503,12 +3523,21 @@ html, body {
 
 @keyframes toastSlideIn {
   from {
-    transform: translateY(16px);
+    transform: translateY(-12px);
     opacity: 0;
   }
   to {
     transform: translateY(0);
     opacity: 1;
+  }
+}
+
+@media (max-width: 640px) {
+  .global-toast-container {
+    top: 68px;
+    left: 16px;
+    right: 16px;
+    max-width: none;
   }
 }
 
@@ -4512,7 +4541,7 @@ strong, b {
 
 /* Dashboard Elements */
 [data-theme="dark"] .dashboard-hero-card {
-  background: #111111 !important;
+  background: radial-gradient(circle at 82% 25%, rgba(255, 255, 255, 0.05), transparent 28%), linear-gradient(120deg, #171717, #111111 60%, #16161a) !important;
   border-color: #292929 !important;
 }
 
