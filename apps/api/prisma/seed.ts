@@ -201,6 +201,46 @@ async function main() {
   // MG-DEMO008: Failed delivery case for issues section
   await ensureOrder('MG-DEMO008','FAILED_DELIVERY',['Intake created','Packed by pharmacy','Out for delivery','Customer phone unreachable at destination gate after 3 attempts'],'Thiruvanmiyur, Chennai',rider3.id);
 
+  // Seed active Service Areas and provider assignments for medicine delivery & nursing coverage
+  const seededServiceAreas = [
+    { name: 'Adyar Service Zone', city: 'Chennai', locality: 'Adyar', postalCode: '600020' },
+    { name: 'Besant Nagar Service Zone', city: 'Chennai', locality: 'Besant Nagar', postalCode: '600090' },
+    { name: 'T. Nagar Service Zone', city: 'Chennai', locality: 'T. Nagar', postalCode: '600017' },
+    { name: 'Thiruvanmiyur Service Zone', city: 'Chennai', locality: 'Thiruvanmiyur', postalCode: '600041' },
+    { name: 'Velachery Service Zone', city: 'Chennai', locality: 'Velachery', postalCode: '600042' },
+    { name: 'Coimbatore RS Puram Zone', city: 'Coimbatore', locality: 'RS Puram', postalCode: '641001' },
+    { name: 'Dindigul Central Zone', city: 'Dindigul', locality: 'Dindigul Town', postalCode: '624001' },
+    { name: 'Dindigul Nagal Nagar Zone', city: 'Dindigul', locality: 'Nagal Nagar', postalCode: '624003' },
+  ];
+  const activePharmacyIds = [apollo.id, 'seed-wellness'];
+  const activeDeliveryPartnerIds = [rider.id, rider2.id, rider3.id];
+  const activeHomeNurseIds = [nurseAnanya.id, nurseMeera.id];
+  for (const areaDef of seededServiceAreas) {
+    const area = await db.serviceArea.upsert({
+      where: {
+        city_locality_postalCode: {
+          city: areaDef.city,
+          locality: areaDef.locality,
+          postalCode: areaDef.postalCode,
+        },
+      },
+      update: { name: areaDef.name, active: true },
+      create: { ...areaDef, active: true },
+    });
+    await db.pharmacyServiceArea.createMany({
+      data: activePharmacyIds.map((pharmacyId) => ({ serviceAreaId: area.id, pharmacyId })),
+      skipDuplicates: true,
+    });
+    await db.deliveryPartnerServiceArea.createMany({
+      data: activeDeliveryPartnerIds.map((deliveryPartnerId) => ({ serviceAreaId: area.id, deliveryPartnerId })),
+      skipDuplicates: true,
+    });
+    await db.homeNurseServiceArea.createMany({
+      data: activeHomeNurseIds.map((homeNurseId) => ({ serviceAreaId: area.id, homeNurseId })),
+      skipDuplicates: true,
+    });
+  }
+
   console.log('Seed complete. Demo accounts: admin@, pharmacy@, delivery@, customer@medigo.local / ChangeMe123!');
 }
 main().finally(()=>db.$disconnect());

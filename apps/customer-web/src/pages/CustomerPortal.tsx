@@ -83,7 +83,7 @@ import { Notifications } from './Notifications';
 import { Help } from './Help';
 import { Profile } from './Profile';
 
-const apiUrl = import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 'http://localhost:3000/api' : '/api');
+const apiUrl = import.meta.env.VITE_API_URL || '/api';
 const tokenKey = 'medigo_customer_token';
 
 export function resolveAvatarUrl(url?: string | null): string {
@@ -386,6 +386,11 @@ export default function CustomerPortal() {
       return '';
     }
   });
+  const [avatarImgFailed, setAvatarImgFailed] = useState(false);
+
+  useEffect(() => {
+    setAvatarImgFailed(false);
+  }, [avatarUrl]);
 
   const handleUploadAvatar = async (url: string, file?: File) => {
     setAvatarUrl(url);
@@ -2583,7 +2588,7 @@ export default function CustomerPortal() {
           <img src="/medigo-logo.png" alt="Medigo" className="sidebar-brand-logo" />
           <div>
             <div className="sidebar-brand-title">MEDIGO</div>
-            <div className="sidebar-brand-sub">{serviceModule === 'nursing' ? 'HOME NURSING' : 'HEALTHCARE &amp; PHARMACY'}</div>
+            <div className="sidebar-brand-sub">{serviceModule === 'nursing' ? 'HOME NURSING' : 'HEALTHCARE & PHARMACY'}</div>
           </div>
           <button
             type="button"
@@ -2694,8 +2699,13 @@ export default function CustomerPortal() {
             onClick={() => { setActiveNav(token ? 'profile' : 'login'); setMobileDrawerOpen(false); }}
           >
             <div className="sidebar-user-avatar" style={{ overflow: 'hidden' }}>
-              {avatarUrl ? (
-                <img src={resolveAvatarUrl(avatarUrl)} alt="" onError={(e) => { e.currentTarget.style.display = 'none'; }} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+              {avatarUrl && !avatarImgFailed ? (
+                <img
+                  src={resolveAvatarUrl(avatarUrl)}
+                  alt=""
+                  onError={() => setAvatarImgFailed(true)}
+                  style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                />
               ) : (
                 name ? name.charAt(0).toUpperCase() : (email ? email.charAt(0).toUpperCase() : 'U')
               )}
@@ -2837,8 +2847,13 @@ export default function CustomerPortal() {
                 title="Profile & Settings"
               >
                 <div className="topbar-user-avatar" style={{ overflow: 'hidden' }}>
-                  {avatarUrl ? (
-                    <img src={resolveAvatarUrl(avatarUrl)} alt="" onError={(e) => { e.currentTarget.style.display = 'none'; }} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                  {avatarUrl && !avatarImgFailed ? (
+                    <img
+                      src={resolveAvatarUrl(avatarUrl)}
+                      alt=""
+                      onError={() => setAvatarImgFailed(true)}
+                      style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                    />
                   ) : (
                     name ? name.charAt(0).toUpperCase() : (email ? email.charAt(0).toUpperCase() : 'U')
                   )}
