@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 
 export default defineConfig(({ command }) => ({
   base: process.env.MEDIGO_BASE_PATH || (command === 'build' ? '/customer/' : '/'),
+  envDir: '../../',
   plugins: [react()],
   server: {
     host: '0.0.0.0',

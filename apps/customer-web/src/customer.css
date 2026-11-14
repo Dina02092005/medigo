@@ -3631,6 +3631,14 @@ strong, b {
   display: inline-block;
 }
 
+.swiggy-radar-dot--idle {
+  background-color: #64748b;
+}
+
+.swiggy-radar-dot--idle::after {
+  display: none;
+}
+
 .swiggy-radar-dot::after {
   content: '';
   position: absolute;
@@ -6115,6 +6123,15 @@ body,
   background-color: #F2F6F4;
   position: relative;
   overflow: hidden;
+}
+
+.swiggy-map-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32px;
+  color: var(--color-text-secondary);
+  text-align: center;
 }
 
 .map-terrain-bg { fill: #F4F7F5; }
