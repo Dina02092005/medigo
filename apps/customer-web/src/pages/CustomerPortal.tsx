@@ -178,11 +178,6 @@ export default function CustomerPortal() {
   });
   const activeNav = routeState.nav;
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
-  const [serviceModule, setServiceModule] = useState<'medicine' | 'nursing'>(() => {
-    if (typeof window === 'undefined') return 'medicine';
-    if (parseRoute(window.location.pathname).nav === 'nursing') return 'nursing';
-    return window.localStorage.getItem('medigo_customer_service_module') === 'nursing' ? 'nursing' : 'medicine';
-  });
 
   // Track navigation history stack so Back can accurately return to the previous page
   const navHistoryRef = useRef<Array<{ nav: NavItem; param?: string }>>([]);
@@ -210,19 +205,6 @@ export default function CustomerPortal() {
       return { nav: nextNav, path: targetPath, param };
     });
   }, []);
-
-  const changeServiceModule = useCallback((module: 'medicine' | 'nursing') => {
-    setServiceModule(module);
-    try { window.localStorage.setItem('medigo_customer_service_module', module); } catch { /* storage may be unavailable */ }
-    setActiveNav(module === 'nursing' ? 'nursing' : 'dashboard');
-    setMobileDrawerOpen(false);
-  }, [setActiveNav]);
-
-  useEffect(() => {
-    if (!token) return;
-    if (serviceModule === 'nursing' && activeNav === 'dashboard') setActiveNav('nursing', true);
-    if (serviceModule === 'medicine' && activeNav === 'nursing') setActiveNav('dashboard', true);
-  }, [activeNav, serviceModule, setActiveNav, token]);
 
   useEffect(() => {
     if (!token && activeNav !== 'login' && activeNav !== 'register') {
@@ -291,7 +273,6 @@ export default function CustomerPortal() {
   useEffect(() => {
     const titles: Record<NavItem, string> = {
       dashboard: 'Dashboard',
-      nursing: 'Home Nursing',
       pharmacies: 'Select Pharmacy',
       'pharmacy-detail': 'Pharmacy Details',
       medicines: 'Search Medicines',
@@ -464,15 +445,6 @@ export default function CustomerPortal() {
   const [selectedPharmacyId, setSelectedPharmacyId] = useState<string>('seed-apollo');
   const [savedAddresses, setSavedAddresses] = useState<Address[]>([]);
   const [selectedAddress, setSelectedAddress] = useState<Address | null>(null);
-  const [nursingServiceType, setNursingServiceType] = useState('Post-operative care');
-  const [nursingScheduledAt, setNursingScheduledAt] = useState('');
-  const [nursingCustomerNotes, setNursingCustomerNotes] = useState('');
-  const [nursingCoverage, setNursingCoverage] = useState<{
-    loading: boolean;
-    serviceable?: boolean;
-    homeNursingAvailable?: boolean;
-    error?: string;
-  }>({ loading: false });
   const [notifications, setNotifications] = useState<CustomerNotification[]>(() =>
     localStorage.getItem(tokenKey) ? [] : SAMPLE_NOTIFICATIONS
   );
@@ -806,45 +778,6 @@ export default function CustomerPortal() {
         : nearestAreaPharmacy.id
     );
   }, [pharmacies, selectedAddress?.area]);
-
-  useEffect(() => {
-    if (activeNav !== 'nursing' || !selectedAddress) {
-      setNursingCoverage({ loading: false });
-      return;
-    }
-    let active = true;
-    setNursingCoverage({ loading: true });
-    const query = new URLSearchParams({ postalCode: selectedAddress.postalCode || '' });
-    const checkCoverage = () => {
-      void request<{
-        serviceable: boolean;
-        services: { homeNursing: boolean };
-      }>(`/service-areas/availability?${query.toString()}`, '')
-        .then((result) => {
-          if (active) {
-            setNursingCoverage({
-              loading: false,
-              serviceable: result.serviceable,
-              homeNursingAvailable: result.services.homeNursing,
-            });
-          }
-        })
-        .catch((cause) => {
-          if (active) {
-            setNursingCoverage({
-              loading: false,
-              error: cause instanceof Error ? cause.message : 'Could not check nursing coverage.',
-            });
-          }
-        });
-    };
-    checkCoverage();
-    const interval = window.setInterval(checkCoverage, 15_000);
-    return () => {
-      active = false;
-      window.clearInterval(interval);
-    };
-  }, [activeNav, selectedAddress?.area, selectedAddress?.city, selectedAddress?.postalCode]);
 
   const normalizedEmail = email.trim().toLowerCase();
   const registrationErrors = useMemo(() => {
@@ -1488,53 +1421,6 @@ export default function CustomerPortal() {
       }
     } catch (cause: any) {
       setGlobalError(cause instanceof Error ? cause.message : 'Could not record quotation decision.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function submitNursingBooking() {
-    if (busy) return;
-    if (!token) {
-      setGlobalError('Please sign in to request a home nursing visit.');
-      return;
-    }
-    if (!selectedAddress) {
-      setGlobalError('Choose a saved address for the nursing visit.');
-      setAddressManagerModal(true);
-      return;
-    }
-    if (!nursingCoverage.homeNursingAvailable) {
-      setGlobalError('Home nursing is not currently available at this address.');
-      return;
-    }
-    if (!nursingScheduledAt) {
-      setGlobalError('Choose a date and time for the nursing visit.');
-      return;
-    }
-    const scheduledAt = new Date(nursingScheduledAt);
-    if (!Number.isFinite(scheduledAt.getTime()) || scheduledAt.getTime() <= Date.now()) {
-      setGlobalError('Choose a future date and time for the nursing visit.');
-      return;
-    }
-
-    setBusy(true);
-    setGlobalError('');
-    try {
-      await request('/customer/nursing/bookings', token, {
-        method: 'POST',
-        body: JSON.stringify({
-          serviceType: nursingServiceType,
-          addressId: selectedAddress.id,
-          scheduledAt: scheduledAt.toISOString(),
-          customerNotes: nursingCustomerNotes.trim() || undefined,
-        }),
-      });
-      setNursingScheduledAt('');
-      setNursingCustomerNotes('');
-      setGlobalNotice('Your home nursing visit request was sent. We will confirm nurse availability.');
-    } catch (cause) {
-      setGlobalError(cause instanceof Error ? cause.message : 'Could not submit the nursing visit request.');
     } finally {
       setBusy(false);
     }
@@ -2592,7 +2478,7 @@ export default function CustomerPortal() {
           <img src="/medigo-logo.png" alt="Medigo" className="sidebar-brand-logo" />
           <div>
             <div className="sidebar-brand-title">MEDIGO</div>
-            <div className="sidebar-brand-sub">{serviceModule === 'nursing' ? 'HOME NURSING' : 'HEALTHCARE & PHARMACY'}</div>
+            <div className="sidebar-brand-sub">HEALTHCARE &amp; PHARMACY</div>
           </div>
           <button
             type="button"
@@ -2601,15 +2487,6 @@ export default function CustomerPortal() {
             onClick={(event) => { event.stopPropagation(); setMobileDrawerOpen(false); }}
           >
             <X size={21} />
-          </button>
-        </div>
-
-        <div className="service-module-switch" role="group" aria-label="Choose MediGo service">
-          <button type="button" className={serviceModule === 'medicine' ? 'active' : ''} aria-pressed={serviceModule === 'medicine'} onClick={() => changeServiceModule('medicine')}>
-            <span aria-hidden="true">＋</span><span>Medicine</span>
-          </button>
-          <button type="button" className={serviceModule === 'nursing' ? 'active' : ''} aria-pressed={serviceModule === 'nursing'} onClick={() => changeServiceModule('nursing')}>
-            <Heart size={15} /><span>Nursing</span>
           </button>
         </div>
 
@@ -2630,22 +2507,7 @@ export default function CustomerPortal() {
           bounce
           showIndicators={false}
           showBadges
-          items={(serviceModule === 'nursing' ? [
-            {
-              icon: <Heart size={19} />,
-              label: 'Nursing Home',
-              className: 'nav-dashboard',
-              active: activeNav === 'nursing',
-              onClick: () => { setActiveNav('nursing'); setMobileDrawerOpen(false); },
-            },
-            {
-              icon: <NavSupportIcon size={19} />,
-              label: 'Care Support',
-              className: 'nav-support',
-              active: activeNav === 'support',
-              onClick: () => { setActiveNav('support'); setMobileDrawerOpen(false); },
-            },
-          ] : [
+          items={[
             {
               icon: <NavHomeIcon size={19} />,
               label: 'Dashboard',
@@ -2695,7 +2557,7 @@ export default function CustomerPortal() {
               active: activeNav === 'support',
               onClick: () => { setActiveNav('support'); setMobileDrawerOpen(false); },
             },
-          ]) satisfies DockItemData[]}
+          ] satisfies DockItemData[]}
         />
 
         <div className="sidebar-footer">
@@ -2947,83 +2809,6 @@ export default function CustomerPortal() {
               }}
               onSetPreferredPharmacy={setPreferredPharmacy}
             />
-          )}
-
-          {activeNav === 'nursing' && (
-            <section className="nursing-page">
-              <div className="nursing-hero">
-                <span className="nursing-eyebrow">MEDIGO HOME NURSING</span>
-                <h1>Skilled care, in the comfort of home.</h1>
-                <p>Book a visit from a verified nursing professional for everyday recovery and care needs.</p>
-              </div>
-              <div className="nursing-service-grid">
-                {[
-                  ['♧', 'Post-operative care', 'Wound care, recovery checks and support after a procedure.'],
-                  ['♡', 'Elder care', 'Attentive help with daily wellbeing and routine health checks.'],
-                  ['＋', 'Nursing procedures', 'In-home nursing visits for care advised by your clinician.'],
-                  ['◷', 'Vitals monitoring', 'Blood pressure, temperature and other routine observations.'],
-                ].map(([icon, title, description]) => <article className="nursing-service-card" key={title}><span aria-hidden="true">{icon}</span><h2>{title}</h2><p>{description}</p></article>)}
-              </div>
-              <div className="nursing-booking-card">
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <span className="nursing-eyebrow">HOME NURSING</span>
-                  <h2>Request a visit</h2>
-                  <p>We’ll check coverage for your address and send your request to the nursing team.</p>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', marginTop: 14 }}>
-                    <span style={{ color: 'var(--color-text-secondary)', fontSize: 13 }}>
-                      {selectedAddress
-                        ? `${selectedAddress.label}: ${selectedAddress.area}, ${selectedAddress.city} ${selectedAddress.postalCode || ''}`
-                        : 'Choose an address to check coverage'}
-                    </span>
-                    <button type="button" className="btn-outline" style={{ width: 'auto' }} onClick={() => setAddressManagerModal(true)}>
-                      {selectedAddress ? 'Change address' : 'Choose address'}
-                    </button>
-                  </div>
-                  {nursingCoverage.loading && <p role="status" style={{ marginTop: 10 }}>Checking current coverage…</p>}
-                  {!nursingCoverage.loading && nursingCoverage.error && (
-                    <p role="alert" style={{ marginTop: 10, color: 'var(--color-danger)' }}>{nursingCoverage.error}</p>
-                  )}
-                  {!nursingCoverage.loading && !nursingCoverage.error && nursingCoverage.serviceable === false && (
-                    <p role="status" style={{ marginTop: 10 }}>We don’t currently serve this location.</p>
-                  )}
-                  {!nursingCoverage.loading && nursingCoverage.serviceable && !nursingCoverage.homeNursingAvailable && (
-                    <p role="status" style={{ marginTop: 10 }}>The location is covered, but no home nurses are currently assigned there.</p>
-                  )}
-                  {!nursingCoverage.loading && nursingCoverage.homeNursingAvailable && (
-                    <p role="status" style={{ marginTop: 10, color: 'var(--color-success-text)' }}>Home nursing is currently available at this address.</p>
-                  )}
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12, marginTop: 16 }}>
-                    <label style={{ display: 'grid', gap: 6, color: 'var(--color-text-secondary)', fontSize: 12, fontWeight: 600 }}>
-                      Care needed
-                      <select className="form-input" value={nursingServiceType} onChange={(event) => setNursingServiceType(event.target.value)}>
-                        <option value="POST_OPERATIVE_CARE">Post-operative care</option>
-                        <option value="ELDER_CARE">Elder care</option>
-                        <option value="NURSING_PROCEDURE">Nursing procedure</option>
-                        <option value="VITALS_MONITORING">Vitals monitoring</option>
-                      </select>
-                    </label>
-                    <label style={{ display: 'grid', gap: 6, color: 'var(--color-text-secondary)', fontSize: 12, fontWeight: 600 }}>
-                      Preferred visit date and time
-                      <input className="form-input" type="datetime-local" value={nursingScheduledAt} onChange={(event) => setNursingScheduledAt(event.target.value)} />
-                    </label>
-                  </div>
-                  <label style={{ display: 'grid', gap: 6, marginTop: 12, color: 'var(--color-text-secondary)', fontSize: 12, fontWeight: 600 }}>
-                    Notes for the nursing team (optional)
-                    <textarea className="form-input" rows={3} maxLength={1000} value={nursingCustomerNotes} onChange={(event) => setNursingCustomerNotes(event.target.value)} />
-                  </label>
-                  <button
-                    type="button"
-                    className="nursing-booking-submit"
-                    disabled={busy || nursingCoverage.loading || !selectedAddress || !nursingCoverage.homeNursingAvailable}
-                    onClick={() => void submitNursingBooking()}
-                    style={{ marginTop: 14 }}
-                  >
-                    {busy ? 'Sending request…' : 'Request a nursing visit'} <span aria-hidden="true">→</span>
-                  </button>
-                </div>
-              </div>
-              <button className="nursing-back-link" type="button" onClick={() => changeServiceModule('medicine')}>← Back to medicines</button>
-            </section>
           )}
 
           {/* VIEW 2: SELECT PHARMACY & PHARMACY DETAILS */}

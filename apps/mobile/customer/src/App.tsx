@@ -959,18 +959,6 @@ function ScreenGradientHeader({
   return (
     <View style={styles.screenGradientHeaderWrap}>
       <View
-        pointerEvents="none"
-        style={{
-          position: 'absolute',
-          top: -320,
-          left: 0,
-          right: 0,
-          height: 322,
-          backgroundColor: '#2DCE6A',
-        }}
-      />
-      <SmoothGradientBackdrop bands={SUBPAGE_GRADIENT_BANDS} baseColor="#FFFFFF" />
-      <View
         style={[
           { paddingHorizontal: horizontalPad, width: '100%', alignSelf: 'center' },
           maxContentWidth ? { maxWidth: maxContentWidth } : null,
@@ -2073,7 +2061,15 @@ export default function App() {
 
   const unreadNotifCount = notifications.filter((n) => !n.readAt).length;
   const pendingActionCount = orders.filter((o) => o.status === 'ESTIMATED' || o.clarificationRequired).length;
-  const liveDeliveryOrder = orders.find((o) => ['IN_DELIVERY', 'READY', 'PREPARING', 'APPROVED'].includes(o.status));
+  const liveDeliveryOrder =
+    orders.find((o) => o.status === 'IN_DELIVERY') ||
+    orders.find((o) => o.status === 'READY') ||
+    orders.find((o) => o.status === 'PREPARING' || o.status === 'APPROVED');
+  const estimateReadyOrder = orders.find((o) => o.status === 'ESTIMATED');
+  const clarificationOrder = orders.find((o) => o.clarificationRequired);
+  const deliveryProgressIndex = liveDeliveryOrder
+    ? ({ APPROVED: 0, PREPARING: 1, READY: 2, IN_DELIVERY: 3, DELIVERED: 4 }[liveDeliveryOrder.status] ?? 0)
+    : 0;
 
   if (splashVisible) {
     return <SplashScreen onFinish={() => setSplashVisible(false)} />;
@@ -2096,35 +2092,67 @@ export default function App() {
   return (
     <View style={styles.appRoot}>
       {Platform.OS === 'ios' ? (
-        <SafeAreaView style={{ flex: 0, backgroundColor: '#20C75A' }} />
+        <SafeAreaView style={{ flex: 0, backgroundColor: '#F6F8FA' }} />
       ) : null}
       <SafeAreaView style={styles.safeArea}>
-        <StatusBar barStyle="light-content" />
+        <StatusBar barStyle="dark-content" />
 
         {/* =========================================================================
-            1. TOPBAR (Smooth green gradient matching top header fade, white controls)
+            1. TOPBAR
             ========================================================================= */}
         <View style={styles.topGradientWrapper}>
-          <SmoothGradientBackdrop bands={TOPBAR_GRADIENT_BANDS} baseColor="#2DCE6A" />
           <View style={[styles.topBar, { paddingHorizontal: horizontalPad }]}>
             <Pressable
-              style={styles.menuSquircleBtn}
-              onPress={() => setMobileDrawerOpen(true)}
-              hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}
-              accessibilityLabel="Toggle Menu"
+              style={styles.locationChip}
+              onPress={() => setAddressManagerModal(true)}
+              accessibilityLabel="Change delivery location"
               accessibilityRole="button"
             >
-              <View style={styles.menuBar} pointerEvents="none" />
-              <View style={styles.menuBar} pointerEvents="none" />
+              <MapPin size={16} color="#146C43" />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text numberOfLines={1} style={styles.locationChipText}>
+                  {selectedAddress?.label || 'Delivering to'}
+                </Text>
+                <Text numberOfLines={1} style={styles.locationChipSubtext}>
+                  {selectedAddress ? `${selectedAddress.area}, ${selectedAddress.city}` : 'Add your address'}
+                </Text>
+              </View>
+              <ChevronDown size={14} color="#66716B" />
             </Pressable>
 
-            <View style={styles.topBarRight}>
-              {/* User Profile Squircle Avatar */}
+            <View style={styles.topBarActions}>
+              <View style={styles.medicineServiceChip}>
+                <MedicalCross size={14} color="#146C43" />
+                <Text style={styles.medicineServiceText}>Med</Text>
+              </View>
+              <Pressable
+                style={styles.topBarIconBtn}
+                onPress={() => setActiveNav('notifications')}
+                accessibilityLabel={`Notifications${unreadNotifCount ? `, ${unreadNotifCount} unread` : ''}`}
+                accessibilityRole="button"
+              >
+                <Bell size={19} color="#26332C" />
+                {unreadNotifCount > 0 ? (
+                  <View style={styles.notificationBadge}>
+                    <Text style={styles.notificationBadgeText}>
+                      {unreadNotifCount > 99 ? '99+' : unreadNotifCount}
+                    </Text>
+                  </View>
+                ) : null}
+              </Pressable>
+              <Pressable
+                style={styles.topBarIconBtn}
+                onPress={() => setMobileDrawerOpen(true)}
+                accessibilityLabel="Open menu"
+                accessibilityRole="button"
+              >
+                <Menu size={19} color="#26332C" />
+              </Pressable>
               <Pressable
                 style={styles.navAvatarBtn}
                 onPress={() => setActiveNav('profile')}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                 accessibilityLabel="Customer Profile"
+                accessibilityRole="button"
               >
                 {avatarUrl ? (
                   <Image
@@ -2134,7 +2162,7 @@ export default function App() {
                 ) : (
                   <View style={styles.navAvatarInitialBox}>
                     <Text style={styles.navAvatarInitialText}>
-                      {name ? name.charAt(0).toUpperCase() : (email ? email.charAt(0).toUpperCase() : 'A')}
+                      {name ? name.charAt(0).toUpperCase() : (email ? email.charAt(0).toUpperCase() : 'U')}
                     </Text>
                   </View>
                 )}
@@ -2282,49 +2310,50 @@ export default function App() {
           <View>
             <View style={styles.dashboardHeroGradientWrap}>
               <View
-                pointerEvents="none"
-                style={{
-                  position: 'absolute',
-                  top: -320,
-                  left: 0,
-                  right: 0,
-                  height: 322,
-                  backgroundColor: '#2DCE6A',
-                }}
-              />
-              <SmoothGradientBackdrop bands={DASHBOARD_GRADIENT_BANDS} baseColor="#FFFFFF" />
-              <View
                 style={[
-                  { paddingHorizontal: horizontalPad, width: '100%', alignSelf: 'center', gap: 14 },
+                  { paddingHorizontal: horizontalPad, width: '100%', alignSelf: 'center', gap: 16 },
                   maxContentWidth ? { maxWidth: maxContentWidth } : null,
                 ]}
               >
-                {/* Greeting Header: crisp white text on the green section */}
-                <View style={styles.greetingHeader}>
-                  <Text style={[styles.greetingText, isCompactScreen && { fontSize: 23 }]}>
-                    Hello <Text style={styles.greetingName}>{name ? name.trim().split(' ')[0] : 'James'}!</Text>
-                  </Text>
+                <View style={styles.dashboardBrandRow}>
+                  <View style={styles.dashboardBrand}>
+                    <View style={styles.dashboardBrandIcon}>
+                      <Truck size={21} color="#FFFFFF" />
+                    </View>
+                    <View>
+                      <Text style={styles.dashboardBrandName}>MEDIGO</Text>
+                      <Text style={styles.dashboardBrandSubtitle}>HEALTHCARE & PHARMACY</Text>
+                    </View>
+                  </View>
+                  <View style={styles.dashboardVerifiedBadge}>
+                    <ShieldCheck size={14} color="#146C43" />
+                    <Text style={styles.dashboardVerifiedText}>Verified</Text>
+                  </View>
                 </View>
 
-                {/* Healthcare Hero Banner (Existing Medigo card preserved over the smooth fade) */}
                 <View style={[styles.heroBanner, isCompactScreen && { padding: 15 }]}>
                   <View style={styles.heroTag}>
-                    <Text style={styles.heroTagText}>LICENSED MEDICINE DISPENSING PLATFORM</Text>
+                    <Text style={styles.heroTagText}>LICENSED PHARMACY PARTNERS</Text>
                   </View>
                   <Text style={[styles.heroTitle, isCompactScreen && { fontSize: 19, lineHeight: 25 }]}>
-                    Your health, delivered with care.
+                    Your medicines, delivered with care.
                   </Text>
                   <Text style={styles.heroDesc}>
-                    Connect directly with verified local pharmacies, submit doctor prescriptions, review itemized estimates, and track doorstep deliveries in real time.
+                    Upload a prescription or browse verified local pharmacies. Review your medicine estimate and track delivery from one place.
                   </Text>
                   <View style={styles.heroBtnRow}>
-                    <Pressable style={styles.heroActionCard} onPress={() => setActiveNav('pharmacies')}>
-                      <Building2 size={22} color="#007a50" />
-                      <Text style={styles.heroActionCardText}>Choose Pharmacy</Text>
+                    <Pressable
+                      style={styles.heroPrimaryButton}
+                      onPress={() => setActiveNav('upload-rx')}
+                    >
+                      <FileUp size={17} color="#FFFFFF" />
+                      <Text style={styles.heroPrimaryButtonText}>Upload prescription</Text>
                     </Pressable>
-                    <Pressable style={styles.heroActionCard} onPress={() => setActiveNav('upload-rx')}>
-                      <FileUp size={22} color="#007a50" />
-                      <Text style={styles.heroActionCardText}>Upload Rx</Text>
+                    <Pressable
+                      style={styles.heroSecondaryButton}
+                      onPress={() => setActiveNav('pharmacies')}
+                    >
+                      <Text style={styles.heroSecondaryButtonText}>Browse shops</Text>
                     </Pressable>
                   </View>
                 </View>
@@ -2339,8 +2368,7 @@ export default function App() {
               ]}
             >
 
-            {/* CRITICAL ATTENTION: Estimate Ready for Approval Alert (Exact match to Screenshot 1) */}
-            <View style={styles.actionAlertWarning}>
+            {estimateReadyOrder ? <View style={styles.actionAlertWarning}>
               <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
                 <View style={styles.alertIconBoxWarning}>
                   <AlertTriangle size={20} color="#d97706" />
@@ -2348,27 +2376,24 @@ export default function App() {
                 <View style={{ flex: 1 }}>
                   <View style={styles.alertHeaderRow}>
                     <Text style={styles.alertTitle}>
-                      Estimate Ready for Approval · {orders.find((o) => o.status === 'ESTIMATED')?.publicId || 'MG-DEMO004'}
+                      Estimate ready for approval · {estimateReadyOrder.publicId}
                     </Text>
                     <View style={styles.amberBadge}>
                       <Text style={styles.amberBadgeText}>AWAITING APPROVAL</Text>
                     </View>
                   </View>
                   <Text style={styles.alertDesc}>
-                    Estimate of ₹{orders.find((o) => o.status === 'ESTIMATED')?.estimates?.[0]?.total || '125.5'} ready from {orders.find((o) => o.status === 'ESTIMATED')?.pharmacyAssignments?.[0]?.pharmacy?.name || 'Apollo Pharmacy'}.
+                    {estimateReadyOrder.pharmacyAssignments?.[0]?.pharmacy?.name || 'Your pharmacy'} has sent an estimate
+                    {estimateReadyOrder.estimates?.[0]?.total ? ` of ₹${estimateReadyOrder.estimates[0].total}` : ''}.
                   </Text>
                 </View>
               </View>
               <Pressable
                 style={styles.btnAlertActionAmber}
                 onPress={() => {
-                  const baseEst =
-                    orders.find((o) => o.status === 'ESTIMATED') ||
-                    SAMPLE_ORDERS.find((o) => o.id === 'sample-req-est') ||
-                    SAMPLE_ORDERS[2];
                   const targetOrd: Order = {
-                    ...baseEst,
-                    estimates: baseEst.estimates && baseEst.estimates.length > 0 ? baseEst.estimates : SAMPLE_ORDERS[2].estimates,
+                    ...estimateReadyOrder,
+                    estimates: estimateReadyOrder.estimates || [],
                   };
                   setActiveEstimateOrder(targetOrd);
                   setActiveNav('estimate-review');
@@ -2377,10 +2402,9 @@ export default function App() {
                 <Text style={styles.btnAlertActionAmberText}>Review Estimate</Text>
                 <ArrowRight size={14} color="#FFFFFF" />
               </Pressable>
-            </View>
+            </View> : null}
 
-            {/* CRITICAL ATTENTION: Prescription Clarification Required Alert (Exact match to Screenshot 1) */}
-            <View style={styles.actionAlertDanger}>
+            {clarificationOrder ? <View style={styles.actionAlertDanger}>
               <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
                 <View style={styles.alertIconBoxDanger}>
                   <AlertTriangle size={20} color="#dc2626" />
@@ -2388,15 +2412,26 @@ export default function App() {
                 <View style={{ flex: 1 }}>
                   <View style={styles.alertHeaderRow}>
                     <Text style={styles.alertTitleDanger}>
-                      Prescription Clarification Required · REQ-2026-079
+                      Prescription clarification needed · {clarificationOrder.publicId}
                     </Text>
                     <View style={styles.redBadge}>
                       <Text style={styles.redBadgeText}>CLARIFICATION REQUIRED</Text>
                     </View>
                   </View>
+                  <Text style={styles.alertDesc}>
+                    {clarificationOrder.clarificationReason || 'Your pharmacy needs more information to continue this request.'}
+                  </Text>
                 </View>
               </View>
+              <Pressable
+                style={styles.btnAlertActionRed}
+                onPress={() => setActiveNav('requests')}
+              >
+                <Text style={styles.btnAlertActionRedText}>View request</Text>
+                <ArrowRight size={14} color="#FFFFFF" />
+              </Pressable>
             </View>
+            : null}
 
             {/* LIVE MEDICINE DELIVERY TRACKER */}
             {liveDeliveryOrder && (
@@ -2416,31 +2451,30 @@ export default function App() {
                     </View>
                   </View>
                   <View style={styles.outForDeliveryBadge}>
-                    <Text style={styles.outForDeliveryBadgeText}>Out for Delivery</Text>
+                    <Text style={styles.outForDeliveryBadgeText}>
+                      {formatRequiredStatus(liveDeliveryOrder.status, liveDeliveryOrder.prescriptionVerificationStatus, liveDeliveryOrder.paymentStatus).label}
+                    </Text>
                   </View>
                 </View>
 
                 {/* 5-step progress pipeline */}
                 <View style={styles.pipelineTrack}>
                   {['CONFIRMED', 'PREPARING', 'READY', 'IN_DELIVERY', 'DELIVERED'].map((st, i) => (
-                    <View key={st} style={[styles.pipelineBar, i <= 3 && styles.pipelineBarDone]} />
+                    <View key={st} style={[styles.pipelineBar, i <= deliveryProgressIndex && styles.pipelineBarDone]} />
                   ))}
                 </View>
 
                 <View style={styles.liveDeliveryFooter}>
                   <Text style={styles.riderDetailText}>
-                    {orders.find((o) => o.status === 'IN_DELIVERY')?.deliveryAssignments?.[0]?.partner
-                      ? `Rider: ${orders.find((o) => o.status === 'IN_DELIVERY')!.deliveryAssignments![0].partner!.name} (${orders.find((o) => o.status === 'IN_DELIVERY')!.deliveryAssignments![0].partner!.phone})`
+                    {liveDeliveryOrder.deliveryAssignments?.[0]?.partner
+                      ? `Rider: ${liveDeliveryOrder.deliveryAssignments[0].partner.name}`
                       : 'Finding a Delivery Partner'}
                   </Text>
                   <Pressable
                     style={styles.btnViewTracking}
                     onPress={() => {
-                      const liveOrd = orders.find((o) => ['IN_DELIVERY', 'READY', 'PREPARING'].includes(o.status));
-                      if (liveOrd) {
-                        setActiveTrackingOrder(liveOrd);
-                        setActiveNav('order-tracking');
-                      }
+                      setActiveTrackingOrder(liveDeliveryOrder);
+                      setActiveNav('order-tracking');
                     }}
                   >
                     <Text style={styles.btnViewTrackingText}>View Live Tracking →</Text>
@@ -5098,16 +5132,32 @@ export default function App() {
       </ScrollView>
 
       {/* =========================================================================
-          4. BOTTOM NAVIGATION BAR (Exact match to Screenshots: Active tab in black outline box)
+          4. BOTTOM NAVIGATION BAR
           ========================================================================= */}
       <View style={[styles.bottomNav, isCompactScreen && { paddingHorizontal: 4 }]}>
         {[
           { nav: 'dashboard' as NavItem, label: 'Home', icon: (c: string) => <House size={isCompactScreen ? 18 : 20} color={c} /> },
-          { nav: 'pharmacies' as NavItem, label: 'Pharmacies', icon: (c: string) => <Building2 size={isCompactScreen ? 18 : 20} color={c} /> },
+          { nav: 'pharmacies' as NavItem, label: 'Shops', icon: (c: string) => <Building2 size={isCompactScreen ? 18 : 20} color={c} /> },
+          { nav: 'upload-rx' as NavItem, label: 'Upload Rx', icon: (c: string) => <Plus size={23} color={c} /> },
           { nav: 'requests' as NavItem, label: 'Requests', icon: (c: string) => <ClipboardList size={isCompactScreen ? 18 : 20} color={c} /> },
           { nav: 'orders' as NavItem, label: 'Orders', icon: (c: string) => <Package size={isCompactScreen ? 18 : 20} color={c} /> },
-          { nav: 'profile' as NavItem, label: 'Profile', icon: (c: string) => <UserRound size={isCompactScreen ? 18 : 20} color={c} /> },
         ].map((tab) => {
+          if (tab.nav === 'upload-rx') {
+            return (
+              <Pressable
+                key={tab.nav}
+                style={styles.bottomNavUploadBtn}
+                onPress={() => setActiveNav('upload-rx')}
+                accessibilityLabel="Upload prescription"
+                accessibilityRole="button"
+              >
+                <View style={[styles.bottomNavUploadCircle, activeNav === 'upload-rx' && styles.bottomNavUploadCircleActive]}>
+                  {tab.icon('#FFFFFF')}
+                </View>
+                <Text style={styles.bottomNavUploadLabel}>{tab.label}</Text>
+              </Pressable>
+            );
+          }
           const isActive =
             activeNav === tab.nav ||
             (tab.nav === 'requests' && activeNav === 'estimate-review') ||
@@ -5117,11 +5167,10 @@ export default function App() {
               key={tab.nav}
               style={[
                 styles.bottomNavBtn,
-                isCompactScreen && { paddingHorizontal: 4 },
-                isActive && styles.bottomNavBtnActive,
-                isActive && isCompactScreen && { paddingHorizontal: 7 },
               ]}
               onPress={() => setActiveNav(tab.nav)}
+              accessibilityRole="button"
+              accessibilityState={{ selected: isActive }}
             >
               {tab.icon(isActive ? '#007a50' : '#64748b')}
               <Text
@@ -6195,34 +6244,32 @@ const styles = StyleSheet.create({
   },
   contentBody: {
     paddingTop: 0,
-    paddingBottom: 95,
-    backgroundColor: '#FFFFFF',
+    paddingBottom: 112,
+    backgroundColor: '#F6F8FA',
     flexGrow: 1,
   },
   topGradientWrapper: {
-    position: 'relative',
-    backgroundColor: '#20C75A',
+    backgroundColor: '#FFFFFF',
+    borderBottomWidth: 1,
+    borderBottomColor: '#E8ECE9',
     paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 28) : 0,
   },
   dashboardHeroGradientWrap: {
-    position: 'relative',
-    paddingTop: 2,
-    paddingBottom: 16,
-    backgroundColor: '#FFFFFF',
+    paddingTop: 12,
+    paddingBottom: 6,
+    backgroundColor: '#F6F8FA',
   },
   screenGradientHeaderWrap: {
-    position: 'relative',
-    paddingTop: 6,
-    paddingBottom: 38,
-    marginBottom: -10,
-    backgroundColor: '#FFFFFF',
+    paddingTop: 20,
+    paddingBottom: 12,
+    backgroundColor: '#F6F8FA',
   },
   screenBodyContainer: {
     width: '100%',
     alignSelf: 'center',
     gap: 14,
-    paddingTop: 2,
-    backgroundColor: '#FFFFFF',
+    paddingTop: 4,
+    backgroundColor: '#F6F8FA',
   },
   screenHeaderTitleRow: {
     flexDirection: 'row',
@@ -6235,21 +6282,15 @@ const styles = StyleSheet.create({
   screenGradientHeading: {
     fontSize: 22,
     fontWeight: '900',
-    color: '#FFFFFF',
+    color: '#17251D',
     letterSpacing: -0.3,
-    textShadowColor: 'rgba(0, 60, 22, 0.16)',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 3,
   },
   screenGradientSubheading: {
     fontSize: 13,
-    fontWeight: '600',
-    color: 'rgba(255, 255, 255, 0.94)',
+    fontWeight: '400',
+    color: '#66716B',
     lineHeight: 18,
     marginTop: 2,
-    textShadowColor: 'rgba(0, 60, 22, 0.12)',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 2,
   },
   headerActionWhiteBtn: {
     flexDirection: 'row',
@@ -6316,17 +6357,14 @@ const styles = StyleSheet.create({
   pageHeading: { fontSize: 22, fontWeight: '900', color: '#202824', letterSpacing: -0.3, marginBottom: 4 },
   pageSubheading: { fontSize: 13, color: '#66716B', lineHeight: 18, marginBottom: 12 },
 
-  // TopBar (Header) - Seamless emerald gradient with crisp white controls
+  // TopBar
   topBar: {
-    height: 60,
-    backgroundColor: 'transparent',
-    borderBottomWidth: 0,
-    elevation: 0,
-    shadowOpacity: 0,
+    minHeight: 62,
+    backgroundColor: '#FFFFFF',
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 18,
+    gap: 8,
+    paddingVertical: 8,
   },
   menuSquircleBtn: {
     width: 44,
@@ -6354,28 +6392,28 @@ const styles = StyleSheet.create({
   navAvatarBtn: {
     width: 38,
     height: 38,
-    borderRadius: 12,
+    borderRadius: 19,
     overflow: 'hidden',
-    backgroundColor: 'rgba(255, 255, 255, 0.24)',
-    borderWidth: 1.5,
-    borderColor: 'rgba(255, 255, 255, 0.85)',
+    backgroundColor: '#EAF4ED',
+    borderWidth: 1,
+    borderColor: '#D5E4D9',
   },
   navAvatarImg: {
     width: 38,
     height: 38,
-    borderRadius: 12,
+    borderRadius: 19,
   },
   navAvatarInitialBox: {
     width: 38,
     height: 38,
-    borderRadius: 12,
-    backgroundColor: 'rgba(255, 255, 255, 0.24)',
+    borderRadius: 19,
+    backgroundColor: '#EAF4ED',
     alignItems: 'center',
     justifyContent: 'center',
   },
   navAvatarInitialText: {
-    color: '#FFFFFF',
-    fontSize: 16,
+    color: '#146C43',
+    fontSize: 15,
     fontWeight: '800',
   },
   profileAvatarLargeContainer: {
@@ -6437,23 +6475,13 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#202824',
   },
-  greetingHeader: {
-    paddingTop: 4,
-    paddingBottom: 2,
-  },
-  greetingText: {
-    fontSize: 27,
-    fontWeight: '500',
-    color: '#FFFFFF',
-    letterSpacing: -0.3,
-    textShadowColor: 'rgba(0, 60, 22, 0.16)',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 3,
-  },
-  greetingName: {
-    fontWeight: '900',
-    color: '#FFFFFF',
-  },
+  dashboardBrandRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  dashboardBrand: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  dashboardBrandIcon: { width: 42, height: 42, borderRadius: 13, backgroundColor: '#146C43', alignItems: 'center', justifyContent: 'center' },
+  dashboardBrandName: { fontSize: 18, fontWeight: '900', letterSpacing: 1.1, color: '#17251D' },
+  dashboardBrandSubtitle: { fontSize: 8, fontWeight: '700', letterSpacing: 0.6, color: '#66716B', marginTop: 2 },
+  dashboardVerifiedBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 9, paddingVertical: 6, borderRadius: 14, backgroundColor: '#EAF4ED' },
+  dashboardVerifiedText: { fontSize: 10.5, fontWeight: '700', color: '#146C43' },
   topBarLeft: { flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 },
   hamburgerBtn: {
     padding: 6,
@@ -6464,20 +6492,28 @@ const styles = StyleSheet.create({
   topBarLogo: { width: 32, height: 32 },
   topBarTitle: { fontSize: 13, fontWeight: '800', color: '#202824', maxWidth: 130, lineHeight: 15 },
   topBarRight: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  topBarActions: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  topBarIconBtn: { width: 34, height: 38, alignItems: 'center', justifyContent: 'center' },
+  notificationBadge: { position: 'absolute', top: 0, right: -1, minWidth: 15, height: 15, paddingHorizontal: 3, borderRadius: 8, backgroundColor: '#E5484D', alignItems: 'center', justifyContent: 'center' },
+  notificationBadgeText: { color: '#FFFFFF', fontSize: 8, fontWeight: '800' },
+  medicineServiceChip: { height: 32, flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 9, borderRadius: 16, backgroundColor: '#EAF4ED', borderWidth: 1, borderColor: '#D5E4D9' },
+  medicineServiceText: { color: '#146C43', fontSize: 11, fontWeight: '800' },
   locationChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    backgroundColor: '#ecfdf5',
+    gap: 7,
+    backgroundColor: '#F6F8FA',
     borderWidth: 1,
-    borderColor: '#a7f3d0',
-    borderRadius: 20,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    maxWidth: 135,
+    borderColor: '#E3E9E5',
+    borderRadius: 12,
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+    flex: 1,
+    minWidth: 80,
   },
   locationChipDot: { color: '#146C43', fontSize: 13, fontWeight: '900' },
-  locationChipText: { fontSize: 11.5, fontWeight: '600', color: '#065f46' },
+  locationChipText: { fontSize: 10, fontWeight: '600', color: '#66716B' },
+  locationChipSubtext: { fontSize: 11, fontWeight: '800', color: '#26332C', marginTop: 1 },
   notifBtn: {
     width: 32,
     height: 32,
@@ -6818,27 +6854,22 @@ const styles = StyleSheet.create({
 
   // Hero Card
   heroBanner: {
-    backgroundColor: '#007a50',
-    borderRadius: 22,
-    padding: 18,
-    gap: 12,
+    backgroundColor: '#EAF4ED',
+    borderRadius: 20,
+    padding: 17,
+    gap: 10,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.24)',
-    shadowColor: '#094D30',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.14,
-    shadowRadius: 14,
-    elevation: 5,
+    borderColor: '#D5E4D9',
   },
-  heroTag: { alignSelf: 'flex-start', backgroundColor: 'rgba(255, 255, 255, 0.2)', borderRadius: 20, paddingHorizontal: 10, paddingVertical: 4 },
-  heroTagText: { color: '#FFFFFF', fontSize: 9.5, fontWeight: '700', letterSpacing: 0.6 },
-  heroTitle: { color: '#FFFFFF', fontSize: 22, fontWeight: '700', lineHeight: 28 },
-  heroDesc: { color: 'rgba(255, 255, 255, 0.92)', fontSize: 12.5, lineHeight: 18 },
-  heroBtnRow: { flexDirection: 'row', gap: 10, marginTop: 6 },
-  heroBtnLight: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: '#FFFFFF', borderWidth: 1.5, borderColor: '#146C43', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 9 },
-  heroBtnLightText: { color: '#146C43', fontSize: 12.5, fontWeight: '800' },
-  heroBtnGhost: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: '#FFFFFF', borderWidth: 1.5, borderColor: '#146C43', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 9 },
-  heroBtnGhostText: { color: '#146C43', fontSize: 12.5, fontWeight: '800' },
+  heroTag: { alignSelf: 'flex-start', backgroundColor: '#D5EBDD', borderRadius: 20, paddingHorizontal: 10, paddingVertical: 5 },
+  heroTagText: { color: '#146C43', fontSize: 9, fontWeight: '800', letterSpacing: 0.5 },
+  heroTitle: { color: '#17251D', fontSize: 22, fontWeight: '800', lineHeight: 28 },
+  heroDesc: { color: '#526158', fontSize: 12.5, lineHeight: 18 },
+  heroBtnRow: { flexDirection: 'row', gap: 9, marginTop: 3 },
+  heroPrimaryButton: { flex: 1.3, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, backgroundColor: '#146C43', borderRadius: 10, paddingHorizontal: 9, paddingVertical: 11 },
+  heroPrimaryButtonText: { color: '#FFFFFF', fontSize: 11.5, fontWeight: '800' },
+  heroSecondaryButton: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#C9DCD0', borderRadius: 10, paddingHorizontal: 8, paddingVertical: 11 },
+  heroSecondaryButtonText: { color: '#146C43', fontSize: 11.5, fontWeight: '800' },
 
   // Alerts
   actionAlertWarning: { backgroundColor: '#fffdf0', borderWidth: 1, borderColor: '#fde68a', borderRadius: 16, padding: 14 },
@@ -7114,24 +7145,28 @@ const styles = StyleSheet.create({
   errorNoticeText: { color: '#991B1B', fontSize: 12, fontWeight: '700', flex: 1 },
   errorText: { color: '#C53030', fontSize: 12, fontWeight: '700' },
 
-  // Bottom Navigation Bar (Fixed 64px, exactly matching medigo-bottom-nav)
+  // Bottom Navigation Bar
   bottomNav: {
     position: 'absolute',
     bottom: 0,
     left: 0,
     right: 0,
-    height: 64,
+    height: 74,
     backgroundColor: '#FFFFFF',
     borderTopWidth: 1,
-    borderTopColor: '#D9E2DC',
+    borderTopColor: '#E8ECE9',
     flexDirection: 'row',
-    justifyContent: 'space-around',
+    justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 8,
+    paddingHorizontal: 6,
   },
-  bottomNavBtn: { alignItems: 'center', justifyContent: 'center', paddingVertical: 5, paddingHorizontal: 8, gap: 3 },
-  bottomNavLabel: { fontSize: 11, color: '#64748b', fontWeight: '500' },
-  bottomNavLabelActive: { color: '#007a50', fontWeight: '700' },
+  bottomNavBtn: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 5, paddingHorizontal: 2, gap: 4 },
+  bottomNavLabel: { fontSize: 10, color: '#66716B', fontWeight: '600' },
+  bottomNavLabelActive: { color: '#146C43', fontWeight: '800' },
+  bottomNavUploadBtn: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2 },
+  bottomNavUploadCircle: { width: 48, height: 48, marginTop: -25, borderRadius: 24, backgroundColor: '#146C43', borderWidth: 4, borderColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', shadowColor: '#146C43', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.2, shadowRadius: 5, elevation: 5 },
+  bottomNavUploadCircleActive: { backgroundColor: '#0E5434' },
+  bottomNavUploadLabel: { fontSize: 9, color: '#66716B', fontWeight: '700' },
 
   // Modals
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' },

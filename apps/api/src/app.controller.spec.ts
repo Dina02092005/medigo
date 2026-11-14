@@ -1311,7 +1311,7 @@ describe('admin payouts and earnings disputes', () => {
 });
 
 
-describe('service area availability and nursing bookings', () => {
+describe('service area availability', () => {
   it('creates a service area with the form-provided active value', async () => {
     const area = { id: 'area-1', name: 'Adyar', city: 'Chennai', locality: 'Adyar', postalCode: '600020', active: true };
     const tx: any = {
@@ -1346,7 +1346,6 @@ describe('service area availability and nursing bookings', () => {
       postalCode: '600020',
       pharmacies: [{ pharmacyId: 'pharm-1' }],
       deliveryPartners: [{ deliveryPartnerId: 'delivery-1' }],
-      homeNurses: [],
     };
     const db: any = { serviceArea: { findMany: jest.fn().mockResolvedValue([area]) } };
     const controller = new AppController(db, {} as any, {} as any, {} as any, {} as any, {} as any);
@@ -1354,47 +1353,14 @@ describe('service area availability and nursing bookings', () => {
     await expect(controller.serviceAreaAvailability('600020')).resolves.toEqual({
       serviceable: true,
       area: { id: 'area-1', name: 'Adyar', city: 'Chennai', locality: 'Adyar', postalCode: '600020' },
-      services: { medicine: true, delivery: true, homeNursing: false },
-      providers: { pharmacies: 1, deliveryPartners: 1, homeNurses: 0 },
+      services: { medicine: true, delivery: true },
+      providers: { pharmacies: 1, deliveryPartners: 1 },
     });
     expect(db.serviceArea.findMany).toHaveBeenCalledWith(expect.objectContaining({
       where: { active: true, postalCode: '600020' },
     }));
   });
 
-  it('creates a nursing request only when an assigned active nurse covers the saved address', async () => {
-    const address = {
-      id: 'address-1',
-      customerId: 'customer-1',
-      label: 'Home',
-      line1: '12 Gandhi Street',
-      area: 'Adyar',
-      city: 'Chennai',
-      postalCode: '600020',
-    };
-    const tx: any = {
-      address: { findFirst: jest.fn().mockResolvedValue(address) },
-      serviceArea: { findMany: jest.fn().mockResolvedValue([{ homeNurses: [{ homeNurseId: 'nurse-1' }] }]) },
-      nursingBooking: { create: jest.fn().mockResolvedValue({ id: 'booking-1' }) },
-      auditLog: { create: jest.fn().mockResolvedValue({}) },
-      user: { findMany: jest.fn().mockResolvedValue([]) },
-    };
-    const db: any = { $transaction: jest.fn((callback: any) => callback(tx)) };
-    const controller = new AppController(db, {} as any, {} as any, {} as any, {} as any, {} as any);
-    const scheduledAt = new Date(Date.now() + 60 * 60 * 1000).toISOString();
-
-    await expect(controller.createCustomerNursingBooking(
-      { serviceType: 'ELDER_CARE', addressId: 'address-1', scheduledAt },
-      { user: { role: 'CUSTOMER', sub: 'user-1', customerId: 'customer-1' } },
-    )).resolves.toEqual({ id: 'booking-1' });
-    expect(tx.nursingBooking.create).toHaveBeenCalledWith(expect.objectContaining({
-      data: expect.objectContaining({
-        customerId: 'customer-1',
-        serviceType: 'ELDER_CARE',
-        addressSnapshot: expect.objectContaining({ area: 'Adyar', city: 'Chennai', postalCode: '600020' }),
-      }),
-    }));
-  });
 });
 
 describe('prescription upload and validation workflow', () => {
@@ -1471,7 +1437,7 @@ describe('prescription upload and validation workflow', () => {
       auditLog: { create: jest.fn().mockResolvedValue({}) },
       customerNotification: { create: jest.fn().mockResolvedValue({}) },
       user: { findMany: jest.fn().mockResolvedValue([]) },
-      serviceArea: { findMany: jest.fn().mockResolvedValue([{ id: 'area-1', pharmacies: [{ pharmacyId: 'pharm-1' }], deliveryPartners: [], homeNurses: [] }]) },
+      serviceArea: { findMany: jest.fn().mockResolvedValue([{ id: 'area-1', pharmacies: [{ pharmacyId: 'pharm-1' }], deliveryPartners: [] }]) },
       adminNotification: { createMany: jest.fn().mockResolvedValue({}) }
     };
     const db: any = {
@@ -1622,7 +1588,7 @@ describe('prescription upload and validation workflow', () => {
           create: jest.fn().mockResolvedValue({ id: 'addr-1' }),
           findFirst: jest.fn().mockResolvedValue(null),
         },
-        serviceArea: { findMany: jest.fn().mockResolvedValue([{ id: 'area-1', pharmacies: [{ pharmacyId: 'pharm-1' }], deliveryPartners: [], homeNurses: [] }]) },
+        serviceArea: { findMany: jest.fn().mockResolvedValue([{ id: 'area-1', pharmacies: [{ pharmacyId: 'pharm-1' }], deliveryPartners: [] }]) },
         auditLog: { create: jest.fn().mockResolvedValue({}) },
         customerNotification: { create: jest.fn().mockResolvedValue({}) },
         file: { create: jest.fn().mockResolvedValue({ id: 'file-1' }) },
@@ -1701,7 +1667,7 @@ describe('prescription upload and validation workflow', () => {
           updateMany: jest.fn().mockResolvedValue({ count: 0 }),
           create: jest.fn().mockResolvedValue({ id: 'pa-1' }),
         },
-        serviceArea: { findMany: jest.fn().mockResolvedValue([{ pharmacies: [{ pharmacyId: 'pharm-1' }], deliveryPartners: [], homeNurses: [] }]) },
+        serviceArea: { findMany: jest.fn().mockResolvedValue([{ pharmacies: [{ pharmacyId: 'pharm-1' }], deliveryPartners: [] }]) },
         orderStatusHistory: { create: jest.fn().mockResolvedValue({}) },
         auditLog: { create: jest.fn().mockResolvedValue({}) },
         user: { findMany: jest.fn().mockResolvedValue([{ id: 'admin-1' }]) },
