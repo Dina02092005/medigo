@@ -1,4 +1,5 @@
 .admin-metric,
+.admin-metric:hover,
 .admin-status-panel,
 .admin-operations,
 .admin-operation-card,
@@ -11,21 +12,6 @@
   background-size: 190px 80px, 100% 100%;
 }
 
-.admin-mobile-navigation.admin-dark .admin-metric,
-.admin-mobile-navigation.admin-dark .admin-status-panel,
-.admin-mobile-navigation.admin-dark .admin-operations,
-.admin-mobile-navigation.admin-dark .admin-operation-card,
-.admin-mobile-navigation.admin-dark .admin-partner-operation-card,
-.admin-mobile-navigation.admin-dark .chart-card {
-  background-image:
-    linear-gradient(rgba(20, 20, 20, .16), rgba(20, 20, 20, .08)),
-    url('./medigo-card-background.svg') !important;
-  background-repeat: no-repeat !important;
-  background-position: right bottom, right bottom !important;
-  background-size: 100% 100%, 190px 80px !important;
-}
-
-.admin-dashboard-content .admin-metric,
 .admin-dashboard-content .admin-status-panel,
 .admin-dashboard-content .admin-operations,
 .admin-dashboard-content .admin-operation-card {
@@ -82,7 +68,7 @@
 .pharmacy-dark .pharmacy-order-module-card,
 .pharmacy-dark .pharmacy-status-bottom-card,
 .pharmacy-dark .pharmacy-queue-card {
-  background-image: linear-gradient(rgba(18, 30, 23, .62), rgba(18, 30, 23, .38)), url('./medigo-card-background.svg') !important;
+  background-image: url('./medigo-card-background-dark.svg'), linear-gradient(rgba(18, 30, 23, .08), rgba(18, 30, 23, .14)) !important;
 }
 
 .right-summary-card,
@@ -115,5 +101,5 @@
 [data-theme='dark'] .pharmacy-card-modern,
 [data-theme='dark'] .medicine-card-modern,
 [data-theme='dark'] .themed-card {
-  background-image: linear-gradient(rgba(17, 17, 17, .62), rgba(17, 17, 17, .42)), url('./medigo-card-background.svg') !important;
+  background-image: url('./medigo-card-background-dark.svg'), linear-gradient(rgba(17, 17, 17, .08), rgba(17, 17, 17, .14)) !important;
 }

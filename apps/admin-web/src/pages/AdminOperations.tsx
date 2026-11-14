@@ -629,7 +629,7 @@ function FinancialsHome({ navigate }: { navigate: (page: string) => void }) {
   ];
   return <section className="workspace">
     <header className="support-section-heading"><p>Choose a financial workflow to continue.</p></header>
-    <div className="admin-partner-operation-cards admin-master-cards">
+    <div className="admin-partner-operation-cards financial-workflow-cards">
       {sections.map((section) => <button key={section.page} type="button" className="admin-partner-operation-card" onClick={() => navigate(section.page)}>
         <span className="admin-partner-operation-copy"><strong>{section.title}</strong><small>{section.description}</small></span>
         <span className="admin-partner-operation-action">{section.action} <span aria-hidden="true">→</span></span>
@@ -905,13 +905,13 @@ function SupportQueries({ request }: { request: Request }) {
     {loading && <p className="muted" role="status">Loading support queries...</p>}
     {!section && <div className="support-query-cards">
       <button type="button" className="support-query-card" onClick={() => openSection('customers')} disabled={loading}>
-        <span className="support-query-card-copy"><strong>Customer queries</strong><small>Help & Support requests from customers</small></span>
-        <span className="support-query-card-count">{customers.length}</span>
+        <span className="support-query-card-top"><span className="support-query-card-icon"><InlineIcon name="mail" size={19} /></span><span className="support-query-card-copy"><strong>Customer queries</strong><small>Help &amp; support requests from customers</small></span>
+        <span className="support-query-card-count">{customers.length}</span></span>
         <span className="support-query-card-action">View customer queries <span aria-hidden="true">→</span></span>
       </button>
       <button type="button" className="support-query-card" onClick={() => openSection('partners')} disabled={loading}>
-        <span className="support-query-card-copy"><strong>Delivery partner queries</strong><small>Support tickets raised by delivery partners</small></span>
-        <span className="support-query-card-count">{partners.length}</span>
+        <span className="support-query-card-top"><span className="support-query-card-icon"><InlineIcon name="truck" size={19} /></span><span className="support-query-card-copy"><strong>Delivery partner queries</strong><small>Support tickets raised by delivery partners</small></span>
+        <span className="support-query-card-count">{partners.length}</span></span>
         <span className="support-query-card-action">View delivery partner queries <span aria-hidden="true">→</span></span>
       </button>
     </div>}
