@@ -13,6 +13,7 @@ describe('order transition rules',()=>{
  it('allows only the estimate approval path to preparation',()=>{expect(transitions.ESTIMATED).toContain('APPROVED');expect(transitions.ESTIMATED).not.toContain('PREPARING');expect(transitions.APPROVED).toContain('PREPARING')});
  it('makes terminal order states non-transitionable',()=>{expect(transitions.DELIVERED).toHaveLength(0);expect(transitions.CANCELLED).toHaveLength(0);expect(transitions.UNAVAILABLE).toHaveLength(0)});
  it('routes a ready order through active delivery',()=>{expect(transitions.READY).toEqual(expect.arrayContaining(['IN_DELIVERY','CANCELLED']))});
+ it('allows a new order to move directly to quotation received',()=>{expect(transitions.NEW).toContain('QUOTATION_RECEIVED')});
  it('dispatches an order only after pharmacy confirmation changes it to READY',async()=>{
   const order={id:'order-1',status:'PREPARING',customerId:'customer-1',pharmacyAssignments:[{pharmacyId:'pharmacy-1'}],deliveryAssignments:[]};
   const tx:any={
@@ -1708,11 +1709,11 @@ describe('prescription upload and validation workflow', () => {
       expect(result.assignedPharmacyId).toBe('pharm-1');
     });
 
-    it('calculates pharmacy quotation subtotal on backend and notifies admin without sending to customer', async () => {
+    it.each(['PHARMACY_ASSIGNED', 'NEW'])('calculates pharmacy quotation subtotal directly from %s and notifies admin without sending to customer', async (initialStatus) => {
       const order = {
         id: 'order-rx-1',
         publicId: 'REQ-2026-001',
-        status: 'PHARMACY_ASSIGNED',
+        status: initialStatus,
         assignedPharmacyId: 'pharm-1',
         pharmacyAssignments: [{ pharmacyId: 'pharm-1', active: true }],
       };
