@@ -81,7 +81,7 @@ type AdminNotification = { id: string; type: string; title: string; message: str
 
 const apiUrl = import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 'http://localhost:3000/api' : '/api');
 const medigoLogo = new URL('../medigo-logo.png', import.meta.url).href;
-const adminPages = ['Dashboard', 'Prescription Requests', 'Pharmacy Quotations', 'Orders', 'Financials', 'Transactions', 'Pharmacy Settlements', 'Delivery Settlements', 'Refunds', 'Refunds & Cancellations', 'Home Nursing', 'Pharmacies', 'Delivery partners', 'Medicines', 'Customers', 'Support queries', 'Reports', 'Audit log'];
+const adminPages = ['Dashboard', 'Prescription Requests', 'Pharmacy Quotations', 'Orders', 'Financials', 'Transactions', 'Pharmacy Settlements', 'Delivery Settlements', 'Refunds', 'Refunds & Cancellations', 'Pharmacies', 'Delivery partners', 'Medicines', 'Customers', 'Support queries', 'Reports', 'Audit log'];
 const adminNavigationPages = ['Dashboard', 'Orders', 'Financials', 'Masters', 'Medicines', 'Support queries', 'Reports', 'Audit log'];
 const adminInternalPages = ['Order list', 'Delivery assignments', 'Delivery partner performance', 'Manage pharmacy access', 'Manage delivery access', 'Pharmacy table', 'Delivery partner table', 'Delivery partner activity', 'Delivery disputes', 'Notification history', 'Service Areas', 'Add pharmacy', 'Add delivery partner', 'Add medicine'];
 const adminBreadcrumbParents: Record<string, string> = {
@@ -94,7 +94,6 @@ const adminBreadcrumbParents: Record<string, string> = {
   'Delivery Settlements': 'Financials',
   Refunds: 'Financials',
   'Refunds & Cancellations': 'Financials',
-  'Home Nursing': 'Masters',
   'Service Areas': 'Masters',
   Customers: 'Masters',
   Pharmacies: 'Masters',
@@ -852,7 +851,7 @@ function DashboardApp({ application }: { application: Role }) {
         const pharmacies = item === 'Pharmacies';
         const tablePage = pharmacies ? 'Pharmacy table' : 'Delivery partner table';
         const accessPage = pharmacies ? 'Manage pharmacy access' : 'Manage delivery access';
-        const masterPages = ['Masters', 'Customers', 'Pharmacies', 'Delivery partners', 'Home Nursing', 'Service Areas', 'Pharmacy table', 'Delivery partner table', 'Delivery partner performance', 'Manage pharmacy access', 'Manage delivery access', 'Delivery partner activity', 'Delivery disputes', 'Add pharmacy', 'Add delivery partner'];
+        const masterPages = ['Masters', 'Customers', 'Pharmacies', 'Delivery partners', 'Service Areas', 'Pharmacy table', 'Delivery partner table', 'Delivery partner performance', 'Manage pharmacy access', 'Manage delivery access', 'Delivery partner activity', 'Delivery disputes', 'Add pharmacy', 'Add delivery partner'];
         const orderPages = ['Orders', 'Order list', 'Delivery assignments', 'Prescription Requests', 'Pharmacy Quotations'];
         const financialPages = ['Financials', 'Transactions', 'Pharmacy Settlements', 'Delivery Settlements', 'Refunds', 'Refunds & Cancellations'];
         const active = orders
@@ -891,7 +890,7 @@ function DashboardApp({ application }: { application: Role }) {
                 { label: 'Refunds', page: 'Refunds' },
               ].map((entry) => <button key={entry.page} type="button" className={page === entry.page || (entry.page === 'Refunds' && page === 'Refunds & Cancellations') ? 'active' : ''} tabIndex={expanded ? 0 : -1} onClick={() => navigateToPage(entry.page)}>{entry.label}</button>)}
             </> : masters ? <>
-              {['Customers', 'Pharmacies', 'Delivery partners', 'Home Nursing', 'Service Areas'].map((masterPage) => <button key={masterPage} type="button" className={page === masterPage || (masterPage === 'Pharmacies' && ['Pharmacy table', 'Manage pharmacy access', 'Add pharmacy'].includes(page)) || (masterPage === 'Delivery partners' && ['Delivery partner table', 'Manage delivery access', 'Add delivery partner'].includes(page)) ? 'active' : ''} tabIndex={expanded ? 0 : -1} onClick={() => navigateToPage(masterPage)}>{masterPage}</button>)}
+              {['Customers', 'Pharmacies', 'Delivery partners', 'Service Areas'].map((masterPage) => <button key={masterPage} type="button" className={page === masterPage || (masterPage === 'Pharmacies' && ['Pharmacy table', 'Manage pharmacy access', 'Add pharmacy'].includes(page)) || (masterPage === 'Delivery partners' && ['Delivery partner table', 'Manage delivery access', 'Add delivery partner'].includes(page)) ? 'active' : ''} tabIndex={expanded ? 0 : -1} onClick={() => navigateToPage(masterPage)}>{masterPage}</button>)}
             </> : <>
               <button type="button" className={page === accessPage ? 'active' : ''} tabIndex={expanded ? 0 : -1} onClick={() => navigateToPage(accessPage)}>Manage access</button>
               <button type="button" className={page === tablePage || page === (pharmacies ? 'Add pharmacy' : 'Add delivery partner') ? 'active' : ''} tabIndex={expanded ? 0 : -1} onClick={() => navigateToPage(tablePage)}>{pharmacies ? 'Pharmacy table' : 'Delivery partner table'}</button>
