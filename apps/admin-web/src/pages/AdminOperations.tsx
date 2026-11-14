@@ -1633,6 +1633,7 @@ function MedicineCatalog({ request, navigate }: { request: Request; navigate: (p
   const [medicines, setMedicines] = useState<Medicine[]>([]);
   const [query, setQuery] = useState('');
   const [editor, setEditor] = useState<Medicine | null>(null);
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'deleted'>('active');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -1677,6 +1678,20 @@ function MedicineCatalog({ request, navigate }: { request: Request; navigate: (p
     }
   }
 
+  async function softDelete(medicine: Medicine) {
+    if (!window.confirm(`Are you sure you want to remove "${medicine.name}"? This will soft delete and deactivate it.`)) return;
+    setError('');
+    try {
+      await request(`/admin/medicines/${medicine.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ active: false }),
+      });
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not soft delete medicine');
+    }
+  }
+
   async function toggleActive(medicine: Medicine) {
     setError('');
     try {
@@ -1690,8 +1705,22 @@ function MedicineCatalog({ request, navigate }: { request: Request; navigate: (p
     }
   }
 
+  const filteredMedicines = medicines.filter((m) => {
+    if (statusFilter === 'active') return m.active;
+    if (statusFilter === 'deleted') return !m.active;
+    return true;
+  });
+
   return <section className="panel admin-panel">
-    <div className="admin-toolbar"><input className={inputClass} aria-label="Search medicines" placeholder="Search name, strength, or form" value={query} onChange={(event) => setQuery(event.target.value)} /><button className="primary" onClick={() => navigate('Add medicine')}>Add medicine</button></div>
+    <div className="admin-toolbar">
+      <input className={inputClass} aria-label="Search medicines" placeholder="Search name, strength, or form" value={query} onChange={(event) => setQuery(event.target.value)} />
+      <div className="orders-filter-tabs" style={{ display: 'inline-flex', gap: 6, margin: '0 8px' }}>
+        <button type="button" className={statusFilter === 'active' ? 'active' : ''} onClick={() => setStatusFilter('active')}>Active ({medicines.filter((m) => m.active).length})</button>
+        <button type="button" className={statusFilter === 'deleted' ? 'active' : ''} onClick={() => setStatusFilter('deleted')}>Deleted / Inactive ({medicines.filter((m) => !m.active).length})</button>
+        <button type="button" className={statusFilter === 'all' ? 'active' : ''} onClick={() => setStatusFilter('all')}>All ({medicines.length})</button>
+      </div>
+      <button className="primary" onClick={() => navigate('Add medicine')}>Add medicine</button>
+    </div>
     {error && <p className="error">{error}</p>}
     {editor && <form className="admin-editor" onSubmit={save}>
       <h3>Edit medicine</h3>
@@ -1705,8 +1734,8 @@ function MedicineCatalog({ request, navigate }: { request: Request; navigate: (p
       <div className="actions"><button className="primary" disabled={saving}>{saving ? 'Saving…' : 'Save'}</button><button type="button" onClick={() => setEditor(null)}>Cancel</button></div>
     </form>}
     <div className="table-wrap"><table className="admin-responsive-table medicine-catalog-table"><thead><tr><th>Medicine</th><th>Strength</th><th>Dosage form</th><th>Status</th><th>Actions</th></tr></thead><tbody>
-      {medicines.map((medicine) => <tr key={medicine.id}><td>{medicine.name}</td><td>{medicine.strength}</td><td>{medicine.dosageForm}</td><td><span className="status">{medicine.active ? 'Active' : 'Inactive'}</span></td><td><div className="actions"><button onClick={() => setEditor(medicine)}>Edit</button><button onClick={() => void toggleActive(medicine)}>{medicine.active ? 'Deactivate' : 'Activate'}</button></div></td></tr>)}
-    </tbody></table>{medicines.length === 0 && <p className="muted empty">No medicines found.</p>}</div>
+      {filteredMedicines.map((medicine) => <tr key={medicine.id}><td>{medicine.name}</td><td>{medicine.strength}</td><td>{medicine.dosageForm}</td><td><span className={`status ${medicine.active ? 'active' : 'cancelled'}`}>{medicine.active ? 'Active' : 'Soft Deleted'}</span></td><td><div className="actions"><button onClick={() => setEditor(medicine)}>Edit</button>{medicine.active ? <button onClick={() => void softDelete(medicine)}>Soft Delete</button> : <button onClick={() => void toggleActive(medicine)}>Restore</button>}</div></td></tr>)}
+    </tbody></table>{filteredMedicines.length === 0 && <p className="muted empty">No {statusFilter === 'deleted' ? 'soft-deleted' : statusFilter === 'active' ? 'active' : ''} medicines found.</p>}</div>
   </section>;
 }
 
@@ -2376,22 +2405,22 @@ function PrescriptionManagement({
           </div>}
 
           {/* ACTION 2: PHARMACY QUOTATION REVIEW & FINAL PRICE MANAGEMENT */}
-          {isQuotation && <div className="admin-ops-quotation" style={{ background: '#f0fdf4', border: '1.5px solid #86efac', borderRadius: 10, padding: 18, marginTop: 12 }}>
+          {isQuotation && <div className="admin-ops-quotation" style={{ borderRadius: 10, padding: 18, marginTop: 12 }}>
             <div className="admin-ops-quotation-heading" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
               <div className="admin-ops-quotation-title">
-                <h4 style={{ margin: 0, fontSize: 15, color: '#14532d', fontWeight: 700 }}>Pharmacy quotation</h4>
+                <h4 style={{ margin: 0, fontSize: 15, fontWeight: 700 }}>Pharmacy quotation</h4>
                 <span>Received from {assignedPharmacyName}</span>
               </div>
-              <span style={{ fontSize: 12, background: '#dcfce7', color: '#15803d', border: '1px solid #86efac', padding: '3px 8px', borderRadius: 6, fontWeight: 700 }}>
+              <span className="admin-ops-quotation-tag" style={{ fontSize: 12, padding: '3px 8px', borderRadius: 6, fontWeight: 700 }}>
                 Pharmacy Quotation
               </span>
             </div>
 
             {/* Itemized Medicine Breakdown from Pharmacy */}
-            <div className="admin-ops-quotation-items" style={{ background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: 8, padding: 14, marginBottom: 14 }}>
+            <div className="admin-ops-quotation-items" style={{ borderRadius: 8, padding: 14, marginBottom: 14 }}>
               <table className="admin-ops-quotation-table" style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
                 <thead>
-                  <tr style={{ background: '#f8fafc', borderBottom: '1.5px solid #cbd5e1', color: '#475569', textAlign: 'left' }}>
+                  <tr style={{ textAlign: 'left' }}>
                     <th style={{ padding: '8px 10px' }}>Medicine Name</th>
                     <th style={{ padding: '8px 10px', textAlign: 'center' }}>Quantity</th>
                     <th style={{ padding: '8px 10px', textAlign: 'right' }}>Unit Price</th>
@@ -2445,7 +2474,7 @@ function PrescriptionManagement({
             </div>
 
             {/* Editable Final Pricing Section */}
-            <div className="admin-ops-final-pricing" style={{ background: '#ffffff', border: '1px solid #86efac', borderRadius: 8, padding: 16, display: 'flex', gap: 16, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+            <div className="admin-ops-final-pricing" style={{ borderRadius: 8, padding: 16, display: 'flex', gap: 16, alignItems: 'flex-end', flexWrap: 'wrap' }}>
               <div>
                 <span className="muted" style={{ fontSize: 12, display: 'block', marginBottom: 2 }}>Pharmacy Subtotal (after discount)</span>
                 <strong style={{ fontSize: 17, color: '#0f172a' }}>₹{partnerSettlement.toFixed(2)}</strong>
@@ -2481,9 +2510,9 @@ function PrescriptionManagement({
                   onChange={(e) => setPricingInputs(prev => ({ ...prev, [req.id]: { ...pricing, delivery: e.target.value } }))}
                 />
               </label>
-              <div className="admin-ops-customer-total" style={{ background: '#dcfce7', padding: '8px 16px', borderRadius: 8, border: '1px solid #86efac' }}>
-                <span style={{ fontSize: 11, color: '#166534', fontWeight: 600 }}>Customer total (delivery included):</span>
-                <strong style={{ display: 'block', fontSize: 19, color: '#14532d' }}>₹{customerTotalVal.toFixed(2)}</strong>
+              <div className="admin-ops-customer-total" style={{ padding: '8px 16px', borderRadius: 8 }}>
+                <span style={{ fontSize: 11, fontWeight: 600 }}>Customer total (delivery included):</span>
+                <strong style={{ display: 'block', fontSize: 19 }}>₹{customerTotalVal.toFixed(2)}</strong>
               </div>
               <button type="button" className="admin-ops-approve-quotation primary" style={{ padding: '9px 22px', fontWeight: 700, borderRadius: 8 }} onClick={() => void approvePricing(req)}>
                 Save and Approve Final Quotation

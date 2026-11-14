@@ -18,6 +18,24 @@
   background-image: none !important;
 }
 
+.admin-mobile-navigation.admin-dark .admin-metric,
+.admin-mobile-navigation.admin-dark .admin-status-panel,
+.admin-mobile-navigation.admin-dark .admin-operations,
+.admin-mobile-navigation.admin-dark .admin-operation-card,
+.admin-mobile-navigation.admin-dark .admin-partner-operation-card,
+.admin-mobile-navigation.admin-dark .orders-home-card,
+.admin-mobile-navigation.admin-dark .support-query-card,
+.admin-mobile-navigation.admin-dark .support-ticket-card,
+.admin-mobile-navigation.admin-dark .admin-prescription-request,
+.admin-mobile-navigation.admin-dark .customer-profile-card,
+.admin-mobile-navigation.admin-dark .customer-order-section,
+.admin-mobile-navigation.admin-dark .chart-card {
+  background-image: url('./medigo-card-background-dark.svg') !important;
+  background-repeat: no-repeat !important;
+  background-position: right bottom !important;
+  background-size: 200px 85px !important;
+}
+
 .delivery-home-availability,
 .delivery-home-stats .delivery-stat,
 .delivery-home-work > .delivery-panel,

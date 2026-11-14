@@ -2516,13 +2516,6 @@ export default function CustomerPortal() {
               onClick: () => { setActiveNav('dashboard'); setMobileDrawerOpen(false); },
             },
             {
-              icon: <NavShopIcon size={19} />,
-              label: 'Partner Shops',
-              className: 'nav-pharmacies',
-              active: activeNav === 'pharmacies' || activeNav === 'pharmacy-detail',
-              onClick: () => { setActiveNav('pharmacies'); setMobileDrawerOpen(false); },
-            },
-            {
               icon: <NavRequestsIcon size={19} />,
               label: 'My Requests',
               className: 'nav-requests',
@@ -2556,6 +2549,13 @@ export default function CustomerPortal() {
               className: 'nav-support',
               active: activeNav === 'support',
               onClick: () => { setActiveNav('support'); setMobileDrawerOpen(false); },
+            },
+            {
+              icon: <NavShopIcon size={19} />,
+              label: 'Partner Shops',
+              className: 'nav-pharmacies',
+              active: activeNav === 'pharmacies' || activeNav === 'pharmacy-detail',
+              onClick: () => { setActiveNav('pharmacies'); setMobileDrawerOpen(false); },
             },
           ] satisfies DockItemData[]}
         />

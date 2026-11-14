@@ -82,7 +82,7 @@ type AdminNotification = { id: string; type: string; title: string; message: str
 const apiUrl = import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 'http://localhost:3000/api' : '/api');
 const medigoLogo = new URL('../medigo-logo.png', import.meta.url).href;
 const adminPages = ['Dashboard', 'Prescription Requests', 'Pharmacy Quotations', 'Orders', 'Financials', 'Transactions', 'Pharmacy Settlements', 'Delivery Settlements', 'Refunds', 'Refunds & Cancellations', 'Pharmacies', 'Delivery partners', 'Medicines', 'Customers', 'Support queries', 'Reports', 'Audit log'];
-const adminNavigationPages = ['Dashboard', 'Orders', 'Financials', 'Masters', 'Medicines', 'Support queries', 'Reports', 'Audit log'];
+const adminNavigationPages = ['Dashboard', 'Orders', 'Financials', 'Masters', 'Support queries', 'Reports', 'Audit log'];
 const adminInternalPages = ['Order list', 'Delivery assignments', 'Delivery partner performance', 'Manage pharmacy access', 'Manage delivery access', 'Pharmacy table', 'Delivery partner table', 'Delivery partner activity', 'Delivery disputes', 'Notification history', 'Service Areas', 'Add pharmacy', 'Add delivery partner', 'Add medicine'];
 const adminBreadcrumbParents: Record<string, string> = {
   'Order list': 'Orders',
@@ -1786,22 +1786,22 @@ function OrderDetails({ application, order, pharmacies, serviceAreas, mutate, ba
     </div>}
 
     {/* ADMIN ACTION 2: PHARMACY QUOTATION REVIEW & FINAL PRICE MANAGEMENT */}
-    {application === 'ADMIN' && ['QUOTATION_RECEIVED', 'ESTIMATED'].includes(order.status) && (!order.estimates?.[0]?.status || ['QUOTATION_SUBMITTED', 'SUBMITTED_BY_PHARMACY', 'PENDING'].includes(order.estimates[0].status)) && <div className="admin-quotation-panel" style={{ background: '#f0fdf4', border: '1.5px solid #86efac', borderRadius: 12, padding: 22, marginTop: 20 }}>
+    {application === 'ADMIN' && ['QUOTATION_RECEIVED', 'ESTIMATED'].includes(order.status) && (!order.estimates?.[0]?.status || ['QUOTATION_SUBMITTED', 'SUBMITTED_BY_PHARMACY', 'PENDING'].includes(order.estimates[0].status)) && <div className="admin-quotation-panel" style={{ borderRadius: 12, padding: 22, marginTop: 20 }}>
       <div className="admin-quotation-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
         <div>
-          <h3 style={{ margin: '0 0 4px', fontSize: 17, color: '#14532d' }}>Pharmacy Quotation &amp; Final Price Management</h3>
-          <p style={{ margin: 0, fontSize: 13, color: '#166534' }}>
+          <h3 style={{ margin: '0 0 4px', fontSize: 17 }}>Pharmacy Quotation &amp; Final Price Management</h3>
+          <p style={{ margin: 0, fontSize: 13 }}>
             Review itemized prices submitted by <strong>{order.pharmacyAssignments?.[0]?.pharmacy?.name || 'Assigned Pharmacy'}</strong> and configure final customer charges.
           </p>
         </div>
-        <span style={{ fontSize: 12, background: '#dcfce7', color: '#15803d', border: '1px solid #86efac', padding: '4px 10px', borderRadius: 6, fontWeight: 700 }}>
+        <span className="admin-quotation-tag" style={{ fontSize: 12, padding: '4px 10px', borderRadius: 6, fontWeight: 700 }}>
           Quotation Received
         </span>
       </div>
 
       {/* Itemized Medicine Breakdown from Pharmacy */}
-      <div className="admin-quotation-card" style={{ background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: 8, padding: 14, marginBottom: 16 }}>
-        <h4 style={{ margin: '0 0 10px', fontSize: 14, fontWeight: 700, color: '#1e293b' }}>
+      <div className="admin-quotation-card" style={{ borderRadius: 8, padding: 14, marginBottom: 16 }}>
+        <h4 style={{ margin: '0 0 10px', fontSize: 14, fontWeight: 700 }}>
           Medicines &amp; Prices Quoted by Pharmacy
         </h4>
         <table className="admin-quotation-table" style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
@@ -1867,8 +1867,8 @@ function OrderDetails({ application, order, pharmacies, serviceAreas, mutate, ba
       </div>
 
       {/* Editable Final Pricing Section */}
-      <div className="admin-final-pricing-card" style={{ background: '#ffffff', border: '1px solid #86efac', borderRadius: 10, padding: 18, marginBottom: 16 }}>
-        <h4 style={{ margin: '0 0 14px', fontSize: 14, fontWeight: 700, color: '#14532d' }}>
+      <div className="admin-final-pricing-card" style={{ borderRadius: 10, padding: 18, marginBottom: 16 }}>
+        <h4 style={{ margin: '0 0 14px', fontSize: 14, fontWeight: 700 }}>
           Configure Final Pricing for Customer
         </h4>
         <div className="admin-final-pricing-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 14, alignItems: 'flex-end' }}>
@@ -1884,9 +1884,9 @@ function OrderDetails({ application, order, pharmacies, serviceAreas, mutate, ba
             Delivery Charge (₹)
             <input className="admin-input" type="text" inputMode="decimal" placeholder="0" value={adminDeliveryCharge} onFocus={(e) => e.currentTarget.select()} onChange={(e) => setAdminDeliveryCharge(e.target.value)} />
           </label>
-          <div className="admin-final-price-total" style={{ background: '#dcfce7', padding: '10px 14px', borderRadius: 8, border: '1px solid #86efac' }}>
-            <span style={{ fontSize: 11, color: '#166534', fontWeight: 600, display: 'block' }}>FINAL CUSTOMER AMOUNT</span>
-            <strong style={{ display: 'block', fontSize: 20, color: '#14532d' }}>{formatMoney(adminCustomerTotal)}</strong>
+          <div className="admin-final-price-total" style={{ padding: '10px 14px', borderRadius: 8 }}>
+            <span style={{ fontSize: 11, fontWeight: 600, display: 'block' }}>FINAL CUSTOMER AMOUNT</span>
+            <strong style={{ display: 'block', fontSize: 20 }}>{formatMoney(adminCustomerTotal)}</strong>
           </div>
         </div>
       </div>
