@@ -2607,6 +2607,26 @@ html, body {
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.03);
 }
 
+.dashboard-partner-shop-card {
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 12px;
+  padding: 16px;
+  position: relative;
+  overflow: hidden;
+  transition: all 0.2s ease;
+}
+
+.dashboard-partner-shop-card:hover {
+  border-color: var(--color-primary-light);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+}
+
+[data-theme='dark'] .dashboard-partner-shop-card {
+  background-color: var(--color-surface) !important;
+  border-color: var(--color-border) !important;
+}
+
 .right-card-header {
   display: flex;
   align-items: center;
@@ -4562,6 +4582,8 @@ strong, b {
 [data-theme="dark"] .live-delivery-card,
 [data-theme="dark"] .category-section-card,
 [data-theme="dark"] .right-summary-card,
+[data-theme="dark"] .dashboard-partner-shop-card,
+[data-theme="dark"] .themed-card,
 [data-theme="dark"] .medicine-card-modern {
   background-color: var(--color-card) !important;
   border-color: var(--color-border) !important;
@@ -6530,7 +6552,22 @@ body,
 }
 
 @media (max-width: 900px) {
-  .upload-rx-grid {
-    grid-template-columns: 1fr;
+  .upload-rx-grid,
+  .prescription-success-grid {
+    grid-template-columns: 1fr !important;
   }
+}
+
+/* Prescription Success Confirmation Page — Full Viewport Fit */
+.prescription-success-page {
+  width: 100%;
+  margin: 0;
+  box-sizing: border-box;
+}
+
+.prescription-success-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: stretch;
 }

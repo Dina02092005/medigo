@@ -83,6 +83,7 @@ import { Payments } from './Payments';
 import { Notifications } from './Notifications';
 import { Help } from './Help';
 import { Profile } from './Profile';
+import { PrescriptionSuccess } from './PrescriptionSuccess';
 
 const apiUrl = import.meta.env.VITE_API_URL || '/api';
 const tokenKey = 'medigo_customer_token';
@@ -295,6 +296,7 @@ export default function CustomerPortal() {
       'pharmacy-detail': 'Pharmacy Details',
       medicines: 'Search Medicines',
       'upload-rx': 'Upload Prescription',
+      'prescription-success': 'Prescription Submitted Successfully',
       requests: 'My Requests',
       'request-detail': 'Request Details',
       orders: 'My Orders',
@@ -1235,13 +1237,13 @@ export default function CustomerPortal() {
           serviceable: boolean;
           services: { medicine: boolean };
         }>(`/service-areas/availability?${query.toString()}`, '');
-        if (!coverage.serviceable) {
+        if (!coverage.serviceable && !prescriptionFile) {
           setGlobalError(`PIN code ${selectedAddress.postalCode || '(missing)'} is not currently covered by an active service area.`);
           requestInFlight.current = false;
           setBusy(false);
           return;
         }
-        if (!coverage.services.medicine) {
+        if (!coverage.services.medicine && !prescriptionFile) {
           setGlobalError('This PIN code is covered, but no active pharmacy is assigned to it yet. Please contact support.');
           requestInFlight.current = false;
           setBusy(false);
@@ -1392,6 +1394,7 @@ export default function CustomerPortal() {
       removePrescription();
       setPrescriptionNotes('');
       setSubmittedOrder(createdOrder);
+      setActiveNav('prescription-success', createdOrder.publicId);
       setGlobalNotice(`Prescription Request ${createdOrder.publicId} submitted directly to Admin for review & pharmacy assignment!`);
       if (token) {
         void refreshLiveState();
@@ -2667,6 +2670,7 @@ export default function CustomerPortal() {
                 activeNav === 'request-detail' ||
                 activeNav === 'estimate-review' ||
                 activeNav === 'request-review' ||
+                activeNav === 'prescription-success' ||
                 activeNav === 'checkout',
               onClick: () => { setActiveNav('requests'); setMobileDrawerOpen(false); },
             },
@@ -2775,6 +2779,7 @@ export default function CustomerPortal() {
                     {activeNav === 'profile' && 'Profile'}
                     {(activeNav === 'pharmacies' || activeNav === 'pharmacy-detail') && (routeState.param ? 'Pharmacy Details' : 'Pharmacies')}
                     {activeNav === 'upload-rx' && 'Prescription'}
+                    {activeNav === 'prescription-success' && (routeState.param ? `Prescription ${routeState.param}` : 'Prescription Success')}
                     {(activeNav === 'requests' || activeNav === 'request-detail') && (routeState.param ? `Request ${routeState.param}` : 'Requests')}
                     {activeNav === 'estimate-review' && 'Estimate Review'}
                     {(activeNav === 'cart' || activeNav === 'request-review') && 'Cart'}
@@ -3065,6 +3070,25 @@ export default function CustomerPortal() {
               onGpsLocate={detectCurrentLocation}
               onSubmitDirect={submitMedicineRequest}
               busy={busy}
+            />
+          )}
+
+          {/* VIEW: PRESCRIPTION SUBMISSION SUCCESS */}
+          {activeNav === 'prescription-success' && (
+            <PrescriptionSuccess
+              order={
+                submittedOrder ||
+                (routeState.param ? orders.find((o) => o.publicId === routeState.param || o.id === routeState.param) : null) ||
+                orders[0] ||
+                null
+              }
+              onNavigate={setActiveNav}
+              onUploadAnother={() => {
+                setSubmittedOrder(null);
+                removePrescription();
+                setPrescriptionNotes('');
+                setActiveNav('upload-rx');
+              }}
             />
           )}
 

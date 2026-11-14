@@ -150,14 +150,17 @@ export const Dashboard: React.FC<DashboardProps> = ({
           {safePharmacies.map((pharm) => (
             <div
               key={pharm.id}
+              className="dashboard-partner-shop-card themed-card"
               style={{
                 border: '1px solid var(--color-border-subtle)',
                 borderRadius: 12,
                 padding: '16px',
-                background: 'var(--color-surface)',
+                backgroundColor: 'var(--color-surface)',
                 display: 'flex',
                 flexDirection: 'column',
                 gap: 12,
+                position: 'relative',
+                overflow: 'hidden',
               }}
             >
               <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>

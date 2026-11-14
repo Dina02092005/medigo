@@ -25,6 +25,7 @@ export const NAV_TO_PATH: Record<NavItem, string> = {
   'pharmacy-detail': '/pharmacy',
   medicines: '/medicines',
   'upload-rx': '/pharmact/upload-prescription',
+  'prescription-success': '/prescription-success',
   requests: '/requests',
   'request-detail': '/requests',
   orders: '/orders',
@@ -51,6 +52,7 @@ export const PATH_TO_NAV: Record<string, NavItem> = {
   '/medicine': 'dashboard',
   '/pharmact/upload-prescription': 'upload-rx',
   '/upload-prescription': 'upload-rx',
+  '/prescription-success': 'prescription-success',
   '/requests': 'requests',
   '/orders': 'orders',
   '/cart': 'cart',
@@ -94,6 +96,12 @@ export function parseRoute(pathname: string): RouteInfo {
     clean === '/upload-rx'
   ) {
     return { nav: 'upload-rx', path: '/pharmact/upload-prescription' };
+  }
+
+  // Prescription Submission Success: /prescription-success or /prescription-success/:requestId
+  const rxSuccessMatch = clean.match(/^\/prescription-success(?:\/([^/]+))?$/);
+  if (rxSuccessMatch) {
+    return { nav: 'prescription-success', path: clean, param: rxSuccessMatch[1] ? decodeURIComponent(rxSuccessMatch[1]) : undefined };
   }
 
   // Pharmacy list
@@ -196,6 +204,9 @@ export function getPathForNav(nav: NavItem, param?: string): string {
   if (nav === 'request-detail') {
     return `${prefix}/requests/${param || 'REQ-2026-088'}`;
   }
+  if (nav === 'prescription-success') {
+    return param ? `${prefix}/prescription-success/${param}` : `${prefix}/prescription-success`;
+  }
   if (nav === 'order-tracking' && param) {
     return `${prefix}/orders/${param}`;
   }
@@ -207,6 +218,7 @@ export function getPathForNav(nav: NavItem, param?: string): string {
     'pharmacy-detail': '/pharmacy',
     medicines: '/medicines',
     'upload-rx': '/pharmact/upload-prescription',
+    'prescription-success': '/prescription-success',
     requests: '/requests',
     'request-detail': '/requests',
     orders: '/orders',
