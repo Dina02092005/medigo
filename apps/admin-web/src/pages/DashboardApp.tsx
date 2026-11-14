@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormE
 import AdminOperations from './AdminOperations';
 import AdminSignInPage from './AdminSignInPage';
 import { InlineIcon } from '../components/InlineIcon';
-import { formatOrderStatus, orderStatuses, statusesForFilter } from '../services/order-statuses';
+import { formatOrderStatus, isOrderStatusFilter, orderStatuses, statusesForFilter } from '../services/order-statuses';
 import '../dashboard.css';
 import '../../../shared-assets/medigo-card-background.css';
 
@@ -76,7 +76,7 @@ type Registration = {
   createdAt: string;
   user?: { email: string };
 };
-type OrderFilters = { query: string; status: string; page: number; pageSize: number; total: number };
+type OrderFilters = { query: string; status: string; from: string; to: string; page: number; pageSize: number; total: number };
 type AdminNotification = { id: string; type: string; title: string; message: string; resourceType?: string | null; resourceId?: string | null; readAt?: string | null; createdAt: string };
 
 const apiUrl = import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 'http://localhost:3000/api' : '/api');
@@ -161,7 +161,17 @@ function pageFromLocation(application: Role) {
 function orderStatusFromLocation() {
   const [, query = ''] = window.location.hash.slice(1).split('?');
   const status = new URLSearchParams(query).get('status') || '';
-  return orderStatuses.find((knownStatus) => knownStatus === status) || '';
+  return isOrderStatusFilter(status) ? status : '';
+}
+
+function orderDateFiltersFromLocation() {
+  const [, query = ''] = window.location.hash.slice(1).split('?');
+  const params = new URLSearchParams(query);
+  return { from: params.get('from') || '', to: params.get('to') || '' };
+}
+
+function localDateString(date: Date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
 
 function storedAuthItem(key: 'medigo-token' | 'medigo-user') {
@@ -321,7 +331,7 @@ function DashboardApp({ application }: { application: Role }) {
   const [adminDarkMode, setAdminDarkMode] = useState(() => localStorage.getItem('medigo-admin-theme') === 'dark');
   const [pharmacyDarkMode, setPharmacyDarkMode] = useState(() => localStorage.getItem('medigo-pharmacy-theme') === 'dark');
   const [orders, setOrders] = useState<Order[]>([]);
-  const [orderFilters, setOrderFilters] = useState<OrderFilters>({ query: '', status: '', page: 1, pageSize: 25, total: 0 });
+  const [orderFilters, setOrderFilters] = useState<OrderFilters>(() => ({ query: '', status: orderStatusFromLocation(), ...orderDateFiltersFromLocation(), page: 1, pageSize: 25, total: 0 }));
   const [selected, setSelected] = useState<Order | null>(null);
   const [registrations, setRegistrations] = useState<Registration[]>([]);
   const [pharmacies, setPharmacies] = useState<Choice[]>([]);
@@ -362,16 +372,18 @@ function DashboardApp({ application }: { application: Role }) {
     if (
       application === 'ADMIN'
       && page === 'Order list'
-      && filters.status !== undefined
-      && filters.status !== orderFilters.status
+      && (filters.status !== undefined || filters.from !== undefined || filters.to !== undefined)
     ) {
-      const hash = filters.status
-        ? `#order-list?status=${encodeURIComponent(filters.status)}`
-        : '#order-list';
-      window.history.pushState({ orderStatus: filters.status }, '', hash);
+      const next = { status: orderFilters.status, from: orderFilters.from, to: orderFilters.to, ...filters };
+      const params = new URLSearchParams();
+      if (next.status) params.set('status', next.status);
+      if (next.from) params.set('from', next.from);
+      if (next.to) params.set('to', next.to);
+      const query = params.toString();
+      window.history.pushState({ orderStatus: next.status }, '', `#order-list${query ? `?${query}` : ''}`);
     }
     setOrderFilters((current) => ({ ...current, ...filters }));
-  }, [application, page, orderFilters.status]);
+  }, [application, page, orderFilters.status, orderFilters.from, orderFilters.to]);
   function navigateToPage(nextPage: string, params?: Record<string, string>) {
     setPage(nextPage);
     setSelected(null);
@@ -379,6 +391,17 @@ function DashboardApp({ application }: { application: Role }) {
     const query = params ? new URLSearchParams(params).toString() : '';
     const hash = `#${pageSlug(nextPage)}${query ? `?${query}` : ''}`;
     if (window.location.hash !== hash) window.history.pushState(null, '', hash);
+  }
+
+  function openOrdersFromOverview(status = '', dateRange?: { from: string; to: string }) {
+    const from = dateRange?.from || '';
+    const to = dateRange?.to || '';
+    setOrderFilters((current) => ({ ...current, query: '', status, from, to, page: 1 }));
+    const params: Record<string, string> = {};
+    if (status) params.status = status;
+    if (from) params.from = from;
+    if (to) params.to = to;
+    navigateToPage('Order list', params);
   }
 
   function backFromOrder() {
@@ -414,6 +437,7 @@ function DashboardApp({ application }: { application: Role }) {
         setOrderFilters((current) => ({
           ...current,
           status: orderStatusFromLocation(),
+          ...orderDateFiltersFromLocation(),
           page: 1,
         }));
       }
@@ -509,6 +533,8 @@ function DashboardApp({ application }: { application: Role }) {
         const statuses = statusesForFilter(orderFilters.status);
         if (statuses) params.set('status', statuses.join(','));
       }
+      if (application === 'ADMIN' && orderFilters.from) params.set('from', orderFilters.from);
+      if (application === 'ADMIN' && orderFilters.to) params.set('to', orderFilters.to);
       const result = await request<{ data: Order[]; total: number }>(`/orders?${params}`);
       setOrders(result.data);
       setOrderFilters((current) => ({ ...current, total: result.total }));
@@ -517,7 +543,7 @@ function DashboardApp({ application }: { application: Role }) {
     } finally {
       setBusy(false);
     }
-  }, [application, orderFilters.page, orderFilters.pageSize, orderFilters.query, orderFilters.status]);
+  }, [application, orderFilters.page, orderFilters.pageSize, orderFilters.query, orderFilters.status, orderFilters.from, orderFilters.to]);
 
   useEffect(() => {
     if (!session || session.user.role !== application) return;
@@ -975,7 +1001,7 @@ function DashboardApp({ application }: { application: Role }) {
         {busy && <p className="muted">Loading...</p>}
         {selected ? <OrderDetails key={selected.id} application={application} order={selected} pharmacies={pharmacies} serviceAreas={serviceAreas} mutate={mutate} back={backFromOrder} download={downloadPrescription} onError={(message) => setError(message)} />
           : application === 'ADMIN' && ['Manage pharmacy access', 'Manage delivery access'].includes(page) ? <PartnerAccessRequests role={page === 'Manage pharmacy access' ? 'PHARMACY' : 'DELIVERY'} registrations={registrations} onReview={reviewRegistration} onVerifyDocuments={verifyRegistrationDocuments} onOpenDocument={openRegistrationDocument} />
-          : application === 'ADMIN' && page === 'Dashboard' ? <><AdminOverview metrics={metrics} pharmacies={pharmacies.length} deliveryPartners={partners.length} navigate={navigateToPage} /><OrdersPanel orders={orders} openOrder={openOrder} total={orderFilters.total} page={orderFilters.page} filters={orderFilters} onFiltersChange={updateOrderFilters} /><button className="quiet" onClick={() => navigateToPage('Reports')}>View reports</button></>
+          : application === 'ADMIN' && page === 'Dashboard' ? <><AdminOverview metrics={metrics} pharmacies={pharmacies.length} deliveryPartners={partners.length} navigate={navigateToPage} openOrders={openOrdersFromOverview} /><OrdersPanel orders={orders} openOrder={openOrder} total={orderFilters.total} page={orderFilters.page} filters={orderFilters} onFiltersChange={updateOrderFilters} /><button className="quiet" onClick={() => navigateToPage('Reports')}>View reports</button></>
           : application === 'ADMIN' && page === 'Orders' ? <OrdersHome navigate={navigateToPage} counts={adminWorkflowCounts} />
           : application === 'ADMIN' && page === 'Order list' ? <OrdersPanel orders={orders} openOrder={openOrder} total={orderFilters.total} page={orderFilters.page} filters={orderFilters} onFiltersChange={updateOrderFilters} showStatusTabs />
           : application === 'ADMIN' ? <AdminOperations key={`${page}-${window.location.hash}`} page={page} request={request} openOrder={openOrder} navigate={navigateToPage} openNotification={openNotification} onWorkflowCountsChange={loadAdminWorkflowCounts} />
@@ -1012,6 +1038,7 @@ function AdminOverview({
   pharmacies,
   deliveryPartners,
   navigate,
+  openOrders,
 }: {
   metrics?: {
     ordersToday: number;
@@ -1024,12 +1051,18 @@ function AdminOverview({
   pharmacies: number;
   deliveryPartners: number;
   navigate: (page: string) => void;
+  openOrders: (status?: string, dateRange?: { from: string; to: string }) => void;
 }) {
+  const today = new Date();
+  const todayRange = { from: localDateString(today), to: localDateString(today) };
+  const monthStart = new Date(today);
+  monthStart.setDate(monthStart.getDate() - 29);
+  const monthRange = { from: localDateString(monthStart), to: localDateString(today) };
   const orderMetrics = [
-    { label: 'Orders today', value: metrics?.ordersToday, detail: 'Created today', tone: 'green' },
-    { label: 'Awaiting action', value: metrics?.awaiting, detail: 'Needs operational review', tone: 'amber' },
-    { label: 'In delivery', value: metrics?.inDelivery, detail: 'Currently with delivery', tone: 'blue' },
-    { label: 'Delivered', value: metrics?.delivered, detail: 'Completed orders', tone: 'neutral' },
+    { label: 'Orders today', value: metrics?.ordersToday, detail: 'Created today', tone: 'green', icon: 'package' as const, status: '', range: todayRange },
+    { label: 'Awaiting action', value: metrics?.awaiting, detail: 'Needs operational review', tone: 'amber', icon: 'clock' as const, status: 'AWAITING_ACTION', range: monthRange },
+    { label: 'In delivery', value: metrics?.inDelivery, detail: 'Currently with delivery', tone: 'blue', icon: 'truck' as const, status: 'IN_DELIVERY', range: monthRange },
+    { label: 'Delivered', value: metrics?.delivered, detail: 'Completed orders', tone: 'neutral', icon: 'check' as const, status: 'DELIVERED', range: monthRange },
   ];
   const workspaces = [
     { label: 'Pharmacies', value: pharmacies, detail: 'In the MediGo network', page: 'Pharmacies', action: 'Manage pharmacies' },
@@ -1038,20 +1071,20 @@ function AdminOverview({
   const statuses = [...(metrics?.statusCounts || [])].sort((a, b) => b.count - a.count);
   return <>
     <div className="admin-metrics" aria-label="Order summary">
-      {orderMetrics.map((item) => <article className={'admin-metric ' + item.tone} key={item.label}>
-        <div><span>{item.label}</span><i aria-hidden="true" /></div>
+      {orderMetrics.map((item) => <button type="button" className={'admin-metric ' + item.tone} key={item.label} onClick={() => openOrders(item.status, item.range)} aria-label={`View ${item.value ?? 0} ${item.label.toLowerCase()} orders`}>
+        <div><span>{item.label}</span><span className="admin-metric-icon"><InlineIcon name={item.icon} size={18} /></span></div>
         <strong>{item.value ?? '—'}</strong>
         <small>{item.detail}</small>
-      </article>)}
+      </button>)}
     </div>
     <section className="admin-status-panel" aria-label="Order status breakdown">
       <header><div><h2>Order status</h2><p>Breakdown for the last 30 days</p></div><span>{metrics?.total ?? '—'} orders</span></header>
       {statuses.length ? <div className="admin-status-list">{statuses.map((item) => {
         const percentage = metrics?.total ? Math.round(item.count / metrics.total * 100) : 0;
-        return <div className="admin-status-row" key={item.status}>
+        return <button type="button" className="admin-status-row" key={item.status} onClick={() => openOrders(`EXACT:${item.status}`, monthRange)} aria-label={`View ${item.count} ${formatOrderStatus(item.status)} orders`}>
           <div className="admin-status-label"><span>{formatOrderStatus(item.status)}</span><strong>{item.count}</strong></div>
           <div className="admin-status-track"><i className={'status-' + item.status.toLowerCase().replaceAll('_', '-')} style={{ width: `${percentage}%` }} /></div>
-        </div>;
+        </button>;
       })}</div> : <p className="admin-status-empty">No order activity in this period.</p>}
     </section>
     <section className="admin-operations" aria-label="Operational areas">
@@ -1524,8 +1557,11 @@ function OrdersPanel({
     </div>}
     {showFilters && showStatusTabs && <div className="order-status-filters" role="group" aria-label="Filter orders by status">
       <button type="button" className={!filters?.status ? 'active' : ''} aria-pressed={!filters?.status} onClick={() => onFiltersChange?.({ status: '', page: 1 })}>All statuses</button>
+      <button type="button" className={filters?.status === 'AWAITING_ACTION' ? 'active' : ''} aria-pressed={filters?.status === 'AWAITING_ACTION'} onClick={() => onFiltersChange?.({ status: 'AWAITING_ACTION', page: 1 })}>Awaiting action</button>
+      {filters?.status.startsWith('EXACT:') && <button type="button" className="active" aria-pressed="true">{formatOrderStatus(filters.status.slice('EXACT:'.length))}</button>}
       {orderStatuses.map((status) => <button type="button" key={status} className={filters?.status === status ? 'active' : ''} aria-pressed={filters?.status === status} onClick={() => onFiltersChange?.({ status, page: 1 })}>{formatOrderStatus(status)}</button>)}
     </div>}
+    {(filters?.from || filters?.to) && <div className="orders-date-scope" aria-live="polite"><span>Created {filters.from || 'any time'} through {filters.to || 'today'}</span><button type="button" onClick={() => onFiltersChange?.({ from: '', to: '', page: 1 })}>Clear date filter</button></div>}
     <div className="table-wrap"><table><thead><tr><th>Order</th><th>{showCustomerDetails ? 'Customer' : 'Order details'}</th>{showCustomerDetails && <th>Pharmacy</th>}<th>Status</th><th>Age</th><th>Created</th></tr></thead><tbody>{orders.map((order) => {
         const ageHours = Math.floor((Date.now() - new Date(order.createdAt).getTime()) / 3_600_000);
         const isAwaiting = ['NEW', 'NEEDS_DETAILS', 'ASSIGNED', 'REVIEWING', 'ESTIMATED', 'PRESCRIPTION_SUBMITTED', 'ADMIN_REVIEW', 'PHARMACY_ASSIGNED', 'AWAITING_PHARMACY_QUOTATION', 'QUOTATION_RECEIVED', 'ADMIN_APPROVED_QUOTATION', 'AWAITING_CUSTOMER_APPROVAL'].includes(order.status);
@@ -1677,7 +1713,7 @@ function OrderDetails({ application, order, pharmacies, serviceAreas, mutate, ba
     </header>
     <p className="order-status-guidance">{statusGuidance[order.status] || 'Review the latest order information.'}</p>
 
-    {order.preferredPharmacy && <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 8, padding: '12px 16px', marginBottom: 16 }}>
+    {order.preferredPharmacy && <div className="admin-preferred-pharmacy-note" style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 8, padding: '12px 16px', marginBottom: 16 }}>
       <div style={{ color: '#166534', fontWeight: 700, fontSize: 13.5, marginBottom: 2 }}>
         <InlineIcon name="star" size={15} /> Customer Preferred Medical Shop: {order.preferredPharmacy}
       </div>
@@ -1730,7 +1766,7 @@ function OrderDetails({ application, order, pharmacies, serviceAreas, mutate, ba
     </div>}
 
     {/* ADMIN ACTION 1: ASSIGN PRESCRIPTION TO REGISTERED PHARMACY */}
-    {application === 'ADMIN' && (['PRESCRIPTION_SUBMITTED', 'ADMIN_REVIEW', 'NEW'].includes(order.status) || (order.status === 'NEEDS_DETAILS' && !order.assignedPharmacyId && !order.pharmacyAssignments?.length)) && <div style={{ background: '#f8faf9', border: '1px solid #e2e8f0', borderRadius: 12, padding: 20, marginTop: 20 }}>
+    {application === 'ADMIN' && (['PRESCRIPTION_SUBMITTED', 'ADMIN_REVIEW', 'NEW'].includes(order.status) || (order.status === 'NEEDS_DETAILS' && !order.assignedPharmacyId && !order.pharmacyAssignments?.length)) && <div className="admin-order-action-card" style={{ background: '#f8faf9', border: '1px solid #e2e8f0', borderRadius: 12, padding: 20, marginTop: 20 }}>
       <h3 style={{ margin: '0 0 8px', fontSize: 16 }}>Assign Registered Pharmacy Partner</h3>
       <p style={{ margin: '0 0 14px', fontSize: 13, color: '#64748b' }}>Select a qualified pharmacy to review this prescription and provide a wholesale quotation.</p>
       <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
