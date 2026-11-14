@@ -322,7 +322,7 @@
 @media(max-width:520px){.onboarding-email-verification{grid-column:auto;align-items:stretch;flex-direction:column}.onboarding-email-verification label{width:100%}.onboarding-email-verified{align-self:flex-start}}
 .topbar-actions{display:flex;align-items:center;gap:10px}.notification-menu{position:relative}.notification-count{display:inline-grid;min-width:19px;height:19px;place-items:center;margin-left:7px;padding:0 5px;border-radius:99px;background:#c5463d;color:#fff;font-size:10px}.notification-popover{position:absolute;z-index:10;top:calc(100% + 10px);right:0;width:min(430px,calc(100vw - 28px));max-height:min(70vh,620px);overflow:auto;padding:12px;background:#fff;border:1px solid #e5ece7;border-radius:11px;box-shadow:0 12px 36px #233d3020}.notification-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:4px 5px 10px}.notification-heading-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:10px}.notification-heading-actions .text-button{white-space:nowrap;font-size:11px}.notification-item{display:grid;width:100%;gap:5px;padding:12px 10px;text-align:left;border:0;border-top:1px solid #eef2ef;border-radius:0;background:#fff}.notification-item.unread{background:#f2f8f4}.notification-item span{font-size:12px;font-weight:400;color:#52685e;white-space:normal}.notification-item time{font-size:10px;color:#91a099}.notification-popover .error{margin:4px}.notification-popover .empty{margin:0;text-align:center}.notification-feedback{margin:0 4px 7px;padding:8px 10px;border-radius:7px;background:#edf6f0;color:#256448;font-size:11px}.notification-history-more{display:block;width:100%;margin-top:8px;color:#26735c;background:#f7faf8}.notification-history-more:disabled{cursor:wait;opacity:.65}@media(max-width:620px){.topbar{gap:8px}.topbar-actions{gap:6px}.notification-popover{position:fixed;top:60px;right:10px}.notification-heading{align-items:flex-start;flex-direction:column}.notification-heading-actions{justify-content:flex-start}}
 .notification-trigger{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:38px;padding:7px 11px}.notification-bell{width:19px;height:19px}.notification-trigger .notification-count{position:absolute;top:-6px;right:-6px;min-width:18px;height:18px;margin:0;border:2px solid #fff;font-size:9px}.reports-heading{display:flex;justify-content:space-between;align-items:flex-end;gap:18px;margin-bottom:18px}.reports-heading h2{margin:7px 0 5px;font-size:21px}.reports-heading>div>p{margin:0}.report-filters{margin:0}.report-grid{align-items:stretch}.chart-card{min-width:0;padding:18px;background:#fff;border:1px solid #e8eeea;border-radius:11px}.chart-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:20px}.chart-heading h3{margin:0;font-size:14px}.chart-heading p{margin:5px 0 0;color:#8b9a92;font-size:11px}.chart-total{flex:none;padding:5px 9px;border:1px solid #edf1ee;border-radius:99px;color:#6f8177;font-size:10px}.status-chart{display:grid;gap:16px}.status-chart-row{min-width:0}.status-chart-label{display:flex;justify-content:space-between;gap:12px;margin-bottom:7px;color:#52685e;font-size:11px;text-transform:capitalize}.status-chart-label strong{color:#1c3028}.status-track{height:8px;overflow:hidden;border-radius:99px;background:#f0f4f1}.status-fill{display:block;height:100%;min-width:4px;border-radius:inherit;background:#4b9b78;transition:width .35s ease}.status-fill-new,.status-fill-needs-details,.status-fill-assigned,.status-fill-reviewing,.status-fill-estimated{background:#e2a94d}.status-fill-in-delivery,.status-fill-ready{background:#5794c4}.status-fill-cancelled,.status-fill-failed-delivery,.status-fill-unavailable{background:#d2766b}.volume-card{overflow:hidden}.volume-chart-scroll{overflow-x:auto;padding:3px 0 5px}.volume-chart{display:grid;grid-auto-columns:minmax(38px,1fr);grid-auto-flow:column;align-items:end;gap:10px;min-width:max-content;height:190px;padding:12px 3px 0;background:repeating-linear-gradient(to bottom,transparent 0,transparent 46px,#edf1ee 47px,#edf1ee 48px)}.volume-bar-column{display:grid;grid-template-rows:16px minmax(0,1fr) 22px;justify-items:center;align-items:end;height:100%;gap:5px}.volume-bar-value{color:#667b70;font-size:10px;font-variant-numeric:tabular-nums}.volume-bar-track{display:flex;width:24px;height:100%;align-items:flex-end;justify-content:center}.volume-bar{width:100%;min-height:4px;border-radius:5px 5px 2px 2px;background:linear-gradient(180deg,#62ad87 0%,#26735c 100%);transition:height .35s ease}.volume-bar-column time{color:#8b9a92;font-size:9px;white-space:nowrap}.chart-empty{display:grid;min-height:130px;place-items:center;margin:0;color:#8b9a92;font-size:12px}.reports-panel>.metrics{margin-top:10px}@media(max-width:980px){.reports-heading{align-items:stretch;flex-direction:column}.report-filters{justify-content:flex-start}}@media(max-width:620px){.notification-trigger{width:38px;padding:7px}.notification-trigger-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}.reports-heading h2{font-size:18px}.chart-card{padding:14px}.chart-heading{margin-bottom:16px}.chart-total{font-size:9px}}
-.brand-logo{display:block;flex:none;width:50px;height:44px;object-fit:contain;border-radius:8px;background:#f5f5ef}.brand-logo-login{width:104px;height:88px;border-radius:15px;box-shadow:0 5px 18px #233d3012}.login-card>.brand-logo-login{margin:0 auto 2px}
+.brand-logo{display:block;flex:none;width:50px;height:44px;object-fit:contain;border-radius:8px;background:transparent}.brand-logo-login{width:104px;height:88px;border-radius:15px;box-shadow:0 5px 18px #233d3012}.login-card>.brand-logo-login{margin:0 auto 2px}
 .admin-dashboard-content{max-width:1500px;background:#fff}
 .admin-dashboard-content>h1{margin:5px 0 3px;color:#1e342b;font-size:29px;letter-spacing:-.6px}
 .admin-dashboard-content>.page-subtitle{margin:0 0 22px;color:#77877e;font-size:13px}
@@ -1727,12 +1727,12 @@
 }
 .admin-mobile-navigation.admin-dark .content input::placeholder,
 .admin-mobile-navigation.admin-dark .content textarea::placeholder{color:#888}
-.admin-mobile-navigation.admin-dark .content button:not(.nav):not(.text-button){
+.admin-mobile-navigation.admin-dark .content button:not(.nav):not(.text-button):not(.admin-status-row){
   border-color:#383838;
   background:#171717;
   color:#e5e5e5;
 }
-.admin-mobile-navigation.admin-dark .content button:not(.nav):not(.text-button):hover:not(:disabled){border-color:#555;background:#242424;color:#fff}
+.admin-mobile-navigation.admin-dark .content button:not(.nav):not(.text-button):not(.admin-status-row):hover:not(:disabled){border-color:#555;background:#242424;color:#fff}
 .admin-mobile-navigation.admin-dark .content button.primary,
 .admin-mobile-navigation.admin-dark .content .primary{
   border-color:#f5f5f5!important;
@@ -1857,7 +1857,7 @@
 }
 .admin-metric{width:100%;color:inherit;font:inherit;text-align:left;cursor:pointer}
 .admin-metric:focus-visible,.admin-status-row:focus-visible{outline:3px solid #26735c55;outline-offset:3px}
-.admin-mobile-navigation.admin-dark .admin-dashboard-content .admin-metric-icon{background:#292929;color:#d7eee0}
+.admin-mobile-navigation.admin-dark .admin-dashboard-content .admin-metric-icon{background:#292929;color:#ffffff}
 .admin-status-row{display:block;width:100%;padding:4px 0;border:0;border-radius:5px;background:transparent;color:inherit;text-align:left;cursor:pointer;transition:transform .15s ease}
 .admin-status-row:hover{transform:translateY(-1px);background:transparent}
 .admin-status-row:hover .admin-status-label span{color:#26735c}
@@ -1867,412 +1867,7 @@
 .orders-date-scope button:hover{background:#edf5f0}
 @media(max-width:520px){.orders-date-scope{align-items:flex-start;flex-direction:column;gap:5px}}
 
-/* Keep order detail and quotation workflows legible in the admin dark theme. */
-.admin-mobile-navigation.admin-dark .admin-preferred-pharmacy-note,
-.admin-mobile-navigation.admin-dark .admin-order-action-card,
-.admin-mobile-navigation.admin-dark .order-latest-update,
-.admin-mobile-navigation.admin-dark .order-payment-summary,
-.admin-mobile-navigation.admin-dark .admin-live-delivery,
-.admin-mobile-navigation.admin-dark .refund-cancellation-action{
-  border-color:#303b34!important;
-  background:#171d19!important;
-  color:#e5eee8!important;
-}
-.admin-mobile-navigation.admin-dark .admin-preferred-pharmacy-note div,
-.admin-mobile-navigation.admin-dark .admin-preferred-pharmacy-note strong,
-.admin-mobile-navigation.admin-dark .admin-order-action-card p,
-.admin-mobile-navigation.admin-dark .admin-order-action-card small,
-.admin-mobile-navigation.admin-dark .order-latest-update p,
-.admin-mobile-navigation.admin-dark .order-latest-update time,
-.admin-mobile-navigation.admin-dark .admin-live-delivery-heading h3,
-.admin-mobile-navigation.admin-dark .admin-live-delivery-heading p,
-.admin-mobile-navigation.admin-dark .admin-live-delivery-empty,
-.admin-mobile-navigation.admin-dark .admin-live-delivery-updated,
-.admin-mobile-navigation.admin-dark .admin-live-delivery-coordinate>div span,
-.admin-mobile-navigation.admin-dark .admin-live-delivery-coordinate>div strong,
-.admin-mobile-navigation.admin-dark .refund-cancellation-action label{
-  color:#bdc9c1!important;
-}
-.admin-mobile-navigation.admin-dark .admin-live-delivery-kicker{color:#8fd0a7}
-.admin-mobile-navigation.admin-dark .admin-live-delivery-indicator,
-.admin-mobile-navigation.admin-dark .admin-live-delivery-coordinate,
-.admin-mobile-navigation.admin-dark .admin-live-delivery-empty{
-  border-color:#303b34;
-  background:#202720;
-  color:#d7e4db;
-}
-.admin-mobile-navigation.admin-dark .admin-quotation-panel,
-.admin-mobile-navigation.admin-dark .admin-ops-quotation{
-  border-color:#355543!important;
-  background:#142119!important;
-  box-shadow:0 4px 14px #0005!important;
-}
-.admin-mobile-navigation.admin-dark .admin-quotation-card,
-.admin-mobile-navigation.admin-dark .admin-final-pricing-card,
-.admin-mobile-navigation.admin-dark .admin-ops-quotation-items,
-.admin-mobile-navigation.admin-dark .admin-ops-final-pricing{
-  border-color:#303b34!important;
-  background:#191f1b!important;
-  color:#e5eee8!important;
-}
-.admin-mobile-navigation.admin-dark .admin-final-price-base,
-.admin-mobile-navigation.admin-dark .admin-final-price-total,
-.admin-mobile-navigation.admin-dark .admin-ops-customer-total,
-.admin-mobile-navigation.admin-dark .admin-quotation-breakdown-item,
-.admin-mobile-navigation.admin-dark .admin-ops-quotation-mobile-item,
-.admin-mobile-navigation.admin-dark .admin-ops-quotation-mobile-title span,
-.admin-mobile-navigation.admin-dark .admin-ops-quotation-notes,
-.admin-mobile-navigation.admin-dark .admin-ops-quotation-total{
-  border-color:#303b34!important;
-  background:#202720!important;
-  color:#d7e4db!important;
-}
-.admin-mobile-navigation.admin-dark .admin-quotation-panel h3,
-.admin-mobile-navigation.admin-dark .admin-quotation-panel h4,
-.admin-mobile-navigation.admin-dark .admin-quotation-card h4,
-.admin-mobile-navigation.admin-dark .admin-final-pricing-card h4,
-.admin-mobile-navigation.admin-dark .admin-ops-quotation h4,
-.admin-mobile-navigation.admin-dark .admin-final-price-base strong,
-.admin-mobile-navigation.admin-dark .admin-final-price-total strong,
-.admin-mobile-navigation.admin-dark .admin-ops-final-pricing strong,
-.admin-mobile-navigation.admin-dark .admin-ops-customer-total strong,
-.admin-mobile-navigation.admin-dark .admin-quotation-breakdown-item strong,
-.admin-mobile-navigation.admin-dark .admin-ops-quotation-mobile-title strong,
-.admin-mobile-navigation.admin-dark .admin-ops-quotation-mobile-prices strong{
-  color:#e5eee8!important;
-}
-.admin-mobile-navigation.admin-dark .admin-final-price-base .muted,
-.admin-mobile-navigation.admin-dark .admin-final-price-total span,
-.admin-mobile-navigation.admin-dark .admin-ops-customer-total span,
-.admin-mobile-navigation.admin-dark .admin-ops-final-pricing label{
-  color:#aebdb3!important;
-}
-.admin-mobile-navigation.admin-dark .admin-quotation-panel p,
-.admin-mobile-navigation.admin-dark .admin-quotation-panel span,
-.admin-mobile-navigation.admin-dark .admin-quotation-breakdown-item span,
-.admin-mobile-navigation.admin-dark .admin-ops-quotation-title>span,
-.admin-mobile-navigation.admin-dark .admin-ops-quotation-mobile-prices>span,
-.admin-mobile-navigation.admin-dark .admin-ops-quotation-summary span{
-  color:#aebdb3!important;
-}
-.admin-mobile-navigation.admin-dark .admin-quotation-header>span,
-.admin-mobile-navigation.admin-dark .admin-ops-quotation-heading>span{
-  border-color:#355543!important;
-  background:#20392a!important;
-  color:#a9e3bb!important;
-}
-.admin-mobile-navigation.admin-dark .admin-quotation-table th,
-.admin-mobile-navigation.admin-dark .admin-quotation-table td,
-.admin-mobile-navigation.admin-dark .admin-ops-quotation-table th,
-.admin-mobile-navigation.admin-dark .admin-ops-quotation-table td{
-  border-color:#303b34!important;
-  background:transparent!important;
-  color:#dce7df!important;
-}
-
-/* Softer, layered charcoal and forest palette for the complete admin workspace. */
-.admin-mobile-navigation.admin-dark{
-  --admin-accent:#83c99c;
-  --admin-accent-dark:#9bd9ad;
-  --admin-canvas:#111713;
-  --admin-border:#344139;
-  background:#111713;
-  color:#e3ebe5;
-}
-.admin-mobile-navigation.admin-dark .main,
-.admin-mobile-navigation.admin-dark .content{background:#111713!important;color:#e3ebe5}
-.admin-mobile-navigation.admin-dark .sidebar{
-  border-right-color:#2b3930;
-  background:linear-gradient(180deg,#0e1511 0%,#141d17 100%);
-  color:#dce8df;
-}
-.admin-mobile-navigation.admin-dark .sidebar .brand,
-.admin-mobile-navigation.admin-dark .sidebar .user-bottom,
-.admin-mobile-navigation.admin-dark .sidebar .nav{color:#c6d4ca}
-.admin-mobile-navigation.admin-dark .sidebar .brand-mark{background:#2d7550;color:#eff9f0}
-.admin-mobile-navigation.admin-dark .sidebar .brand small,
-.admin-mobile-navigation.admin-dark .sidebar>.eyebrow{color:#91a397}
-.admin-mobile-navigation.admin-dark .sidebar>.nav:hover,
-.admin-mobile-navigation.admin-dark .admin-nav-group-heading>.nav:hover{background:#1c2b21;color:#e9f5eb}
-.admin-mobile-navigation.admin-dark .sidebar>.nav.active,
-.admin-mobile-navigation.admin-dark .admin-nav-group-heading>.nav.active{
-  background:#244332;
-  color:#b8e2c3;
-  box-shadow:inset 3px 0 #83c99c;
-}
-.admin-mobile-navigation.admin-dark .admin-nav-submenu button{color:#aebdb2}
-.admin-mobile-navigation.admin-dark .admin-nav-submenu button.active{background:#1e3024;color:#b8e2c3}
-.admin-mobile-navigation.admin-dark .topbar{border-bottom-color:#2b3930;background:#151d17;color:#e6eee8}
-.admin-mobile-navigation.admin-dark .breadcrumbs,
-.admin-mobile-navigation.admin-dark .breadcrumb-current{color:#e0e9e2}
-.admin-mobile-navigation.admin-dark .breadcrumb-link{color:#9fc8aa}
-.admin-mobile-navigation.admin-dark .admin-theme-toggle,
-.admin-mobile-navigation.admin-dark .notification-trigger{border-color:#334438;background:#1a241d;color:#dce8df}
-.admin-mobile-navigation.admin-dark .admin-theme-toggle:hover,
-.admin-mobile-navigation.admin-dark .notification-trigger:hover{border-color:#52745d;background:#243329;color:#f0f7f1}
-.admin-mobile-navigation.admin-dark .content h1,
-.admin-mobile-navigation.admin-dark .content h2,
-.admin-mobile-navigation.admin-dark .content h3,
-.admin-mobile-navigation.admin-dark .content h4,
-.admin-mobile-navigation.admin-dark .content strong,
-.admin-mobile-navigation.admin-dark .content label{color:#e7efe9}
-.admin-mobile-navigation.admin-dark .content p:not(.error):not(.success),
-.admin-mobile-navigation.admin-dark .content small,
-.admin-mobile-navigation.admin-dark .content .muted,
-.admin-mobile-navigation.admin-dark .content .eyebrow{color:#a4b2a8}
-.admin-mobile-navigation.admin-dark .content a:not(.primary){color:#a9d7b6}
-.admin-mobile-navigation.admin-dark .content .panel,
-.admin-mobile-navigation.admin-dark .content .metric,
-.admin-mobile-navigation.admin-dark .content .admin-metric,
-.admin-mobile-navigation.admin-dark .content .chart-card,
-.admin-mobile-navigation.admin-dark .content [class*="card"]:not([class*="-cards"]):not([class*="-heading"]):not([class*="-copy"]):not([class*="-action"]):not([class*="-count"]):not([class*="-icon"]):not([class*="-top"]):not([class*="-subtitle"]):not([class*="-brand-sub"]),
-.admin-mobile-navigation.admin-dark .content [class*="metric"]:not([class*="-heading"]):not([class*="-icon"]):not([class*="-copy"]):not([class*="-label"]):not(.admin-metrics):not(.report-metrics):not(.delivery-partner-performance-metrics),
-.admin-mobile-navigation.admin-dark .content [class*="panel"]:not([class*="-heading"]):not([class*="-title"]):not([class*="-copy"]):not([class*="-action"]){
-  border-color:#2b3a30!important;
-  background-color:#1c2720!important;
-  color:#dfe9e2;
-  box-shadow:0 5px 18px #0003;
-}
-.admin-mobile-navigation.admin-dark .content [class*="card"]:not([class*="-cards"]):not([class*="-heading"]):not([class*="-copy"]):not([class*="-action"]):not([class*="-count"]):not([class*="-icon"]):not([class*="-top"]):not([class*="-subtitle"]):not([class*="-brand-sub"]):hover,
-.admin-mobile-navigation.admin-dark .content .admin-metric:hover{border-color:#55745d!important;background-color:#25332a!important}
-.admin-mobile-navigation.admin-dark .admin-dashboard-content{background:#111713!important}
-.admin-mobile-navigation.admin-dark .admin-status-track,
-.admin-mobile-navigation.admin-dark .content .status-track{background:#29372d}
-.admin-mobile-navigation.admin-dark .admin-status-panel header>span,
-.admin-mobile-navigation.admin-dark .content .chart-total{border-color:#334238;background:#202b23;color:#c7d4ca}
-.admin-mobile-navigation.admin-dark .admin-metric-icon{border:1px solid #34463a;background:#203329;color:#9bd9ad}
-.admin-mobile-navigation.admin-dark .admin-metric.amber .admin-metric-icon{border-color:#5a4930;background:#392f20;color:#e4bf7a}
-.admin-mobile-navigation.admin-dark .admin-metric.blue .admin-metric-icon{border-color:#334b52;background:#20343a;color:#93c5d2}
-.admin-mobile-navigation.admin-dark .admin-metric.neutral .admin-metric-icon{border-color:#3b463e;background:#29332c;color:#c3d0c6}
-.admin-mobile-navigation.admin-dark .admin-operation-card{border-color:#2c3a30!important;background:#1a241d!important}
-.admin-mobile-navigation.admin-dark .admin-operation-card:hover{border-color:#4a6b53!important;background:#202e24!important}
-.admin-mobile-navigation.admin-dark .admin-operation-count{background:#244332;color:#a9d7b6}
-.admin-mobile-navigation.admin-dark .admin-operation-copy strong{color:#e5eee7}
-.admin-mobile-navigation.admin-dark .admin-operation-copy small{color:#a4b2a8}
-.admin-mobile-navigation.admin-dark .admin-operation-action{color:#9ed2ac}
-.admin-mobile-navigation.admin-dark .content .table-wrap,
-.admin-mobile-navigation.admin-dark .content [class*="table-wrap"]{border-color:#344139;background:#171f19}
-.admin-mobile-navigation.admin-dark .content table{background:transparent}
-.admin-mobile-navigation.admin-dark .content table th{border-color:#344139!important;background:#263129!important;color:#c2cec5!important}
-.admin-mobile-navigation.admin-dark .content table td{border-color:#2d3931!important;background:transparent!important;color:#dce6df!important}
-.admin-mobile-navigation.admin-dark .content table tbody tr:hover{background:#253229}
-.admin-mobile-navigation.admin-dark .content input,
-.admin-mobile-navigation.admin-dark .content select,
-.admin-mobile-navigation.admin-dark .content textarea{
-  border-color:#3a493f!important;
-  background:#151d17!important;
-  color:#e5eee7!important;
-  color-scheme:dark;
-}
-.admin-mobile-navigation.admin-dark .content input::placeholder,
-.admin-mobile-navigation.admin-dark .content textarea::placeholder{color:#839388}
-.admin-mobile-navigation.admin-dark .content button:not(.nav):not(.text-button){border-color:#3a493f;background:#263129;color:#dce7df}
-.admin-mobile-navigation.admin-dark .content button:not(.nav):not(.text-button):hover:not(:disabled){border-color:#55745d;background:#304035;color:#f0f6f1}
-.admin-mobile-navigation.admin-dark .content button.primary,
-.admin-mobile-navigation.admin-dark .content .primary{border-color:#397b55!important;background:#397b55!important;color:#f3faf4!important}
-.admin-mobile-navigation.admin-dark .content button.primary:hover:not(:disabled),
-.admin-mobile-navigation.admin-dark .content .primary:hover:not(:disabled){border-color:#408b62!important;background:#408b62!important}
-.admin-mobile-navigation.admin-dark .content button.text-button,
-.admin-mobile-navigation.admin-dark .content .text-button{background:transparent;color:#9ed2ac}
-.admin-mobile-navigation.admin-dark .content .status{border:1px solid #34463a;background:#243229;color:#c9ddce}
-.admin-mobile-navigation.admin-dark .content .error{border-color:#633a37;background:#35221f;color:#f0aaa2}
-.admin-mobile-navigation.admin-dark .content .success{border-color:#355a40;background:#1c3022;color:#a8dfb3}
-.admin-mobile-navigation.admin-dark .content .notification-popover{border-color:#344139;background:#1c2720;color:#e3ebe5;box-shadow:0 14px 36px #0008}
-.admin-mobile-navigation.admin-dark .content .notification-heading,
-.admin-mobile-navigation.admin-dark .content .notification-item{border-color:#344139;background:#1c2720;color:#e3ebe5}
-.admin-mobile-navigation.admin-dark .content .notification-item.unread{background:#29392e}
-.admin-mobile-navigation.admin-dark .content .order-status-filters,
-.admin-mobile-navigation.admin-dark .content .financial-section-tabs,
-.admin-mobile-navigation.admin-dark .content .support-status-tabs,
-.admin-mobile-navigation.admin-dark .content .admin-prescription-tabs{border-color:#2b3a30;background:#171f19}
-.admin-mobile-navigation.admin-dark .content .order-status-filters button,
-.admin-mobile-navigation.admin-dark .content .financial-section-tabs button,
-.admin-mobile-navigation.admin-dark .content .support-status-tabs button,
-.admin-mobile-navigation.admin-dark .content .admin-prescription-tabs .category-tab-btn{border-color:transparent;background:transparent;color:#aebdb2}
-.admin-mobile-navigation.admin-dark .content .order-status-filters button.active,
-.admin-mobile-navigation.admin-dark .content .financial-section-tabs button.active,
-.admin-mobile-navigation.admin-dark .content .support-status-tabs button.active,
-.admin-mobile-navigation.admin-dark .content .admin-prescription-tabs .category-tab-btn.active{border-color:#3c6147;background:#244332;color:#b8e2c3}
-.admin-mobile-navigation.admin-dark .content .admin-live-delivery,
-.admin-mobile-navigation.admin-dark .content .admin-preferred-pharmacy-note,
-.admin-mobile-navigation.admin-dark .content .admin-order-action-card,
-.admin-mobile-navigation.admin-dark .content .order-latest-update,
-.admin-mobile-navigation.admin-dark .content .order-payment-summary,
-.admin-mobile-navigation.admin-dark .content .refund-cancellation-action{border-color:#2b3a30!important;background:#18211b!important;color:#dfe9e2!important}
-.admin-mobile-navigation.admin-dark .content .admin-live-delivery-coordinate,
-.admin-mobile-navigation.admin-dark .content .admin-live-delivery-indicator,
-.admin-mobile-navigation.admin-dark .content .admin-live-delivery-empty{border-color:#334438;background:#202b23;color:#d5e2d8}
-.admin-mobile-navigation.admin-dark .content .admin-quotation-panel,
-.admin-mobile-navigation.admin-dark .content .admin-ops-quotation{border-color:#355543!important;background:#17241b!important}
-.admin-mobile-navigation.admin-dark .content .admin-quotation-card,
-.admin-mobile-navigation.admin-dark .content .admin-final-pricing-card,
-.admin-mobile-navigation.admin-dark .content .admin-ops-quotation-items,
-.admin-mobile-navigation.admin-dark .content .admin-ops-final-pricing{border-color:#2b3a30!important;background:#1b251e!important;color:#dfe9e2!important}
-.admin-mobile-navigation.admin-dark .content .admin-final-price-base,
-.admin-mobile-navigation.admin-dark .content .admin-final-price-total,
-.admin-mobile-navigation.admin-dark .content .admin-ops-customer-total,
-.admin-mobile-navigation.admin-dark .content .admin-quotation-breakdown-item,
-.admin-mobile-navigation.admin-dark .content .admin-ops-quotation-mobile-item,
-.admin-mobile-navigation.admin-dark .content .admin-ops-quotation-mobile-title span{border-color:#34483a!important;background:#223128!important;color:#dce8df!important}
-.admin-mobile-navigation.admin-dark .content .admin-quotation-panel h3,
-.admin-mobile-navigation.admin-dark .content .admin-quotation-panel h4,
-.admin-mobile-navigation.admin-dark .content .admin-quotation-card h4,
-.admin-mobile-navigation.admin-dark .content .admin-final-pricing-card h4,
-.admin-mobile-navigation.admin-dark .content .admin-ops-quotation h4,
-.admin-mobile-navigation.admin-dark .content .admin-final-price-base strong,
-.admin-mobile-navigation.admin-dark .content .admin-final-price-total strong,
-.admin-mobile-navigation.admin-dark .content .admin-ops-final-pricing strong,
-.admin-mobile-navigation.admin-dark .content .admin-ops-customer-total strong,
-.admin-mobile-navigation.admin-dark .content .admin-quotation-breakdown-item strong{color:#e5eee7!important}
-.admin-mobile-navigation.admin-dark button:focus-visible,
-.admin-mobile-navigation.admin-dark a:focus-visible,
-.admin-mobile-navigation.admin-dark input:focus-visible,
-.admin-mobile-navigation.admin-dark select:focus-visible,
-.admin-mobile-navigation.admin-dark textarea:focus-visible{outline-color:#83c99c99}
 .support-query-card-top{grid-column:1/-1}
-.admin-mobile-navigation.admin-dark .support-query-card{
-  min-height:0;
-  grid-template-rows:auto auto;
-  gap:16px;
-  border-color:#34443a!important;
-  background:#1d2821!important;
-  box-shadow:0 6px 18px #0003;
-}
-.admin-mobile-navigation.admin-dark .support-query-card:hover:not(:disabled){border-color:#58735f!important;background:#243329!important;box-shadow:0 10px 24px #0005}
-.admin-mobile-navigation.admin-dark .support-query-card-copy strong{color:#e7efe9}
-.admin-mobile-navigation.admin-dark .support-query-card-copy small{color:#afbbb1}
-.admin-mobile-navigation.admin-dark .support-query-card-icon{border-color:#3a4d40;background:#293b2f;color:#a6d9b2}
-.admin-mobile-navigation.admin-dark .support-query-card-count{background:#293b2f;color:#b6dfc0}
-.admin-mobile-navigation.admin-dark .support-query-card-action{color:#a6d9b2}
-.admin-mobile-navigation.admin-dark .support-section-heading h2{color:#e7efe9}
-.admin-mobile-navigation.admin-dark .support-section-heading p{color:#afbbb1}
-
-/* Reduce the green cast: keep surfaces neutral and reserve teal for actions. */
-.admin-mobile-navigation.admin-dark{
-  --admin-accent:#71b9a4;
-  --admin-accent-dark:#89cbb7;
-  --admin-canvas:#121619;
-  --admin-border:#343b40;
-  background:#121619;
-  color:#e4e8eb;
-}
-.admin-mobile-navigation.admin-dark .main,
-.admin-mobile-navigation.admin-dark .content,
-.admin-mobile-navigation.admin-dark .admin-dashboard-content{background:#121619!important;color:#e4e8eb}
-.admin-mobile-navigation.admin-dark .sidebar{border-right-color:#30373c;background:linear-gradient(180deg,#101417 0%,#151a1d 100%);color:#d7dde1}
-.admin-mobile-navigation.admin-dark .sidebar .brand,
-.admin-mobile-navigation.admin-dark .sidebar .user-bottom,
-.admin-mobile-navigation.admin-dark .sidebar .nav{color:#c5cdd2}
-.admin-mobile-navigation.admin-dark .sidebar .brand small,
-.admin-mobile-navigation.admin-dark .sidebar>.eyebrow{color:#929da4}
-.admin-mobile-navigation.admin-dark .sidebar>.nav:hover,
-.admin-mobile-navigation.admin-dark .admin-nav-group-heading>.nav:hover{background:#222a2e;color:#edf1f3}
-.admin-mobile-navigation.admin-dark .sidebar>.nav.active,
-.admin-mobile-navigation.admin-dark .admin-nav-group-heading>.nav.active{background:#24332f;color:#a8d5c7;box-shadow:inset 3px 0 #71b9a4}
-.admin-mobile-navigation.admin-dark .admin-nav-submenu button{color:#afb8bd}
-.admin-mobile-navigation.admin-dark .admin-nav-submenu button.active{background:#252f33;color:#b5d9ce}
-.admin-mobile-navigation.admin-dark .topbar{border-bottom-color:#30373c;background:#171c20;color:#e4e8eb}
-.admin-mobile-navigation.admin-dark .breadcrumbs,
-.admin-mobile-navigation.admin-dark .breadcrumb-current{color:#e2e7ea}
-.admin-mobile-navigation.admin-dark .breadcrumb-link{color:#83c3b0}
-.admin-mobile-navigation.admin-dark .admin-theme-toggle,
-.admin-mobile-navigation.admin-dark .notification-trigger{border-color:#3a4349;background:#22292d;color:#dce2e5}
-.admin-mobile-navigation.admin-dark .content h1,
-.admin-mobile-navigation.admin-dark .content h2,
-.admin-mobile-navigation.admin-dark .content h3,
-.admin-mobile-navigation.admin-dark .content h4,
-.admin-mobile-navigation.admin-dark .content strong,
-.admin-mobile-navigation.admin-dark .content label{color:#e6eaed}
-.admin-mobile-navigation.admin-dark .content p:not(.error):not(.success),
-.admin-mobile-navigation.admin-dark .content small,
-.admin-mobile-navigation.admin-dark .content .muted,
-.admin-mobile-navigation.admin-dark .content .eyebrow{color:#a6b0b6}
-.admin-mobile-navigation.admin-dark .content a:not(.primary){color:#8bc9b6}
-.admin-mobile-navigation.admin-dark .content .panel,
-.admin-mobile-navigation.admin-dark .content .metric,
-.admin-mobile-navigation.admin-dark .content .admin-metric,
-.admin-mobile-navigation.admin-dark .content .chart-card,
-.admin-mobile-navigation.admin-dark .content [class*="card"]:not([class*="-cards"]):not([class*="-heading"]):not([class*="-copy"]):not([class*="-action"]):not([class*="-count"]):not([class*="-icon"]):not([class*="-top"]):not([class*="-subtitle"]):not([class*="-brand-sub"]),
-.admin-mobile-navigation.admin-dark .content [class*="metric"]:not([class*="-heading"]):not([class*="-icon"]):not([class*="-copy"]):not([class*="-label"]):not(.admin-metrics):not(.report-metrics):not(.delivery-partner-performance-metrics),
-.admin-mobile-navigation.admin-dark .content [class*="panel"]:not([class*="-heading"]):not([class*="-title"]):not([class*="-copy"]):not([class*="-action"]){
-  border-color:#343d42!important;
-  background-color:#1d2327!important;
-  color:#e0e5e8;
-  box-shadow:0 5px 18px #0004;
-}
-.admin-mobile-navigation.admin-dark .content [class*="card"]:not([class*="-cards"]):not([class*="-heading"]):not([class*="-copy"]):not([class*="-action"]):not([class*="-count"]):not([class*="-icon"]):not([class*="-top"]):not([class*="-subtitle"]):not([class*="-brand-sub"]):hover,
-.admin-mobile-navigation.admin-dark .content .admin-metric:hover{border-color:#4d5c62!important;background-color:#252d31!important}
-.admin-mobile-navigation.admin-dark .content .admin-operation-card{border-color:#343d42!important;background-color:#20262a!important}
-.admin-mobile-navigation.admin-dark .content .admin-operation-card:hover{border-color:#4d5c62!important;background-color:#293236!important}
-.admin-mobile-navigation.admin-dark .content .admin-operation-count{background:#293438;color:#a9d8c8}
-.admin-mobile-navigation.admin-dark .content .admin-operation-copy strong{color:#e4e9ec}
-.admin-mobile-navigation.admin-dark .content .admin-operation-copy small{color:#a6b0b6}
-.admin-mobile-navigation.admin-dark .content .admin-operation-action{color:#8bc9b6}
-.admin-mobile-navigation.admin-dark .content [class*="table-wrap"]{border-color:#343d42;background:#181e22}
-.admin-mobile-navigation.admin-dark .content table th{border-color:#343d42!important;background:#272e32!important;color:#c0c9ce!important}
-.admin-mobile-navigation.admin-dark .content table td{border-color:#30383d!important;color:#dce2e6!important}
-.admin-mobile-navigation.admin-dark .content table tbody tr:hover{background:#272e32}
-.admin-mobile-navigation.admin-dark .content input,
-.admin-mobile-navigation.admin-dark .content select,
-.admin-mobile-navigation.admin-dark .content textarea{border-color:#3c464c!important;background:#171d21!important;color:#e5eaed!important}
-.admin-mobile-navigation.admin-dark .content input::placeholder,
-.admin-mobile-navigation.admin-dark .content textarea::placeholder{color:#89959c}
-.admin-mobile-navigation.admin-dark .content button:not(.nav):not(.text-button){border-color:#3c464c;background:#272e32;color:#dce2e6}
-.admin-mobile-navigation.admin-dark .content button:not(.nav):not(.text-button):hover:not(:disabled){border-color:#59676d;background:#30393d;color:#f0f3f5}
-.admin-mobile-navigation.admin-dark .content button.primary,
-.admin-mobile-navigation.admin-dark .content .primary{border-color:#347c69!important;background:#347c69!important;color:#f4faf8!important}
-.admin-mobile-navigation.admin-dark .content button.primary:hover:not(:disabled),
-.admin-mobile-navigation.admin-dark .content .primary:hover:not(:disabled){border-color:#408f79!important;background:#408f79!important}
-.admin-mobile-navigation.admin-dark .content button.text-button,
-.admin-mobile-navigation.admin-dark .content .text-button{background:transparent;color:#8bc9b6}
-.admin-mobile-navigation.admin-dark .content .notification-popover,
-.admin-mobile-navigation.admin-dark .content .notification-heading,
-.admin-mobile-navigation.admin-dark .content .notification-item{border-color:#343d42;background:#1d2327;color:#e2e7ea}
-.admin-mobile-navigation.admin-dark .content .notification-item.unread{background:#293236}
-.admin-mobile-navigation.admin-dark .content .order-status-filters,
-.admin-mobile-navigation.admin-dark .content .financial-section-tabs,
-.admin-mobile-navigation.admin-dark .content .support-status-tabs,
-.admin-mobile-navigation.admin-dark .content .admin-prescription-tabs{border-color:#343d42;background:#1a2024}
-.admin-mobile-navigation.admin-dark .content .order-status-filters button,
-.admin-mobile-navigation.admin-dark .content .financial-section-tabs button,
-.admin-mobile-navigation.admin-dark .content .support-status-tabs button,
-.admin-mobile-navigation.admin-dark .content .admin-prescription-tabs .category-tab-btn{color:#aeb8bd}
-.admin-mobile-navigation.admin-dark .content .order-status-filters button.active,
-.admin-mobile-navigation.admin-dark .content .financial-section-tabs button.active,
-.admin-mobile-navigation.admin-dark .content .support-status-tabs button.active,
-.admin-mobile-navigation.admin-dark .content .admin-prescription-tabs .category-tab-btn.active{border-color:#436b60;background:#293835;color:#b6ddd1}
-.admin-mobile-navigation.admin-dark .content .admin-metric-icon{border-color:#3b4a4c;background:#293438;color:#8fcab7}
-.admin-mobile-navigation.admin-dark .content .admin-metric.amber .admin-metric-icon{border-color:#5a4d37;background:#373126;color:#dfc084}
-.admin-mobile-navigation.admin-dark .content .admin-metric.blue .admin-metric-icon{border-color:#3a4d55;background:#27343a;color:#9dc9d2}
-.admin-mobile-navigation.admin-dark .content .admin-metric.neutral .admin-metric-icon{border-color:#41494d;background:#2c3235;color:#c3cdd1}
-.admin-mobile-navigation.admin-dark .content .support-query-card{border-color:#384247!important;background:#20272b!important}
-.admin-mobile-navigation.admin-dark .content .support-query-card:hover:not(:disabled){border-color:#526269!important;background:#293236!important}
-.admin-mobile-navigation.admin-dark .content .support-query-card-icon{border-color:#3b4a4c;background:#293438;color:#91cbb9}
-.admin-mobile-navigation.admin-dark .content .support-query-card-count{background:#2b3438;color:#c3d4d0}
-.admin-mobile-navigation.admin-dark .content .support-query-card-action{color:#91cbb9}
-.admin-mobile-navigation.admin-dark .content .admin-quotation-panel,
-.admin-mobile-navigation.admin-dark .content .admin-ops-quotation{border-color:#3a4944!important;background:#1d2624!important}
-.admin-mobile-navigation.admin-dark .content .admin-quotation-card,
-.admin-mobile-navigation.admin-dark .content .admin-final-pricing-card,
-.admin-mobile-navigation.admin-dark .content .admin-ops-quotation-items,
-.admin-mobile-navigation.admin-dark .content .admin-ops-final-pricing{border-color:#343d42!important;background:#22292d!important;color:#dfe5e8!important}
-.admin-mobile-navigation.admin-dark .content .admin-final-price-base,
-.admin-mobile-navigation.admin-dark .content .admin-final-price-total,
-.admin-mobile-navigation.admin-dark .content .admin-ops-customer-total,
-.admin-mobile-navigation.admin-dark .content .admin-quotation-breakdown-item,
-.admin-mobile-navigation.admin-dark .content .admin-ops-quotation-mobile-item,
-.admin-mobile-navigation.admin-dark .content .admin-ops-quotation-mobile-title span{border-color:#3a4549!important;background:#2a3337!important;color:#dce3e6!important}
-.admin-mobile-navigation.admin-dark .content .admin-live-delivery,
-.admin-mobile-navigation.admin-dark .content .admin-preferred-pharmacy-note,
-.admin-mobile-navigation.admin-dark .content .admin-order-action-card,
-.admin-mobile-navigation.admin-dark .content .order-latest-update,
-.admin-mobile-navigation.admin-dark .content .order-payment-summary,
-.admin-mobile-navigation.admin-dark .content .refund-cancellation-action{border-color:#343d42!important;background:#1d2327!important;color:#dfe5e8!important}
-.admin-mobile-navigation.admin-dark button:focus-visible,
-.admin-mobile-navigation.admin-dark a:focus-visible,
-.admin-mobile-navigation.admin-dark input:focus-visible,
-.admin-mobile-navigation.admin-dark select:focus-visible,
-.admin-mobile-navigation.admin-dark textarea:focus-visible{outline-color:#71b9a4aa}
 
 .reports-panel{padding:24px;border-radius:16px}
 .reports-heading{
@@ -2416,15 +2011,8 @@
 .admin-mobile-navigation.admin-dark .reports-panel .chart-empty{border-color:#383838;background:#171717;color:#a6a6a6}
 .reports-panel .status-chart-label{font-size:11px}
 .reports-panel .status-chart-label strong small{font-size:10px}
-.admin-mobile-navigation.admin-dark .reports-panel .report-apply-button{
-  border-color:#368460!important;
-  background:#26735c!important;
-  color:#fff!important;
-}
-.admin-mobile-navigation.admin-dark .reports-panel .report-apply-button:hover:not(:disabled){
-  border-color:#3c9670!important;
-  background:#318267!important;
-}
+.admin-mobile-navigation.admin-dark .reports-panel .report-apply-button{border-color:#ffffff!important;background:#ffffff!important;color:#000000!important;font-weight:700!important}
+.admin-mobile-navigation.admin-dark .reports-panel .report-apply-button:hover:not(:disabled){border-color:#e5e5e5!important;background:#e5e5e5!important;color:#000000!important}
 .admin-mobile-navigation.admin-dark .financial-section-tabs,
 .admin-mobile-navigation.admin-dark .support-status-tabs,
 .admin-mobile-navigation.admin-dark .admin-prescription-tabs{
@@ -2653,8 +2241,8 @@
 .financial-workflow-cards .admin-partner-operation-copy strong{font-size:17px;line-height:1.35}
 .financial-workflow-cards .admin-partner-operation-copy small{font-size:13px;line-height:1.5}
 .financial-workflow-cards .admin-partner-operation-action{align-self:start;font-size:12px}
-.admin-mobile-navigation.admin-dark .financial-workflow-cards .admin-partner-operation-card{background:#20262a!important}
-.admin-mobile-navigation.admin-dark .financial-workflow-cards .admin-partner-operation-card:hover{background:#293236!important}
+.admin-mobile-navigation.admin-dark .financial-workflow-cards .admin-partner-operation-card{background:#111111!important}
+.admin-mobile-navigation.admin-dark .financial-workflow-cards .admin-partner-operation-card:hover{background:#171717!important}
 @media(max-width:760px){.financial-workflow-cards{grid-template-columns:1fr;gap:12px}.financial-workflow-cards .admin-partner-operation-card{min-height:0;padding:18px}}
 .admin-mobile-navigation.admin-dark .content .admin-partner-operation-cards,
 .admin-mobile-navigation.admin-dark .content .support-query-cards{
@@ -2688,491 +2276,917 @@
   box-shadow:none!important;
   transform:none!important;
 }
-.admin-mobile-navigation.admin-dark .content :is(
-  .admin-metric,.admin-status-panel,.admin-operations,.admin-operation-card,
-  .admin-partner-operation-card,.support-query-card,.support-ticket-card,
-  .admin-prescription-request,.chart-card,.customer-profile-card,.partner-aside-card,
-  .admin-quotation-card,.admin-final-pricing-card,.admin-order-action-card,
-  .financial-panel,.financial-table-wrap,.financial-payout-create,
-  .service-area-card.panel,
-  .refund-order-card.panel,.admin-form-panel,.admin-branding-panel,.admin-login-card
-){
-  border-color:#3b484e!important;
-  background-color:#1e272c!important;
-  background-image:url('../../shared-assets/medigo-card-background-dark.svg'),linear-gradient(145deg,#232d32 0%,#1e272c 100%)!important;
-  background-repeat:no-repeat,no-repeat!important;
-  background-position:right bottom,right bottom!important;
-  background-size:280px 117px,100% 100%!important;
-  box-shadow:0 7px 20px #0004!important;
-}
-.admin-mobile-navigation.admin-dark .content .admin-metric>div{color:#c2cdd1}
-.admin-mobile-navigation.admin-dark .content .admin-metric>strong{color:#f0f3f4}
-.admin-mobile-navigation.admin-dark .content .admin-metric>small{color:#9eabb0}
-.admin-mobile-navigation.admin-dark .content .admin-metric-icon{border-color:#405156;background:#2c3d40;color:#9ad5c4}
-.admin-mobile-navigation.admin-dark .content .admin-metric.amber .admin-metric-icon{border-color:#62513a;background:#3d3529;color:#e4c483}
-.admin-mobile-navigation.admin-dark .content .admin-metric.blue .admin-metric-icon{border-color:#40535d;background:#2c3c43;color:#a4d0dc}
-.admin-mobile-navigation.admin-dark .content .admin-metric.neutral .admin-metric-icon{border-color:#4a5357;background:#343d40;color:#d0d8da}
-.admin-mobile-navigation.admin-dark .content :is(
-  .admin-operation-card,.admin-partner-operation-card,.support-query-card,
-  .support-ticket-card,.admin-prescription-request,.chart-card
-):hover:not(:disabled){
-  border-color:#52666d!important;
-  background-color:#232e33!important;
-  background-image:url('../../shared-assets/medigo-card-background-dark.svg'),linear-gradient(145deg,#2a363b,#232e33)!important;
-  background-size:280px 117px,100% 100%!important;
-}
-.admin-mobile-navigation.admin-dark .content :is(.admin-metrics,.report-metrics,.delivery-partner-performance-metrics),
-.admin-mobile-navigation.admin-dark .content :is(.admin-metrics,.report-metrics,.delivery-partner-performance-metrics):hover{
-  border:0!important;
-  background:transparent!important;
-  box-shadow:none!important;
-  padding:0;
-}
-.admin-mobile-navigation.admin-dark .content :is(.admin-editor,.onboarding-form,.partner-access-review){
-  border-color:#39464d!important;
-  background:#1d252a!important;
-  color:#e1e7ea!important;
-  box-shadow:0 7px 20px #0003!important;
-}
-.admin-mobile-navigation.admin-dark .content .onboarding-header,
-.admin-mobile-navigation.admin-dark .content .onboarding-footer,
-.admin-mobile-navigation.admin-dark .content .onboarding-steps,
-.admin-mobile-navigation.admin-dark .content .partner-access-heading,
-.admin-mobile-navigation.admin-dark .content .partner-access-toolbar{
-  border-color:#354148!important;
-  background:#222b30!important;
-}
-.admin-mobile-navigation.admin-dark .content .onboarding-header h3,
-.admin-mobile-navigation.admin-dark .content .onboarding-section-heading h4,
-.admin-mobile-navigation.admin-dark .content .partner-create-page-heading h2,
-.admin-mobile-navigation.admin-dark .content .partner-access-heading h2,
-.admin-mobile-navigation.admin-dark .content .admin-editor h3{
-  color:#e7edef!important;
-}
-.admin-mobile-navigation.admin-dark .content .admin-editor label,
-.admin-mobile-navigation.admin-dark .content .onboarding-fields label,
-.admin-mobile-navigation.admin-dark .content .onboarding-step strong,
-.admin-mobile-navigation.admin-dark .content .partner-access-toolbar label{
-  color:#c2cdd2!important;
-}
-.admin-mobile-navigation.admin-dark .content .onboarding-header .muted,
-.admin-mobile-navigation.admin-dark .content .onboarding-section-heading p,
-.admin-mobile-navigation.admin-dark .content .onboarding-step small,
-.admin-mobile-navigation.admin-dark .content .partner-create-page-heading>p:last-child,
-.admin-mobile-navigation.admin-dark .content .partner-access-toolbar>span{
-  color:#a2afb5!important;
-}
-.admin-mobile-navigation.admin-dark .content .onboarding-note,
-.admin-mobile-navigation.admin-dark .content .onboarding-email-verification,
-.admin-mobile-navigation.admin-dark .content .onboarding-checkbox,
-.admin-mobile-navigation.admin-dark .content .partner-access-document{
-  border-color:#38464c!important;
-  background:#252f34!important;
-  color:#cbd5d9!important;
-}
-.admin-mobile-navigation.admin-dark .content .onboarding-step-number{
-  border-color:#45535a;
-  background:#293338;
-  color:#b8c4c9;
-}
-.admin-mobile-navigation.admin-dark .content .onboarding-step.active .onboarding-step-number,
-.admin-mobile-navigation.admin-dark .content .onboarding-step.complete .onboarding-step-number{
-  border-color:#397c69;
-  background:#397c69;
-  color:#f3faf8;
-}
-.admin-mobile-navigation.admin-dark .content .onboarding-progress{background:#303c42}
-.admin-mobile-navigation.admin-dark .content .onboarding-section-heading>span,
-.admin-mobile-navigation.admin-dark .content .onboarding-secure-icon{background:#2b3a3b;color:#9bd2c1}
-.admin-mobile-navigation.admin-dark .content .partner-create-page-heading{
-  border-color:#39464d;
-  background:radial-gradient(ellipse at 92% 8%,#293c3a 0,transparent 39%),linear-gradient(115deg,#202a2e,#1a2226);
-}
-.admin-mobile-navigation.admin-dark .content .partner-access-review-grid span,
-.admin-mobile-navigation.admin-dark .content .partner-access-review-grid strong,
-.admin-mobile-navigation.admin-dark .content .partner-access-review summary span,
-.admin-mobile-navigation.admin-dark .content .partner-access-review-note{color:#b2bec3}
+/* ==========================================================================
+   MASTER PERFECT BLACK DARK MODE FOR MEDIGO ADMIN
+   Pure #050505 canvas, #000000 sidebar, #111111 solid cards, #222222 borders,
+   crisp white typography, high contrast badges, matching dark watermark design.
+   ========================================================================== */
 
-/* Dark admin surfaces that sit outside the page content or contain their own panels. */
-.admin-mobile-navigation.admin-dark .topbar .notification-popover{
-  border-color:#3b484e;
-  background:#20292e;
-  color:#e7edef;
-  box-shadow:0 16px 38px #0007;
-}
-.admin-mobile-navigation.admin-dark .topbar .notification-heading{color:#edf2f3}
-.admin-mobile-navigation.admin-dark .topbar .notification-heading-actions .text-button{color:#8fd0ba}
-.admin-mobile-navigation.admin-dark .topbar .notification-heading-actions .text-button:disabled{color:#7d8b90}
-.admin-mobile-navigation.admin-dark .topbar .notification-item{
-  border-top-color:#35434a;
-  background:#20292e;
-  color:#e7edef;
-}
-.admin-mobile-navigation.admin-dark .topbar .notification-item.unread{background:#29383a}
-.admin-mobile-navigation.admin-dark .topbar .notification-item strong{color:#edf2f3}
-.admin-mobile-navigation.admin-dark .topbar .notification-item span{color:#bdc9ce}
-.admin-mobile-navigation.admin-dark .topbar .notification-item time{color:#94a4aa}
-.admin-mobile-navigation.admin-dark .topbar .notification-popover .empty{color:#aab8bd}
-.admin-mobile-navigation.admin-dark .topbar .notification-feedback{background:#293a37;color:#a8dac9}
-.admin-mobile-navigation.admin-dark .topbar .notification-history-more{border-color:#3b484e;background:#283438;color:#a8dac9}
-
-.admin-mobile-navigation.admin-dark .content .reports-panel .report-metric{
-  border-color:#3b484e!important;
-  background:#20292e!important;
-  background-image:none!important;
-  color:#e7edef!important;
-  box-shadow:0 5px 16px #0003!important;
-}
-.admin-mobile-navigation.admin-dark .content .reports-panel .report-metric-heading{color:#c0cbd0!important}
-.admin-mobile-navigation.admin-dark .content .reports-panel .report-metric-icon{border:1px solid #405156;background:#2b3a3e;color:#a8d8c8}
-.admin-mobile-navigation.admin-dark .content .reports-panel .report-metric-awaiting .report-metric-icon{border-color:#5e5139;background:#3d3529;color:#e2c17c}
-.admin-mobile-navigation.admin-dark .content .reports-panel .report-metric-delivery .report-metric-icon{border-color:#40535d;background:#2b3a41;color:#a5cfdd}
-.admin-mobile-navigation.admin-dark .content .reports-panel .report-metric-delivered .report-metric-icon{border-color:#45534c;background:#303a35;color:#c4d4c9}
-.admin-mobile-navigation.admin-dark .content .reports-panel .report-metric>strong{color:#f0f4f5!important}
-.admin-mobile-navigation.admin-dark .content .reports-panel .report-metric>small{color:#aab7bc!important}
-
-.admin-mobile-navigation.admin-dark .content .support-ticket-message{
-  border-color:#39474d;
-  background:#222c31;
-}
-.admin-mobile-navigation.admin-dark .content .support-ticket-message.previous-response{
-  border-color:#3d5a51;
-  background:#243431;
-}
-.admin-mobile-navigation.admin-dark .content .support-ticket-message>span{color:#a7b6bb}
-.admin-mobile-navigation.admin-dark .content .support-ticket-message p{color:#d5dfe2}
-.admin-mobile-navigation.admin-dark .content .support-ticket-message a{color:#8fd0ba}
-.admin-mobile-navigation.admin-dark .content .support-ticket-reply>label{color:#c4d0d4}
-.admin-mobile-navigation.admin-dark .content .support-ticket-reply>textarea{
-  border-color:#435159;
-  background:#182126;
-  color:#e4ebed;
-}
-.admin-mobile-navigation.admin-dark .content .support-ticket-reply>textarea::placeholder{color:#829197}
-.admin-mobile-navigation.admin-dark .content .support-ticket-reply>textarea:focus{border-color:#579a81;outline-color:#29453e}
-
-/* Prescription, quotation, and order workflow details. */
-.admin-mobile-navigation.admin-dark .content .admin-prescription-empty{
-  border-color:#3a474d;
-  background:#1b2327;
-  color:#b4c0c5;
-}
-.admin-mobile-navigation.admin-dark .content .admin-prescription-request-title>strong{color:#e9eef0}
-.admin-mobile-navigation.admin-dark .content .admin-prescription-request-meta{color:#aab6bb}
-.admin-mobile-navigation.admin-dark .content .admin-prescription-request-meta span{border-left-color:#39454b}
-.admin-mobile-navigation.admin-dark .content .admin-prescription-request-meta small,
-.admin-mobile-navigation.admin-dark .content .admin-prescription-address-label,
-.admin-mobile-navigation.admin-dark .content .admin-prescription-files>span{color:#a4b1b6}
-.admin-mobile-navigation.admin-dark .content .admin-prescription-request-meta strong,
-.admin-mobile-navigation.admin-dark .content .admin-prescription-address>strong{color:#dce4e7}
-.admin-mobile-navigation.admin-dark .content .admin-prescription-request-title .status-badge{border-color:#414c51;background:#2a3438;color:#c5d0d3}
-.admin-mobile-navigation.admin-dark .content .admin-prescription-request-title .status-NEEDS_DETAILS{border-color:#665438;background:#3c3326;color:#e5c783}
-.admin-mobile-navigation.admin-dark .content .admin-prescription-request-title .status-PRESCRIPTION_SUBMITTED,
-.admin-mobile-navigation.admin-dark .content .admin-prescription-request-title .status-NEW,
-.admin-mobile-navigation.admin-dark .content .admin-prescription-request-title .status-ASSIGNED,
-.admin-mobile-navigation.admin-dark .content .admin-prescription-request-title .status-PHARMACY_ASSIGNED{border-color:#40545d;background:#29383e;color:#b2d4df}
-.admin-mobile-navigation.admin-dark .content .admin-prescription-details{border-color:#43534e!important;background:#293733!important;color:#b8ddd0!important}
-.admin-mobile-navigation.admin-dark .content .admin-fulfillment-summary{
-  border-color:#3c494f!important;
-  background:#202a2f!important;
-  color:#dce4e7!important;
-}
-.admin-mobile-navigation.admin-dark .content .admin-fulfillment-summary span{color:#aab8bd!important}
-.admin-mobile-navigation.admin-dark .content .admin-fulfillment-summary strong{color:#e4ebed!important}
-.admin-mobile-navigation.admin-dark .content .admin-fulfillment-summary .admin-fulfillment-total{
-  border-color:#3b6657!important;
-  background:#263a33!important;
-}
-.admin-mobile-navigation.admin-dark .content .admin-fulfillment-summary .admin-fulfillment-total span{color:#a9d6c4!important}
-.admin-mobile-navigation.admin-dark .content .admin-fulfillment-summary .admin-fulfillment-total strong{color:#d8eee4!important}
-.admin-mobile-navigation.admin-dark .content .admin-prescription-address,
-.admin-mobile-navigation.admin-dark .content .admin-prescription-preference,
-.admin-mobile-navigation.admin-dark .content .admin-prescription-assignment{
-  border-color:#3b484e!important;
-  background:#222c31!important;
-  color:#d4dfe2!important;
-}
-.admin-mobile-navigation.admin-dark .content .admin-prescription-preference>span{color:#a9cbb8}
-.admin-mobile-navigation.admin-dark .content .admin-prescription-pin{border-color:#3d5c4e;background:#293b33;color:#abd8bf}
-.admin-mobile-navigation.admin-dark .content .admin-prescription-assignment-step{color:#8fcab4}
-.admin-mobile-navigation.admin-dark .content .admin-prescription-assignment-copy>strong{color:#e3eaec}
-.admin-mobile-navigation.admin-dark .content .admin-prescription-assignment-copy>small{color:#aab7bc}
-.admin-mobile-navigation.admin-dark .content .admin-prescription-assignment .admin-input{border-color:#435159;background:#182126;color:#e4ebed}
-.admin-mobile-navigation.admin-dark .content .admin-prescription-file{
-  border-color:#435159!important;
-  background:#252f34!important;
-  color:#dce5e8!important;
-}
-.admin-mobile-navigation.admin-dark .content .admin-prescription-file-icon{background:#2d403a;color:#a8d8c8}
-.admin-mobile-navigation.admin-dark .content .admin-prescription-file-action{color:#8fd0ba}
-.admin-mobile-navigation.admin-dark .content .admin-workflow-feedback{border-color:#3d5b50;background:#243630;color:#b8ddd0}
-
-/* Keep one artwork layer on support tiles in both states. */
-.admin-mobile-navigation.admin-dark .content .support-query-card{
-  background-image:url('../../shared-assets/medigo-card-background-dark.svg')!important;
-  background-repeat:no-repeat!important;
-  background-position:right bottom!important;
-  background-size:190px 80px!important;
-  background-color:#20292e!important;
-}
-.admin-mobile-navigation.admin-dark .content .support-query-card:hover:not(:disabled){
-  border-color:#52666d!important;
-  background-image:url('../../shared-assets/medigo-card-background-dark.svg')!important;
-  background-repeat:no-repeat!important;
-  background-position:right bottom!important;
-  background-size:190px 80px!important;
-  background-color:#293438!important;
-  box-shadow:0 10px 24px #0005!important;
+/* 1. Global Shell & Canvas */
+.admin-mobile-navigation.admin-dark {
+  --admin-accent: #ffffff;
+  --admin-accent-dark: #f0f0f0;
+  --admin-canvas: #050505;
+  --admin-border: #222222;
+  color-scheme: dark;
+  background-color: #050505 !important;
+  color: #e5e5e5 !important;
 }
 
-.admin-mobile-navigation.admin-dark .content .admin-ops-quotation-title>span,
-.admin-mobile-navigation.admin-dark .content .admin-ops-quotation-notes,
-.admin-mobile-navigation.admin-dark .content .admin-ops-quotation-total,
-.admin-mobile-navigation.admin-dark .content .admin-ops-quotation-total span{color:#bac6ca!important}
-.admin-mobile-navigation.admin-dark .content .admin-ops-quotation-heading>span{
-  border-color:#456251!important;
-  background:#2a3c33!important;
-  color:#add7bb!important;
-}
-.admin-mobile-navigation.admin-dark .content .admin-ops-quotation-items{background:#1c252a!important}
-.admin-mobile-navigation.admin-dark .content .admin-ops-quotation-table th{background:#293338!important;color:#c7d1d4!important}
-.admin-mobile-navigation.admin-dark .content .admin-ops-quotation-table td{color:#d7e0e3!important}
-.admin-mobile-navigation.admin-dark .content .admin-ops-quotation-total>span{color:#aebcc1!important}
-.admin-mobile-navigation.admin-dark .content .admin-ops-final-pricing{background:#202a2f!important}
-.admin-mobile-navigation.admin-dark .content .admin-ops-final-pricing>div>strong{color:#e8edef!important}
-.admin-mobile-navigation.admin-dark .content .admin-ops-final-pricing label{color:#c4d0d4!important}
-.admin-mobile-navigation.admin-dark .content .admin-ops-customer-total{background:#293a33!important}
-.admin-mobile-navigation.admin-dark .content .admin-ops-customer-total span{color:#acd5bf!important}
-.admin-mobile-navigation.admin-dark .content .admin-ops-customer-total strong{color:#e0eee6!important}
-.admin-mobile-navigation.admin-dark .content .admin-ops-approve-quotation{color:#f4faf8!important}
-
-/* Unified near-black admin palette, based on the supplied reference. */
-.admin-mobile-navigation.admin-dark{
-  --admin-canvas:#090a0a;
-  --admin-border:#292c2d;
-  --admin-accent:#5d9f7d;
-  --admin-accent-dark:#72b391;
-  background:#090a0a!important;
-  color:#efefef!important;
-}
 .admin-mobile-navigation.admin-dark .main,
 .admin-mobile-navigation.admin-dark .content,
-.admin-mobile-navigation.admin-dark .admin-dashboard-content{background:#090a0a!important;color:#efefef!important}
-.admin-mobile-navigation.admin-dark .sidebar{
-  border-right-color:#202222!important;
-  background:#050606!important;
-  color:#d8d8d8!important;
+.admin-mobile-navigation.admin-dark .admin-dashboard-content {
+  background-color: #050505 !important;
+  color: #e5e5e5 !important;
 }
-.admin-mobile-navigation.admin-dark .sidebar .brand,
-.admin-mobile-navigation.admin-dark .sidebar .user-bottom,
-.admin-mobile-navigation.admin-dark .sidebar .nav{color:#d2d2d2!important}
-.admin-mobile-navigation.admin-dark .sidebar .brand small,
-.admin-mobile-navigation.admin-dark .sidebar>.eyebrow{color:#858989!important}
-.admin-mobile-navigation.admin-dark .sidebar>.nav:hover,
-.admin-mobile-navigation.admin-dark .admin-nav-group-heading>.nav:hover,
-.admin-mobile-navigation.admin-dark .admin-nav-submenu button:hover{background:#181a1a!important;color:#f0f0f0!important}
-.admin-mobile-navigation.admin-dark .sidebar>.nav.active,
-.admin-mobile-navigation.admin-dark .admin-nav-group-heading>.nav.active{
-  background:#f1f1f1!important;
-  color:#171919!important;
-  box-shadow:none!important;
+
+.admin-mobile-navigation.admin-dark .sidebar {
+  background-color: #000000 !important;
+  border-right: 1px solid #1c1c1c !important;
 }
-.admin-mobile-navigation.admin-dark .admin-nav-submenu button.active{background:#232626!important;color:#a5d4ba!important}
-.admin-mobile-navigation.admin-dark .topbar{border-bottom-color:#202222!important;background:#080909!important;color:#ededed!important}
-.admin-mobile-navigation.admin-dark .admin-theme-toggle,
-.admin-mobile-navigation.admin-dark .notification-trigger{border-color:#303333!important;background:#171919!important;color:#e7e7e7!important}
+
+.admin-mobile-navigation.admin-dark .topbar {
+  background-color: #050505 !important;
+  border-bottom: 1px solid #1c1c1c !important;
+}
+
+/* 2. All Cards, Panels & Workflow Boxes with matching dark watermark design */
+.admin-mobile-navigation.admin-dark .content :is(
+  .panel,
+  .metric,
+  .admin-metric,
+  .chart-card,
+  .admin-status-panel,
+  .admin-operations,
+  .admin-operation-card,
+  .admin-partner-operation-card,
+  .orders-home-card,
+  .support-query-card,
+  .support-ticket-card,
+  .admin-prescription-request,
+  .customer-profile-card,
+  .customer-order-section,
+  .partner-aside-card,
+  .admin-quotation-card,
+  .admin-final-pricing-card,
+  .admin-order-action-card,
+  .order-latest-update,
+  .order-payment-summary,
+  .admin-live-delivery,
+  .refund-cancellation-action,
+  .admin-preferred-pharmacy-note,
+  .financial-panel,
+  .financial-table-wrap,
+  .financial-payout-create,
+  .service-area-card,
+  .refund-order-card,
+  .refund-summary,
+  .refund-order-details,
+  .refund-summary article,
+  .admin-form-panel,
+  .admin-branding-panel,
+  .admin-login-card,
+  .reports-panel,
+  .report-metric,
+  .pharmacy-panel,
+  .admin-dashboard-content > .panel,
+  .admin-ops-quotation,
+  .admin-ops-final-pricing
+) {
+  position: relative !important;
+  border: 1px solid #222222 !important;
+  border-radius: 12px !important;
+  background-color: #111111 !important;
+  background-image: url('../../shared-assets/medigo-card-background-dark.svg') !important;
+  background-repeat: no-repeat !important;
+  background-position: right bottom !important;
+  background-size: 200px 85px !important;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45) !important;
+  color: #e5e5e5 !important;
+}
+
+/* Disable unwanted legacy pseudo elements */
+#root .admin-mobile-navigation.admin-dark .content :is(
+  .orders-home-card,
+  .admin-partner-operation-card,
+  .support-query-card
+)::after {
+  display: none !important;
+  content: none !important;
+}
+
+/* 3. Card Hover States */
+.admin-mobile-navigation.admin-dark .content :is(
+  .admin-metric,
+  .admin-operation-card,
+  .admin-partner-operation-card,
+  .orders-home-card,
+  .support-query-card,
+  .support-ticket-card,
+  .admin-prescription-request,
+  .customer-profile-card,
+  .chart-card,
+  .service-area-card
+):hover:not(:disabled) {
+  border-color: #383838 !important;
+  background-color: #171717 !important;
+  background-image: url('../../shared-assets/medigo-card-background-dark.svg') !important;
+  background-repeat: no-repeat !important;
+  background-position: right bottom !important;
+  background-size: 200px 85px !important;
+  transform: translateY(-1px) !important;
+}
+
+/* 4. Dashboard Metric Cards & Icon Boxes */
+.admin-mobile-navigation.admin-dark .content .admin-metric > div {
+  color: #888888 !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .admin-metric > strong {
+  color: #ffffff !important;
+  font-size: 32px !important;
+  font-weight: 700 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .admin-metric > small {
+  color: #777777 !important;
+  font-size: 11px !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .admin-metric-icon {
+  border: 1px solid #2a2a2a !important;
+  border-radius: 10px !important;
+  background: #1c1c1c !important;
+  color: #e5e5e5 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .admin-metric.amber .admin-metric-icon,
+.admin-mobile-navigation.admin-dark .content .admin-metric[data-variant="amber"] .admin-metric-icon {
+  border-color: #4a3818 !important;
+  background: #241c0e !important;
+  color: #fbbf24 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .admin-metric.blue .admin-metric-icon,
+.admin-mobile-navigation.admin-dark .content .admin-metric[data-variant="blue"] .admin-metric-icon {
+  border-color: #1a3556 !important;
+  background: #0f1d2e !important;
+  color: #60a5fa !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .admin-metric.neutral .admin-metric-icon {
+  border-color: #2e2e2e !important;
+  background: #1c1c1c !important;
+  color: #e5e5e5 !important;
+}
+
+/* 5. Order Status Tracking Panel */
+.admin-mobile-navigation.admin-dark .admin-status-panel header > span {
+  border: 1px solid #2e2e2e !important;
+  border-radius: 8px !important;
+  background: #1c1c1c !important;
+  color: #e5e5e5 !important;
+  font-weight: 600 !important;
+}
+
+.admin-mobile-navigation.admin-dark .admin-status-track,
+.admin-mobile-navigation.admin-dark .content .status-track,
+.admin-mobile-navigation.admin-dark .reports-panel .status-track {
+  border-radius: 4px !important;
+  background: #222222 !important;
+}
+
+.admin-mobile-navigation.admin-dark .admin-status-label {
+  color: #999999 !important;
+}
+
+.admin-mobile-navigation.admin-dark .admin-status-label strong {
+  color: #ffffff !important;
+}
+
+.admin-mobile-navigation.admin-dark .admin-status-row:hover .admin-status-label span {
+  color: #ffffff !important;
+}
+
+.admin-mobile-navigation.admin-dark .admin-status-row:hover .admin-status-track {
+  background: #2a2a2a !important;
+}
+
+/* 6. Operation & Workflow Card Details */
+.admin-mobile-navigation.admin-dark .content .admin-operation-count,
+.admin-mobile-navigation.admin-dark .content .admin-partner-operation-count {
+  border: 1px solid #2a2a2a !important;
+  border-radius: 10px !important;
+  background: #1c1c1c !important;
+  color: #ffffff !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .admin-operation-copy strong,
+.admin-mobile-navigation.admin-dark .content .admin-partner-operation-copy strong {
+  color: #ffffff !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .admin-operation-copy small,
+.admin-mobile-navigation.admin-dark .content .admin-partner-operation-copy small {
+  color: #888888 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .admin-operation-action,
+.admin-mobile-navigation.admin-dark .content .admin-partner-operation-action {
+  color: #cccccc !important;
+}
+
+/* 7. Prescription Review Requests & Inner Boxes (Screenshots 3, 4, 5) */
+.admin-mobile-navigation.admin-dark .content .admin-prescription-preference {
+  border: 1px solid #282828 !important;
+  border-radius: 10px !important;
+  background: #161616 !important;
+  background-image: none !important;
+  color: #e5e5e5 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .admin-prescription-preference strong {
+  color: #ffffff !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .admin-prescription-preference > span {
+  color: #888888 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .admin-prescription-address {
+  border: 1px solid #282828 !important;
+  border-radius: 10px !important;
+  background: #161616 !important;
+  background-image: none !important;
+  color: #e5e5e5 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .admin-prescription-address-label {
+  color: #888888 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .admin-prescription-address > strong {
+  color: #ffffff !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .admin-prescription-pin {
+  border: 1px solid #333333 !important;
+  border-radius: 6px !important;
+  background: #242424 !important;
+  color: #e5e5e5 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .admin-prescription-files {
+  color: #888888 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .admin-prescription-file {
+  border: 1px solid #282828 !important;
+  border-radius: 8px !important;
+  background: #181818 !important;
+  background-image: none !important;
+  color: #e5e5e5 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .admin-prescription-file:hover {
+  border-color: #444444 !important;
+  background: #222222 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .admin-prescription-file-icon {
+  border: 1px solid #333333 !important;
+  background: #262626 !important;
+  color: #ffffff !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .admin-prescription-file-name {
+  color: #ffffff !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .admin-prescription-file-action {
+  color: #60a5fa !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .admin-prescription-assignment {
+  border: 1px solid #282828 !important;
+  border-radius: 10px !important;
+  background: #161616 !important;
+  background-image: none !important;
+  color: #e5e5e5 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .admin-prescription-assignment-step {
+  color: #4ade80 !important;
+  font-weight: 700 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .admin-prescription-assignment-copy strong {
+  color: #ffffff !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .admin-prescription-assignment-copy small {
+  color: #888888 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .admin-prescription-assign-button {
+  border: 1px solid #ffffff !important;
+  background: #ffffff !important;
+  color: #050505 !important;
+  font-weight: 700 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .admin-prescription-assign-button:hover:not(:disabled) {
+  border-color: #e5e5e5 !important;
+  background: #e5e5e5 !important;
+  color: #000000 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .admin-prescription-details {
+  border: 1px solid #282828 !important;
+  border-radius: 8px !important;
+  background: #181818 !important;
+  color: #e5e5e5 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .admin-prescription-details:hover {
+  border-color: #444444 !important;
+  background: #242424 !important;
+  color: #ffffff !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .admin-fulfillment-summary {
+  border: 1px solid #282828 !important;
+  border-radius: 10px !important;
+  background: #161616 !important;
+  color: #e5e5e5 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .admin-fulfillment-summary strong {
+  color: #ffffff !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .admin-fulfillment-summary span {
+  color: #888888 !important;
+}
+
+/* 8. Pharmacy Quotation Review & Pricing Management */
+.admin-mobile-navigation.admin-dark .content .admin-ops-quotation {
+  border: 1px solid #282828 !important;
+  border-radius: 10px !important;
+  background: #141414 !important;
+  background-image: none !important;
+  color: #e5e5e5 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .admin-ops-quotation h4 {
+  color: #ffffff !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .admin-ops-quotation-items {
+  border: 1px solid #262626 !important;
+  border-radius: 8px !important;
+  background: #181818 !important;
+  color: #e5e5e5 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .admin-ops-quotation-table tr {
+  background: transparent !important;
+  border-bottom: 1px solid #242424 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .admin-ops-quotation-table th {
+  background: #1e1e1e !important;
+  color: #888888 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .admin-ops-quotation-table td {
+  color: #e5e5e5 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .admin-ops-quotation-summary {
+  border-top: 1px solid #282828 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .admin-ops-quotation-total {
+  color: #ffffff !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .admin-ops-quotation-total span {
+  color: #4ade80 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .admin-ops-final-pricing {
+  border: 1px solid #282828 !important;
+  border-radius: 8px !important;
+  background: #181818 !important;
+  color: #e5e5e5 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .admin-ops-final-pricing strong {
+  color: #ffffff !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .admin-ops-customer-total {
+  border: 1px solid #2a3a2e !important;
+  border-radius: 8px !important;
+  background: #132418 !important;
+  color: #4ade80 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .admin-ops-customer-total span {
+  color: #86efac !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .admin-ops-customer-total strong {
+  color: #4ade80 !important;
+}
+
+/* 9. Customer Details & Order History (Screenshot 6) */
+.admin-mobile-navigation.admin-dark .content .customer-order-count {
+  border: 1px solid #282828 !important;
+  border-radius: 10px !important;
+  background: #161616 !important;
+  background-image: none !important;
+  color: #e5e5e5 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .customer-order-count strong {
+  color: #ffffff !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .customer-order-count span {
+  color: #888888 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .customer-order-section {
+  border: 1px solid #222222 !important;
+  border-radius: 12px !important;
+  background: #111111 !important;
+  color: #e5e5e5 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .customer-order-heading {
+  border-bottom: 1px solid #222222 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .customer-order-heading h3 {
+  color: #ffffff !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .customer-order-heading p {
+  color: #888888 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .customer-empty-orders {
+  border: 1px dashed #2c2c2c !important;
+  border-radius: 10px !important;
+  background: #141414 !important;
+  background-image: none !important;
+  color: #888888 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .customer-empty-orders > strong {
+  color: #ffffff !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .customer-empty-orders p {
+  color: #777777 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .customer-empty-icon {
+  border: 1px solid #2a2a2a !important;
+  background: #1c1c1c !important;
+  color: #888888 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .customer-order-row {
+  border-bottom: 1px solid #1f1f1f !important;
+  background: transparent !important;
+  color: #e5e5e5 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .customer-order-row:hover {
+  background: #171717 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .customer-order-main strong {
+  color: #ffffff !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .customer-order-main span {
+  color: #888888 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .customer-order-open {
+  border: 1px solid #282828 !important;
+  background: #181818 !important;
+  color: #e5e5e5 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .customer-order-open:hover {
+  border-color: #444444 !important;
+  background: #242424 !important;
+  color: #ffffff !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .customer-back-button {
+  border: 1px solid #282828 !important;
+  background: #161616 !important;
+  color: #e5e5e5 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .customer-back-button:hover {
+  border-color: #444444 !important;
+  background: #222222 !important;
+  color: #ffffff !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .customer-profile-avatar {
+  border: 1px solid #26382b !important;
+  background: #122417 !important;
+  color: #4ade80 !important;
+}
+
+/* 10. Support Queries & Customer Messages (Screenshot 7) */
+.admin-mobile-navigation.admin-dark .content .support-ticket-message {
+  border: 1px solid #262626 !important;
+  border-radius: 10px !important;
+  background: #161616 !important;
+  background-image: none !important;
+  color: #e5e5e5 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .support-ticket-message > span {
+  color: #888888 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .support-ticket-message p {
+  color: #ffffff !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .support-ticket-message.previous-response {
+  border-color: #2b3a30 !important;
+  background: #142118 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .support-ticket-message.previous-response > span {
+  color: #86efac !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .support-ticket-message.previous-response p {
+  color: #dcfce7 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .support-ticket-details {
+  border: 1px solid #242424 !important;
+  border-radius: 10px !important;
+  background: #161616 !important;
+  background-image: none !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .support-ticket-details > div > span {
+  color: #888888 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .support-ticket-details > div > strong {
+  color: #ffffff !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .support-query-back {
+  border: 1px solid #282828 !important;
+  background: #161616 !important;
+  color: #e5e5e5 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .support-query-back:hover {
+  border-color: #444444 !important;
+  background: #222222 !important;
+  color: #ffffff !important;
+}
+
+/* 11. Inputs, Selects, Textareas & Search Bars */
+.admin-mobile-navigation.admin-dark .content input,
+.admin-mobile-navigation.admin-dark .content select,
+.admin-mobile-navigation.admin-dark .content textarea,
+.admin-mobile-navigation.admin-dark .report-filters input.admin-input,
+.admin-mobile-navigation.admin-dark .report-filters select.admin-input,
+.admin-mobile-navigation.admin-dark .orders-filter-input,
+.admin-mobile-navigation.admin-dark .admin-search-input {
+  border: 1px solid #282828 !important;
+  border-radius: 8px !important;
+  background-color: #161616 !important;
+  color: #ffffff !important;
+  color-scheme: dark !important;
+}
+
+.admin-mobile-navigation.admin-dark .content input:focus,
+.admin-mobile-navigation.admin-dark .content select:focus,
+.admin-mobile-navigation.admin-dark .content textarea:focus,
+.admin-mobile-navigation.admin-dark .report-filters input.admin-input:focus,
+.admin-mobile-navigation.admin-dark .report-filters select.admin-input:focus {
+  border-color: #555555 !important;
+  outline: none !important;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.12) !important;
+}
+
+.admin-mobile-navigation.admin-dark .content input::placeholder,
+.admin-mobile-navigation.admin-dark .content textarea::placeholder {
+  color: #666666 !important;
+}
+
+/* 12. Buttons */
+.admin-mobile-navigation.admin-dark .content button.primary,
+.admin-mobile-navigation.admin-dark .content .primary,
+.admin-mobile-navigation.admin-dark .report-filters .report-apply-button,
+.admin-mobile-navigation.admin-dark .reports-panel .report-apply-button {
+  border: 1px solid #ffffff !important;
+  background-color: #ffffff !important;
+  color: #050505 !important;
+  font-weight: 700 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content button.primary:hover:not(:disabled),
+.admin-mobile-navigation.admin-dark .content .primary:hover:not(:disabled),
+.admin-mobile-navigation.admin-dark .report-filters .report-apply-button:hover:not(:disabled),
+.admin-mobile-navigation.admin-dark .reports-panel .report-apply-button:hover:not(:disabled) {
+  border-color: #e5e5e5 !important;
+  background-color: #e5e5e5 !important;
+  color: #000000 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content button:not(.nav):not(.text-button):not(.primary):not(.report-apply-button):not(.admin-status-row) {
+  border: 1px solid #2a2a2a !important;
+  border-radius: 8px;
+  background-color: #171717 !important;
+  color: #e5e5e5 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content button:not(.nav):not(.text-button):not(.primary):not(.report-apply-button):not(.admin-status-row):hover:not(:disabled) {
+  border-color: #444444 !important;
+  background-color: #222222 !important;
+  color: #ffffff !important;
+}
+
+.admin-mobile-navigation.admin-dark .content button.text-button,
+.admin-mobile-navigation.admin-dark .content .text-button {
+  border: 0 !important;
+  background: transparent !important;
+  color: #b0b0b0 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content button.text-button:hover,
+.admin-mobile-navigation.admin-dark .content .text-button:hover {
+  color: #ffffff !important;
+}
+
+/* 13. Tables */
+.admin-mobile-navigation.admin-dark .content .table-wrap,
+.admin-mobile-navigation.admin-dark .content [class*="table-wrap"],
+.admin-mobile-navigation.admin-dark .content .financial-table-wrap {
+  overflow: hidden;
+  border: 1px solid #222222 !important;
+  border-radius: 12px !important;
+  background-color: #111111 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content table {
+  width: 100%;
+  border-collapse: separate !important;
+  border-spacing: 0 !important;
+  background: transparent !important;
+}
+
+.admin-mobile-navigation.admin-dark .content table th,
+.admin-mobile-navigation.admin-dark .content .financial-table th {
+  border-top: none !important;
+  border-bottom: 1px solid #222222 !important;
+  background: #161616 !important;
+  color: #888888 !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.5px !important;
+  text-transform: uppercase !important;
+}
+
+.admin-mobile-navigation.admin-dark .content table td,
+.admin-mobile-navigation.admin-dark .content .financial-table td {
+  border-top: none !important;
+  border-bottom: 1px solid #1c1c1c !important;
+  background: transparent !important;
+  color: #e5e5e5 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content table tbody tr:hover,
+.admin-mobile-navigation.admin-dark .content .financial-table tbody tr:hover {
+  background-color: #171717 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content table tbody tr:hover td {
+  background: transparent !important;
+}
+
+.admin-mobile-navigation.admin-dark .content table td a,
+.admin-mobile-navigation.admin-dark .content .financial-table td a,
+.admin-mobile-navigation.admin-dark .content td strong {
+  color: #ffffff !important;
+  font-weight: 600 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content table td a:hover {
+  color: #60a5fa !important;
+  text-decoration: underline !important;
+}
+
+/* 14. Tabs & Scope Bars */
+.admin-mobile-navigation.admin-dark .content .admin-prescription-tabs,
+.admin-mobile-navigation.admin-dark .content .support-status-tabs,
+.admin-mobile-navigation.admin-dark .content .financial-section-tabs,
+.admin-mobile-navigation.admin-dark .content .refund-filter-tabs,
+.admin-mobile-navigation.admin-dark .content .orders-filter-tabs,
+.admin-mobile-navigation.admin-dark .orders-date-scope {
+  border: 1px solid #222222 !important;
+  border-radius: 10px !important;
+  background-color: #111111 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .admin-prescription-tabs button,
+.admin-mobile-navigation.admin-dark .content .admin-prescription-tabs .category-tab-btn,
+.admin-mobile-navigation.admin-dark .content .support-status-tabs button,
+.admin-mobile-navigation.admin-dark .content .financial-section-tabs button,
+.admin-mobile-navigation.admin-dark .content .refund-filter-tabs button,
+.admin-mobile-navigation.admin-dark .content .orders-filter-tabs button {
+  border: 1px solid transparent !important;
+  background: transparent !important;
+  color: #888888 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .admin-prescription-tabs button:hover,
+.admin-mobile-navigation.admin-dark .content .admin-prescription-tabs .category-tab-btn:hover,
+.admin-mobile-navigation.admin-dark .content .support-status-tabs button:hover,
+.admin-mobile-navigation.admin-dark .content .financial-section-tabs button:hover,
+.admin-mobile-navigation.admin-dark .content .refund-filter-tabs button:hover,
+.admin-mobile-navigation.admin-dark .content .orders-filter-tabs button:hover {
+  background-color: #1a1a1a !important;
+  color: #ffffff !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .admin-prescription-tabs button.active,
+.admin-mobile-navigation.admin-dark .content .admin-prescription-tabs .category-tab-btn.active,
+.admin-mobile-navigation.admin-dark .content .support-status-tabs button.active,
+.admin-mobile-navigation.admin-dark .content .financial-section-tabs button.active,
+.admin-mobile-navigation.admin-dark .content .refund-filter-tabs button.active,
+.admin-mobile-navigation.admin-dark .content .orders-filter-tabs button.active {
+  border: 1px solid #333333 !important;
+  background-color: #242424 !important;
+  box-shadow: none !important;
+  color: #ffffff !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .admin-prescription-tabs .category-tab-btn strong,
+.admin-mobile-navigation.admin-dark .content .support-status-tabs button span,
+.admin-mobile-navigation.admin-dark .content .financial-section-tabs button span,
+.admin-mobile-navigation.admin-dark .content .refund-filter-tabs button span {
+  border-radius: 6px !important;
+  background-color: #333333 !important;
+  color: #e5e5e5 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .admin-prescription-tabs .category-tab-btn.active strong,
+.admin-mobile-navigation.admin-dark .content .support-status-tabs button.active span,
+.admin-mobile-navigation.admin-dark .content .financial-section-tabs button.active span,
+.admin-mobile-navigation.admin-dark .content .refund-filter-tabs button.active span {
+  background-color: #444444 !important;
+  color: #ffffff !important;
+}
+
+/* 15. High-Contrast Status Pills */
+.admin-mobile-navigation.admin-dark .content :is(
+  .status.delivered,
+  .status.completed,
+  .status.active,
+  .status.verified,
+  .status.paid,
+  .financial-status.paid,
+  .refund-order-status.refunded,
+  .success
+) {
+  border: 1px solid #1e462c !important;
+  background-color: #0e2417 !important;
+  color: #4ade80 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content :is(
+  .status.assigned,
+  .status.pending,
+  .status.reviewing,
+  .status.awaiting,
+  .financial-status.pending,
+  .refund-order-status.refund-pending
+) {
+  border: 1px solid #4a3814 !important;
+  background-color: #261c0a !important;
+  color: #fbbf24 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content :is(
+  .status.in-delivery,
+  .status.ready,
+  .status.dispatched,
+  .report-metric-delivery
+) {
+  border: 1px solid #1a385c !important;
+  background-color: #0d1e33 !important;
+  color: #60a5fa !important;
+}
+
+.admin-mobile-navigation.admin-dark .content :is(
+  .status.cancelled,
+  .status.rejected,
+  .status.failed,
+  .error,
+  .financial-status.failed,
+  .refund-order-status.cancelled,
+  .refund-order-status.customer-rejected,
+  .refund-order-status.admin-rejected
+) {
+  border: 1px solid #521c21 !important;
+  background-color: #2a0e11 !important;
+  color: #f87171 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content :is(
+  .status.needs-details,
+  .status.clarification
+) {
+  border: 1px solid #522c12 !important;
+  background-color: #2a1608 !important;
+  color: #fb923c !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .status:not(.delivered):not(.completed):not(.active):not(.verified):not(.paid):not(.assigned):not(.pending):not(.reviewing):not(.awaiting):not(.in-delivery):not(.ready):not(.dispatched):not(.cancelled):not(.rejected):not(.failed):not(.needs-details):not(.clarification) {
+  border: 1px solid #2e2e2e !important;
+  background-color: #1c1c1c !important;
+  color: #e5e5e5 !important;
+}
+
+/* 16. Reports & Charts */
+.admin-mobile-navigation.admin-dark .reports-panel .chart-card {
+  border: 1px solid #222222 !important;
+  background-color: #111111 !important;
+}
+
+.admin-mobile-navigation.admin-dark .reports-panel .chart-total {
+  border: 1px solid #2e2e2e !important;
+  background-color: #1c1c1c !important;
+  color: #e5e5e5 !important;
+}
+
+.admin-mobile-navigation.admin-dark .reports-panel .volume-chart {
+  background: repeating-linear-gradient(to bottom, transparent 0, transparent 49px, #222222 50px, #222222 51px) !important;
+}
+
+.admin-mobile-navigation.admin-dark .reports-panel .chart-empty {
+  border: 1px dashed #2e2e2e !important;
+  background-color: #141414 !important;
+  color: #777777 !important;
+}
+
+.admin-mobile-navigation.admin-dark .pharmacy-trend-chart svg {
+  overflow: visible;
+}
+
+.admin-mobile-navigation.admin-dark .pharmacy-trend-chart polyline {
+  stroke: #60a5fa !important;
+}
+
+.admin-mobile-navigation.admin-dark .pharmacy-trend-chart circle {
+  fill: #111111 !important;
+  stroke: #60a5fa !important;
+}
+
+/* 17. Typography & Subtitles */
 .admin-mobile-navigation.admin-dark .content h1,
 .admin-mobile-navigation.admin-dark .content h2,
 .admin-mobile-navigation.admin-dark .content h3,
 .admin-mobile-navigation.admin-dark .content h4,
-.admin-mobile-navigation.admin-dark .content strong,
-.admin-mobile-navigation.admin-dark .content label{color:#efefef!important}
+.admin-mobile-navigation.admin-dark .content strong {
+  color: #ffffff !important;
+}
+
 .admin-mobile-navigation.admin-dark .content p:not(.error):not(.success),
 .admin-mobile-navigation.admin-dark .content small,
 .admin-mobile-navigation.admin-dark .content .muted,
-.admin-mobile-navigation.admin-dark .content .eyebrow{color:#a1a4a4!important}
-.admin-mobile-navigation.admin-dark .content a:not(.primary){color:#82c4a2}
-.admin-mobile-navigation.admin-dark .content .panel,
-.admin-mobile-navigation.admin-dark .content .metric,
-.admin-mobile-navigation.admin-dark .content .chart-card,
-.admin-mobile-navigation.admin-dark .content [class*="card"]:not([class*="-cards"]):not([class*="-heading"]):not([class*="-copy"]):not([class*="-action"]):not([class*="-count"]):not([class*="-icon"]):not([class*="-top"]):not([class*="-subtitle"]):not([class*="-brand-sub"]),
-.admin-mobile-navigation.admin-dark .content [class*="panel"]:not([class*="-heading"]):not([class*="-title"]):not([class*="-copy"]):not([class*="-action"]){
-  border-color:#2b2f30!important;
-  background-color:#141616!important;
-  color:#e5e7e7!important;
-  box-shadow:0 5px 18px #0005!important;
-}
-.admin-mobile-navigation.admin-dark .content [class*="card"]:not([class*="-cards"]):not([class*="-heading"]):not([class*="-copy"]):not([class*="-action"]):not([class*="-count"]):not([class*="-icon"]):not([class*="-top"]):not([class*="-subtitle"]):not([class*="-brand-sub"]):hover,
-.admin-mobile-navigation.admin-dark .content .admin-metric:hover{
-  border-color:#414747!important;
-  background-color:#1a1d1d!important;
-}
-.admin-mobile-navigation.admin-dark .content input,
-.admin-mobile-navigation.admin-dark .content select,
-.admin-mobile-navigation.admin-dark .content textarea{
-  border-color:#373c3c!important;
-  background:#111414!important;
-  color:#eeeeee!important;
-}
-.admin-mobile-navigation.admin-dark .content input::placeholder,
-.admin-mobile-navigation.admin-dark .content textarea::placeholder{color:#858b8b!important}
-.admin-mobile-navigation.admin-dark .content button:not(.nav):not(.text-button){border-color:#353a3a;background:#202323;color:#e5e7e7}
-.admin-mobile-navigation.admin-dark .content button:not(.nav):not(.text-button):hover:not(:disabled){border-color:#505757;background:#292d2d;color:#fff}
-.admin-mobile-navigation.admin-dark .content button.primary,
-.admin-mobile-navigation.admin-dark .content .primary{border-color:#347b5e!important;background:#347b5e!important;color:#f4faf6!important}
-.admin-mobile-navigation.admin-dark .content button.primary:hover:not(:disabled),
-.admin-mobile-navigation.admin-dark .content .primary:hover:not(:disabled){border-color:#418d6d!important;background:#418d6d!important}
-.admin-mobile-navigation.admin-dark .content .table-wrap{border-color:#292d2d!important;background:#111313!important}
-.admin-mobile-navigation.admin-dark .content table th{border-color:#303434!important;background:#1c1f1f!important;color:#b8bcbc!important}
-.admin-mobile-navigation.admin-dark .content table td{border-color:#292d2d!important;color:#d9dddd!important}
-.admin-mobile-navigation.admin-dark .content table tbody tr:hover{background:#202323!important}
-.admin-mobile-navigation.admin-dark .content .notification-popover,
-.admin-mobile-navigation.admin-dark .topbar .notification-popover{border-color:#303535;background:#171a1a;color:#e9ebeb}
-.admin-mobile-navigation.admin-dark .content .notification-item,
-.admin-mobile-navigation.admin-dark .topbar .notification-item{border-top-color:#303535;background:#171a1a;color:#e9ebeb}
-.admin-mobile-navigation.admin-dark .content .notification-item.unread,
-.admin-mobile-navigation.admin-dark .topbar .notification-item.unread{background:#202725}
-.admin-mobile-navigation.admin-dark .content .admin-prescription-empty{border-color:#353a3a;background:#151818;color:#b8bcbc}
-.admin-mobile-navigation.admin-dark .content .support-query-card{background-color:#171a1a!important}
-.admin-mobile-navigation.admin-dark .content .support-query-card:hover:not(:disabled){background-color:#202424!important}
-.admin-mobile-navigation.admin-dark .content .admin-fulfillment-summary,
-.admin-mobile-navigation.admin-dark .content .admin-ops-final-pricing,
-.admin-mobile-navigation.admin-dark .content .admin-ops-quotation-items{border-color:#343939!important;background-color:#1a1d1d!important}
-.admin-mobile-navigation.admin-dark .content .admin-fulfillment-summary .admin-fulfillment-total,
-.admin-mobile-navigation.admin-dark .content .admin-ops-customer-total{border-color:#3c5b4a!important;background:#202f27!important}
-.admin-mobile-navigation.admin-dark .content .report-metric{border-color:#303535!important;background-color:#171a1a!important}
-.admin-mobile-navigation.admin-dark .content .reports-panel{border-color:#292d2d!important;background-color:#111313!important}
-.admin-mobile-navigation.admin-dark .content .reports-panel .chart-card{border-color:#2e3333!important;background-color:#171a1a!important}
-.admin-mobile-navigation.admin-dark .content .reports-panel .status-track{background:#292d2d!important}
-.admin-mobile-navigation.admin-dark .content .reports-panel .volume-chart{background:repeating-linear-gradient(to bottom,transparent 0,transparent 49px,#282c2c 50px,#282c2c 51px)!important}
-.admin-mobile-navigation.admin-dark .content .admin-prescription-tabs,
-.admin-mobile-navigation.admin-dark .content .support-status-tabs,
-.admin-mobile-navigation.admin-dark .content .financial-section-tabs{border-color:#2b3030!important;background:#151818!important}
-.admin-mobile-navigation.admin-dark .content .admin-prescription-tabs .category-tab-btn.active,
-.admin-mobile-navigation.admin-dark .content .support-status-tabs button.active,
-.admin-mobile-navigation.admin-dark .content .financial-section-tabs button.active{border-color:#414848!important;background:#292e2e!important;color:#e8eeee!important}
-
-/* Normalize every admin box to one charcoal surface, regardless of legacy component gradients. */
-.admin-mobile-navigation.admin-dark .content .panel,
-.admin-mobile-navigation.admin-dark .content .metric,
-.admin-mobile-navigation.admin-dark .content .chart-card,
-.admin-mobile-navigation.admin-dark .content [class*="card"]:not([class*="-cards"]):not([class*="-heading"]):not([class*="-copy"]):not([class*="-action"]):not([class*="-count"]):not([class*="-icon"]):not([class*="-top"]):not([class*="-subtitle"]):not([class*="-brand-sub"]),
-.admin-mobile-navigation.admin-dark .content [class*="panel"]:not([class*="-heading"]):not([class*="-title"]):not([class*="-copy"]):not([class*="-action"]),
-.admin-mobile-navigation.admin-dark .content [class*="metric"]:not([class*="-heading"]):not([class*="-icon"]):not([class*="-copy"]):not([class*="-label"]):not(.admin-metric):not(.admin-metrics):not(.report-metrics):not(.delivery-partner-performance-metrics){
-  border-color:#2b2e2e!important;
-  background-color:#141616!important;
-  background-image:none!important;
-}
-.admin-mobile-navigation.admin-dark .content.admin-dashboard-content .admin-metric{
-  background-color:#141414!important;
-  background-image:url('../../shared-assets/medigo-admin-card-background-dark.svg')!important;
-  background-repeat:no-repeat!important;
-  background-position:right bottom!important;
-  background-size:190px 80px!important;
-}
-.admin-mobile-navigation.admin-dark .content.admin-dashboard-content .admin-metric:hover{
-  background-color:#1b1e1e!important;
-  background-image:url('../../shared-assets/medigo-admin-card-background-dark.svg')!important;
-}
-#root .admin-mobile-navigation.admin-dark .content.admin-dashboard-content .admin-metric{
-  background-color:#141414!important;
-}
-#root .admin-mobile-navigation.admin-dark .content.admin-dashboard-content .admin-metric:hover{
-  background-color:#1b1e1e!important;
-}
-.admin-mobile-navigation.admin-dark .content .admin-status-panel,
-.admin-mobile-navigation.admin-dark .content .admin-operations,
-.admin-mobile-navigation.admin-dark .content .admin-dashboard-content>.panel,
-.admin-mobile-navigation.admin-dark .content .reports-panel,
-.admin-mobile-navigation.admin-dark .content .financial-panel,
-.admin-mobile-navigation.admin-dark .content .admin-quotation-panel,
-.admin-mobile-navigation.admin-dark .content .admin-ops-quotation{
-  background-color:#141616!important;
-  background-image:none!important;
+.admin-mobile-navigation.admin-dark .content .eyebrow,
+.admin-mobile-navigation.admin-dark .content label {
+  color: #888888 !important;
 }
 
-/* Refund review includes nested summary and detail boxes that need the same palette. */
-.admin-mobile-navigation.admin-dark .content .refund-summary article{
-  border-color:#2b2e2e!important;
-  background:#141616!important;
-  color:#e5e7e7!important;
-  box-shadow:0 4px 12px #0004;
-}
-.admin-mobile-navigation.admin-dark .content .refund-summary article span{color:#a1a4a4!important}
-.admin-mobile-navigation.admin-dark .content .refund-summary article strong{color:#8fc4a5!important}
-.admin-mobile-navigation.admin-dark .content .refund-order-card>header{border-bottom-color:#303434!important}
-.admin-mobile-navigation.admin-dark .content .refund-order-details{
-  border-color:#303535!important;
-  background:#191c1c!important;
-  color:#e5e7e7!important;
-}
-.admin-mobile-navigation.admin-dark .content .refund-order-details span{color:#a1a8a8!important}
-.admin-mobile-navigation.admin-dark .content .refund-order-details strong{color:#e0e3e3!important}
-.admin-mobile-navigation.admin-dark .content .refund-order-details .refund-order-note{border-top-color:#303535!important}
-.admin-mobile-navigation.admin-dark .content .refund-cancellation-action,
-.admin-mobile-navigation.admin-dark .content .refund-ineligible-note{
-  border-color:#363c3b!important;
-  background:#1b1e1e!important;
-  color:#c5cbca!important;
-}
-.admin-mobile-navigation.admin-dark .content .refund-cancellation-action label{color:#c4c9c7!important}
-.admin-mobile-navigation.admin-dark .content .refund-cancellation-action button{color:#e3b0a8}
-.admin-mobile-navigation.admin-dark .content .refund-order-status.cancelled,
-.admin-mobile-navigation.admin-dark .content .refund-order-status.customer-rejected,
-.admin-mobile-navigation.admin-dark .content .refund-order-status.admin-rejected{border-color:#68433f;background:#3c2927;color:#efaaa1}
-.admin-mobile-navigation.admin-dark .content .refund-order-status.refund-pending{border-color:#655437;background:#382f20;color:#e6c27a}
-.admin-mobile-navigation.admin-dark .content .refund-order-status.refunded{border-color:#3c5948;background:#24362c;color:#a8d6b8}
-
-/* Dashboard section shells must stay neutral even when shared artwork is loaded afterward. */
-.admin-mobile-navigation.admin-dark .content.admin-dashboard-content .admin-status-panel,
-.admin-mobile-navigation.admin-dark .content.admin-dashboard-content .admin-operations{
-  border-color:#2b2e2e!important;
-  background:#141616!important;
-  background-image:none!important;
-  box-shadow:0 5px 18px #0005!important;
+.admin-mobile-navigation.admin-dark .content a {
+  color: #ffffff;
 }
 
-/* Use the same quiet box treatment throughout dark admin pages. */
-.admin-mobile-navigation.admin-dark .content .panel,
-.admin-mobile-navigation.admin-dark .content .metric,
-.admin-mobile-navigation.admin-dark .content .chart-card,
-.admin-mobile-navigation.admin-dark .content [class*="card"]:not([class*="-cards"]):not([class*="-heading"]):not([class*="-copy"]):not([class*="-action"]):not([class*="-count"]):not([class*="-icon"]):not([class*="-top"]):not([class*="-subtitle"]):not([class*="-brand-sub"]),
-.admin-mobile-navigation.admin-dark .content [class*="panel"]:not([class*="-heading"]):not([class*="-title"]):not([class*="-copy"]):not([class*="-action"]),
-.admin-mobile-navigation.admin-dark .content [class*="metric"]:not([class*="-heading"]):not([class*="-icon"]):not([class*="-copy"]):not([class*="-label"]):not(.admin-metric):not(.admin-metrics):not(.report-metrics):not(.delivery-partner-performance-metrics){
-  border-color:#2b2e2e!important;
-  border-radius:10px!important;
-  background-color:#141616!important;
-  background-image:none!important;
-}
-.admin-mobile-navigation.admin-dark .content.admin-dashboard-content .admin-status-panel,
-.admin-mobile-navigation.admin-dark .content.admin-dashboard-content .admin-operations{
-  background-image:none!important;
-}
-
-/* Keep the illustration on the Orders workflow tiles; keep other card surfaces quiet. */
-#root .admin-mobile-navigation.admin-dark .content :is(.orders-home-card,.admin-partner-operation-card,.support-query-card){
-  position:relative;
-  overflow:hidden;
-  border-color:#2b2e2e!important;
-  background-color:#141414!important;
-  background-image:none!important;
-}
-#root .admin-mobile-navigation.admin-dark .content :is(.orders-home-card,.admin-partner-operation-card,.support-query-card)::after{
-  position:absolute;
-  right:0;
-  bottom:0;
-  width:220px;
-  height:92px;
-  background:url('../../shared-assets/medigo-admin-card-background-dark.svg') right bottom/contain no-repeat;
-  content:"";
-  pointer-events:none;
-}
-#root .admin-mobile-navigation.admin-dark .content :is(.orders-home-card,.admin-partner-operation-card,.support-query-card)>*{position:relative;z-index:1}
-#root .admin-mobile-navigation.admin-dark .content :is(.orders-home-card,.admin-partner-operation-card,.support-query-card):hover:not(:disabled){
-  border-color:#414747!important;
-  background-color:#1b1e1e!important;
-  background-image:none!important;
-}
 .admin-mobile-navigation:not(.admin-dark) .content .support-query-card{
   background-image:url('../../shared-assets/medigo-card-background.svg'),linear-gradient(145deg,#fff,#f8fbf9);
   background-repeat:no-repeat,no-repeat;
@@ -3181,4 +3195,471 @@
 }
 .admin-mobile-navigation:not(.admin-dark) .content .support-query-card:hover:not(:disabled){
   background-image:url('../../shared-assets/medigo-card-background.svg'),linear-gradient(145deg,#fff,#f8fbf9);
+}
+
+/* Order status rows must remain completely transparent and flat without any card/box layer */
+.admin-mobile-navigation.admin-dark .content button.admin-status-row,
+.admin-mobile-navigation.admin-dark .content .admin-status-row,
+.admin-mobile-navigation.admin-dark button.admin-status-row,
+.admin-mobile-navigation.admin-dark .admin-status-row {
+  display: block !important;
+  width: 100% !important;
+  padding: 4px 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  color: inherit !important;
+}
+
+.admin-mobile-navigation.admin-dark .content button.admin-status-row:hover,
+.admin-mobile-navigation.admin-dark .content .admin-status-row:hover,
+.admin-mobile-navigation.admin-dark button.admin-status-row:hover,
+.admin-mobile-navigation.admin-dark .admin-status-row:hover {
+  border: 0 !important;
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  transform: translateY(-1px) !important;
+}
+
+/* ==========================================================================
+   PARTNER ONBOARDING, PROFILE EDIT & ACCESS PANEL DARK MODE FIXES
+   Eliminates all bright white boxes/headers in Pharmacy & Delivery Partner tables
+   ========================================================================== */
+
+/* Brand logo: transparent in sidebar */
+.admin-mobile-navigation.admin-dark .brand-logo,
+.admin-mobile-navigation.admin-dark .sidebar .brand-logo,
+.admin-mobile-navigation.admin-dark .brand-logo-login {
+  background: transparent !important;
+  background-color: transparent !important;
+  box-shadow: none !important;
+}
+
+/* Manage pharmacy & delivery access panel (Screenshot 2) */
+.admin-mobile-navigation.admin-dark .content .partner-access-panel {
+  border: 1px solid #222222 !important;
+  background-color: #111111 !important;
+  color: #e5e5e5 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .partner-access-heading {
+  border-bottom: 1px solid #222222 !important;
+  background: #141414 !important;
+  color: #e5e5e5 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .partner-access-heading h2 {
+  color: #ffffff !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .partner-access-heading .muted {
+  color: #888888 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .partner-access-count {
+  border: 1px solid #2e2e2e !important;
+  background: #1c1c1c !important;
+  color: #e5e5e5 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .partner-access-toolbar {
+  border-bottom: 1px solid #222222 !important;
+  background: #111111 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .partner-access-toolbar label {
+  color: #888888 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .partner-access-toolbar input {
+  border: 1px solid #282828 !important;
+  background: #161616 !important;
+  color: #ffffff !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .partner-access-avatar {
+  border: 1px solid #26382b !important;
+  background: #122417 !important;
+  color: #4ade80 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .partner-access-row {
+  border-bottom: 1px solid #222222 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .partner-access-details strong {
+  color: #ffffff !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .partner-access-details span,
+.admin-mobile-navigation.admin-dark .content .partner-access-details small {
+  color: #888888 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .partner-access-review {
+  border: 1px solid #282828 !important;
+  background: #161616 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .partner-access-review summary {
+  color: #4ade80 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .partner-access-review[open] summary {
+  border-bottom: 1px solid #242424 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .partner-access-review-grid strong {
+  color: #ffffff !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .partner-access-review-grid span {
+  color: #888888 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .partner-access-empty {
+  color: #888888 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .partner-access-empty strong {
+  color: #ffffff !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .partner-access-empty > span {
+  border: 1px solid #2a2a2a !important;
+  background: #1c1c1c !important;
+  color: #888888 !important;
+}
+
+/* Edit pharmacy & Edit delivery partner onboarding form (Screenshots 3 & 4) */
+.admin-mobile-navigation.admin-dark .content .onboarding-form,
+.admin-mobile-navigation.admin-dark .content form.onboarding-form,
+.admin-mobile-navigation.admin-dark .content .partner-edit-simple {
+  border: 1px solid #222222 !important;
+  border-radius: 16px !important;
+  background: #111111 !important;
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.5) !important;
+  color: #e5e5e5 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .onboarding-header {
+  border-bottom: 1px solid #222222 !important;
+  background: #141414 !important;
+  color: #e5e5e5 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .onboarding-header h3 {
+  color: #ffffff !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .onboarding-header .muted {
+  color: #888888 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .onboarding-close {
+  border: 1px solid #2e2e2e !important;
+  background: #1c1c1c !important;
+  color: #e5e5e5 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .onboarding-close:hover {
+  border-color: #444444 !important;
+  background: #262626 !important;
+  color: #ffffff !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .onboarding-section-heading h4 {
+  color: #ffffff !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .onboarding-section-heading p {
+  color: #888888 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .onboarding-section-heading > span {
+  border: 1px solid #2a3a2e !important;
+  background: #132418 !important;
+  color: #4ade80 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .onboarding-fields label {
+  color: #aaaaaa !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .onboarding-fields label.onboarding-checkbox {
+  border: 1px solid #282828 !important;
+  background: #161616 !important;
+  color: #e5e5e5 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .onboarding-email-verification {
+  border: 1px solid #282828 !important;
+  border-radius: 10px !important;
+  background: #161616 !important;
+  color: #e5e5e5 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .onboarding-email-verification button {
+  border: 1px solid #333333 !important;
+  background: #222222 !important;
+  color: #ffffff !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .onboarding-note {
+  border: 1px solid #282828 !important;
+  background: #161616 !important;
+  color: #888888 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .onboarding-footer {
+  border-top: 1px solid #222222 !important;
+  background: #141414 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .onboarding-steps {
+  background: #111111 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .onboarding-step strong {
+  color: #ffffff !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .onboarding-step small {
+  color: #888888 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .onboarding-step-number {
+  border: 1px solid #2e2e2e !important;
+  background: #1c1c1c !important;
+  color: #e5e5e5 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .onboarding-step.active .onboarding-step-number,
+.admin-mobile-navigation.admin-dark .content .onboarding-step.complete .onboarding-step-number {
+  border-color: #4ade80 !important;
+  background: #132418 !important;
+  color: #4ade80 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .onboarding-progress {
+  background: #222222 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .onboarding-progress > span {
+  background: #4ade80 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .partner-edit-simple .onboarding-step-panel {
+  border-bottom-color: #222222 !important;
+}
+
+/* ==========================================================================
+   ADMIN PRESCRIPTION EMPTY STATE & FULFILLMENT TOTAL DARK MODE FIXES
+   ========================================================================== */
+
+/* Empty state in prescription requests & quotations tabs (Screenshot 1) */
+.admin-mobile-navigation.admin-dark .content .admin-prescription-empty,
+.admin-mobile-navigation.admin-dark .admin-prescription-empty,
+.admin-mobile-navigation.admin-dark .content p.empty,
+.admin-mobile-navigation.admin-dark .content .muted.empty,
+.admin-mobile-navigation.admin-dark .panel.empty,
+.admin-mobile-navigation.admin-dark p.empty {
+  border: 1px dashed #282828 !important;
+  border-radius: 12px !important;
+  background: #111111 !important;
+  color: #888888 !important;
+}
+
+.admin-mobile-navigation.admin-dark .admin-live-delivery-empty {
+  border: 1px solid #282828 !important;
+  border-radius: 9px !important;
+  background: #111111 !important;
+  color: #888888 !important;
+}
+
+/* Customer total box in fulfillment summary (Screenshot 2) */
+.admin-mobile-navigation.admin-dark .content .admin-fulfillment-summary .admin-fulfillment-total,
+.admin-mobile-navigation.admin-dark .admin-fulfillment-summary .admin-fulfillment-total {
+  border: 1px solid #282828 !important;
+  border-radius: 8px !important;
+  background: #1c1c1c !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .admin-fulfillment-summary .admin-fulfillment-total span,
+.admin-mobile-navigation.admin-dark .admin-fulfillment-summary .admin-fulfillment-total span {
+  color: #888888 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .admin-fulfillment-summary .admin-fulfillment-total strong,
+.admin-mobile-navigation.admin-dark .admin-fulfillment-summary .admin-fulfillment-total strong {
+  color: #4ade80 !important;
+}
+
+/* Pharmacy quotation review panels & cards */
+.admin-mobile-navigation.admin-dark .admin-quotation-panel,
+.admin-mobile-navigation.admin-dark .content .admin-quotation-panel {
+  border: 1px solid #282828 !important;
+  border-radius: 12px !important;
+  background: #141414 !important;
+  box-shadow: none !important;
+}
+
+.admin-mobile-navigation.admin-dark .admin-quotation-header h3 {
+  color: #ffffff !important;
+}
+
+.admin-mobile-navigation.admin-dark .admin-quotation-header p {
+  color: #888888 !important;
+}
+
+.admin-mobile-navigation.admin-dark .admin-quotation-header > span,
+.admin-mobile-navigation.admin-dark .content .admin-ops-quotation-tag {
+  border: 1px solid #283e2d !important;
+  border-radius: 6px !important;
+  background: #132418 !important;
+  color: #4ade80 !important;
+}
+
+.admin-mobile-navigation.admin-dark .admin-quotation-card,
+.admin-mobile-navigation.admin-dark .content .admin-quotation-card {
+  border: 1px solid #262626 !important;
+  border-radius: 8px !important;
+  background: #181818 !important;
+  box-shadow: none !important;
+}
+
+.admin-mobile-navigation.admin-dark .admin-quotation-card h4 {
+  color: #ffffff !important;
+}
+
+.admin-mobile-navigation.admin-dark .admin-quotation-table th {
+  background: #1e1e1e !important;
+  border-bottom: 1px solid #282828 !important;
+  color: #888888 !important;
+}
+
+.admin-mobile-navigation.admin-dark .admin-quotation-table td {
+  border-bottom: 1px solid #242424 !important;
+  color: #e5e5e5 !important;
+}
+
+.admin-mobile-navigation.admin-dark .admin-quotation-breakdown-item {
+  border: 1px solid #262626 !important;
+  background: #161616 !important;
+}
+
+.admin-mobile-navigation.admin-dark .admin-quotation-breakdown-item span {
+  color: #888888 !important;
+}
+
+.admin-mobile-navigation.admin-dark .admin-quotation-breakdown-item strong {
+  color: #ffffff !important;
+}
+
+.admin-mobile-navigation.admin-dark .admin-quotation-breakdown-item.discount {
+  border-color: #3f251c !important;
+  background: #1e1412 !important;
+}
+
+.admin-mobile-navigation.admin-dark .admin-quotation-breakdown-item.discount strong {
+  color: #f87171 !important;
+}
+
+.admin-mobile-navigation.admin-dark .admin-quotation-breakdown-item.settlement {
+  border-color: #1e3825 !important;
+  background: #112216 !important;
+}
+
+.admin-mobile-navigation.admin-dark .admin-quotation-breakdown-item.settlement strong {
+  color: #4ade80 !important;
+}
+
+.admin-mobile-navigation.admin-dark .admin-final-pricing-card,
+.admin-mobile-navigation.admin-dark .content .admin-final-pricing-card {
+  border: 1px solid #282828 !important;
+  border-radius: 8px !important;
+  background: #181818 !important;
+  box-shadow: none !important;
+}
+
+.admin-mobile-navigation.admin-dark .admin-final-pricing-card h4 {
+  color: #ffffff !important;
+}
+
+.admin-mobile-navigation.admin-dark .admin-final-price-base {
+  border: 1px solid #282828 !important;
+  background: #161616 !important;
+}
+
+.admin-mobile-navigation.admin-dark .admin-final-price-base .muted {
+  color: #888888 !important;
+}
+
+.admin-mobile-navigation.admin-dark .admin-final-price-base strong {
+  color: #ffffff !important;
+}
+
+.admin-mobile-navigation.admin-dark .admin-final-price-input {
+  color: #aaaaaa !important;
+}
+
+.admin-mobile-navigation.admin-dark .admin-final-price-input input {
+  border: 1px solid #2e2e2e !important;
+  background: #141414 !important;
+  color: #ffffff !important;
+}
+
+.admin-mobile-navigation.admin-dark .admin-final-price-total {
+  border: 1px solid #284432 !important;
+  background: #132418 !important;
+}
+
+.admin-mobile-navigation.admin-dark .admin-final-price-total span {
+  color: #86efac !important;
+}
+
+.admin-mobile-navigation.admin-dark .admin-final-price-total strong {
+  color: #4ade80 !important;
+}
+
+.admin-mobile-navigation.admin-dark .admin-quotation-mobile-item {
+  border: 1px solid #282828 !important;
+  background: #161616 !important;
+}
+
+.admin-mobile-navigation.admin-dark .admin-quotation-mobile-item-heading strong {
+  color: #ffffff !important;
+}
+
+.admin-mobile-navigation.admin-dark .admin-quotation-mobile-item-heading span {
+  border: 1px solid #282828 !important;
+  background: #202020 !important;
+  color: #888888 !important;
+}
+
+.admin-mobile-navigation.admin-dark .admin-quotation-mobile-item-prices strong {
+  color: #ffffff !important;
+}
+
+.admin-quotation-tag,
+.admin-ops-quotation-tag {
+  display: inline-flex;
+  align-items: center;
+  background: #dcfce7;
+  color: #15803d;
+  border: 1px solid #86efac;
+}
+
+.admin-mobile-navigation.admin-dark .content .admin-quotation-tag,
+.admin-mobile-navigation.admin-dark .content .admin-ops-quotation-tag,
+.admin-mobile-navigation.admin-dark .admin-quotation-tag,
+.admin-mobile-navigation.admin-dark .admin-ops-quotation-tag {
+  background: #132418 !important;
+  color: #4ade80 !important;
+  border: 1px solid #283e2d !important;
 }

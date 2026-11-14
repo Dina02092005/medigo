@@ -9028,3 +9028,5 @@ body:has(.pharmacy-dark),
   background: #27272A;
   color: #FFFFFF;
 }
+
+.pharmacy-dark .sidebar .brand-logo, .pharmacy-dark .brand-logo { background: transparent !important; border-color: transparent !important; }
