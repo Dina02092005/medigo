@@ -409,7 +409,7 @@ export const transitions:Record<OrderStatus,OrderStatus[]>={
   REFUNDED:[],
 
   // Legacy mappings for backward compatibility
-  NEW:['NEEDS_DETAILS','ASSIGNED','REVIEWING','ADMIN_REVIEW','PHARMACY_ASSIGNED','ADMIN_REJECTED','CANCELLED'],
+  NEW:['NEEDS_DETAILS','ASSIGNED','REVIEWING','ADMIN_REVIEW','PHARMACY_ASSIGNED','QUOTATION_RECEIVED','ADMIN_REJECTED','CANCELLED'],
   NEEDS_DETAILS:['PHARMACY_ASSIGNED','ASSIGNED','REVIEWING','QUOTATION_RECEIVED','ESTIMATED','PHARMACY_UNAVAILABLE','UNAVAILABLE','ADMIN_REJECTED','CANCELLED'],
   ASSIGNED:['REVIEWING','NEEDS_DETAILS','AWAITING_PHARMACY_QUOTATION','QUOTATION_RECEIVED','ESTIMATED','PHARMACY_UNAVAILABLE','UNAVAILABLE','ADMIN_REJECTED','CANCELLED'],
   REVIEWING:['NEEDS_DETAILS','ESTIMATED','QUOTATION_RECEIVED','PHARMACY_UNAVAILABLE','UNAVAILABLE','ADMIN_REJECTED','CANCELLED'],
@@ -2641,7 +2641,7 @@ export class AppController {
    const o=await tx.order.findUnique({where:{id},include:{pharmacyAssignments:{where:{active:true}}}});
    if(!o)throw new NotFoundException();
    if(req.user.role==='PHARMACY'&&o.assignedPharmacyId!==req.user.pharmacyId&&!o.pharmacyAssignments.some(a=>a.pharmacyId===req.user.pharmacyId))throw new NotFoundException();
-   const canQuote = ['PHARMACY_ASSIGNED','AWAITING_PHARMACY_QUOTATION','QUOTATION_RECEIVED','ASSIGNED','REVIEWING','NEEDS_DETAILS'].includes(o.status);
+   const canQuote = ['NEW','PHARMACY_ASSIGNED','AWAITING_PHARMACY_QUOTATION','QUOTATION_RECEIVED','ASSIGNED','REVIEWING','NEEDS_DETAILS'].includes(o.status);
    if(!canQuote)throw new BadRequestException('Order is not in quotation review state');
    if(o.prescriptionVerificationStatus==='REJECTED')throw new BadRequestException('Cannot provide quotation for a rejected prescription');
    const version=(await tx.estimate.count({where:{orderId:id}}))+1;
@@ -3253,7 +3253,7 @@ export class AppController {
    const o=await tx.order.findUnique({where:{id},include:{pharmacyAssignments:{where:{active:true}}}});
    if(!o)throw new NotFoundException();
    if(req.user.role==='PHARMACY'&&o.assignedPharmacyId!==req.user.pharmacyId&&!o.pharmacyAssignments.some(a=>a.pharmacyId===req.user.pharmacyId))throw new NotFoundException();
-   if(!['PHARMACY_ASSIGNED','AWAITING_PHARMACY_QUOTATION','ASSIGNED','REVIEWING','NEEDS_DETAILS','QUOTATION_RECEIVED'].includes(o.status))throw new BadRequestException('Order is not in quotation review state');
+   if(!['NEW','PHARMACY_ASSIGNED','AWAITING_PHARMACY_QUOTATION','ASSIGNED','REVIEWING','NEEDS_DETAILS','QUOTATION_RECEIVED'].includes(o.status))throw new BadRequestException('Order is not in quotation review state');
    if(o.prescriptionVerificationStatus==='REJECTED')throw new BadRequestException('Cannot provide quotation for a rejected prescription');
    const version=(await tx.estimate.count({where:{orderId:id}}))+1;
    const total=dto.items.reduce((sum,i)=>sum+Number((i.quantity*i.unitPrice).toFixed(2)),0);
