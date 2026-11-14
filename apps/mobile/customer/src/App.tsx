@@ -22,6 +22,7 @@ import {
 import * as DocumentPicker from 'expo-document-picker';
 import * as SecureStore from 'expo-secure-store';
 import Constants from 'expo-constants';
+import { CustomerTrackingMap } from './components/CustomerTrackingMap';
 import {
   House,
   Building2,
@@ -102,6 +103,8 @@ export type Pharmacy = {
   phone?: string;
   isOpen?: boolean;
   coverage?: string;
+  latitude?: string | number | null;
+  longitude?: string | number | null;
 };
 
 export type Address = {
@@ -116,6 +119,8 @@ export type Address = {
   state?: string;
   postalCode?: string;
   landmark?: string;
+  latitude?: string | number | null;
+  longitude?: string | number | null;
   isDefault: boolean;
 };
 
@@ -147,9 +152,18 @@ export type Estimate = {
   subtotal?: string | number;
 };
 
-export type DeliveryLocation = { latitude: number; longitude: number; recordedAt: string };
+export type DeliveryLocation = { latitude: string | number; longitude: string | number; recordedAt: string };
 export type DeliveryPartner = { id: string; name: string; phone: string; vehicle?: string };
 export type DeliveryAssignment = { partner: DeliveryPartner; locations?: DeliveryLocation[]; status?: string };
+export type TrackingRoute = {
+  origin: { latitude: number; longitude: number };
+  destination: { latitude: number; longitude: number };
+  path: Array<{ latitude: number; longitude: number }>;
+  distanceMeters: number;
+  durationSeconds: number;
+  originType: 'DELIVERY_PARTNER' | 'PHARMACY';
+  locationRecordedAt: string | null;
+};
 export type OrderItem = { id?: string; description: string; quantity: number; prescribedQuantity?: number; availability?: string };
 
 export type Order = {
@@ -1025,7 +1039,7 @@ async function api<T>(path: string, token: string, options: RequestInit = {}): P
   if (token) headers.set('authorization', `Bearer ${token}`);
   if (!(options.body instanceof FormData)) headers.set('content-type', 'application/json');
   const controller = new AbortController();
-  const timeoutMs = path.includes('/auth/') ? 30000 : 15000;
+  const timeoutMs = path.includes('/auth/') ? 30000 : path.endsWith('/tracking-route') ? 25000 : 15000;
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   let response: Response;
   try {
@@ -1148,19 +1162,7 @@ export default function App() {
   const [mobileTrackingTip, setMobileTrackingTip] = useState<number | null>(null);
   const [mobileInstructions, setMobileInstructions] = useState<string[]>(['doorstep']);
   const [mobileTimelineExpanded, setMobileTimelineExpanded] = useState(true);
-  const [mobileSimulatedProgress, setMobileSimulatedProgress] = useState(0.68);
-  const [mobileIsSimulating, setMobileIsSimulating] = useState(true);
-  const [mobileSecondsLeft, setMobileSecondsLeft] = useState(720); // 12 mins
   const [mobileFeedbackNotice, setMobileFeedbackNotice] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!mobileIsSimulating || !activeTrackingOrder || activeTrackingOrder.status === 'DELIVERED') return;
-    const timer = setInterval(() => {
-      setMobileSecondsLeft((prev) => (prev <= 120 ? 120 : prev - 1));
-      setMobileSimulatedProgress((prev) => (prev >= 0.92 ? 0.92 : +(prev + 0.002).toFixed(4)));
-    }, 2000);
-    return () => clearInterval(timer);
-  }, [mobileIsSimulating, activeTrackingOrder]);
 
   // Address Modals
   const [addressManagerModal, setAddressManagerModal] = useState(false);
@@ -3724,9 +3726,6 @@ export default function App() {
             : '12, Gandhi Street, Adyar, Chennai';
           const customerName = activeTrackingOrder.address?.receiverName || 'Priya Raman';
 
-          const etaMinutes = Math.max(2, Math.floor(mobileSecondsLeft / 60));
-          const etaSecs = mobileSecondsLeft % 60;
-
           const getPhaseWeights = (status: string) => {
             if (status === 'DELIVERED') return 4;
             if (['IN_DELIVERY', 'PICKED_UP'].includes(status)) return 3;
@@ -3737,11 +3736,6 @@ export default function App() {
 
           const digits = (activeTrackingOrder.publicId || '').replace(/\D/g, '');
           const deliveryOtp = deliveryCode || (digits + '753799').slice(-6);
-
-          // Rider simulated coordinates scaled dynamically to screen width
-          const mapCanvasWidth = Math.max(240, (maxContentWidth || windowWidth) - horizontalPad * 2 - 38);
-          const riderLeft = Math.round(40 + mobileSimulatedProgress * Math.max(100, mapCanvasWidth - 135));
-          const riderTop = Math.round(35 + mobileSimulatedProgress * 75);
 
           return (
             <View>
@@ -3837,9 +3831,9 @@ export default function App() {
                       borderColor: '#E2E8F0',
                     }}
                   >
-                    <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: '#16A34A' }} />
+                    <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: '#64748B' }} />
                     <Text style={{ fontSize: 11.5, fontWeight: '800', color: '#0F172A', letterSpacing: 0.5 }}>
-                      LIVE GPS · 15-MIN EXPRESS
+                      DELIVERY STATUS
                     </Text>
                   </View>
                   <View
@@ -3864,14 +3858,16 @@ export default function App() {
                       ? 'Finding a Delivery Partner'
                       : activeTrackingOrder.status === 'DELIVERED'
                       ? 'Delivered'
-                      : `Arriving in ${etaMinutes} mins`}
+                      : ['IN_DELIVERY', 'OUT_FOR_DELIVERY', 'PICKED_UP'].includes(activeTrackingOrder.status)
+                        ? 'Order is on the way'
+                        : 'Order is being prepared'}
                   </Text>
                   <Text style={{ fontSize: 13.5, color: '#475569', marginTop: 6, lineHeight: 20 }}>
                     {!partner.name && activeTrackingOrder.status !== 'DELIVERED'
-                      ? 'Your order is ready and we are finding a delivery partner.'
+                      ? 'Your order is being prepared while we find a delivery partner.'
                       : activeTrackingOrder.status === 'DELIVERED'
                       ? 'Your medicine package was safely delivered to your doorstep.'
-                      : `${partner.name} is on the way to ${activeTrackingOrder.address?.area || 'your delivery address'} with your insulated medicine package.`}
+                      : `We’ll show ${partner.name || 'your delivery partner'}’s latest GPS location and road-route ETA when updates are available.`}
                   </Text>
                 </View>
 
@@ -3888,7 +3884,7 @@ export default function App() {
                           currentPhase === 4
                             ? '100%'
                             : currentPhase === 3
-                            ? `${Math.round(mobileSimulatedProgress * 65 + 25)}%`
+                            ? '70%'
                             : currentPhase === 2
                             ? '35%'
                             : '10%',
@@ -3946,205 +3942,11 @@ export default function App() {
                 </View>
               </View>
 
-              {/* =========================================================================
-                  2. MOBILE LIVE VECTOR MAP CANVAS (SWIGGY / BLINKIT STYLE)
-                  ========================================================================= */}
-              <View style={styles.whiteCard}>
-                <View
-                  style={{
-                    height: 240,
-                    backgroundColor: '#F2F6F4',
-                    borderRadius: 14,
-                    overflow: 'hidden',
-                    position: 'relative',
-                    borderWidth: 1,
-                    borderColor: '#D9E2DC',
-                  }}
-                >
-                  {/* Floating Map HUD Top */}
-                  <View
-                    style={{
-                      position: 'absolute',
-                      top: 10,
-                      left: 10,
-                      right: 10,
-                      flexDirection: 'row',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      zIndex: 10,
-                    }}
-                  >
-                    <View
-                      style={{
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        gap: 6,
-                        backgroundColor: 'rgba(255,255,255,0.92)',
-                        paddingHorizontal: 10,
-                        paddingVertical: 5,
-                        borderRadius: 14,
-                        shadowColor: '#000',
-                        shadowOffset: { width: 0, height: 1 },
-                        shadowOpacity: 0.1,
-                        shadowRadius: 3,
-                        elevation: 2,
-                      }}
-                    >
-                      <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: '#146C43' }} />
-                      <Text style={{ fontSize: 10.5, fontWeight: '800', color: '#146C43' }}>LIVE GPS · SATELLITE</Text>
-                    </View>
-                    <View
-                      style={{
-                        backgroundColor: 'rgba(255,255,255,0.92)',
-                        paddingHorizontal: 10,
-                        paddingVertical: 5,
-                        borderRadius: 14,
-                        shadowColor: '#000',
-                        shadowOffset: { width: 0, height: 1 },
-                        shadowOpacity: 0.1,
-                        shadowRadius: 3,
-                        elevation: 2,
-                      }}
-                    >
-                      <Text style={{ fontSize: 10.5, fontWeight: '800', color: '#202824' }}>1.2 km away · 26 km/h</Text>
-                    </View>
-                  </View>
-
-                  {/* Road Grid Lines */}
-                  {/* Horizontal Roads */}
-                  <View style={{ position: 'absolute', top: 50, left: 0, right: 0, height: 18, backgroundColor: '#FFFFFF', borderTopWidth: 1, borderBottomWidth: 1, borderColor: '#E2EBE5' }} />
-                  <View style={{ position: 'absolute', top: 130, left: 0, right: 0, height: 18, backgroundColor: '#FFFFFF', borderTopWidth: 1, borderBottomWidth: 1, borderColor: '#E2EBE5' }} />
-                  {/* Vertical Roads */}
-                  <View style={{ position: 'absolute', left: 70, top: 0, bottom: 0, width: 18, backgroundColor: '#FFFFFF', borderLeftWidth: 1, borderRightWidth: 1, borderColor: '#E2EBE5' }} />
-                  <View style={{ position: 'absolute', left: 190, top: 0, bottom: 0, width: 18, backgroundColor: '#FFFFFF', borderLeftWidth: 1, borderRightWidth: 1, borderColor: '#E2EBE5' }} />
-
-                  {/* Park Block (Adyar Eco Park) */}
-                  <View style={{ position: 'absolute', left: 10, top: 75, width: 50, height: 48, backgroundColor: '#E8F5EC', borderRadius: 8, padding: 4 }}>
-                    <Text style={{ fontSize: 8.5, color: '#4A7C59', fontWeight: '700' }}>Park</Text>
-                  </View>
-
-                  {/* Waterway (Adyar River) */}
-                  <View style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: 32, backgroundColor: '#E0F2FE', opacity: 0.9, justifyContent: 'center', paddingLeft: 14 }}>
-                    <Text style={{ fontSize: 9, color: '#0284C7', fontWeight: '700' }}>Adyar River 〰️</Text>
-                  </View>
-
-                  {/* Street Labels */}
-                  <Text style={{ position: 'absolute', top: 53, left: 95, fontSize: 8.5, color: '#8F9A94', fontWeight: '700', letterSpacing: 0.3 }}>
-                    SARDAR PATEL RD
-                  </Text>
-                  <Text style={{ position: 'absolute', top: 133, left: 85, fontSize: 8.5, color: '#8F9A94', fontWeight: '700', letterSpacing: 0.3 }}>
-                    GANDHI NAGAR 3RD MAIN
-                  </Text>
-
-                  {/* Start Node: Pharmacy */}
-                  <View style={{ position: 'absolute', top: 40, left: 24, alignItems: 'center' }}>
-                    <View style={{ backgroundColor: '#FFFFFF', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, borderWidth: 1, borderColor: '#146C43', marginBottom: 2 }}>
-                      <Text style={{ fontSize: 8.5, fontWeight: '800', color: '#146C43' }}>Apollo</Text>
-                    </View>
-                    <View style={{ width: 20, height: 20, borderRadius: 10, backgroundColor: '#146C43', alignItems: 'center', justifyContent: 'center' }}>
-                      <Text style={{ color: '#fff', fontSize: 10, fontWeight: '900' }}>+</Text>
-                    </View>
-                  </View>
-
-                  {/* Destination Node: Customer Home */}
-                  <View style={{ position: 'absolute', top: 110, right: 26, alignItems: 'center' }}>
-                    <View style={{ backgroundColor: '#FFFFFF', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, borderWidth: 1, borderColor: '#DC2626', marginBottom: 2 }}>
-                      <Text style={{ fontSize: 8.5, fontWeight: '800', color: '#DC2626' }}>Home</Text>
-                    </View>
-                    <View style={{ width: 20, height: 20, borderRadius: 10, backgroundColor: '#DC2626', alignItems: 'center', justifyContent: 'center' }}>
-                      <House size={10} color="#FFFFFF" />
-                    </View>
-                  </View>
-
-                  {/* Moving Rider Marker & Tooltip */}
-                  <View style={{ position: 'absolute', top: riderTop, left: riderLeft, alignItems: 'center' }}>
-                    {/* Tooltip speech bubble */}
-                    <View
-                      style={{
-                        backgroundColor: '#FFFFFF',
-                        borderWidth: 1.5,
-                        borderColor: '#146C43',
-                        borderRadius: 10,
-                        paddingHorizontal: 8,
-                        paddingVertical: 3,
-                        marginBottom: 4,
-                        shadowColor: '#000',
-                        shadowOffset: { width: 0, height: 2 },
-                        shadowOpacity: 0.15,
-                        shadowRadius: 3,
-                        elevation: 3,
-                      }}
-                    >
-                      <Text style={{ fontSize: 9.5, fontWeight: '800', color: '#146C43' }}>
-                        {partner.name} · {etaMinutes}m
-                      </Text>
-                    </View>
-
-                    {/* Concentric Radar Rings & Rider Avatar */}
-                    <View
-                      style={{
-                        width: 32,
-                        height: 32,
-                        borderRadius: 16,
-                        backgroundColor: 'rgba(32, 201, 151, 0.25)',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                      }}
-                    >
-                      <View
-                        style={{
-                          width: 24,
-                          height: 24,
-                          borderRadius: 12,
-                          backgroundColor: '#146C43',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          borderWidth: 2,
-                          borderColor: '#FFFFFF',
-                        }}
-                      >
-                        <Truck size={12} color="#FFFFFF" />
-                      </View>
-                    </View>
-                  </View>
-
-                  {/* Map Bottom HUD Controls */}
-                  <View style={{ position: 'absolute', bottom: 36, right: 10, flexDirection: 'row', gap: 6 }}>
-                    <Pressable
-                      style={{
-                        backgroundColor: '#FFFFFF',
-                        borderRadius: 14,
-                        paddingHorizontal: 8,
-                        paddingVertical: 4,
-                        borderWidth: 1,
-                        borderColor: '#D9E2DC',
-                      }}
-                      onPress={() => {
-                        setMobileIsSimulating(!mobileIsSimulating);
-                        setMobileFeedbackNotice(mobileIsSimulating ? 'Simulation paused.' : 'Live GPS tracking resumed.');
-                      }}
-                    >
-                      <Text style={{ fontSize: 10, fontWeight: '700', color: '#146C43' }}>
-                        {mobileIsSimulating ? '⏸ Pause' : '▶ Play'}
-                      </Text>
-                    </Pressable>
-                  </View>
-                </View>
-
-                {/* Map Bottom Stats Bar */}
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderColor: '#E7EEEA' }}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                    <ShieldCheck size={14} color="#146C43" />
-                    <Text style={{ fontSize: 11.5, color: '#66716B' }}>
-                      <Text style={{ fontWeight: '700', color: '#202824' }}>Box Temp: 22°C</Text> · Sealed
-                    </Text>
-                  </View>
-                  <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#146C43' }}>Medigo Express Handoff</Text>
-                </View>
-              </View>
-
-
-
+              <CustomerTrackingMap
+                order={activeTrackingOrder}
+                mapsConfigured={Platform.OS !== 'web' && Boolean(Platform.OS === 'android' ? Constants.expoConfig?.extra?.androidMapsApiKey : Constants.expoConfig?.extra?.iosMapsApiKey)}
+                onRequestRoute={(orderId) => api<TrackingRoute>(`/orders/${orderId}/tracking-route`, token)}
+              />
               {/* =========================================================================
                   3. DELIVERY PARTNER PROFILE & ACTIONS (SWIGGY / BLINKIT STYLE)
                   ========================================================================= */}
@@ -4155,17 +3957,20 @@ export default function App() {
                   </View>
                   <View style={{ flex: 1 }}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                      <Text style={styles.riderNameTitle}>{partner.name}</Text>
+                      <Text style={styles.riderNameTitle}>{partner.name || 'Assigning Delivery Partner'}</Text>
                       <View style={{ backgroundColor: '#E8F5EC', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8 }}>
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
-                          <Star size={12} color="#146C43" />
-                          <Text style={{ fontSize: 10.5, fontWeight: '800', color: '#146C43' }}>4.9 (1.4k+)</Text>
+                          <Text style={{ fontSize: 10.5, fontWeight: '800', color: '#146C43' }}>
+                            {partner.name ? 'Assigned' : 'Dispatching'}
+                          </Text>
                         </View>
                       </View>
                     </View>
-                    <Text style={styles.metaLineText}>Vehicle: {partner.vehicle || 'Two-Wheeler'} · Verified Partner</Text>
+                    <Text style={styles.metaLineText}>Vehicle: {partner.vehicle || 'Not provided'}</Text>
                     <Text style={[styles.metaLineText, { color: '#146C43', fontWeight: '700', marginTop: 2 }]}>
-                      Status: En route to destination · ~{etaMinutes} mins ETA
+                      Status: {['IN_DELIVERY', 'OUT_FOR_DELIVERY', 'PICKED_UP'].includes(activeTrackingOrder.status)
+                        ? 'On the way to your delivery address'
+                        : activeTrackingOrder.status.replaceAll('_', ' ').toLowerCase()}
                     </Text>
                   </View>
                 </View>
