@@ -6488,3 +6488,151 @@ body,
   gap: 16px;
   align-items: stretch;
 }
+
+/* =========================================================================
+   CUSTOMER WEB MOBILE ALIGNMENT & RESPONSIVENESS (MOBILE ONLY: <= 768px)
+   Addresses mobile layout squishing, reference ID wrapping, action buttons,
+   and bottom navigation dock clearance.
+   ========================================================================= */
+
+@media (max-width: 768px) {
+  /* 1. Page Header Rows & Section Action Buttons (Screenshot 1 & Screenshot 3) */
+  .page-header-row,
+  .profile-address-header {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 12px !important;
+    margin-bottom: 16px !important;
+  }
+
+  .page-header-row > div:first-child,
+  .profile-address-header > div:first-child {
+    width: 100% !important;
+  }
+
+  .page-header-row > button,
+  .page-header-row .btn-primary,
+  .page-header-row .btn-outline,
+  .profile-address-header > button,
+  .profile-address-header .btn-primary {
+    width: 100% !important;
+    max-width: 100% !important;
+    justify-content: center !important;
+    text-align: center !important;
+    white-space: nowrap !important;
+    min-height: 42px !important;
+    padding: 10px 16px !important;
+    font-size: 13.5px !important;
+    box-sizing: border-box !important;
+  }
+
+  .profile-save-btn {
+    width: 100% !important;
+    justify-content: center !important;
+    text-align: center !important;
+    min-height: 42px !important;
+  }
+
+  /* 2. Request & Order Reference ID: Prevent splitting across lines (Screenshots 1 & 2) */
+  .request-card-header-identity,
+  .order-card-header-identity {
+    display: flex !important;
+    align-items: center !important;
+    flex-wrap: wrap !important;
+    gap: 6px 8px !important;
+    min-width: 0 !important;
+  }
+
+  .request-card-header-identity > strong,
+  .order-card-header-identity > strong {
+    white-space: nowrap !important;
+    word-break: keep-all !important;
+    flex-shrink: 0 !important;
+  }
+
+  /* 3. Card Action Buttons on Mobile (Screenshots 1 & 2) */
+  .order-card-actions {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    width: 100% !important;
+    gap: 8px !important;
+    margin-top: 14px !important;
+  }
+
+  .order-card-actions > .btn-primary,
+  .order-card-actions > button {
+    width: 100% !important;
+    justify-content: center !important;
+    text-align: center !important;
+    min-height: 38px !important;
+  }
+
+  .order-card-secondary-actions {
+    display: flex !important;
+    gap: 8px !important;
+    width: 100% !important;
+  }
+
+  .order-card-secondary-actions > button {
+    flex: 1 1 0% !important;
+    width: 100% !important;
+    justify-content: center !important;
+    text-align: center !important;
+    padding: 8px 10px !important;
+    min-height: 38px !important;
+  }
+
+  .request-card-actions {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+    width: 100% !important;
+    margin-top: 12px !important;
+  }
+
+  .request-card-actions > button,
+  .request-card-actions > .btn-primary,
+  .request-card-actions > .btn-outline,
+  .request-card-actions > .btn-danger-outline {
+    flex: 1 1 calc(50% - 4px) !important;
+    min-width: 130px !important;
+    justify-content: center !important;
+    text-align: center !important;
+    min-height: 38px !important;
+  }
+
+  .request-card-actions > button:only-child,
+  .request-card-actions > .btn-primary:only-child {
+    flex: 1 1 100% !important;
+    width: 100% !important;
+  }
+
+  /* 4. Bottom Dock Clearance: Ensure content can scroll completely past the fixed bottom navigation */
+  .medigo-content-body {
+    padding-bottom: calc(112px + env(safe-area-inset-bottom, 20px)) !important;
+  }
+
+  /* 5. Profile Form Inputs & Cards on Mobile (Screenshot 3) */
+  .profile-form-grid {
+    grid-template-columns: 1fr !important;
+    gap: 12px !important;
+  }
+
+  .profile-addresses-card {
+    padding: 16px !important;
+  }
+
+  .addresses-grid {
+    grid-template-columns: 1fr !important;
+    gap: 12px !important;
+  }
+
+  /* 6. Filter Tabs Smooth Scroll */
+  .category-tab-btn {
+    white-space: nowrap !important;
+    flex-shrink: 0 !important;
+  }
+}
