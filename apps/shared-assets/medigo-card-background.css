@@ -82,7 +82,30 @@
 .pharmacy-dark .pharmacy-order-module-card,
 .pharmacy-dark .pharmacy-status-bottom-card,
 .pharmacy-dark .pharmacy-queue-card {
-  background-image: linear-gradient(rgba(18, 30, 23, .62), rgba(18, 30, 23, .38)), url('./medigo-card-background.svg') !important;
+  background-image: url('./medigo-card-background-dark.svg') !important;
+  background-repeat: no-repeat !important;
+  background-position: right bottom !important;
+  background-size: 190px 80px !important;
+}
+
+.nursing-hero {
+  background-image:
+    url('./medigo-card-background.svg'),
+    radial-gradient(circle at 82% 25%, rgba(255,255,255,.34), transparent 23%),
+    linear-gradient(120deg, #e4f6eb, #f4f8e8 58%, #e8f3ee) !important;
+  background-repeat: no-repeat, no-repeat, no-repeat !important;
+  background-position: right bottom, center, center !important;
+  background-size: 260px 110px, auto, auto !important;
+}
+
+[data-theme='dark'] .nursing-hero {
+  background-image:
+    url('./medigo-card-background-dark.svg'),
+    radial-gradient(circle at 82% 25%, rgba(255, 255, 255, 0.05), transparent 28%),
+    linear-gradient(120deg, #171717, #111111 60%, #16161a) !important;
+  background-repeat: no-repeat, no-repeat, no-repeat !important;
+  background-position: right bottom, center, center !important;
+  background-size: 260px 110px, auto, auto !important;
 }
 
 .right-summary-card,
@@ -91,11 +114,18 @@
 .category-section-card,
 .pharmacy-card-modern,
 .medicine-card-modern,
+.nursing-service-card,
+.nursing-booking-card,
+.dashboard-partner-shop-card,
 .themed-card {
-  background-image: url('./medigo-card-background.svg'), radial-gradient(ellipse at 100% 100%, rgba(20, 108, 67, .045), transparent 54%);
-  background-repeat: no-repeat;
-  background-position: right bottom, right bottom;
-  background-size: 190px 80px, 100% 100%;
+  background-image: url('./medigo-card-background.svg'), radial-gradient(ellipse at 100% 100%, rgba(20, 108, 67, .045), transparent 54%) !important;
+  background-repeat: no-repeat, no-repeat !important;
+  background-position: right bottom, right bottom !important;
+  background-size: 200px 85px, 100% 100% !important;
+}
+
+.nursing-service-card {
+  background-size: 140px 60px, 100% 100% !important;
 }
 
 .right-summary-card:hover,
@@ -104,8 +134,11 @@
 .category-section-card:hover,
 .pharmacy-card-modern:hover,
 .medicine-card-modern:hover,
+.nursing-service-card:hover,
+.nursing-booking-card:hover,
+.dashboard-partner-shop-card:hover,
 .themed-card:hover {
-  background-image: url('./medigo-card-background.svg'), radial-gradient(ellipse at 100% 100%, rgba(20, 108, 67, .07), transparent 54%);
+  background-image: url('./medigo-card-background.svg'), radial-gradient(ellipse at 100% 100%, rgba(20, 108, 67, .07), transparent 54%) !important;
 }
 
 [data-theme='dark'] .right-summary-card,
@@ -114,6 +147,32 @@
 [data-theme='dark'] .category-section-card,
 [data-theme='dark'] .pharmacy-card-modern,
 [data-theme='dark'] .medicine-card-modern,
+[data-theme='dark'] .nursing-service-card,
+[data-theme='dark'] .nursing-booking-card,
+[data-theme='dark'] .dashboard-partner-shop-card,
 [data-theme='dark'] .themed-card {
-  background-image: linear-gradient(rgba(17, 17, 17, .62), rgba(17, 17, 17, .42)), url('./medigo-card-background.svg') !important;
+  background-image: url('./medigo-card-background-dark.svg') !important;
+  background-repeat: no-repeat !important;
+  background-position: right bottom !important;
+  background-size: 200px 85px !important;
+}
+
+[data-theme='dark'] .nursing-service-card {
+  background-size: 140px 60px !important;
+}
+
+[data-theme='dark'] .right-summary-card:hover,
+[data-theme='dark'] .live-delivery-card:hover,
+[data-theme='dark'] .action-alert-card:hover,
+[data-theme='dark'] .category-section-card:hover,
+[data-theme='dark'] .pharmacy-card-modern:hover,
+[data-theme='dark'] .medicine-card-modern:hover,
+[data-theme='dark'] .nursing-service-card:hover,
+[data-theme='dark'] .nursing-booking-card:hover,
+[data-theme='dark'] .dashboard-partner-shop-card:hover,
+[data-theme='dark'] .themed-card:hover {
+  background-image: url('./medigo-card-background-dark.svg') !important;
+  background-repeat: no-repeat !important;
+  background-position: right bottom !important;
+  background-size: 200px 85px !important;
 }

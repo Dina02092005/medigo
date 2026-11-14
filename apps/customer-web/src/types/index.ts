@@ -361,6 +361,7 @@ export type NavItem =
   | 'pharmacy-detail'
   | 'medicines'
   | 'upload-rx'
+  | 'prescription-success'
   | 'requests'
   | 'request-detail'
   | 'orders'
