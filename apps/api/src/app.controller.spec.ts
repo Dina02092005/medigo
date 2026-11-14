@@ -94,6 +94,74 @@ describe('order transition rules',()=>{
  });
 });
 
+describe('customer tracking route',()=>{
+ it('does not expose tracking for another customer order',async()=>{
+  const db:any={order:{findFirst:jest.fn().mockResolvedValue(null)}};
+  const controller=new AppController(db,{} as any,{} as any,{} as any,{} as any,{} as any);
+
+  await expect(controller.getCustomerTrackingRoute('order-1',{
+   user:{role:'CUSTOMER',sub:'customer-user',customerId:'customer-1'}
+  })).rejects.toThrow('Not Found');
+  expect(db.order.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+   where:{id:'order-1',customerId:'customer-1'}
+  }));
+ });
+
+ it('does not provide route data before payment confirmation',async()=>{
+  const db:any={order:{findFirst:jest.fn().mockResolvedValue({
+   id:'order-1',status:'NEW',paymentStatus:'PENDING',address:{}
+  })}};
+  const controller=new AppController(db,{} as any,{} as any,{} as any,{} as any,{} as any);
+
+  await expect(controller.getCustomerTrackingRoute('order-1',{
+   user:{role:'CUSTOMER',sub:'customer-user',customerId:'customer-1'}
+  })).rejects.toThrow('Live tracking becomes available after payment is confirmed.');
+ });
+
+ it('returns a road route and traffic-aware ETA from the latest partner location',async()=>{
+  const previousKey=process.env.GOOGLE_MAPS_SERVER_API_KEY;
+  process.env.GOOGLE_MAPS_SERVER_API_KEY='test-maps-key';
+  const fetchSpy=jest.spyOn(global,'fetch').mockResolvedValue({
+   ok:true,
+   json:async()=>({
+    status:'OK',
+    routes:[{
+     overview_polyline:{points:'_p~iF~ps|U_ulLnnqC_mqNvxq`@'},
+     legs:[{distance:{value:1600},duration:{value:600},duration_in_traffic:{value:720}}]
+    }]
+   })
+  } as Response);
+  const db:any={order:{findFirst:jest.fn().mockResolvedValue({
+   id:'order-1',status:'IN_DELIVERY',paymentStatus:'PAID',
+   address:{latitude:13.05,longitude:80.25},
+   pharmacyAssignments:[],
+   deliveryAssignments:[{locations:[{
+    latitude:13,longitude:80,recordedAt:new Date('2026-03-20T10:00:00.000Z')
+   }]}]
+  })}};
+  const controller=new AppController(db,{} as any,{} as any,{} as any,{} as any,{} as any);
+
+  try{
+   const route=await controller.getCustomerTrackingRoute('order-1',{
+    user:{role:'CUSTOMER',sub:'customer-user',customerId:'customer-1'}
+   });
+   expect(route).toMatchObject({
+    origin:{latitude:13,longitude:80},
+    destination:{latitude:13.05,longitude:80.25},
+    distanceMeters:1600,
+    durationSeconds:720,
+    originType:'DELIVERY_PARTNER',
+    path:expect.arrayContaining([{latitude:38.5,longitude:-120.2}])
+   });
+   expect(fetchSpy).toHaveBeenCalledTimes(1);
+  }finally{
+   fetchSpy.mockRestore();
+   if(previousKey===undefined)delete process.env.GOOGLE_MAPS_SERVER_API_KEY;
+   else process.env.GOOGLE_MAPS_SERVER_API_KEY=previousKey;
+  }
+ });
+});
+
 describe('admin workflow counts',()=>{
  it('counts unassigned prescription requests and pharmacy estimates separately',async()=>{
   const db:any={order:{count:jest.fn().mockResolvedValueOnce(3).mockResolvedValueOnce(2)}};

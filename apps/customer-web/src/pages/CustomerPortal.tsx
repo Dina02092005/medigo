@@ -11,6 +11,7 @@ import {
   type CustomerNotification,
   type CartItem,
   type NavItem,
+  type TrackingRoute,
   formatRequiredStatus,
   hasAdminFinalQuotation,
   isAwaitingCustomerQuotationReview,
@@ -117,7 +118,7 @@ async function request<T>(path: string, token: string, options: RequestInit = {}
   if (token) headers.set('authorization', `Bearer ${token}`);
   if (!(options.body instanceof FormData)) headers.set('content-type', 'application/json');
   const controller = new AbortController();
-  const timeoutMs = path.includes('/auth/') ? 30000 : 15000;
+  const timeoutMs = path.includes('/auth/') ? 30000 : path.endsWith('/tracking-route') ? 25000 : 15000;
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetch(`${apiUrl}${path}`, { ...options, headers, signal: controller.signal });
@@ -2996,6 +2997,7 @@ export default function CustomerPortal() {
               }}
               onReorder={handleReorder}
               onRequestDeliveryCode={(orderId) => request<{ code: string; expiresAt: string }>(`/customer/orders/${orderId}/delivery-code`, token, { method: 'POST', body: '{}' })}
+              onRequestTrackingRoute={(orderId) => request<TrackingRoute>(`/orders/${orderId}/tracking-route`, token)}
             />
           )}
 

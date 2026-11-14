@@ -17,6 +17,42 @@ import { DeliveryDispatchService } from './delivery-dispatch.service';
 import { JwtGuard, Roles, Principal, principal, Public, RegistrationSetup, RegistrationSetupOnly } from './auth';
 import { Throttle } from '@nestjs/throttler';
 
+type TrackingCoordinate = { latitude: number; longitude: number };
+
+function trackingCoordinate(latitude: unknown, longitude: unknown): TrackingCoordinate | null {
+ const lat=Number(latitude),lng=Number(longitude);
+ return Number.isFinite(lat)&&Number.isFinite(lng)&&lat>=-90&&lat<=90&&lng>=-180&&lng<=180
+  ?{latitude:lat,longitude:lng}
+  :null;
+}
+
+function decodeGooglePolyline(encoded:string):TrackingCoordinate[]{
+ const points:TrackingCoordinate[]=[];
+ let index=0,latitude=0,longitude=0;
+ while(index<encoded.length&&points.length<10000){
+  let result=0,shift=0,byte:number;
+  do{
+   if(index>=encoded.length)return [];
+   byte=encoded.charCodeAt(index++)-63;
+   result|=(byte&0x1f)<<shift;
+   shift+=5;
+  }while(byte>=0x20);
+  latitude+=result&1?~(result>>1):result>>1;
+  result=0;shift=0;
+  do{
+   if(index>=encoded.length)return [];
+   byte=encoded.charCodeAt(index++)-63;
+   result|=(byte&0x1f)<<shift;
+   shift+=5;
+  }while(byte>=0x20);
+  longitude+=result&1?~(result>>1):result>>1;
+  points.push({latitude:latitude/1e5,longitude:longitude/1e5});
+ }
+ if(points.length<=300)return points;
+ const step=Math.ceil(points.length/300);
+ return points.filter((_point,pointIndex)=>pointIndex%step===0||pointIndex===points.length-1);
+}
+
 const adminActionableNotificationTypes = [
  'PHARMACY_REGISTRATION_SUBMITTED',
  'DELIVERY_REGISTRATION_SUBMITTED',
@@ -675,11 +711,84 @@ function supportAttachmentFileName(fileName:string):string{
 @Controller()
 export class AppController {
  private readonly logger=new Logger(AppController.name);
+ private readonly trackingRouteCache=new Map<string,{expiresAt:number;value:{
+  origin:TrackingCoordinate;destination:TrackingCoordinate;path:TrackingCoordinate[];
+  distanceMeters:number;durationSeconds:number;originType:'DELIVERY_PARTNER'|'PHARMACY';
+  locationRecordedAt:string|null
+ }}>();
+ private readonly trackingGeocodeCache=new Map<string,{expiresAt:number;value:TrackingCoordinate|null}>();
  private outboundOtp:OutboundOtpService;
  private pushNotification:PushNotificationService;
  constructor(private db:PrismaService,private jwt:JwtService,private jobs:JobsService,private prescriptionStorage:PrescriptionStorageService,private onboardingData:OnboardingDataService,private partnerMessaging:PartnerMessagingService,outboundOtp?:OutboundOtpService,pushNotification?:PushNotificationService,@Optional() private readonly deliveryDispatch?:DeliveryDispatchService){
   this.outboundOtp=outboundOtp||new OutboundOtpService();
   this.pushNotification=pushNotification||new PushNotificationService(this.db);
+ }
+ private async geocodeTrackingAddress(address:string,apiKey:string):Promise<TrackingCoordinate|null>{
+ const cacheKey=address.trim().toLowerCase();
+ const cached=this.trackingGeocodeCache.get(cacheKey);
+ if(cached&&cached.expiresAt>Date.now())return cached.value;
+ const query=new URLSearchParams({address,key:apiKey});
+ try{
+  const response=await fetch(`https://maps.googleapis.com/maps/api/geocode/json?${query}`,{signal:AbortSignal.timeout(8000)});
+  if(!response.ok)throw new Error(`Google geocoding returned ${response.status}`);
+  const result:any=await response.json();
+  const coordinate=result.status==='OK'
+   ?trackingCoordinate(result.results?.[0]?.geometry?.location?.lat,result.results?.[0]?.geometry?.location?.lng)
+   :null;
+  if(result.status!=='OK'&&result.status!=='ZERO_RESULTS')throw new Error(`Google geocoding returned ${result.status}`);
+  if(coordinate){
+   if(this.trackingGeocodeCache.size>=500)this.trackingGeocodeCache.delete(this.trackingGeocodeCache.keys().next().value!);
+   this.trackingGeocodeCache.set(cacheKey,{expiresAt:Date.now()+24*60*60*1000,value:coordinate});
+  }
+  return coordinate;
+ }catch{
+  this.logger.warn('Google Maps geocoding failed for order tracking');
+  throw new ServiceUnavailableException('The delivery address could not be located for live tracking.');
+ }
+ }
+ private async coordinatesForTrackingAddress(fields:{latitude?:unknown;longitude?:unknown;line1?:string|null;area?:string|null;city?:string|null;state?:string|null;postalCode?:string|null},apiKey:string){
+ const savedCoordinate=trackingCoordinate(fields.latitude,fields.longitude);
+ if(savedCoordinate)return savedCoordinate;
+ const address=[fields.line1,fields.area,fields.city,fields.state,fields.postalCode,'India'].filter(Boolean).join(', ');
+ if(!address)throw new ServiceUnavailableException('The delivery address has no usable location for live tracking.');
+ const coordinate=await this.geocodeTrackingAddress(address,apiKey);
+ if(!coordinate)throw new ServiceUnavailableException('The delivery address could not be located for live tracking.');
+ return coordinate;
+ }
+ private async requestTrackingRoute(orderId:string,origin:TrackingCoordinate,destination:TrackingCoordinate,originType:'DELIVERY_PARTNER'|'PHARMACY',locationRecordedAt:string|null,apiKey:string){
+ const cacheKey=[orderId,originType,origin.latitude.toFixed(4),origin.longitude.toFixed(4),destination.latitude.toFixed(5),destination.longitude.toFixed(5)].join(':');
+ const cached=this.trackingRouteCache.get(cacheKey);
+ if(cached&&cached.expiresAt>Date.now())return cached.value;
+ const query=new URLSearchParams({
+  origin:`${origin.latitude},${origin.longitude}`,
+  destination:`${destination.latitude},${destination.longitude}`,
+  mode:'driving',
+  departure_time:'now',
+  traffic_model:'best_guess',
+  key:apiKey
+ });
+ try{
+  const response=await fetch(`https://maps.googleapis.com/maps/api/directions/json?${query}`,{signal:AbortSignal.timeout(10000)});
+  if(!response.ok)throw new Error(`Google directions returned ${response.status}`);
+  const result:any=await response.json();
+  const route=result.routes?.[0],leg=route?.legs?.[0];
+  const encodedPath=route?.overview_polyline?.points;
+  const path=typeof encodedPath==='string'?decodeGooglePolyline(encodedPath):[];
+  if(result.status!=='OK'||!leg||path.length<2)throw new Error(`Google directions returned ${result.status||'no route'}`);
+  const value={
+   origin,destination,path,
+   distanceMeters:Number(leg.distance?.value),
+   durationSeconds:Number(leg.duration_in_traffic?.value||leg.duration?.value),
+   originType,locationRecordedAt
+  };
+  if(!Number.isFinite(value.distanceMeters)||!Number.isFinite(value.durationSeconds))throw new Error('Google directions response was incomplete');
+  if(this.trackingRouteCache.size>=500)this.trackingRouteCache.delete(this.trackingRouteCache.keys().next().value!);
+  this.trackingRouteCache.set(cacheKey,{expiresAt:Date.now()+15000,value});
+  return value;
+ }catch{
+  this.logger.warn('Google Maps directions failed for order tracking');
+  throw new ServiceUnavailableException('The road route and arrival estimate are temporarily unavailable.');
+ }
  }
  private pharmacyForAdmin<T extends {panNumberEncrypted:string|null}>(pharmacy:T){
   const {panNumberEncrypted,...record}=pharmacy;
@@ -2381,7 +2490,7 @@ export class AppController {
      customer:true,address:true,items:true,
      files:{select:{id:true,originalName:true,mimeType:true,size:true,createdAt:true}},
      statusHistory:{orderBy:{createdAt:'desc'},take:10},
-     pharmacyAssignments:{where:{active:true},include:{pharmacy:{select:{id:true,name:true,area:true,addressLine1:true,city:true,state:true,postalCode:true,active:true}}}},
+     pharmacyAssignments:{where:{active:true},include:{pharmacy:{select:{id:true,name:true,area:true,addressLine1:true,city:true,state:true,postalCode:true,latitude:true,longitude:true,active:true}}}},
      estimates:{orderBy:{version:'desc'},take:1,include:{items:true}},
      deliveryAssignments:{
       where:p.role==='DELIVERY'
@@ -2417,7 +2526,7 @@ export class AppController {
     items:true,
     files:{select:{id:true,originalName:true,mimeType:true,size:true,createdAt:true}},
     statusHistory:{orderBy:{createdAt:'desc'}},
-    pharmacyAssignments:{where:{active:true},include:{pharmacy:{select:{id:true,name:true,area:true,addressLine1:true,city:true,state:true,postalCode:true,active:true}}}},
+    pharmacyAssignments:{where:{active:true},include:{pharmacy:{select:{id:true,name:true,area:true,addressLine1:true,city:true,state:true,postalCode:true,latitude:true,longitude:true,active:true}}}},
     estimates:{orderBy:{version:'desc'},include:{items:true}},
     deliveryAssignments:{orderBy:{assignedAt:'desc'},include:{
      partner:{select:{id:true,name:true,phone:true,active:true,available:true}},
@@ -2439,6 +2548,45 @@ export class AppController {
    if(p.role==='CUSTOMER')return this.customerOrderView(visibleOrder);
    return visibleOrder;
   }
+ @Get('orders/:id/tracking-route') @Roles('CUSTOMER') @Throttle({default:{limit:30,ttl:60000}})
+ async getCustomerTrackingRoute(@Param('id') id:string,@Req() req:any){
+   const p=principal(req);
+   const order=await this.db.order.findFirst({
+    where:{id,customerId:p.customerId||'__none__'},
+    select:{
+     id:true,status:true,paymentStatus:true,
+     address:{select:{line1:true,area:true,city:true,state:true,postalCode:true,latitude:true,longitude:true}},
+     pharmacyAssignments:{where:{active:true},take:1,include:{pharmacy:{select:{name:true,addressLine1:true,area:true,city:true,state:true,postalCode:true,latitude:true,longitude:true}}}},
+     deliveryAssignments:{orderBy:{assignedAt:'desc'},take:1,include:{locations:{orderBy:{recordedAt:'desc'},take:1}}}
+    }
+   });
+   if(!order)throw new NotFoundException();
+   const trackableStatuses=['PAYMENT_SUCCESSFUL','PREPARING','READY','READY_FOR_PICKUP','WAITING_FOR_DELIVERY_PARTNER','DELIVERY_ACCEPTED','PICKED_UP','OUT_FOR_DELIVERY','IN_DELIVERY','DELIVERED','FAILED_DELIVERY','REFUND_PENDING','REFUNDED'];
+   if(!['PAID','COD_PENDING'].includes(order.paymentStatus||'')&&!trackableStatuses.includes(order.status)){
+    throw new ForbiddenException('Live tracking becomes available after payment is confirmed.');
+   }
+   const apiKey=process.env.GOOGLE_MAPS_SERVER_API_KEY?.trim();
+   if(!apiKey)throw new ServiceUnavailableException('Live route and arrival estimates are not configured yet.');
+   if(!order.address)throw new ServiceUnavailableException('The delivery address is unavailable for live tracking.');
+   const destination=await this.coordinatesForTrackingAddress(order.address,apiKey);
+   const latestLocation=order.deliveryAssignments[0]?.locations[0];
+   const courierLocation=latestLocation?trackingCoordinate(latestLocation.latitude,latestLocation.longitude):null;
+   const pharmacy=order.pharmacyAssignments[0]?.pharmacy;
+   let origin=courierLocation;
+   let originType:'DELIVERY_PARTNER'|'PHARMACY'='DELIVERY_PARTNER';
+   if(!origin&&pharmacy){
+    origin=trackingCoordinate(pharmacy.latitude,pharmacy.longitude);
+    if(!origin){
+     const pharmacyAddress=[pharmacy.addressLine1,pharmacy.area,pharmacy.city,pharmacy.state,pharmacy.postalCode,'India'].filter(Boolean).join(', ');
+     if(pharmacyAddress)origin=await this.geocodeTrackingAddress(pharmacyAddress,apiKey);
+    }
+    originType='PHARMACY';
+   }
+   if(!origin)throw new ServiceUnavailableException('A delivery partner location is not available yet.');
+   return this.requestTrackingRoute(
+    order.id,origin,destination,originType,latestLocation?.recordedAt?.toISOString?.()||null,apiKey
+   );
+ }
  @Post('orders') @Roles('ADMIN') async createOrder(@Body() dto:CreateOrderDto,@Req() req:any){return this.db.$transaction(async tx=>{if(dto.idempotencyKey){const found=await tx.order.findUnique({where:{idempotencyKey:dto.idempotencyKey}});if(found)return found}const phone=dto.phone.replace(/[ ()-]/g,'');const customer=await tx.customer.upsert({where:{phone},create:{phone,name:dto.name},update:{name:dto.name}});const address=await tx.address.create({data:{customerId:customer.id,line1:dto.area,area:dto.area,city:'Chennai'}});const order=await tx.order.create({data:{publicId:'MG-'+randomBytes(4).toString('hex').toUpperCase(),customerId:customer.id,idempotencyKey:dto.idempotencyKey,addressId:address.id,items:{create:{description:'Prescription details required',quantity:1}},statusHistory:{create:{toStatus:'NEW',actorId:principal(req).sub,note:'Order intake'}}}});await tx.auditLog.create({data:{actorId:principal(req).sub,action:'ORDER_CREATE',resourceType:'Order',resourceId:order.id}});return order})}
  @Post('customer/orders') @Roles('CUSTOMER') @Throttle({default:{limit:10,ttl:60000}})
  @UseInterceptors(FileInterceptor('prescription',{
