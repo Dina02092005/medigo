@@ -571,7 +571,7 @@ function PartnerOperationsHome({ page, navigate }: { page: 'Pharmacies' | 'Deliv
     <header className="support-section-heading">
       <p>Choose an operation to manage {pharmacy ? 'pharmacies' : 'delivery partners'}.</p>
     </header>
-    <div className="admin-partner-operation-cards">
+    <div className="admin-partner-operation-cards admin-master-workflow-cards">
       <button type="button" className="admin-partner-operation-card" onClick={() => navigate(accessPage)}>
         <span className="admin-partner-operation-copy"><strong>Manage access</strong><small>Review and manage {entity} access requests.</small></span>
         <span className="admin-partner-operation-action">Open access management <span aria-hidden="true">→</span></span>
@@ -1318,7 +1318,7 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
                   <label>Legal business name<input className={inputClass} name="legalName" required maxLength={160} defaultValue={editor === 'new' ? '' : editor.legalName || ''} /></label>
                   <label>Owner / authorized contact<input className={inputClass} name="ownerName" required maxLength={120} defaultValue={editor === 'new' ? '' : editor.ownerName || ''} /></label>
                   <label>Contact phone<input className={inputClass} name="phone" type="tel" required autoComplete="tel" placeholder="+91 98765 43210" defaultValue={editor === 'new' ? '' : editor.phone || ''} onChange={() => setDuplicateNotice('')} onBlur={(event) => { if (!pharmacy && isNew) void checkDeliveryPhone(event.currentTarget.value); }} /></label>
-                  <label className="wide">Business email<input className={inputClass} name="contactEmail" type="email" required autoComplete="email" placeholder="name@pharmacy.com" defaultValue={editor === 'new' ? '' : editor.contactEmail || ''} onChange={(event) => { const email = event.currentTarget.value.trim().toLowerCase(); setCurrentEmail(email); setEmailVerification((current) => current.email === email ? current : { email: '', token: '', sent: false }); setOtpCode(''); }} /></label>
+                  <label className="wide">Business email<input className={inputClass} name="contactEmail" type="email" required autoComplete="off" placeholder="name@pharmacy.com" defaultValue={editor === 'new' ? '' : editor.contactEmail || ''} onChange={(event) => { const email = event.currentTarget.value.trim().toLowerCase(); setCurrentEmail(email); setEmailVerification((current) => current.email === email ? current : { email: '', token: '', sent: false }); setOtpCode(''); }} /></label>
                   {emailVerificationRequired && <div className="onboarding-email-verification">
                     <button type="button" disabled={otpBusy} onClick={(event) => { const form = event.currentTarget.form; if (form) void sendEmailOtp(form); }}>{otpBusy ? 'Sending…' : emailVerification.sent ? 'Resend email code' : 'Send code to email'}</button>
                     {emailVerification.sent && <>
@@ -2461,12 +2461,12 @@ function PrescriptionManagement({
               </div>
 
               <div className="admin-ops-quotation-summary" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 12, paddingTop: 10, borderTop: '1px solid #e2e8f0', flexWrap: 'wrap', gap: 8 }}>
-                <div className="admin-ops-quotation-notes" style={{ fontSize: 12.5, color: '#475569' }}>
+                <div className="admin-ops-quotation-notes" style={{ fontSize: 12.5 }}>
                   <strong>Pharmacy Notes:</strong> {estimate?.note || req.customerNotes || req.specialInstructions || 'Stock availability confirmed.'}
                 </div>
-                <div className="admin-ops-quotation-total" style={{ fontSize: 14, fontWeight: 700, color: '#0f172a' }}>
-                  Pharmacy price: <span style={{ color: '#166534', fontSize: 16 }}>₹{pharmacySubtotal.toFixed(2)}</span>
-                  <span style={{ display: 'block', marginTop: 4, fontSize: 12, color: '#475569' }}>
+                <div className="admin-ops-quotation-total" style={{ fontSize: 14, fontWeight: 700 }}>
+                  Pharmacy price: <span className="admin-ops-quotation-price" style={{ fontSize: 16 }}>₹{pharmacySubtotal.toFixed(2)}</span>
+                  <span className="admin-ops-quotation-subtext" style={{ display: 'block', marginTop: 4, fontSize: 12 }}>
                     MediGo discount ({discountPercent.toFixed(2)}%): −₹{partnerDiscount.toFixed(2)} · Pharmacy settlement: ₹{partnerSettlement.toFixed(2)}
                   </span>
                 </div>
@@ -2477,7 +2477,7 @@ function PrescriptionManagement({
             <div className="admin-ops-final-pricing" style={{ borderRadius: 8, padding: 16, display: 'flex', gap: 16, alignItems: 'flex-end', flexWrap: 'wrap' }}>
               <div>
                 <span className="muted" style={{ fontSize: 12, display: 'block', marginBottom: 2 }}>Pharmacy Subtotal (after discount)</span>
-                <strong style={{ fontSize: 17, color: '#0f172a' }}>₹{partnerSettlement.toFixed(2)}</strong>
+                <strong className="admin-ops-final-price-value" style={{ fontSize: 17 }}>₹{partnerSettlement.toFixed(2)}</strong>
               </div>
               <label style={{ fontSize: 12.5, fontWeight: 600 }}>
                 Platform margin (₹):
