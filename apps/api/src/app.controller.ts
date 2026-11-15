@@ -289,7 +289,7 @@ class FailPayoutDto {
 class CreateDisputeDto {
  @IsOptional() @IsString() earningId?:string;
  @IsOptional() @IsString() payoutId?:string;
- @IsIn(['INCORRECT_AMOUNT','MISSING_PAYOUT','DELAYED_SETTLEMENT','OTHER']) reason:'INCORRECT_AMOUNT'|'MISSING_PAYOUT'|'DELAYED_SETTLEMENT'|'OTHER';
+ @IsIn(['INCORRECT_AMOUNT','MISSING_PAYOUT','DELAYED_SETTLEMENT','OTHER','MISSING_BONUS','INCORRECT_DISTANCE']) reason:'INCORRECT_AMOUNT'|'MISSING_PAYOUT'|'DELAYED_SETTLEMENT'|'OTHER'|'MISSING_BONUS'|'INCORRECT_DISTANCE';
  @IsString() @MinLength(5) @MaxLength(2000) description:string;
 }
 class ResolveDisputeDto {
@@ -1511,6 +1511,18 @@ export class AppController {
   const result=await this.db.deliveryPartnerNotification.updateMany({where:{id,partnerId:principal(req).deliveryPartnerId,readAt:null},data:{readAt:new Date()}});
   return {updated:result.count>0};
  }
+ @Delete('delivery/notifications/:id') @Roles('DELIVERY') async clearDeliveryNotification(@Param('id') id:string,@Req() req:any){
+  const partnerId=principal(req).deliveryPartnerId;
+  if(!partnerId)throw new NotFoundException('Delivery partner profile not found');
+  const result=await this.db.deliveryPartnerNotification.deleteMany({where:{id,partnerId}});
+  return {deleted:result.count>0};
+ }
+ @Delete('delivery/notifications') @Roles('DELIVERY') async clearAllDeliveryNotifications(@Req() req:any){
+  const partnerId=principal(req).deliveryPartnerId;
+  if(!partnerId)throw new NotFoundException('Delivery partner profile not found');
+  const result=await this.db.deliveryPartnerNotification.deleteMany({where:{partnerId}});
+  return {deleted:result.count};
+ }
  @Post('delivery/notifications/read-all') @Roles('DELIVERY') async markAllDeliveryNotificationsRead(@Req() req:any){
   const result=await this.db.deliveryPartnerNotification.updateMany({where:{partnerId:principal(req).deliveryPartnerId,readAt:null},data:{readAt:new Date()}});
   return {updated:result.count};
@@ -1521,7 +1533,7 @@ export class AppController {
   const configuredAmount=this.deliveryEarningAmount();
   if(!configuredAmount)return {ledgerConfigured:false,payoutsConfigured:true,currency:'INR',today:0,week:0,month:0,pendingSettlement:0,inProcessing:0,totalSettled:0,disputedAmount:0,records:[],payouts:[],disputes:[],message:'Delivery earnings are not configured. Set DELIVERY_EARNING_PER_COMPLETED_ORDER to enable auditable per-delivery credits.'};
   const [records,payouts,disputes]=await Promise.all([
-   this.db.deliveryEarning.findMany({where:{partnerId},orderBy:{createdAt:'desc'},take:200,include:{order:{select:{id:true,publicId:true}},payout:{select:{id:true,payoutReference:true,status:true,settlementReference:true}}}}),
+   this.db.deliveryEarning.findMany({where:{partnerId},orderBy:{createdAt:'desc'},take:200,include:{order:{select:{id:true,publicId:true,deliveryCharge:true,assignedPharmacy:{select:{name:true,area:true,city:true}}}},payout:{select:{id:true,payoutReference:true,status:true,settlementReference:true}}}}),
    this.db.deliveryPayout.findMany({where:{partnerId},orderBy:{createdAt:'desc'},take:50}),
    this.db.deliveryEarningsDispute.findMany({where:{partnerId},orderBy:{createdAt:'desc'},take:50})
   ]);
@@ -1558,7 +1570,13 @@ export class AppController {
     payoutStatus:record.payout?.status||null,
     settlementReference:record.payout?.settlementReference||null,
     createdAt:record.createdAt,
-    settledAt:record.settledAt
+    settledAt:record.settledAt,
+    orderDetails:{
+     pickupPharmacy:record.order.assignedPharmacy
+      ?[record.order.assignedPharmacy.name,record.order.assignedPharmacy.area,record.order.assignedPharmacy.city].filter(Boolean).join(', ')
+      :null,
+     deliveryCharge:record.order.deliveryCharge===null?null:Number(record.order.deliveryCharge)
+    }
    })),
    payouts:payouts.map(p=>({
     id:p.id,
@@ -2478,6 +2496,10 @@ export class AppController {
   if(p.role==='PHARMACY')filters.push(pharmacyOrderScope(p.pharmacyId||'__none__'));
   if(p.role==='DELIVERY')filters.push({OR:[
    {deliveryAssignments:{some:{partnerId:p.deliveryPartnerId||'__none__',active:true}}},
+   {AND:[
+    {status:{in:['DELIVERED','FAILED_DELIVERY']}},
+    {deliveryAssignments:{some:{partnerId:p.deliveryPartnerId||'__none__',status:{in:['ACCEPTED','ARRIVED_AT_PHARMACY','PICKED_UP','DELIVERED']}}}}
+   ]},
    {status:{in:['READY','READY_FOR_PICKUP','WAITING_FOR_DELIVERY_PARTNER']},deliveryAssignments:{none:{active:true,status:'ACCEPTED'}}}
   ]});
   const searchWhere=buildOrderSearchWhere(q||'',p.role);
