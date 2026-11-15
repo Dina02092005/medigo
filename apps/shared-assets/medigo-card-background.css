@@ -1,11 +1,10 @@
-.admin-metric,
-.admin-metric:hover,
+.admin-dashboard-content .admin-metric,
+.admin-dashboard-content .admin-metric:hover,
 .admin-status-panel,
 .admin-operations,
 .admin-operation-card,
 .admin-partner-operation-card,
-.admin-partner-operation-card:hover,
-.chart-card {
+.admin-partner-operation-card:hover {
   background-image: url('./medigo-card-background.svg'), radial-gradient(ellipse at 100% 100%, rgba(52, 126, 78, .045), transparent 54%);
   background-repeat: no-repeat;
   background-position: right bottom, right bottom;
@@ -18,22 +17,42 @@
   background-image: none !important;
 }
 
-.admin-mobile-navigation.admin-dark .admin-metric,
-.admin-mobile-navigation.admin-dark .admin-status-panel,
-.admin-mobile-navigation.admin-dark .admin-operations,
-.admin-mobile-navigation.admin-dark .admin-operation-card,
-.admin-mobile-navigation.admin-dark .admin-partner-operation-card,
+.admin-mobile-navigation.admin-dark .admin-dashboard-content .admin-metric,
 .admin-mobile-navigation.admin-dark .orders-home-card,
+.admin-mobile-navigation.admin-dark .admin-master-cards .admin-partner-operation-card,
+.admin-mobile-navigation.admin-dark .admin-master-workflow-cards .admin-partner-operation-card,
+.admin-mobile-navigation.admin-dark .financial-workflow-cards .admin-partner-operation-card,
 .admin-mobile-navigation.admin-dark .support-query-card,
-.admin-mobile-navigation.admin-dark .support-ticket-card,
-.admin-mobile-navigation.admin-dark .admin-prescription-request,
-.admin-mobile-navigation.admin-dark .customer-profile-card,
-.admin-mobile-navigation.admin-dark .customer-order-section,
-.admin-mobile-navigation.admin-dark .chart-card {
+.admin-mobile-navigation.admin-dark .admin-dashboard-content .admin-metric {
   background-image: url('./medigo-card-background-dark.svg') !important;
   background-repeat: no-repeat !important;
   background-position: right bottom !important;
   background-size: 200px 85px !important;
+}
+
+/* Reports are data surfaces, so keep them clean and legible without artwork. */
+.admin-mobile-navigation.admin-dark .content .reports-panel .report-metric {
+  border-color: #2b2e2e !important;
+  background: #141414 !important;
+  background-image: none !important;
+  color: #e5e5e5 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .reports-panel .report-metric-heading {
+  color: #b8b8b8 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .reports-panel .report-metric > strong {
+  color: #f5f5f5 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .reports-panel .report-metric > small {
+  color: #a6a6a6 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .reports-panel .chart-card {
+  background: #141414 !important;
+  background-image: none !important;
 }
 
 .delivery-home-availability,

@@ -591,12 +591,243 @@
 .admin-live-delivery-coordinate a:hover{background:#1c604b}
 .admin-live-delivery-updated{margin:9px 0 0;color:#75867b;font-size:10px}
 .admin-live-delivery-empty{margin:13px 0 0;padding:11px 12px;border-radius:9px;background:#fff;color:#718078;font-size:12px;line-height:1.55}
+
+/* Embedded Live Delivery Map Card */
+.admin-live-delivery-map-card {
+  margin-top: 14px;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid #dbe6df;
+  background: #ffffff;
+  box-shadow: 0 4px 18px rgba(18, 43, 27, 0.06);
+}
+
+.admin-live-delivery-map-frame {
+  position: relative;
+  width: 100%;
+  height: 380px;
+  background: #e5e3df;
+  overflow: hidden;
+}
+
+.admin-live-delivery-iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+  transition: filter 0.25s ease;
+}
+
+.admin-live-delivery-map-frame.map-dark .admin-live-delivery-iframe {
+  filter: invert(90%) hue-rotate(180deg) brightness(0.95) contrast(1.1);
+}
+
+.admin-live-map-badge {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+  z-index: 10;
+}
+
+.admin-live-map-pulse-dot {
+  position: relative;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #16a34a;
+  box-shadow: 0 0 0 0 rgba(22, 163, 74, 0.7);
+  animation: live-map-pulse 2s infinite cubic-bezier(0.45, 0, 0.2, 1);
+  flex-shrink: 0;
+}
+
+@keyframes live-map-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(22, 163, 74, 0.7);
+  }
+  70% {
+    box-shadow: 0 0 0 10px rgba(22, 163, 74, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(22, 163, 74, 0);
+  }
+}
+
+.admin-live-map-badge strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 700;
+  color: #1e293b;
+  line-height: 1.2;
+}
+
+.admin-live-map-badge small {
+  display: block;
+  font-size: 11px;
+  color: #64748b;
+  line-height: 1.2;
+}
+
+.admin-live-map-overlay-actions {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  z-index: 10;
+}
+
+.admin-live-map-toggle-btn,
+.admin-live-map-link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.admin-live-map-toggle-btn {
+  background: rgba(255, 255, 255, 0.92);
+  color: #1e293b;
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+.admin-live-map-toggle-btn:hover {
+  background: #ffffff;
+  border-color: #cbd5e1;
+}
+
+.admin-live-map-link-btn {
+  background: rgba(16, 185, 129, 0.92);
+  color: #ffffff;
+  border: 1px solid rgba(16, 185, 129, 0.8);
+  box-shadow: 0 2px 8px rgba(16, 185, 129, 0.25);
+}
+
+.admin-live-map-link-btn:hover {
+  background: #059669;
+  color: #ffffff;
+}
+
+.admin-live-map-link-btn.osm-btn {
+  background: rgba(30, 41, 59, 0.88);
+  border: 1px solid rgba(30, 41, 59, 0.8);
+}
+
+.admin-live-map-link-btn.osm-btn:hover {
+  background: #0f172a;
+}
+
+.admin-live-delivery-meta-bar {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+  padding: 14px 18px;
+  background: #ffffff;
+  border-top: 1px solid #f1f5f9;
+}
+
+.admin-live-meta-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.admin-live-meta-item span {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  color: #64748b;
+  font-weight: 700;
+}
+
+.admin-live-meta-item strong {
+  font-size: 13px;
+  color: #1e293b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 640px) {
+  .admin-live-delivery-map-frame {
+    height: 280px;
+  }
+  .admin-live-map-badge {
+    top: 8px;
+    left: 8px;
+    padding: 6px 10px;
+  }
+  .admin-live-map-badge strong {
+    font-size: 11px;
+  }
+  .admin-live-map-badge small {
+    display: none;
+  }
+  .admin-live-map-overlay-actions {
+    top: 8px;
+    right: 8px;
+    gap: 4px;
+  }
+  .admin-live-map-toggle-btn,
+  .admin-live-map-link-btn {
+    padding: 5px 8px;
+    font-size: 11px;
+  }
+  .admin-live-delivery-meta-bar {
+    grid-template-columns: 1fr;
+    gap: 8px;
+    padding: 12px;
+  }
+}
 .order-payment-summary{padding:15px;border:1px solid #e4ece6;border-radius:9px;background:#fff}
 .order-payment-summary h3{margin-bottom:13px}
 .order-payment-summary .detail-grid{gap:15px}
 .order-payment-summary .detail-grid>div{min-width:0}
 .order-payment-summary .detail-grid strong{overflow-wrap:anywhere}
 .order-data-missing{margin:0;padding:11px 13px;border:1px solid #f0e5c8;border-radius:8px;background:#fffaf0;color:#786338;font-size:12px;line-height:1.5}
+.admin-order-action-card{margin-top:20px;padding:20px;border:1px solid #e2e8f0;border-radius:12px;background:#f8faf9}
+.admin-order-action-card h3{margin:0 0 8px;font-size:16px;color:#1c3028}
+.admin-order-action-copy{margin:0 0 14px;font-size:13px;color:#64748b}
+.admin-preferred-pharmacy-note{margin-bottom:16px;padding:12px 16px;border:1px solid #bbf7d0;border-radius:8px;background:#f0fdf4}
+.admin-preferred-pharmacy-title{color:#166534;font-weight:700;font-size:13.5px;margin-bottom:2px}
+.admin-preferred-pharmacy-instructions{color:#15803d;font-size:12.5px}
+.admin-quotation-notes{background:#f8fafc;color:#475569}
+.admin-final-price-highlight{color:#0f172a}
+.admin-ops-quotation-price{color:#166534}
+.admin-ops-quotation-subtext{color:#475569}
+.admin-ops-final-price-value{color:#0f172a}
+.pharmacy-action-card{margin-top:20px;padding:20px;border-radius:12px}
+.pharmacy-action-card.quotation-form-card{background:#f8fafc;border:1px solid #cbd5e1}
+.pharmacy-action-card.payment-confirmed-card{background:#f0fdf4;border:1px solid #86efac}
+.pharmacy-action-card.payment-confirmed-card h3{color:#14532d}
+.pharmacy-action-card.payment-confirmed-card p{color:#166534}
+.pharmacy-action-card.preparing-card{background:#eff6ff;border:1px solid #bfdbfe}
+.pharmacy-action-card.preparing-card h3{color:#1e3a8a}
+.pharmacy-action-card.preparing-card p{color:#1d4ed8}
+.pharmacy-action-copy{margin:0 0 14px;font-size:13px;color:#64748b}
+.pharmacy-quotation-summary-card{background:#fff;border:1px solid #e2e8f0}
+.pharmacy-partner-total{color:#166534}
 .pharmacy-shell .content button{font-size:13px}
 .pharmacy-shell .pharmacy-sidebar-closed .content{padding-right:clamp(24px,3vw,48px);padding-left:clamp(24px,3vw,48px)}
 @media(max-width:900px){.pharmacy-shell .pharmacy-order-status-cards{grid-template-columns:repeat(4,minmax(0,1fr))}}
@@ -899,6 +1130,26 @@
 @keyframes registration-dialog-pop{from{opacity:0;transform:translateY(8px) scale(.97)}to{opacity:1;transform:translateY(0) scale(1)}}
 @media(max-width:480px){.registration-dialog{padding:29px 22px 23px;border-radius:16px}.registration-dialog h2{font-size:18px}}
 @media(prefers-reduced-motion:reduce){.registration-dialog-backdrop,.registration-dialog{animation:none}}
+
+/* Partner creation keeps the admin dark theme while restoring clear contrast. */
+.admin-mobile-navigation.admin-dark .content .partner-create-page-heading{border-color:#26352d!important;background:radial-gradient(ellipse at 92% 8%,#183c2c 0,transparent 42%),linear-gradient(115deg,#111a15,#17251c)!important}
+.admin-mobile-navigation.admin-dark .content .partner-create-page-heading:after{border-color:#2b4c39!important}
+.admin-mobile-navigation.admin-dark .content .partner-create-page-heading h2{color:#f2f7f3!important}
+.admin-mobile-navigation.admin-dark .content .partner-create-page-heading>p:last-child{color:#b4c4b9!important}
+.admin-mobile-navigation.admin-dark .content .partner-create-page-heading>span{border-color:#315440!important;background:#17271e!important;color:#a9d8b7!important}
+.admin-mobile-navigation.admin-dark .content .partner-create-page-heading>button{border:1px solid #33463a!important;border-radius:9px!important;background:#1b2920!important;color:#d8e7dc!important}
+.admin-mobile-navigation.admin-dark .content .partner-create-page .onboarding-form{border:1px solid #292f2b!important;border-radius:18px!important;background:#111412!important;box-shadow:0 18px 46px #0008!important;color:#e5ece7!important}
+.admin-mobile-navigation.admin-dark .content .partner-create-page .onboarding-header{border-bottom:1px solid #292f2b!important;background:#151a17!important;color:#e5ece7!important}
+.admin-mobile-navigation.admin-dark .content .partner-create-page .onboarding-header h3{color:#f2f7f3!important}
+.admin-mobile-navigation.admin-dark .content .partner-create-page .onboarding-header .muted{color:#a0aea5!important}
+.admin-mobile-navigation.admin-dark .content .partner-create-page .onboarding-fields label{color:#c5d0c9!important}
+.admin-mobile-navigation.admin-dark .content .partner-create-page .onboarding-fields .admin-input{border-color:#343d37!important;background:#191e1b!important;color:#edf3ef!important}
+.admin-mobile-navigation.admin-dark .content .partner-create-page .onboarding-fields .admin-input::placeholder{color:#7e8a82!important}
+.admin-mobile-navigation.admin-dark .content .partner-create-page .onboarding-section-heading h4{color:#edf3ef!important}
+.admin-mobile-navigation.admin-dark .content .partner-create-page .onboarding-section-heading p{color:#9ba89f!important}
+.admin-mobile-navigation.admin-dark .content .partner-create-page .onboarding-email-verification{border-color:#303a33!important;background:#171d19!important;color:#d8e3db!important}
+.admin-mobile-navigation.admin-dark .content .partner-create-page .onboarding-email-verification button{border-color:#3c5243!important;background:#202a23!important;color:#a9d8b7!important}
+.admin-mobile-navigation.admin-dark .content .partner-create-page .onboarding-footer{border-top:1px solid #292f2b!important;background:#151a17ed!important}
 
 @media(max-width:620px){
   .admin-quotation-panel{padding:14px!important;border-radius:12px!important}
@@ -2310,53 +2561,18 @@
   border-bottom: 1px solid #1c1c1c !important;
 }
 
-/* 2. All Cards, Panels & Workflow Boxes with matching dark watermark design */
+/* Artwork is reserved for the Dashboard KPIs and navigation cards. */
 .admin-mobile-navigation.admin-dark .content :is(
-  .panel,
-  .metric,
   .admin-metric,
-  .chart-card,
-  .admin-status-panel,
-  .admin-operations,
-  .admin-operation-card,
-  .admin-partner-operation-card,
   .orders-home-card,
-  .support-query-card,
-  .support-ticket-card,
-  .admin-prescription-request,
-  .customer-profile-card,
-  .customer-order-section,
-  .partner-aside-card,
-  .admin-quotation-card,
-  .admin-final-pricing-card,
-  .admin-order-action-card,
-  .order-latest-update,
-  .order-payment-summary,
-  .admin-live-delivery,
-  .refund-cancellation-action,
-  .admin-preferred-pharmacy-note,
-  .financial-panel,
-  .financial-table-wrap,
-  .financial-payout-create,
-  .service-area-card,
-  .refund-order-card,
-  .refund-summary,
-  .refund-order-details,
-  .refund-summary article,
-  .admin-form-panel,
-  .admin-branding-panel,
-  .admin-login-card,
-  .reports-panel,
-  .report-metric,
-  .pharmacy-panel,
-  .admin-dashboard-content > .panel,
-  .admin-ops-quotation,
-  .admin-ops-final-pricing
+  .admin-master-cards .admin-partner-operation-card,
+  .financial-workflow-cards .admin-partner-operation-card,
+  .support-query-card
 ) {
   position: relative !important;
   border: 1px solid #222222 !important;
   border-radius: 12px !important;
-  background-color: #111111 !important;
+  background-color: #141414 !important;
   background-image: url('../../shared-assets/medigo-card-background-dark.svg') !important;
   background-repeat: no-repeat !important;
   background-position: right bottom !important;
@@ -2365,31 +2581,16 @@
   color: #e5e5e5 !important;
 }
 
-/* Disable unwanted legacy pseudo elements */
-#root .admin-mobile-navigation.admin-dark .content :is(
-  .orders-home-card,
-  .admin-partner-operation-card,
-  .support-query-card
-)::after {
-  display: none !important;
-  content: none !important;
-}
-
 /* 3. Card Hover States */
 .admin-mobile-navigation.admin-dark .content :is(
   .admin-metric,
-  .admin-operation-card,
-  .admin-partner-operation-card,
   .orders-home-card,
-  .support-query-card,
-  .support-ticket-card,
-  .admin-prescription-request,
-  .customer-profile-card,
-  .chart-card,
-  .service-area-card
+  .admin-master-cards .admin-partner-operation-card,
+  .financial-workflow-cards .admin-partner-operation-card,
+  .support-query-card
 ):hover:not(:disabled) {
   border-color: #383838 !important;
-  background-color: #171717 !important;
+  background-color: #1b1e1e !important;
   background-image: url('../../shared-assets/medigo-card-background-dark.svg') !important;
   background-repeat: no-repeat !important;
   background-position: right bottom !important;
@@ -3153,6 +3354,140 @@
   color: #777777 !important;
 }
 
+/* Metric tiles on secondary admin pages need the same dark surface as the dashboard. */
+.admin-mobile-navigation.admin-dark .content .delivery-partner-performance-metrics article {
+  border-color: #2b2e2e !important;
+  background: #141414 !important;
+  color: #e5e5e5 !important;
+  box-shadow: none !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .delivery-partner-performance-metrics article span {
+  color: #a6a6a6 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .delivery-partner-performance-metrics article strong {
+  color: #f5f5f5 !important;
+}
+
+/* The admin notification menu sits in the top bar, outside .content. */
+.admin-mobile-navigation.admin-dark .notification-menu .notification-popover {
+  border-color: #2b2e2e !important;
+  background: #141414 !important;
+  color: #e5e5e5 !important;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, .55) !important;
+}
+
+.admin-mobile-navigation.admin-dark .notification-menu .notification-heading > strong {
+  color: #f5f5f5 !important;
+}
+
+.admin-mobile-navigation.admin-dark .notification-menu .notification-heading-actions .text-button {
+  color: #75c5a2 !important;
+}
+
+.admin-mobile-navigation.admin-dark .notification-menu .notification-item {
+  border-color: #2b2e2e !important;
+  background: #141414 !important;
+  color: #f5f5f5 !important;
+}
+
+.admin-mobile-navigation.admin-dark .notification-menu .notification-item.unread,
+.admin-mobile-navigation.admin-dark .notification-menu .notification-popover .empty {
+  border-radius: 8px;
+  background: #1b1d1d !important;
+}
+
+.admin-mobile-navigation.admin-dark .notification-menu .notification-item span,
+.admin-mobile-navigation.admin-dark .notification-menu .notification-item time,
+.admin-mobile-navigation.admin-dark .notification-menu .notification-popover .empty {
+  color: #aeb8b3 !important;
+}
+
+/* Order detail panels contain their own light-theme fills. */
+.admin-mobile-navigation.admin-dark .content .detail .order-latest-update,
+.admin-mobile-navigation.admin-dark .content .detail .order-payment-summary {
+  border-color: #2b2e2e !important;
+  background: #171919 !important;
+  color: #e5e5e5 !important;
+  box-shadow: none !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .detail .order-latest-update strong,
+.admin-mobile-navigation.admin-dark .content .detail .order-payment-summary h3,
+.admin-mobile-navigation.admin-dark .content .detail .order-payment-summary .detail-grid strong {
+  color: #f5f5f5 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .detail .order-latest-update time,
+.admin-mobile-navigation.admin-dark .content .detail .order-latest-update p,
+.admin-mobile-navigation.admin-dark .content .detail .order-payment-summary .detail-grid .muted {
+  color: #aeb8b3 !important;
+}
+
+/* Normalize repeated admin record and workflow surfaces after page-level styles. */
+.admin-mobile-navigation.admin-dark .content :is(
+  .admin-order-action-card,
+  .admin-preferred-pharmacy-note,
+  .admin-prescription-request,
+  .admin-prescription-assignment,
+  .admin-ops-quotation,
+  .admin-ops-quotation-items,
+  .admin-ops-final-pricing,
+  .admin-quotation-panel,
+  .admin-quotation-card,
+  .admin-quotation-mobile-item,
+  .admin-final-pricing-card,
+  .admin-live-delivery,
+  .support-ticket-card,
+  .notification-history-entry,
+  .refund-order-card,
+  .refund-order-details,
+  .refund-cancellation-action,
+  .refund-ineligible-note,
+  .customer-profile-card,
+  .customer-order-section,
+  .customer-order-count,
+  .financial-panel,
+  .partner-access-panel,
+  .order-latest-update,
+  .order-payment-summary,
+  .admin-editor,
+  .partner-aside-card,
+  .registration-dialog
+) {
+  border-color: #2b2e2e !important;
+  background: #141414 !important;
+  background-image: none !important;
+  color: #e5e5e5 !important;
+  box-shadow: none !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .admin-prescription-request:hover,
+.admin-mobile-navigation.admin-dark .content .support-ticket-card:hover,
+.admin-mobile-navigation.admin-dark .content .notification-history-entry:hover,
+.admin-mobile-navigation.admin-dark .content .refund-order-card:hover {
+  border-color: #383838 !important;
+  background: #171919 !important;
+  background-image: none !important;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .22) !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .admin-prescription-request-title > strong,
+.admin-mobile-navigation.admin-dark .content .admin-prescription-request-meta strong,
+.admin-mobile-navigation.admin-dark .content .refund-order-details strong,
+.admin-mobile-navigation.admin-dark .content .customer-profile-card strong,
+.admin-mobile-navigation.admin-dark .content .customer-order-section strong,
+.admin-mobile-navigation.admin-dark .content .financial-panel strong {
+  color: #f5f5f5 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .admin-prescription-request-meta small,
+.admin-mobile-navigation.admin-dark .content .refund-order-details span,
+.admin-mobile-navigation.admin-dark .content .financial-panel .muted {
+  color: #a6a6a6 !important;
+}
+
 .admin-mobile-navigation.admin-dark .pharmacy-trend-chart svg {
   overflow: visible;
 }
@@ -3195,6 +3530,13 @@
 }
 .admin-mobile-navigation:not(.admin-dark) .content .support-query-card:hover:not(:disabled){
   background-image:url('../../shared-assets/medigo-card-background.svg'),linear-gradient(145deg,#fff,#f8fbf9);
+}
+
+/* Keep decorative art off dashboard data panels and Operations tiles. */
+#root .admin-mobile-navigation.admin-dark .content.admin-dashboard-content .admin-operations,
+#root .admin-mobile-navigation.admin-dark .content.admin-dashboard-content .admin-status-panel,
+#root .admin-mobile-navigation.admin-dark .content.admin-dashboard-content .admin-operation-card{
+  background-image:none!important;
 }
 
 /* Order status rows must remain completely transparent and flat without any card/box layer */
@@ -3662,4 +4004,559 @@
   background: #132418 !important;
   color: #4ade80 !important;
   border: 1px solid #283e2d !important;
+}
+
+/* ==========================================================================
+   ADMIN LIGHT/WHITE BOXES DARK MODE FIXES
+   Comprehensive overrides to eliminate white & light boxes in dark mode
+   ========================================================================== */
+
+/* 1. Admin Order Action Card (Assign Registered Pharmacy Partner) */
+.admin-mobile-navigation.admin-dark .admin-order-action-card,
+.admin-mobile-navigation.admin-dark .content .admin-order-action-card {
+  border: 1px solid #282828 !important;
+  border-radius: 12px !important;
+  background: #141414 !important;
+  color: #e5e5e5 !important;
+  box-shadow: none !important;
+}
+
+.admin-mobile-navigation.admin-dark .admin-order-action-card h3,
+.admin-mobile-navigation.admin-dark .content .admin-order-action-card h3 {
+  color: #ffffff !important;
+}
+
+.admin-mobile-navigation.admin-dark .admin-order-action-card p,
+.admin-mobile-navigation.admin-dark .content .admin-order-action-card p,
+.admin-mobile-navigation.admin-dark .admin-order-action-copy,
+.admin-mobile-navigation.admin-dark .content .admin-order-action-copy {
+  color: #888888 !important;
+}
+
+.admin-mobile-navigation.admin-dark .admin-order-action-card select,
+.admin-mobile-navigation.admin-dark .content .admin-order-action-card select {
+  border: 1px solid #2e2e2e !important;
+  background-color: #141414 !important;
+  color: #ffffff !important;
+}
+
+.admin-mobile-navigation.admin-dark .admin-order-action-card small,
+.admin-mobile-navigation.admin-dark .content .admin-order-action-card small {
+  color: #888888 !important;
+}
+
+/* 2. Admin Preferred Pharmacy Note */
+.admin-mobile-navigation.admin-dark .admin-preferred-pharmacy-note,
+.admin-mobile-navigation.admin-dark .content .admin-preferred-pharmacy-note {
+  border: 1px solid #1e3825 !important;
+  border-radius: 8px !important;
+  background: #112216 !important;
+  color: #4ade80 !important;
+  box-shadow: none !important;
+}
+
+.admin-mobile-navigation.admin-dark .admin-preferred-pharmacy-title,
+.admin-mobile-navigation.admin-dark .content .admin-preferred-pharmacy-title {
+  color: #4ade80 !important;
+}
+
+.admin-mobile-navigation.admin-dark .admin-preferred-pharmacy-instructions,
+.admin-mobile-navigation.admin-dark .content .admin-preferred-pharmacy-instructions {
+  color: #86efac !important;
+}
+
+/* 3. Quotation Notes (Order Details & Admin Operations) */
+.admin-mobile-navigation.admin-dark .admin-quotation-notes,
+.admin-mobile-navigation.admin-dark .content .admin-quotation-notes,
+.admin-mobile-navigation.admin-dark .admin-ops-quotation-notes,
+.admin-mobile-navigation.admin-dark .content .admin-ops-quotation-notes {
+  border: 1px solid #282828 !important;
+  border-radius: 6px !important;
+  background: #181818 !important;
+  color: #aaaaaa !important;
+}
+
+.admin-mobile-navigation.admin-dark .admin-quotation-notes strong,
+.admin-mobile-navigation.admin-dark .content .admin-quotation-notes strong,
+.admin-mobile-navigation.admin-dark .admin-ops-quotation-notes strong,
+.admin-mobile-navigation.admin-dark .content .admin-ops-quotation-notes strong {
+  color: #ffffff !important;
+}
+
+.admin-mobile-navigation.admin-dark .admin-quotation-table-header th {
+  background: #1e1e1e !important;
+  border-bottom: 1px solid #282828 !important;
+  color: #888888 !important;
+}
+
+/* 4. Quotation Totals & Final Pricing Values */
+.admin-mobile-navigation.admin-dark .admin-ops-quotation-total,
+.admin-mobile-navigation.admin-dark .content .admin-ops-quotation-total {
+  border: 1px solid #282828 !important;
+  border-radius: 9px !important;
+  background: #181818 !important;
+  color: #ffffff !important;
+}
+
+.admin-mobile-navigation.admin-dark .admin-ops-quotation-price,
+.admin-mobile-navigation.admin-dark .content .admin-ops-quotation-price {
+  color: #4ade80 !important;
+}
+
+.admin-mobile-navigation.admin-dark .admin-ops-quotation-subtext,
+.admin-mobile-navigation.admin-dark .content .admin-ops-quotation-subtext {
+  color: #888888 !important;
+}
+
+.admin-mobile-navigation.admin-dark .admin-final-price-highlight,
+.admin-mobile-navigation.admin-dark .content .admin-final-price-highlight,
+.admin-mobile-navigation.admin-dark .admin-ops-final-price-value,
+.admin-mobile-navigation.admin-dark .content .admin-ops-final-price-value {
+  color: #ffffff !important;
+}
+
+/* 5. Quotation Mobile List in Admin Operations */
+.admin-mobile-navigation.admin-dark .admin-ops-quotation-mobile-item,
+.admin-mobile-navigation.admin-dark .content .admin-ops-quotation-mobile-item {
+  border: 1px solid #282828 !important;
+  border-radius: 9px !important;
+  background: #181818 !important;
+  color: #e5e5e5 !important;
+}
+
+.admin-mobile-navigation.admin-dark .admin-ops-quotation-mobile-title strong,
+.admin-mobile-navigation.admin-dark .content .admin-ops-quotation-mobile-title strong {
+  color: #ffffff !important;
+}
+
+.admin-mobile-navigation.admin-dark .admin-ops-quotation-mobile-title span,
+.admin-mobile-navigation.admin-dark .content .admin-ops-quotation-mobile-title span {
+  border: 1px solid #282828 !important;
+  background: #202020 !important;
+  color: #888888 !important;
+}
+
+.admin-mobile-navigation.admin-dark .admin-ops-quotation-mobile-prices span,
+.admin-mobile-navigation.admin-dark .content .admin-ops-quotation-mobile-prices span {
+  color: #888888 !important;
+}
+
+.admin-mobile-navigation.admin-dark .admin-ops-quotation-mobile-prices strong,
+.admin-mobile-navigation.admin-dark .content .admin-ops-quotation-mobile-prices strong {
+  color: #ffffff !important;
+}
+
+/* 6. Live Delivery Map, Coordinates & Status Indicator */
+.admin-mobile-navigation.admin-dark .admin-live-delivery,
+.admin-mobile-navigation.admin-dark .content .admin-live-delivery {
+  background: #111111 !important;
+  border-color: #262626 !important;
+}
+
+.admin-mobile-navigation.admin-dark .admin-live-delivery-heading h3,
+.admin-mobile-navigation.admin-dark .content .admin-live-delivery-heading h3 {
+  color: #f5f5f5 !important;
+}
+
+.admin-mobile-navigation.admin-dark .admin-live-delivery-heading p,
+.admin-mobile-navigation.admin-dark .content .admin-live-delivery-heading p {
+  color: #9ca3af !important;
+}
+
+.admin-mobile-navigation.admin-dark .admin-live-delivery-map-card,
+.admin-mobile-navigation.admin-dark .content .admin-live-delivery-map-card {
+  border-color: #282828 !important;
+  background: #161616 !important;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4) !important;
+}
+
+.admin-mobile-navigation.admin-dark .admin-live-delivery-map-frame {
+  background: #18191a !important;
+}
+
+.admin-mobile-navigation.admin-dark .admin-live-map-badge,
+.admin-mobile-navigation.admin-dark .content .admin-live-map-badge {
+  background: rgba(22, 22, 22, 0.92) !important;
+  border: 1px solid #333333 !important;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5) !important;
+}
+
+.admin-mobile-navigation.admin-dark .admin-live-map-badge strong,
+.admin-mobile-navigation.admin-dark .content .admin-live-map-badge strong {
+  color: #f5f5f5 !important;
+}
+
+.admin-mobile-navigation.admin-dark .admin-live-map-badge small,
+.admin-mobile-navigation.admin-dark .content .admin-live-map-badge small {
+  color: #9ca3af !important;
+}
+
+.admin-mobile-navigation.admin-dark .admin-live-map-toggle-btn,
+.admin-mobile-navigation.admin-dark .content .admin-live-map-toggle-btn {
+  background: rgba(30, 30, 30, 0.92) !important;
+  color: #e5e5e5 !important;
+  border-color: #404040 !important;
+}
+
+.admin-mobile-navigation.admin-dark .admin-live-map-toggle-btn:hover,
+.admin-mobile-navigation.admin-dark .content .admin-live-map-toggle-btn:hover {
+  background: #2a2a2a !important;
+  color: #ffffff !important;
+}
+
+.admin-mobile-navigation.admin-dark .admin-live-delivery-meta-bar,
+.admin-mobile-navigation.admin-dark .content .admin-live-delivery-meta-bar {
+  background: #141414 !important;
+  border-top-color: #242424 !important;
+}
+
+.admin-mobile-navigation.admin-dark .admin-live-meta-item span,
+.admin-mobile-navigation.admin-dark .content .admin-live-meta-item span {
+  color: #888888 !important;
+}
+
+.admin-mobile-navigation.admin-dark .admin-live-meta-item strong,
+.admin-mobile-navigation.admin-dark .content .admin-live-meta-item strong {
+  color: #f5f5f5 !important;
+}
+
+.admin-mobile-navigation.admin-dark .admin-live-delivery-coordinate,
+.admin-mobile-navigation.admin-dark .content .admin-live-delivery-coordinate {
+  border: 1px solid #282828 !important;
+  border-radius: 10px !important;
+  background: #181818 !important;
+  color: #e5e5e5 !important;
+}
+
+.admin-mobile-navigation.admin-dark .admin-live-delivery-coordinate > div span,
+.admin-mobile-navigation.admin-dark .content .admin-live-delivery-coordinate > div span {
+  color: #888888 !important;
+}
+
+.admin-mobile-navigation.admin-dark .admin-live-delivery-coordinate > div strong,
+.admin-mobile-navigation.admin-dark .content .admin-live-delivery-coordinate > div strong {
+  color: #ffffff !important;
+}
+
+.admin-mobile-navigation.admin-dark .admin-live-delivery-indicator,
+.admin-mobile-navigation.admin-dark .content .admin-live-delivery-indicator {
+  border: 1px solid #3f361c !important;
+  background: #241d0e !important;
+  color: #f59e0b !important;
+}
+
+.admin-mobile-navigation.admin-dark .admin-live-delivery-indicator.is-sharing,
+.admin-mobile-navigation.admin-dark .content .admin-live-delivery-indicator.is-sharing {
+  border: 1px solid #1e3825 !important;
+  background: #112216 !important;
+  color: #4ade80 !important;
+}
+
+/* 7. Refund Summary & Cancellation Notes */
+.admin-mobile-navigation.admin-dark .refund-summary article,
+.admin-mobile-navigation.admin-dark .content .refund-summary article {
+  border: 1px solid #282828 !important;
+  border-radius: 12px !important;
+  background: #141414 !important;
+  background-image: none !important;
+  color: #e5e5e5 !important;
+}
+
+.admin-mobile-navigation.admin-dark .refund-summary article span,
+.admin-mobile-navigation.admin-dark .content .refund-summary article span {
+  color: #888888 !important;
+}
+
+.admin-mobile-navigation.admin-dark .refund-summary article strong,
+.admin-mobile-navigation.admin-dark .content .refund-summary article strong {
+  color: #4ade80 !important;
+}
+
+.admin-mobile-navigation.admin-dark .refund-order-note,
+.admin-mobile-navigation.admin-dark .content .refund-order-note,
+.admin-mobile-navigation.admin-dark .refund-order-details .refund-order-note,
+.admin-mobile-navigation.admin-dark .content .refund-order-details .refund-order-note {
+  border: 1px solid #282828 !important;
+  border-radius: 8px !important;
+  background: #181818 !important;
+  color: #aaaaaa !important;
+}
+
+/* 8. Service Area Assignment Grid & Badges */
+.admin-mobile-navigation.admin-dark .service-area-assignment,
+.admin-mobile-navigation.admin-dark .content .service-area-assignment {
+  border: 1px solid #282828 !important;
+  border-radius: 10px !important;
+  background: #161616 !important;
+  color: #e5e5e5 !important;
+}
+
+.admin-mobile-navigation.admin-dark .service-area-assignment legend,
+.admin-mobile-navigation.admin-dark .content .service-area-assignment legend {
+  color: #ffffff !important;
+}
+
+.admin-mobile-navigation.admin-dark .service-area-assignment-list label,
+.admin-mobile-navigation.admin-dark .content .service-area-assignment-list label {
+  color: #cccccc !important;
+}
+
+.admin-mobile-navigation.admin-dark .service-area-assignment-list label:hover,
+.admin-mobile-navigation.admin-dark .content .service-area-assignment-list label:hover {
+  background: #222222 !important;
+}
+
+.admin-mobile-navigation.admin-dark .service-area-state,
+.admin-mobile-navigation.admin-dark .content .service-area-state {
+  border: 1px solid #2e2e2e !important;
+  background: #1c1c1c !important;
+  color: #888888 !important;
+}
+
+.admin-mobile-navigation.admin-dark .service-area-state.active,
+.admin-mobile-navigation.admin-dark .content .service-area-state.active {
+  border: 1px solid #1e3825 !important;
+  background: #112216 !important;
+  color: #4ade80 !important;
+}
+
+.admin-mobile-navigation.admin-dark .service-area-assigned-summary,
+.admin-mobile-navigation.admin-dark .content .service-area-assigned-summary {
+  color: #888888 !important;
+}
+
+.admin-mobile-navigation.admin-dark .service-area-assigned-summary strong,
+.admin-mobile-navigation.admin-dark .content .service-area-assigned-summary strong {
+  color: #ffffff !important;
+}
+
+/* 9. Admin Editor Form (Masters) */
+.admin-mobile-navigation.admin-dark .admin-editor,
+.admin-mobile-navigation.admin-dark .content .admin-editor {
+  border: 1px solid #282828 !important;
+  border-radius: 9px !important;
+  background: #141414 !important;
+  color: #e5e5e5 !important;
+}
+
+.admin-mobile-navigation.admin-dark .admin-editor h3,
+.admin-mobile-navigation.admin-dark .content .admin-editor h3 {
+  color: #ffffff !important;
+}
+
+.admin-mobile-navigation.admin-dark .admin-editor label,
+.admin-mobile-navigation.admin-dark .content .admin-editor label {
+  color: #aaaaaa !important;
+}
+
+/* 10. Order Status Filters Pills (Order list page) */
+.admin-mobile-navigation.admin-dark .order-status-filters button {
+  border: 1px solid #282828 !important;
+  background: #161616 !important;
+  color: #888888 !important;
+}
+
+.admin-mobile-navigation.admin-dark .order-status-filters button:hover {
+  border-color: #444444 !important;
+  background: #202020 !important;
+  color: #ffffff !important;
+}
+
+.admin-mobile-navigation.admin-dark .order-status-filters button.active {
+  border-color: #383838 !important;
+  background: #242424 !important;
+  color: #ffffff !important;
+}
+
+/* 11. Partner Onboarding Sidecards & Progress */
+.admin-mobile-navigation.admin-dark .partner-aside-card,
+.admin-mobile-navigation.admin-dark .content .partner-aside-card {
+  border: 1px solid #282828 !important;
+  border-radius: 12px !important;
+  background: #141414 !important;
+  color: #e5e5e5 !important;
+  box-shadow: none !important;
+}
+
+.admin-mobile-navigation.admin-dark .partner-aside-card h3,
+.admin-mobile-navigation.admin-dark .content .partner-aside-card h3 {
+  color: #ffffff !important;
+}
+
+.admin-mobile-navigation.admin-dark .partner-aside-card p,
+.admin-mobile-navigation.admin-dark .content .partner-aside-card p,
+.admin-mobile-navigation.admin-dark .partner-aside-card li,
+.admin-mobile-navigation.admin-dark .content .partner-aside-card li {
+  color: #888888 !important;
+}
+
+.admin-mobile-navigation.admin-dark .partner-current-step,
+.admin-mobile-navigation.admin-dark .content .partner-current-step {
+  background: #181818 !important;
+}
+
+.admin-mobile-navigation.admin-dark .partner-aside-step,
+.admin-mobile-navigation.admin-dark .content .partner-aside-step {
+  color: #4ade80 !important;
+}
+
+.admin-mobile-navigation.admin-dark .partner-aside-step span,
+.admin-mobile-navigation.admin-dark .content .partner-aside-step span {
+  color: #888888 !important;
+}
+
+.admin-mobile-navigation.admin-dark .partner-aside-secure,
+.admin-mobile-navigation.admin-dark .content .partner-aside-secure {
+  border: 1px solid #1e3825 !important;
+  background: #112216 !important;
+  color: #86efac !important;
+}
+
+.admin-mobile-navigation.admin-dark .partner-aside-secure strong,
+.admin-mobile-navigation.admin-dark .content .partner-aside-secure strong {
+  color: #4ade80 !important;
+}
+
+.admin-mobile-navigation.admin-dark .partner-aside-secure p,
+.admin-mobile-navigation.admin-dark .content .partner-aside-secure p {
+  color: #888888 !important;
+}
+
+.admin-mobile-navigation.admin-dark .partner-aside-icon,
+.admin-mobile-navigation.admin-dark .content .partner-aside-icon {
+  background: #18281d !important;
+  color: #4ade80 !important;
+}
+
+/* 12. Support Queries Icons, Badges & Status */
+.admin-mobile-navigation.admin-dark .content .support-query-card-icon {
+  border: 1px solid #282828 !important;
+  background: #181818 !important;
+  color: #4ade80 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .support-query-card-count {
+  background: #242424 !important;
+  color: #ffffff !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .support-ticket-status {
+  border: 1px solid #282828 !important;
+  background: #1c1c1c !important;
+  color: #888888 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .support-ticket-status.open {
+  border-color: #4a3818 !important;
+  background: #241c0e !important;
+  color: #fbbf24 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .support-ticket-status.in-progress {
+  border-color: #1a3556 !important;
+  background: #0f1d2e !important;
+  color: #60a5fa !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .support-ticket-status.resolved {
+  border-color: #1e3825 !important;
+  background: #112216 !important;
+  color: #4ade80 !important;
+}
+
+/* 13. Registration Dialog, Missing Data, Feedback & Actions */
+.admin-mobile-navigation.admin-dark .registration-dialog {
+  border: 1px solid #282828 !important;
+  background: #141414 !important;
+  color: #e5e5e5 !important;
+}
+
+.admin-mobile-navigation.admin-dark .registration-dialog h2 {
+  color: #ffffff !important;
+}
+
+.admin-mobile-navigation.admin-dark .registration-dialog > p:not(.eyebrow) {
+  color: #888888 !important;
+}
+
+.admin-mobile-navigation.admin-dark .registration-dialog-icon {
+  border: 1px solid #4a3818 !important;
+  background: #241c0e !important;
+  color: #fbbf24 !important;
+}
+
+.admin-mobile-navigation.admin-dark .order-data-missing {
+  border: 1px solid #4a3818 !important;
+  background: #241c0e !important;
+  color: #fbbf24 !important;
+}
+
+.admin-mobile-navigation.admin-dark .notification-feedback {
+  border: 1px solid #1e3825 !important;
+  background: #112216 !important;
+  color: #4ade80 !important;
+}
+
+.admin-mobile-navigation.admin-dark .notification-history-more {
+  border: 1px solid #282828 !important;
+  background: #181818 !important;
+  color: #4ade80 !important;
+}
+
+/* 14. Pharmacy Actions Cards */
+.admin-mobile-navigation.admin-dark .pharmacy-action-card,
+.pharmacy-dark .pharmacy-action-card {
+  border: 1px solid #282828 !important;
+  background: #141414 !important;
+  color: #e5e5e5 !important;
+}
+
+.admin-mobile-navigation.admin-dark .pharmacy-action-card h3,
+.pharmacy-dark .pharmacy-action-card h3 {
+  color: #ffffff !important;
+}
+
+.admin-mobile-navigation.admin-dark .pharmacy-action-card p,
+.pharmacy-dark .pharmacy-action-card p,
+.admin-mobile-navigation.admin-dark .pharmacy-action-copy,
+.pharmacy-dark .pharmacy-action-copy {
+  color: #888888 !important;
+}
+
+.admin-mobile-navigation.admin-dark .pharmacy-action-card.payment-confirmed-card,
+.pharmacy-dark .pharmacy-action-card.payment-confirmed-card {
+  border-color: #1e3825 !important;
+  background: #112216 !important;
+}
+
+.admin-mobile-navigation.admin-dark .pharmacy-action-card.payment-confirmed-card h3,
+.pharmacy-dark .pharmacy-action-card.payment-confirmed-card h3,
+.admin-mobile-navigation.admin-dark .pharmacy-action-card.payment-confirmed-card p,
+.pharmacy-dark .pharmacy-action-card.payment-confirmed-card p {
+  color: #4ade80 !important;
+}
+
+.admin-mobile-navigation.admin-dark .pharmacy-action-card.preparing-card,
+.pharmacy-dark .pharmacy-action-card.preparing-card {
+  border-color: #1a3556 !important;
+  background: #0f1d2e !important;
+}
+
+.admin-mobile-navigation.admin-dark .pharmacy-action-card.preparing-card h3,
+.pharmacy-dark .pharmacy-action-card.preparing-card h3,
+.admin-mobile-navigation.admin-dark .pharmacy-action-card.preparing-card p,
+.pharmacy-dark .pharmacy-action-card.preparing-card p {
+  color: #60a5fa !important;
+}
+
+.admin-mobile-navigation.admin-dark .pharmacy-quotation-summary-card,
+.pharmacy-dark .pharmacy-quotation-summary-card {
+  border: 1px solid #282828 !important;
+  background: #181818 !important;
+  color: #e5e5e5 !important;
+}
+
+.admin-mobile-navigation.admin-dark .pharmacy-partner-total,
+.pharmacy-dark .pharmacy-partner-total {
+  color: #4ade80 !important;
 }

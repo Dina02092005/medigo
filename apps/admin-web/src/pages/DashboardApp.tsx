@@ -147,10 +147,15 @@ function getPharmacyReadNotificationIds(email: string) {
   }
 }
 
+function orderIdFromLocation() {
+  const [, query = ''] = window.location.hash.slice(1).split('?');
+  return new URLSearchParams(query).get('orderId') || '';
+}
+
 function pageFromLocation(application: Role) {
   const pages = application === 'ADMIN'
     ? [...adminPages, 'Masters', ...adminInternalPages]
-    : ['Dashboard', 'Orders', 'Order List', 'Order Approval', 'Reports & Analytics', 'Settings & User Roles'];
+    : ['Dashboard', 'Orders', 'Order List', 'Order Approval', 'Reports & Analytics', 'Settings & User Roles', 'Notifications'];
   const slug = window.location.hash.slice(1).split('?')[0];
   if (application === 'ADMIN' && slug === 'overview') return 'Dashboard';
   if (application === 'PHARMACY' && slug === 'assigned-orders') return 'Order List';
@@ -409,6 +414,13 @@ function DashboardApp({ application }: { application: Role }) {
       return;
     }
     setSelected(null);
+    // Remove orderId from the URL hash
+    const currentSlug = window.location.hash.slice(1).split('?')[0];
+    const params = new URLSearchParams(window.location.hash.split('?')[1] || '');
+    params.delete('orderId');
+    const query = params.toString();
+    const hash = `#${currentSlug}${query ? `?${query}` : ''}`;
+    window.history.replaceState(null, '', hash);
   }
 
   function togglePharmacyTheme() {
@@ -431,7 +443,13 @@ function DashboardApp({ application }: { application: Role }) {
     const restorePageFromLocation = () => {
       const nextPage = pageFromLocation(application);
       setPage(nextPage);
-      setSelected(null);
+      const restoredOrderId = orderIdFromLocation();
+      if (restoredOrderId) {
+        // Re-open the order from URL (e.g. after browser back/forward)
+        void openOrder(restoredOrderId);
+      } else {
+        setSelected(null);
+      }
       if (application === 'ADMIN' && nextPage === 'Order list') {
         setOrderFilters((current) => ({
           ...current,
@@ -548,6 +566,16 @@ function DashboardApp({ application }: { application: Role }) {
     if (!session || session.user.role !== application) return;
     void loadOrders();
   }, [session, application, loadOrders]);
+
+  // Restore order detail view from URL on page load / refresh
+  useEffect(() => {
+    if (!session || session.user.role !== application) return;
+    const restoredOrderId = orderIdFromLocation();
+    if (restoredOrderId && !selected) {
+      void openOrder(restoredOrderId);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session, application]);
 
   useEffect(() => {
     if (
@@ -682,7 +710,12 @@ function DashboardApp({ application }: { application: Role }) {
     setError('');
     try {
       const order = await request<Order>(`/orders/${id}`);
-      window.history.pushState({ orderDetail: id, orderStatus: orderFilters.status }, '', window.location.href);
+      // Encode the order ID in the URL so it survives page refresh
+      const currentSlug = window.location.hash.slice(1).split('?')[0] || pageSlug(page);
+      const params = new URLSearchParams(window.location.hash.split('?')[1] || '');
+      params.set('orderId', id);
+      const hash = `#${currentSlug}?${params}`;
+      window.history.pushState({ orderDetail: id, orderStatus: orderFilters.status }, '', hash);
       setSelected(order);
     }
     catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not load order'); }
@@ -1605,6 +1638,17 @@ function OrderDetails({ application, order, pharmacies, serviceAreas, mutate, ba
     && deliveryLatitude <= 90
     && deliveryLongitude >= -180
     && deliveryLongitude <= 180;
+  const [mapTheme, setMapTheme] = useState<'dark' | 'light'>(() => {
+    return localStorage.getItem('medigo-admin-theme') === 'dark' ? 'dark' : 'light';
+  });
+  const deltaLat = 0.0035;
+  const deltaLng = 0.0055;
+  const osmEmbedUrl = hasDeliveryLocation
+    ? `https://www.openstreetmap.org/export/embed.html?bbox=${(deliveryLongitude - deltaLng).toFixed(6)}%2C${(deliveryLatitude - deltaLat).toFixed(6)}%2C${(deliveryLongitude + deltaLng).toFixed(6)}%2C${(deliveryLatitude + deltaLat).toFixed(6)}&layer=mapnik&marker=${deliveryLatitude.toFixed(6)}%2C${deliveryLongitude.toFixed(6)}`
+    : '';
+  const googleMapsUrl = hasDeliveryLocation
+    ? `https://www.google.com/maps/search/?api=1&query=${deliveryLatitude},${deliveryLongitude}`
+    : '';
   const deliveryMapUrl = hasDeliveryLocation
     ? `https://www.openstreetmap.org/?mlat=${deliveryLatitude}&mlon=${deliveryLongitude}#map=17/${deliveryLatitude}/${deliveryLongitude}`
     : '';
@@ -1712,11 +1756,11 @@ function OrderDetails({ application, order, pharmacies, serviceAreas, mutate, ba
     </header>
     <p className="order-status-guidance">{statusGuidance[order.status] || 'Review the latest order information.'}</p>
 
-    {order.preferredPharmacy && <div className="admin-preferred-pharmacy-note" style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 8, padding: '12px 16px', marginBottom: 16 }}>
-      <div style={{ color: '#166534', fontWeight: 700, fontSize: 13.5, marginBottom: 2 }}>
+    {order.preferredPharmacy && <div className="admin-preferred-pharmacy-note">
+      <div className="admin-preferred-pharmacy-title">
         <InlineIcon name="star" size={15} /> Customer Preferred Medical Shop: {order.preferredPharmacy}
       </div>
-      {order.specialInstructions && <div style={{ color: '#15803d', fontSize: 12.5 }}>
+      {order.specialInstructions && <div className="admin-preferred-pharmacy-instructions">
         <strong>Special Instructions:</strong> {order.specialInstructions}
       </div>}
     </div>}
@@ -1741,14 +1785,65 @@ function OrderDetails({ application, order, pharmacies, serviceAreas, mutate, ba
           <i aria-hidden="true" />{hasDeliveryLocation ? 'Location received' : 'Waiting for location'}
         </span>
       </header>
-      {hasDeliveryLocation && latestDeliveryLocation ? <>
-        <div className="admin-live-delivery-coordinate">
-          <div><span>Latitude</span><strong>{deliveryLatitude.toFixed(6)}</strong></div>
-          <div><span>Longitude</span><strong>{deliveryLongitude.toFixed(6)}</strong></div>
-          <a href={deliveryMapUrl} target="_blank" rel="noreferrer">Open map <span aria-hidden="true">↗</span></a>
+      {hasDeliveryLocation && latestDeliveryLocation ? <div className="admin-live-delivery-map-card">
+        <div className={`admin-live-delivery-map-frame${mapTheme === 'dark' ? ' map-dark' : ''}`}>
+          <iframe
+            title={`Live map for ${delivery?.partner.name || 'delivery partner'}`}
+            src={osmEmbedUrl}
+            className="admin-live-delivery-iframe"
+            loading="lazy"
+          />
+          <div className="admin-live-map-badge">
+            <span className="admin-live-map-pulse-dot" />
+            <div>
+              <strong>{delivery?.partner.name || 'Delivery partner'}</strong>
+              <small>{delivery?.partner.phone ? `${delivery.partner.phone} · Active courier` : 'Active courier'}</small>
+            </div>
+          </div>
+          <div className="admin-live-map-overlay-actions">
+            <button
+              type="button"
+              className="admin-live-map-toggle-btn"
+              onClick={() => setMapTheme((current) => (current === 'dark' ? 'light' : 'dark'))}
+              title={mapTheme === 'dark' ? 'Switch to daylight map' : 'Switch to night mode map'}
+            >
+              {mapTheme === 'dark' ? '☀️ Day map' : '🌙 Night map'}
+            </button>
+            <a
+              href={googleMapsUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="admin-live-map-link-btn"
+              title="Open in Google Maps"
+            >
+              Google Maps <span aria-hidden="true">↗</span>
+            </a>
+            <a
+              href={deliveryMapUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="admin-live-map-link-btn osm-btn"
+              title="Open in OpenStreetMap"
+            >
+              OSM <span aria-hidden="true">↗</span>
+            </a>
+          </div>
         </div>
-        <p className="admin-live-delivery-updated">Last update: {new Date(latestDeliveryLocation.recordedAt).toLocaleString()}</p>
-      </> : <p className="admin-live-delivery-empty">
+        <div className="admin-live-delivery-meta-bar">
+          <div className="admin-live-meta-item">
+            <span>Live Coordinates</span>
+            <strong>{deliveryLatitude.toFixed(6)}, {deliveryLongitude.toFixed(6)}</strong>
+          </div>
+          {order.address?.line1 && <div className="admin-live-meta-item">
+            <span>Delivering To</span>
+            <strong>{[order.address?.line1, order.address?.area, order.address?.city].filter(Boolean).join(', ')}</strong>
+          </div>}
+          <div className="admin-live-meta-item">
+            <span>Last GPS Update</span>
+            <strong>{new Date(latestDeliveryLocation.recordedAt).toLocaleString()}</strong>
+          </div>
+        </div>
+      </div> : <p className="admin-live-delivery-empty">
         The partner has not shared a location for this delivery yet. Location will appear here after sharing starts in the delivery app.
       </p>}
     </section>}
@@ -1765,9 +1860,9 @@ function OrderDetails({ application, order, pharmacies, serviceAreas, mutate, ba
     </div>}
 
     {/* ADMIN ACTION 1: ASSIGN PRESCRIPTION TO REGISTERED PHARMACY */}
-    {application === 'ADMIN' && (['PRESCRIPTION_SUBMITTED', 'ADMIN_REVIEW', 'NEW'].includes(order.status) || (order.status === 'NEEDS_DETAILS' && !order.assignedPharmacyId && !order.pharmacyAssignments?.length)) && <div className="admin-order-action-card" style={{ background: '#f8faf9', border: '1px solid #e2e8f0', borderRadius: 12, padding: 20, marginTop: 20 }}>
+    {application === 'ADMIN' && (['PRESCRIPTION_SUBMITTED', 'ADMIN_REVIEW', 'NEW'].includes(order.status) || (order.status === 'NEEDS_DETAILS' && !order.assignedPharmacyId && !order.pharmacyAssignments?.length)) && <div className="admin-order-action-card">
       <h3 style={{ margin: '0 0 8px', fontSize: 16 }}>Assign Registered Pharmacy Partner</h3>
-      <p style={{ margin: '0 0 14px', fontSize: 13, color: '#64748b' }}>Select a qualified pharmacy to review this prescription and provide a wholesale quotation.</p>
+      <p className="admin-order-action-copy">Select a qualified pharmacy to review this prescription and provide a wholesale quotation.</p>
       <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
         <select id="pharmacy-assign-select" className="admin-input" style={{ flex: 1, minWidth: 260 }} defaultValue={order.assignedPharmacyId || ''}>
           <option value="">Select registered pharmacy partner...</option>
@@ -1806,7 +1901,7 @@ function OrderDetails({ application, order, pharmacies, serviceAreas, mutate, ba
         </h4>
         <table className="admin-quotation-table" style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
           <thead>
-            <tr style={{ background: '#f8fafc', borderBottom: '1.5px solid #cbd5e1', color: '#475569', textAlign: 'left' }}>
+            <tr className="admin-quotation-table-header" style={{ borderBottom: '1.5px solid #cbd5e1', textAlign: 'left' }}>
               <th data-label="Medicine" style={{ padding: '8px 10px' }}>Medicine Name</th>
               <th data-label="Quantity" style={{ padding: '8px 10px', textAlign: 'center' }}>Quantity</th>
               <th data-label="Unit price" style={{ padding: '8px 10px', textAlign: 'right' }}>Unit Price</th>
@@ -1860,7 +1955,7 @@ function OrderDetails({ application, order, pharmacies, serviceAreas, mutate, ba
 
         {/* Pharmacy Notes */}
         {(estimate?.note || order.statusHistory?.[0]?.note || order.customerNotes) && (
-          <div style={{ marginTop: 10, padding: '8px 12px', background: '#f8fafc', borderRadius: 6, fontSize: 12.5, color: '#475569' }}>
+          <div className="admin-quotation-notes" style={{ marginTop: 10, padding: '8px 12px', borderRadius: 6, fontSize: 12.5 }}>
             <strong>Pharmacy Notes:</strong> {estimate?.note || order.statusHistory?.[0]?.note || order.customerNotes}
           </div>
         )}
@@ -1874,7 +1969,7 @@ function OrderDetails({ application, order, pharmacies, serviceAreas, mutate, ba
         <div className="admin-final-pricing-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 14, alignItems: 'flex-end' }}>
           <div className="admin-final-price-base">
             <span className="muted" style={{ fontSize: 12, display: 'block', marginBottom: 4 }}>PHARMACY SUBTOTAL (AFTER DISCOUNT)</span>
-            <strong style={{ fontSize: 18, color: '#0f172a' }}>{formatMoney(customerMedicineSubtotal)}</strong>
+            <strong className="admin-final-price-highlight" style={{ fontSize: 18 }}>{formatMoney(customerMedicineSubtotal)}</strong>
           </div>
           <label className="admin-final-price-input" style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 13, fontWeight: 600 }}>
             Platform Margin (₹)
@@ -1902,9 +1997,9 @@ function OrderDetails({ application, order, pharmacies, serviceAreas, mutate, ba
     </div>}
 
     {/* PHARMACY ACTION 1: SUBMIT QUOTATION WITH NORMAL RETAIL & PARTNER DISCOUNT */}
-    {application === 'PHARMACY' && ['PHARMACY_ASSIGNED', 'AWAITING_PHARMACY_QUOTATION', 'ASSIGNED', 'REVIEWING'].includes(order.status) && <div style={{ background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: 12, padding: 20, marginTop: 20 }}>
+    {application === 'PHARMACY' && ['PHARMACY_ASSIGNED', 'AWAITING_PHARMACY_QUOTATION', 'ASSIGNED', 'REVIEWING'].includes(order.status) && <div className="pharmacy-action-card quotation-form-card" style={{ borderRadius: 12, padding: 20, marginTop: 20 }}>
       <h3 style={{ margin: '0 0 8px', fontSize: 16 }}>Submit Itemized Wholesale Quotation to Admin</h3>
-      <p style={{ margin: '0 0 14px', fontSize: 13, color: '#64748b' }}>Enter the normal retail value and your agreed partner discount. Quotation is sent directly to Admin for pricing approval.</p>
+      <p className="pharmacy-action-copy">Enter the normal retail value and your agreed partner discount. Quotation is sent directly to Admin for pricing approval.</p>
 
       {pharmacyItems.map((item, index) => <div key={index} style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 10 }}>
         <input className="admin-input" style={{ flex: 2 }} placeholder="Medicine name & strength" value={item.description} onChange={(e) => setPharmacyItems(curr => curr.map((line, i) => i === index ? { ...line, description: e.target.value } : line))} />
@@ -1915,13 +2010,13 @@ function OrderDetails({ application, order, pharmacies, serviceAreas, mutate, ba
 
       <button type="button" className="quiet" style={{ marginBottom: 16 }} onClick={() => setPharmacyItems(curr => [...curr, { description: '', quantity: 1, retailPrice: '' }])}>+ Add Medicine Item</button>
 
-      <div style={{ display: 'flex', gap: 20, alignItems: 'center', background: '#fff', padding: 14, borderRadius: 8, border: '1px solid #e2e8f0', marginBottom: 16 }}>
+      <div className="pharmacy-quotation-summary-card" style={{ display: 'flex', gap: 20, alignItems: 'center', padding: 14, borderRadius: 8, marginBottom: 16 }}>
         <div><span className="muted" style={{ fontSize: 12 }}>Normal Retail Total:</span> <strong>{formatMoney(pharmacyRetailTotal)}</strong></div>
         <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 600 }}>
           Agreed Partner Discount:
           <input className="admin-input" style={{ width: 70 }} type="text" inputMode="decimal" placeholder="0" value={pharmacyDiscount} onFocus={(e) => e.currentTarget.select()} onChange={(e) => setPharmacyDiscount(e.target.value)} /> %
         </label>
-        <div><span className="muted" style={{ fontSize: 12 }}>Partner Price Quotation:</span> <strong style={{ color: '#166534', fontSize: 16 }}>{formatMoney(pharmacyPartnerTotal)}</strong></div>
+        <div><span className="muted" style={{ fontSize: 12 }}>Partner Price Quotation:</span> <strong className="pharmacy-partner-total" style={{ fontSize: 16 }}>{formatMoney(pharmacyPartnerTotal)}</strong></div>
       </div>
 
       <button className="primary" onClick={() => {
@@ -1939,17 +2034,17 @@ function OrderDetails({ application, order, pharmacies, serviceAreas, mutate, ba
     </div>}
 
     {/* PHARMACY ACTION 2: PREPARATION & READY FOR PICKUP */}
-    {application === 'PHARMACY' && (order.status === 'PAYMENT_SUCCESSFUL' || (['APPROVED', 'CUSTOMER_APPROVED'].includes(order.status) && ['PAID', 'COD_PENDING'].includes((order.paymentStatus || '').toUpperCase()))) && <div style={{ background: '#f0fdf4', border: '1px solid #86efac', borderRadius: 12, padding: 20, marginTop: 20 }}>
-      <h3 style={{ margin: '0 0 8px', fontSize: 16, color: '#14532d' }}>Customer Payment Confirmed</h3>
-      <p style={{ margin: '0 0 14px', fontSize: 13, color: '#166534' }}>Customer payment has been verified. Please dispense and pack the medicines.</p>
+    {application === 'PHARMACY' && (order.status === 'PAYMENT_SUCCESSFUL' || (['APPROVED', 'CUSTOMER_APPROVED'].includes(order.status) && ['PAID', 'COD_PENDING'].includes((order.paymentStatus || '').toUpperCase()))) && <div className="pharmacy-action-card payment-confirmed-card" style={{ borderRadius: 12, padding: 20, marginTop: 20 }}>
+      <h3 style={{ margin: '0 0 8px', fontSize: 16 }}>Customer Payment Confirmed</h3>
+      <p className="pharmacy-action-copy">Customer payment has been verified. Please dispense and pack the medicines.</p>
       <button className="primary" onClick={() => void mutate(`/orders/${order.id}/start-preparing`, {}, 'Preparation started')}>
         Start Preparing Order
       </button>
     </div>}
 
-    {application === 'PHARMACY' && order.status === 'PREPARING' && <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 12, padding: 20, marginTop: 20 }}>
-      <h3 style={{ margin: '0 0 8px', fontSize: 16, color: '#1e3a8a' }}>Medicines Packed</h3>
-      <p style={{ margin: '0 0 14px', fontSize: 13, color: '#1d4ed8' }}>Marking ready for pickup will automatically broadcast the order to all eligible delivery partners in the open delivery pool.</p>
+    {application === 'PHARMACY' && order.status === 'PREPARING' && <div className="pharmacy-action-card preparing-card" style={{ borderRadius: 12, padding: 20, marginTop: 20 }}>
+      <h3 style={{ margin: '0 0 8px', fontSize: 16 }}>Medicines Packed</h3>
+      <p className="pharmacy-action-copy">Marking ready for pickup will automatically broadcast the order to all eligible delivery partners in the open delivery pool.</p>
       <button className="primary" onClick={() => void mutate(`/orders/${order.id}/ready-for-pickup`, {}, 'Order published to open delivery pool')}>
         Mark Ready for Pickup
       </button>
