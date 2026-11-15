@@ -1543,9 +1543,7 @@ export default function DeliveryPortal() {
                 {busy ? 'PROCESSING…' : authMode === 'login' ? 'SIGN IN' : 'SUBMIT REGISTRATION'}
               </button>
             <div className="medigo-switch-row">
-                {loginRole === 'HOME_NURSE' ? (
-                  <span>Nurse accounts are provisioned by MediGo operations.</span>
-                ) : authMode === 'login' ? (
+                {authMode === 'login' ? (
                   <>
                     <span>New to MediGo? </span>
                     <button
@@ -1751,7 +1749,7 @@ export default function DeliveryPortal() {
                       ))}
                     </div>
                     <button className="delivery-text-button delivery-home-view-all" onClick={() => navigateTo('deliveries')}>View all available deliveries →</button>
-                  </> : <div className="delivery-empty"><b>No new offers right now</b><p>We’ll show new delivery offers here as soon as they’re available.</p></div>}
+                  </> : <div className="delivery-empty delivery-empty-no-art"><b>No new offers right now</b><p>We’ll show new delivery offers here as soon as they’re available.</p></div>}
                 </section>
                 <section className="delivery-panel">
                   <div className="delivery-panel-heading">
@@ -1769,8 +1767,7 @@ export default function DeliveryPortal() {
                       ))}
                     </div>
                   ) : (
-                    <div className="delivery-empty">
-                      <span><InlineIcon name="check" size={18} /></span>
+                    <div className="delivery-empty delivery-empty-no-art">
                       <b>You’re all caught up</b>
                       <p>Accepted deliveries will appear here so you can pick up where you left off.</p>
                       <button className="delivery-secondary" onClick={() => navigateTo('deliveries')}>Browse deliveries</button>

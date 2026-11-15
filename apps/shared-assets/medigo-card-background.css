@@ -1,11 +1,10 @@
-.admin-metric,
-.admin-metric:hover,
+.admin-dashboard-content .admin-metric,
+.admin-dashboard-content .admin-metric:hover,
 .admin-status-panel,
 .admin-operations,
 .admin-operation-card,
 .admin-partner-operation-card,
-.admin-partner-operation-card:hover,
-.chart-card {
+.admin-partner-operation-card:hover {
   background-image: url('./medigo-card-background.svg'), radial-gradient(ellipse at 100% 100%, rgba(52, 126, 78, .045), transparent 54%);
   background-repeat: no-repeat;
   background-position: right bottom, right bottom;
@@ -15,6 +14,44 @@
 .admin-dashboard-content .admin-status-panel,
 .admin-dashboard-content .admin-operations,
 .admin-dashboard-content .admin-operation-card {
+  background-image: none !important;
+}
+
+.admin-mobile-navigation.admin-dark .admin-dashboard-content .admin-metric,
+.admin-mobile-navigation.admin-dark .orders-home-card,
+.admin-mobile-navigation.admin-dark .admin-master-cards .admin-partner-operation-card,
+.admin-mobile-navigation.admin-dark .admin-master-workflow-cards .admin-partner-operation-card,
+.admin-mobile-navigation.admin-dark .financial-workflow-cards .admin-partner-operation-card,
+.admin-mobile-navigation.admin-dark .support-query-card,
+.admin-mobile-navigation.admin-dark .admin-dashboard-content .admin-metric {
+  background-image: url('./medigo-card-background-dark.svg') !important;
+  background-repeat: no-repeat !important;
+  background-position: right bottom !important;
+  background-size: 200px 85px !important;
+}
+
+/* Reports are data surfaces, so keep them clean and legible without artwork. */
+.admin-mobile-navigation.admin-dark .content .reports-panel .report-metric {
+  border-color: #2b2e2e !important;
+  background: #141414 !important;
+  background-image: none !important;
+  color: #e5e5e5 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .reports-panel .report-metric-heading {
+  color: #b8b8b8 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .reports-panel .report-metric > strong {
+  color: #f5f5f5 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .reports-panel .report-metric > small {
+  color: #a6a6a6 !important;
+}
+
+.admin-mobile-navigation.admin-dark .content .reports-panel .chart-card {
+  background: #141414 !important;
   background-image: none !important;
 }
 
@@ -68,7 +105,10 @@
 .pharmacy-dark .pharmacy-order-module-card,
 .pharmacy-dark .pharmacy-status-bottom-card,
 .pharmacy-dark .pharmacy-queue-card {
-  background-image: url('./medigo-card-background-dark.svg'), linear-gradient(rgba(18, 30, 23, .08), rgba(18, 30, 23, .14)) !important;
+  background-image: url('./medigo-card-background-dark.svg') !important;
+  background-repeat: no-repeat !important;
+  background-position: right bottom !important;
+  background-size: 190px 80px !important;
 }
 
 .right-summary-card,
@@ -77,11 +117,12 @@
 .category-section-card,
 .pharmacy-card-modern,
 .medicine-card-modern,
+.dashboard-partner-shop-card,
 .themed-card {
-  background-image: url('./medigo-card-background.svg'), radial-gradient(ellipse at 100% 100%, rgba(20, 108, 67, .045), transparent 54%);
-  background-repeat: no-repeat;
-  background-position: right bottom, right bottom;
-  background-size: 190px 80px, 100% 100%;
+  background-image: url('./medigo-card-background.svg'), radial-gradient(ellipse at 100% 100%, rgba(20, 108, 67, .045), transparent 54%) !important;
+  background-repeat: no-repeat, no-repeat !important;
+  background-position: right bottom, right bottom !important;
+  background-size: 200px 85px, 100% 100% !important;
 }
 
 .right-summary-card:hover,
@@ -90,8 +131,9 @@
 .category-section-card:hover,
 .pharmacy-card-modern:hover,
 .medicine-card-modern:hover,
+.dashboard-partner-shop-card:hover,
 .themed-card:hover {
-  background-image: url('./medigo-card-background.svg'), radial-gradient(ellipse at 100% 100%, rgba(20, 108, 67, .07), transparent 54%);
+  background-image: url('./medigo-card-background.svg'), radial-gradient(ellipse at 100% 100%, rgba(20, 108, 67, .07), transparent 54%) !important;
 }
 
 [data-theme='dark'] .right-summary-card,
@@ -100,6 +142,24 @@
 [data-theme='dark'] .category-section-card,
 [data-theme='dark'] .pharmacy-card-modern,
 [data-theme='dark'] .medicine-card-modern,
+[data-theme='dark'] .dashboard-partner-shop-card,
 [data-theme='dark'] .themed-card {
-  background-image: url('./medigo-card-background-dark.svg'), linear-gradient(rgba(17, 17, 17, .08), rgba(17, 17, 17, .14)) !important;
+  background-image: url('./medigo-card-background-dark.svg') !important;
+  background-repeat: no-repeat !important;
+  background-position: right bottom !important;
+  background-size: 200px 85px !important;
+}
+
+[data-theme='dark'] .right-summary-card:hover,
+[data-theme='dark'] .live-delivery-card:hover,
+[data-theme='dark'] .action-alert-card:hover,
+[data-theme='dark'] .category-section-card:hover,
+[data-theme='dark'] .pharmacy-card-modern:hover,
+[data-theme='dark'] .medicine-card-modern:hover,
+[data-theme='dark'] .dashboard-partner-shop-card:hover,
+[data-theme='dark'] .themed-card:hover {
+  background-image: url('./medigo-card-background-dark.svg') !important;
+  background-repeat: no-repeat !important;
+  background-position: right bottom !important;
+  background-size: 200px 85px !important;
 }

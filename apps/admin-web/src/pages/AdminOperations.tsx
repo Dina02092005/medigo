@@ -112,14 +112,11 @@ type Metrics = {
   statusCounts: Array<{ status: string; count: number }>;
   daily: Array<{ day: string; count: number }>;
 };
-type NursingNurse = { id: string; name: string; phone: string; licenseRef?: string | null; active: boolean; verifiedAt?: string | null; specialties: string[]; serviceAreas: string[]; _count: { bookings: number } };
-type NursingBooking = { id: string; serviceType: string; scheduledAt: string; durationMinutes: number; status: string; customerNotes?: string | null; addressSnapshot: unknown; quotedPrice?: string | number | null; customer: { id: string; name?: string | null; phone: string }; homeNurse?: { id: string; name: string; phone: string } | null };
-type ServiceAreaChoice = { id: string; name: string; active?: boolean; verifiedAt?: string | null };
+type ServiceAreaChoice = { id: string; name: string; active?: boolean };
 type ServiceAreaRecord = {
   id: string; name: string; city: string; locality: string; postalCode: string; active: boolean;
   pharmacies: Array<{ pharmacy: ServiceAreaChoice }>;
   deliveryPartners: Array<{ deliveryPartner: ServiceAreaChoice }>;
-  homeNurses: Array<{ homeNurse: ServiceAreaChoice }>;
 };
 type RefundRecord = {
   id: string; publicId: string; status: string; paymentStatus: string | null; paymentMethod: string | null;
@@ -180,7 +177,6 @@ export default function AdminOperations({
   if (['Transactions', 'Pharmacy Settlements', 'Delivery Settlements', 'Refunds', 'Refunds & Cancellations'].includes(page)) {
     return <FinancialManagement request={request} openOrder={openOrder} navigate={navigate} view={page === 'Refunds & Cancellations' ? 'Refunds' : page} />;
   }
-  if (page === 'Home Nursing') return <HomeNursingOperations request={request} />;
   if (page === 'Service Areas') return <ServiceAreaManagement request={request} />;
   if (page === 'Notification history') return <NotificationHistory request={request} openNotification={openNotification} />;
   if (page === 'Masters') return <MastersHome navigate={navigate} />;
@@ -204,138 +200,11 @@ export default function AdminOperations({
   return null;
 }
 
-function HomeNursingOperations({ request }: { request: Request }) {
-  const [bookings, setBookings] = useState<NursingBooking[]>([]);
-  const [nurses, setNurses] = useState<NursingNurse[]>([]);
-  const [serviceAreas, setServiceAreas] = useState<ServiceAreaRecord[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [busyId, setBusyId] = useState('');
-  const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
-  const [statusFilter, setStatusFilter] = useState('ALL');
-  const [nurseFormOpen, setNurseFormOpen] = useState(false);
-  const [nurseDraft, setNurseDraft] = useState({ name: '', phone: '', email: '', licenseRef: '', specialties: '' });
-  const [drafts, setDrafts] = useState<Record<string, { status: string; homeNurseId: string; quotedPrice: string }>>({});
-
-  const load = async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const [bookingRows, nurseRows, areaRows] = await Promise.all([
-        request<NursingBooking[]>('/admin/nursing/bookings'),
-        request<NursingNurse[]>('/admin/nursing/nurses'),
-        request<ServiceAreaRecord[]>('/admin/service-areas'),
-      ]);
-      setBookings(bookingRows);
-      setNurses(nurseRows);
-      setServiceAreas(areaRows);
-      setDrafts(Object.fromEntries(bookingRows.map((booking) => [booking.id, {
-        status: booking.status,
-        homeNurseId: booking.homeNurse?.id || '',
-        quotedPrice: booking.quotedPrice == null ? '' : String(booking.quotedPrice),
-      }])));
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not load nursing operations.');
-    } finally { setLoading(false); }
-  };
-  useEffect(() => { void load(); }, [request]);
-
-  async function save(booking: NursingBooking) {
-    const draft = drafts[booking.id];
-    if (!draft || busyId) return;
-    const address = booking.addressSnapshot && typeof booking.addressSnapshot === 'object'
-      ? booking.addressSnapshot as Record<string, unknown>
-      : {};
-    const postalCode = typeof address.postalCode === 'string' ? address.postalCode : '';
-    const eligibleNurseIds = new Set(serviceAreas
-      .filter((area) => area.active && area.postalCode === postalCode)
-      .flatMap((area) => area.homeNurses.map(({ homeNurse }) => homeNurse.id)));
-    setBusyId(booking.id); setError(''); setNotice('');
-    try {
-      const updated = await request<NursingBooking>(`/admin/nursing/bookings/${booking.id}`, {
-        method: 'PATCH',
-        body: JSON.stringify({
-          status: draft.status,
-          homeNurseId: eligibleNurseIds.has(draft.homeNurseId) ? draft.homeNurseId : null,
-          quotedPrice: draft.quotedPrice === '' ? null : Number(draft.quotedPrice),
-        }),
-      });
-      setBookings((rows) => rows.map((row) => row.id === updated.id ? updated : row));
-      setDrafts((rows) => ({ ...rows, [updated.id]: { status: updated.status, homeNurseId: updated.homeNurse?.id || '', quotedPrice: updated.quotedPrice == null ? '' : String(updated.quotedPrice) } }));
-      setNotice('Booking updated and recorded in the audit log.');
-    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not update booking.'); }
-    finally { setBusyId(''); }
-  }
-
-  async function addNurse(event: FormEvent) {
-    event.preventDefault();
-    setBusyId('new-nurse'); setError(''); setNotice('');
-    try {
-      await request<NursingNurse>('/admin/nursing/nurses', { method: 'POST', body: JSON.stringify({
-        ...nurseDraft,
-        specialties: nurseDraft.specialties.split(',').map((value) => value.trim()).filter(Boolean),
-        serviceAreas: [],
-      }) });
-      setNurseDraft({ name: '', phone: '', email: '', licenseRef: '', specialties: '' });
-      setNurseFormOpen(false); setNotice('Nurse profile added. Review credentials before activating the profile.');
-      await load();
-    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not add nurse profile.'); }
-    finally { setBusyId(''); }
-  }
-
-  async function updateNurse(nurse: NursingNurse, verified: boolean, active: boolean) {
-    setBusyId(nurse.id); setError(''); setNotice('');
-    try {
-      await request<NursingNurse>(`/admin/nursing/nurses/${nurse.id}`, { method: 'PATCH', body: JSON.stringify({ verified, active }) });
-      setNotice(verified ? active ? 'Nurse credentials verified and profile activated.' : 'Nurse credentials verified.' : 'Nurse profile deactivated.');
-      await load();
-    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not update nurse profile.'); }
-    finally { setBusyId(''); }
-  }
-
-  const visibleBookings = statusFilter === 'ALL' ? bookings : bookings.filter((booking) => booking.status === statusFilter);
-  const verifiedNurses = nurses.filter((nurse) => nurse.active && nurse.verifiedAt);
-  return <section className="workspace nursing-operations">
-    <header className="support-section-heading">
-      <p>Review visit requests, assign verified nurses, set quoted prices, and track visit status.</p>
-    </header>
-    {error && <p className="error" role="alert">{error}</p>}{notice && <p className="success" role="status">{notice}</p>}
-    <section className="admin-nursing-summary" aria-label="Nursing operations summary">
-      <article><span>Visit requests</span><strong>{bookings.length}</strong></article>
-      <article><span>Awaiting confirmation</span><strong>{bookings.filter((booking) => booking.status === 'REQUESTED').length}</strong></article>
-      <article><span>Verified nurses</span><strong>{verifiedNurses.length}</strong></article>
-      <article><span>Scheduled visits</span><strong>{bookings.filter((booking) => ['CONFIRMED', 'ASSIGNED'].includes(booking.status)).length}</strong></article>
-    </section>
-    <section className="admin-nursing-nurses panel">
-      <div className="nursing-admin-section-heading"><div><h3>Nurse directory</h3><p>Only active, verified nurses can be assigned to visits.</p></div><div className="nursing-directory-actions"><button className="primary" type="button" onClick={() => setNurseFormOpen((open) => !open)}>{nurseFormOpen ? 'Close form' : 'Add nurse'}</button></div></div>
-      {nurseFormOpen && <form className="admin-nurse-create-form" onSubmit={(event) => void addNurse(event)}><label>Full name<input required minLength={2} maxLength={120} value={nurseDraft.name} onChange={(event) => setNurseDraft({ ...nurseDraft, name: event.target.value })} /></label><label>Phone<input required type="tel" minLength={7} maxLength={20} value={nurseDraft.phone} onChange={(event) => setNurseDraft({ ...nurseDraft, phone: event.target.value })} /></label><label>Email <small>(optional)</small><input type="email" value={nurseDraft.email} onChange={(event) => setNurseDraft({ ...nurseDraft, email: event.target.value })} /></label><label>Professional licence / registration ref<input required minLength={3} maxLength={80} value={nurseDraft.licenseRef} onChange={(event) => setNurseDraft({ ...nurseDraft, licenseRef: event.target.value })} /></label><label>Specialties <small>comma separated</small><input value={nurseDraft.specialties} onChange={(event) => setNurseDraft({ ...nurseDraft, specialties: event.target.value })} /></label><p className="muted">Assign a nurse to managed coverage areas under Masters → Service Areas.</p><button className="primary" disabled={busyId === 'new-nurse'}>{busyId === 'new-nurse' ? 'Saving…' : 'Add nurse profile'}</button></form>}
-      {loading ? <p className="muted">Loading nurse directory…</p> : nurses.length ? <div className="table-wrap"><table><thead><tr><th>Nurse</th><th>Phone</th><th>Specialties</th><th>Areas</th><th>Status</th><th>Visits</th><th>Actions</th></tr></thead><tbody>{nurses.map((nurse) => <tr key={nurse.id}><td>{nurse.name}<small className="nurse-license-ref">Licence: {nurse.licenseRef}</small></td><td>{nurse.phone}</td><td>{nurse.specialties.join(', ') || '—'}</td><td>{nurse.serviceAreas.join(', ') || '—'}</td><td>{nurse.verifiedAt ? nurse.active ? 'Verified · active' : 'Verified · inactive' : 'Verification required'}</td><td>{nurse._count.bookings}</td><td>{!nurse.verifiedAt ? <button type="button" className="quiet" disabled={busyId === nurse.id} onClick={() => void updateNurse(nurse, true, true)}>Verify & activate</button> : <button type="button" className="quiet" disabled={busyId === nurse.id} onClick={() => void updateNurse(nurse, true, !nurse.active)}>{nurse.active ? 'Deactivate' : 'Activate'}</button>}</td></tr>)}</tbody></table></div> : <p className="muted empty">No nurse profiles yet. Add a nurse to begin credential review.</p>}
-    </section>
-    <section className="admin-nursing-bookings panel">
-      <div className="nursing-admin-section-heading"><div><h3>Visit requests</h3><p>Customer address details are visible only to authorized administrators and the assigned care team.</p></div><label className="nursing-status-filter">Status<select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option value="ALL">All statuses</option>{['REQUESTED','CONFIRMED','ASSIGNED','IN_PROGRESS','COMPLETED','CANCELLED'].map((status) => <option key={status}>{status}</option>)}</select></label></div>
-      {loading ? <p className="muted">Loading visit requests…</p> : visibleBookings.length ? <div className="admin-nursing-booking-list">{visibleBookings.map((booking) => {
-        const draft = drafts[booking.id] || { status: booking.status, homeNurseId: booking.homeNurse?.id || '', quotedPrice: '' };
-        const address = booking.addressSnapshot && typeof booking.addressSnapshot === 'object' ? booking.addressSnapshot as Record<string, unknown> : {};
-        const postalCode = typeof address.postalCode === 'string' ? address.postalCode : '';
-        const eligibleNurseIds = new Set(serviceAreas
-          .filter((area) => area.active && area.postalCode === postalCode)
-          .flatMap((area) => area.homeNurses.map(({ homeNurse }) => homeNurse.id)));
-        const eligibleNurses = verifiedNurses.filter((nurse) => eligibleNurseIds.has(nurse.id));
-        return <article className="admin-nursing-booking" key={booking.id}>
-          <div className="admin-nursing-booking-info"><div className="admin-nursing-booking-title"><strong>{booking.serviceType.replaceAll('_', ' ')}</strong><span className={`nursing-status-badge ${booking.status.toLowerCase()}`}>{booking.status.replaceAll('_', ' ')}</span></div><p>{booking.customer.name || 'Customer'} · {booking.customer.phone}</p><p>{new Date(booking.scheduledAt).toLocaleString()} · {booking.durationMinutes} min</p><p>{[address.line1, address.area, address.city, address.postalCode].filter(Boolean).join(', ') || 'Address unavailable'}</p>{booking.customerNotes && <p className="nursing-customer-notes">“{booking.customerNotes}”</p>}</div>
-          <div className="admin-nursing-booking-controls"><label>Assign verified nurse<select value={eligibleNurseIds.has(draft.homeNurseId) ? draft.homeNurseId : ''} onChange={(event) => setDrafts((rows) => ({ ...rows, [booking.id]: { ...draft, homeNurseId: event.target.value } }))}><option value="">Unassigned</option>{eligibleNurses.map((nurse) => <option key={nurse.id} value={nurse.id}>{nurse.name}</option>)}</select>{eligibleNurses.length === 0 && <small>No active, verified nurses assigned to PIN {postalCode || '—'}.</small>}</label><label>Status<select value={draft.status} onChange={(event) => setDrafts((rows) => ({ ...rows, [booking.id]: { ...draft, status: event.target.value } }))}>{['REQUESTED','CONFIRMED','ASSIGNED','IN_PROGRESS','COMPLETED','CANCELLED'].map((status) => <option key={status}>{status}</option>)}</select></label><label>Quoted price (₹)<input type="number" min="0" step="0.01" value={draft.quotedPrice} onChange={(event) => setDrafts((rows) => ({ ...rows, [booking.id]: { ...draft, quotedPrice: event.target.value } }))} /></label><button className="primary" type="button" disabled={busyId === booking.id || ['COMPLETED','CANCELLED'].includes(booking.status)} onClick={() => void save(booking)}>{busyId === booking.id ? 'Saving…' : 'Save changes'}</button></div>
-        </article>;
-      })}</div> : <p className="muted empty">{bookings.length ? 'No visit requests match this filter.' : 'No nursing requests have been received yet.'}</p>}
-    </section>
-  </section>;
-}
-
 function ServiceAreaManagement({ request }: { request: Request }) {
   const [areas, setAreas] = useState<ServiceAreaRecord[]>([]);
   const [pharmacies, setPharmacies] = useState<DirectoryRecord[]>([]);
   const [partners, setPartners] = useState<DirectoryRecord[]>([]);
-  const [nurses, setNurses] = useState<NursingNurse[]>([]);
-  const [draft, setDraft] = useState<{ id?: string; name: string; city: string; locality: string; postalCode: string; active: boolean; pharmacyIds: string[]; deliveryPartnerIds: string[]; homeNurseIds: string[] } | null>(null);
+  const [draft, setDraft] = useState<{ id?: string; name: string; city: string; locality: string; postalCode: string; active: boolean; pharmacyIds: string[]; deliveryPartnerIds: string[] } | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -345,16 +214,14 @@ function ServiceAreaManagement({ request }: { request: Request }) {
     setLoading(true);
     setError('');
     try {
-      const [areaRows, pharmacyRows, partnerRows, nurseRows] = await Promise.all([
+      const [areaRows, pharmacyRows, partnerRows] = await Promise.all([
         request<ServiceAreaRecord[]>('/admin/service-areas'),
         request<DirectoryRecord[]>('/admin/pharmacies'),
         request<DirectoryRecord[]>('/admin/delivery-partners'),
-        request<NursingNurse[]>('/admin/nursing/nurses'),
       ]);
       setAreas(areaRows);
       setPharmacies(pharmacyRows);
       setPartners(partnerRows);
-      setNurses(nurseRows);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not load service areas.');
     } finally {
@@ -366,7 +233,7 @@ function ServiceAreaManagement({ request }: { request: Request }) {
   function startCreate() {
     setError('');
     setNotice('');
-    setDraft({ name: '', city: '', locality: '', postalCode: '', active: true, pharmacyIds: [], deliveryPartnerIds: [], homeNurseIds: [] });
+    setDraft({ name: '', city: '', locality: '', postalCode: '', active: true, pharmacyIds: [], deliveryPartnerIds: [] });
   }
   function startEdit(area: ServiceAreaRecord) {
     setError('');
@@ -375,7 +242,6 @@ function ServiceAreaManagement({ request }: { request: Request }) {
       id: area.id, name: area.name, city: area.city, locality: area.locality, postalCode: area.postalCode, active: area.active,
       pharmacyIds: area.pharmacies.map(({ pharmacy }) => pharmacy.id),
       deliveryPartnerIds: area.deliveryPartners.map(({ deliveryPartner }) => deliveryPartner.id),
-      homeNurseIds: area.homeNurses.map(({ homeNurse }) => homeNurse.id),
     });
   }
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -410,25 +276,25 @@ function ServiceAreaManagement({ request }: { request: Request }) {
       setError(cause instanceof Error ? cause.message : 'Could not update service area.');
     }
   }
-  function toggleAssignment(field: 'pharmacyIds' | 'deliveryPartnerIds' | 'homeNurseIds', id: string) {
+  function toggleAssignment(field: 'pharmacyIds' | 'deliveryPartnerIds', id: string) {
     setDraft((current) => {
       if (!current) return current;
       const ids = current[field];
       return { ...current, [field]: ids.includes(id) ? ids.filter((value) => value !== id) : [...ids, id] };
     });
   }
-  function assignmentPicker(title: string, field: 'pharmacyIds' | 'deliveryPartnerIds' | 'homeNurseIds', records: Array<{ id: string; name: string; active?: boolean; verifiedAt?: string | null }>) {
+  function assignmentPicker(title: string, field: 'pharmacyIds' | 'deliveryPartnerIds', records: Array<{ id: string; name: string; active?: boolean }>) {
     return <fieldset className="service-area-assignment">
       <legend>{title}</legend>
       {records.length ? <div className="service-area-assignment-list">{records.map((record) => <label key={record.id}>
         <input type="checkbox" checked={draft?.[field].includes(record.id) || false} onChange={() => toggleAssignment(field, record.id)} />
-        <span>{record.name}{record.active === false ? ' · inactive' : ''}{field === 'homeNurseIds' && !record.verifiedAt ? ' · unverified' : ''}</span>
+        <span>{record.name}{record.active === false ? ' · inactive' : ''}</span>
       </label>)}</div> : <p className="muted">No records available.</p>}
     </fieldset>;
   }
   return <section className="workspace service-area-management">
     <header className="support-section-heading">
-      <p>Define coverage by city, locality, and PIN code, then link it to pharmacies, delivery partners, and home nurses.</p>
+      <p>Define coverage by city, locality, and PIN code, then link it to pharmacies and delivery partners.</p>
     </header>
     {error && <p className="error" role="alert">{error}</p>}
     {notice && <p className="success" role="status">{notice}</p>}
@@ -444,14 +310,13 @@ function ServiceAreaManagement({ request }: { request: Request }) {
       <div className="service-area-assignment-grid">
         {assignmentPicker('Pharmacies', 'pharmacyIds', pharmacies)}
         {assignmentPicker('Delivery partners', 'deliveryPartnerIds', partners)}
-        {assignmentPicker('Home nurses', 'homeNurseIds', nurses)}
       </div>
       <div className="actions"><button type="button" className="quiet" onClick={() => setDraft(null)}>Cancel</button><button className="primary" disabled={busy}>{busy ? 'Saving…' : draft.id ? 'Save changes' : 'Create service area'}</button></div>
     </form>}
     {loading ? <p className="muted" role="status">Loading service areas…</p> : areas.length ? <div className="service-area-list">{areas.map((area) => <article className="service-area-card panel" key={area.id}>
       <div className="service-area-card-heading"><div><span className="service-area-location">{area.city} · {area.postalCode}</span><h3>{area.name}</h3><p>{area.locality}</p></div><span className={`service-area-state${area.active ? ' active' : ''}`}>{area.active ? 'Active' : 'Inactive'}</span></div>
       <div className="service-area-assigned-summary">
-        <span><strong>{area.pharmacies.length}</strong> pharmacies</span><span><strong>{area.deliveryPartners.length}</strong> delivery partners</span><span><strong>{area.homeNurses.length}</strong> home nurses</span>
+        <span><strong>{area.pharmacies.length}</strong> pharmacies</span><span><strong>{area.deliveryPartners.length}</strong> delivery partners</span>
       </div>
       <div className="service-area-card-actions"><button type="button" className="quiet" onClick={() => startEdit(area)}>Edit coverage</button><button type="button" className="quiet" onClick={() => void toggleActive(area)}>{area.active ? 'Deactivate' : 'Activate'}</button></div>
     </article>)}</div> : <p className="panel muted empty">No service areas have been configured yet.</p>}
@@ -604,7 +469,6 @@ function MastersHome({ navigate }: { navigate: (page: string) => void }) {
     { title: 'Customers', description: 'Browse and manage customer records.', action: 'Open customers', page: 'Customers' },
     { title: 'Pharmacies', description: 'Manage pharmacy access and pharmacy records.', action: 'Open pharmacies', page: 'Pharmacies' },
     { title: 'Delivery partners', description: 'Manage delivery partner access and records.', action: 'Open delivery partners', page: 'Delivery partners' },
-    { title: 'Home Nursing', description: 'Review nursing bookings, assign nurses, and manage care services.', action: 'Open home nursing', page: 'Home Nursing' },
     { title: 'Service Areas', description: 'Define city, locality, and PIN coverage for the care network.', action: 'Manage service areas', page: 'Service Areas' },
   ];
   return <section className="workspace">
@@ -707,7 +571,7 @@ function PartnerOperationsHome({ page, navigate }: { page: 'Pharmacies' | 'Deliv
     <header className="support-section-heading">
       <p>Choose an operation to manage {pharmacy ? 'pharmacies' : 'delivery partners'}.</p>
     </header>
-    <div className="admin-partner-operation-cards">
+    <div className="admin-partner-operation-cards admin-master-workflow-cards">
       <button type="button" className="admin-partner-operation-card" onClick={() => navigate(accessPage)}>
         <span className="admin-partner-operation-copy"><strong>Manage access</strong><small>Review and manage {entity} access requests.</small></span>
         <span className="admin-partner-operation-action">Open access management <span aria-hidden="true">→</span></span>
@@ -1454,7 +1318,7 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
                   <label>Legal business name<input className={inputClass} name="legalName" required maxLength={160} defaultValue={editor === 'new' ? '' : editor.legalName || ''} /></label>
                   <label>Owner / authorized contact<input className={inputClass} name="ownerName" required maxLength={120} defaultValue={editor === 'new' ? '' : editor.ownerName || ''} /></label>
                   <label>Contact phone<input className={inputClass} name="phone" type="tel" required autoComplete="tel" placeholder="+91 98765 43210" defaultValue={editor === 'new' ? '' : editor.phone || ''} onChange={() => setDuplicateNotice('')} onBlur={(event) => { if (!pharmacy && isNew) void checkDeliveryPhone(event.currentTarget.value); }} /></label>
-                  <label className="wide">Business email<input className={inputClass} name="contactEmail" type="email" required autoComplete="email" placeholder="name@pharmacy.com" defaultValue={editor === 'new' ? '' : editor.contactEmail || ''} onChange={(event) => { const email = event.currentTarget.value.trim().toLowerCase(); setCurrentEmail(email); setEmailVerification((current) => current.email === email ? current : { email: '', token: '', sent: false }); setOtpCode(''); }} /></label>
+                  <label className="wide">Business email<input className={inputClass} name="contactEmail" type="email" required autoComplete="off" placeholder="name@pharmacy.com" defaultValue={editor === 'new' ? '' : editor.contactEmail || ''} onChange={(event) => { const email = event.currentTarget.value.trim().toLowerCase(); setCurrentEmail(email); setEmailVerification((current) => current.email === email ? current : { email: '', token: '', sent: false }); setOtpCode(''); }} /></label>
                   {emailVerificationRequired && <div className="onboarding-email-verification">
                     <button type="button" disabled={otpBusy} onClick={(event) => { const form = event.currentTarget.form; if (form) void sendEmailOtp(form); }}>{otpBusy ? 'Sending…' : emailVerification.sent ? 'Resend email code' : 'Send code to email'}</button>
                     {emailVerification.sent && <>
@@ -1769,6 +1633,7 @@ function MedicineCatalog({ request, navigate }: { request: Request; navigate: (p
   const [medicines, setMedicines] = useState<Medicine[]>([]);
   const [query, setQuery] = useState('');
   const [editor, setEditor] = useState<Medicine | null>(null);
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'deleted'>('active');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -1813,6 +1678,20 @@ function MedicineCatalog({ request, navigate }: { request: Request; navigate: (p
     }
   }
 
+  async function softDelete(medicine: Medicine) {
+    if (!window.confirm(`Are you sure you want to remove "${medicine.name}"? This will soft delete and deactivate it.`)) return;
+    setError('');
+    try {
+      await request(`/admin/medicines/${medicine.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ active: false }),
+      });
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not soft delete medicine');
+    }
+  }
+
   async function toggleActive(medicine: Medicine) {
     setError('');
     try {
@@ -1826,8 +1705,22 @@ function MedicineCatalog({ request, navigate }: { request: Request; navigate: (p
     }
   }
 
+  const filteredMedicines = medicines.filter((m) => {
+    if (statusFilter === 'active') return m.active;
+    if (statusFilter === 'deleted') return !m.active;
+    return true;
+  });
+
   return <section className="panel admin-panel">
-    <div className="admin-toolbar"><input className={inputClass} aria-label="Search medicines" placeholder="Search name, strength, or form" value={query} onChange={(event) => setQuery(event.target.value)} /><button className="primary" onClick={() => navigate('Add medicine')}>Add medicine</button></div>
+    <div className="admin-toolbar">
+      <input className={inputClass} aria-label="Search medicines" placeholder="Search name, strength, or form" value={query} onChange={(event) => setQuery(event.target.value)} />
+      <div className="orders-filter-tabs" style={{ display: 'inline-flex', gap: 6, margin: '0 8px' }}>
+        <button type="button" className={statusFilter === 'active' ? 'active' : ''} onClick={() => setStatusFilter('active')}>Active ({medicines.filter((m) => m.active).length})</button>
+        <button type="button" className={statusFilter === 'deleted' ? 'active' : ''} onClick={() => setStatusFilter('deleted')}>Deleted / Inactive ({medicines.filter((m) => !m.active).length})</button>
+        <button type="button" className={statusFilter === 'all' ? 'active' : ''} onClick={() => setStatusFilter('all')}>All ({medicines.length})</button>
+      </div>
+      <button className="primary" onClick={() => navigate('Add medicine')}>Add medicine</button>
+    </div>
     {error && <p className="error">{error}</p>}
     {editor && <form className="admin-editor" onSubmit={save}>
       <h3>Edit medicine</h3>
@@ -1841,8 +1734,8 @@ function MedicineCatalog({ request, navigate }: { request: Request; navigate: (p
       <div className="actions"><button className="primary" disabled={saving}>{saving ? 'Saving…' : 'Save'}</button><button type="button" onClick={() => setEditor(null)}>Cancel</button></div>
     </form>}
     <div className="table-wrap"><table className="admin-responsive-table medicine-catalog-table"><thead><tr><th>Medicine</th><th>Strength</th><th>Dosage form</th><th>Status</th><th>Actions</th></tr></thead><tbody>
-      {medicines.map((medicine) => <tr key={medicine.id}><td>{medicine.name}</td><td>{medicine.strength}</td><td>{medicine.dosageForm}</td><td><span className="status">{medicine.active ? 'Active' : 'Inactive'}</span></td><td><div className="actions"><button onClick={() => setEditor(medicine)}>Edit</button><button onClick={() => void toggleActive(medicine)}>{medicine.active ? 'Deactivate' : 'Activate'}</button></div></td></tr>)}
-    </tbody></table>{medicines.length === 0 && <p className="muted empty">No medicines found.</p>}</div>
+      {filteredMedicines.map((medicine) => <tr key={medicine.id}><td>{medicine.name}</td><td>{medicine.strength}</td><td>{medicine.dosageForm}</td><td><span className={`status ${medicine.active ? 'active' : 'cancelled'}`}>{medicine.active ? 'Active' : 'Soft Deleted'}</span></td><td><div className="actions"><button onClick={() => setEditor(medicine)}>Edit</button>{medicine.active ? <button onClick={() => void softDelete(medicine)}>Soft Delete</button> : <button onClick={() => void toggleActive(medicine)}>Restore</button>}</div></td></tr>)}
+    </tbody></table>{filteredMedicines.length === 0 && <p className="muted empty">No {statusFilter === 'deleted' ? 'soft-deleted' : statusFilter === 'active' ? 'active' : ''} medicines found.</p>}</div>
   </section>;
 }
 
@@ -2512,22 +2405,22 @@ function PrescriptionManagement({
           </div>}
 
           {/* ACTION 2: PHARMACY QUOTATION REVIEW & FINAL PRICE MANAGEMENT */}
-          {isQuotation && <div className="admin-ops-quotation" style={{ background: '#f0fdf4', border: '1.5px solid #86efac', borderRadius: 10, padding: 18, marginTop: 12 }}>
+          {isQuotation && <div className="admin-ops-quotation" style={{ borderRadius: 10, padding: 18, marginTop: 12 }}>
             <div className="admin-ops-quotation-heading" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
               <div className="admin-ops-quotation-title">
-                <h4 style={{ margin: 0, fontSize: 15, color: '#14532d', fontWeight: 700 }}>Pharmacy quotation</h4>
+                <h4 style={{ margin: 0, fontSize: 15, fontWeight: 700 }}>Pharmacy quotation</h4>
                 <span>Received from {assignedPharmacyName}</span>
               </div>
-              <span style={{ fontSize: 12, background: '#dcfce7', color: '#15803d', border: '1px solid #86efac', padding: '3px 8px', borderRadius: 6, fontWeight: 700 }}>
+              <span className="admin-ops-quotation-tag" style={{ fontSize: 12, padding: '3px 8px', borderRadius: 6, fontWeight: 700 }}>
                 Pharmacy Quotation
               </span>
             </div>
 
             {/* Itemized Medicine Breakdown from Pharmacy */}
-            <div className="admin-ops-quotation-items" style={{ background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: 8, padding: 14, marginBottom: 14 }}>
+            <div className="admin-ops-quotation-items" style={{ borderRadius: 8, padding: 14, marginBottom: 14 }}>
               <table className="admin-ops-quotation-table" style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
                 <thead>
-                  <tr style={{ background: '#f8fafc', borderBottom: '1.5px solid #cbd5e1', color: '#475569', textAlign: 'left' }}>
+                  <tr style={{ textAlign: 'left' }}>
                     <th style={{ padding: '8px 10px' }}>Medicine Name</th>
                     <th style={{ padding: '8px 10px', textAlign: 'center' }}>Quantity</th>
                     <th style={{ padding: '8px 10px', textAlign: 'right' }}>Unit Price</th>
@@ -2568,12 +2461,12 @@ function PrescriptionManagement({
               </div>
 
               <div className="admin-ops-quotation-summary" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 12, paddingTop: 10, borderTop: '1px solid #e2e8f0', flexWrap: 'wrap', gap: 8 }}>
-                <div className="admin-ops-quotation-notes" style={{ fontSize: 12.5, color: '#475569' }}>
+                <div className="admin-ops-quotation-notes" style={{ fontSize: 12.5 }}>
                   <strong>Pharmacy Notes:</strong> {estimate?.note || req.customerNotes || req.specialInstructions || 'Stock availability confirmed.'}
                 </div>
-                <div className="admin-ops-quotation-total" style={{ fontSize: 14, fontWeight: 700, color: '#0f172a' }}>
-                  Pharmacy price: <span style={{ color: '#166534', fontSize: 16 }}>₹{pharmacySubtotal.toFixed(2)}</span>
-                  <span style={{ display: 'block', marginTop: 4, fontSize: 12, color: '#475569' }}>
+                <div className="admin-ops-quotation-total" style={{ fontSize: 14, fontWeight: 700 }}>
+                  Pharmacy price: <span className="admin-ops-quotation-price" style={{ fontSize: 16 }}>₹{pharmacySubtotal.toFixed(2)}</span>
+                  <span className="admin-ops-quotation-subtext" style={{ display: 'block', marginTop: 4, fontSize: 12 }}>
                     MediGo discount ({discountPercent.toFixed(2)}%): −₹{partnerDiscount.toFixed(2)} · Pharmacy settlement: ₹{partnerSettlement.toFixed(2)}
                   </span>
                 </div>
@@ -2581,10 +2474,10 @@ function PrescriptionManagement({
             </div>
 
             {/* Editable Final Pricing Section */}
-            <div className="admin-ops-final-pricing" style={{ background: '#ffffff', border: '1px solid #86efac', borderRadius: 8, padding: 16, display: 'flex', gap: 16, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+            <div className="admin-ops-final-pricing" style={{ borderRadius: 8, padding: 16, display: 'flex', gap: 16, alignItems: 'flex-end', flexWrap: 'wrap' }}>
               <div>
                 <span className="muted" style={{ fontSize: 12, display: 'block', marginBottom: 2 }}>Pharmacy Subtotal (after discount)</span>
-                <strong style={{ fontSize: 17, color: '#0f172a' }}>₹{partnerSettlement.toFixed(2)}</strong>
+                <strong className="admin-ops-final-price-value" style={{ fontSize: 17 }}>₹{partnerSettlement.toFixed(2)}</strong>
               </div>
               <label style={{ fontSize: 12.5, fontWeight: 600 }}>
                 Platform margin (₹):
@@ -2617,9 +2510,9 @@ function PrescriptionManagement({
                   onChange={(e) => setPricingInputs(prev => ({ ...prev, [req.id]: { ...pricing, delivery: e.target.value } }))}
                 />
               </label>
-              <div className="admin-ops-customer-total" style={{ background: '#dcfce7', padding: '8px 16px', borderRadius: 8, border: '1px solid #86efac' }}>
-                <span style={{ fontSize: 11, color: '#166534', fontWeight: 600 }}>Customer total (delivery included):</span>
-                <strong style={{ display: 'block', fontSize: 19, color: '#14532d' }}>₹{customerTotalVal.toFixed(2)}</strong>
+              <div className="admin-ops-customer-total" style={{ padding: '8px 16px', borderRadius: 8 }}>
+                <span style={{ fontSize: 11, fontWeight: 600 }}>Customer total (delivery included):</span>
+                <strong style={{ display: 'block', fontSize: 19 }}>₹{customerTotalVal.toFixed(2)}</strong>
               </div>
               <button type="button" className="admin-ops-approve-quotation primary" style={{ padding: '9px 22px', fontWeight: 700, borderRadius: 8 }} onClick={() => void approvePricing(req)}>
                 Save and Approve Final Quotation
