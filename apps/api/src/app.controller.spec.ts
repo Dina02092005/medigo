@@ -160,6 +160,47 @@ describe('customer tracking route',()=>{
    else process.env.GOOGLE_MAPS_SERVER_API_KEY=previousKey;
   }
  });
+
+ it('allows admins to request a road route for an order',async()=>{
+  const previousKey=process.env.GOOGLE_MAPS_SERVER_API_KEY;
+  process.env.GOOGLE_MAPS_SERVER_API_KEY='test-maps-key';
+  const fetchSpy=jest.spyOn(global,'fetch').mockResolvedValue({
+   ok:true,
+   json:async()=>({
+    status:'OK',
+    routes:[{
+     overview_polyline:{points:'_p~iF~ps|U_ulLnnqC_mqNvxq`@'},
+     legs:[{distance:{value:1600},duration:{value:600}}]
+    }]
+   })
+  } as Response);
+  const db:any={order:{findFirst:jest.fn().mockResolvedValue({
+   id:'order-1',status:'IN_DELIVERY',paymentStatus:'PAID',
+   address:{latitude:13.05,longitude:80.25},
+   pharmacyAssignments:[],
+   deliveryAssignments:[{locations:[{
+    latitude:13,longitude:80,recordedAt:new Date('2026-03-20T10:00:00.000Z')
+   }]}]
+  })}};
+  const controller=new AppController(db,{} as any,{} as any,{} as any,{} as any,{} as any);
+
+  try{
+   await expect(controller.getCustomerTrackingRoute('order-1',{
+    user:{role:'ADMIN',sub:'admin-1'}
+   })).resolves.toMatchObject({
+    origin:{latitude:13,longitude:80},
+    destination:{latitude:13.05,longitude:80.25},
+    path:expect.any(Array)
+   });
+   expect(db.order.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+    where:{id:'order-1'}
+   }));
+  }finally{
+   fetchSpy.mockRestore();
+   if(previousKey===undefined)delete process.env.GOOGLE_MAPS_SERVER_API_KEY;
+   else process.env.GOOGLE_MAPS_SERVER_API_KEY=previousKey;
+  }
+ });
 });
 
 describe('admin workflow counts',()=>{
