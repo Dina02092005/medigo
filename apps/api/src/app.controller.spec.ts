@@ -1144,6 +1144,10 @@ describe('delivery partner profile and availability',()=>{
   expect(where.AND).toEqual(expect.arrayContaining([
    {OR:[
     {deliveryAssignments:{some:{partnerId:'partner-1',active:true}}},
+    {AND:[
+     {status:{in:['DELIVERED','FAILED_DELIVERY']}},
+     {deliveryAssignments:{some:{partnerId:'partner-1',status:{in:['ACCEPTED','ARRIVED_AT_PHARMACY','PICKED_UP','DELIVERED']}}}}
+    ]},
     {status:{in:['READY','READY_FOR_PICKUP','WAITING_FOR_DELIVERY_PARTNER']},deliveryAssignments:{none:{active:true,status:'ACCEPTED'}}}
    ]},
    {OR:[
@@ -1239,6 +1243,18 @@ describe('delivery partner notifications',()=>{
   const controller=new AppController(db,{} as any,{} as any,{} as any,{} as any,{} as any);
   await expect(controller.markDeliveryNotificationRead('notification-1',{user:{deliveryPartnerId:'partner-2'}})).resolves.toEqual({updated:true});
   expect(db.deliveryPartnerNotification.updateMany).toHaveBeenCalledWith({where:{id:'notification-1',partnerId:'partner-2',readAt:null},data:{readAt:expect.any(Date)}});
+ });
+ it('clears only the selected notification belonging to the signed-in partner',async()=>{
+  const db:any={deliveryPartnerNotification:{deleteMany:jest.fn().mockResolvedValue({count:1})}};
+  const controller=new AppController(db,{} as any,{} as any,{} as any,{} as any,{} as any);
+  await expect(controller.clearDeliveryNotification('notification-1',{user:{deliveryPartnerId:'partner-2'}})).resolves.toEqual({deleted:true});
+  expect(db.deliveryPartnerNotification.deleteMany).toHaveBeenCalledWith({where:{id:'notification-1',partnerId:'partner-2'}});
+ });
+ it('clears all notifications belonging to the signed-in partner',async()=>{
+  const db:any={deliveryPartnerNotification:{deleteMany:jest.fn().mockResolvedValue({count:3})}};
+  const controller=new AppController(db,{} as any,{} as any,{} as any,{} as any,{} as any);
+  await expect(controller.clearAllDeliveryNotifications({user:{deliveryPartnerId:'partner-2'}})).resolves.toEqual({deleted:3});
+  expect(db.deliveryPartnerNotification.deleteMany).toHaveBeenCalledWith({where:{partnerId:'partner-2'}});
  });
 });
 
@@ -1417,6 +1433,46 @@ describe('admin payouts and earnings disputes', () => {
     const result = await controller.createPartnerDispute({ earningId: 'earn-1', reason: 'INCORRECT_AMOUNT', description: 'Order credit was missing bonus' }, { user: { sub: 'u-1', deliveryPartnerId: 'p-1' } });
     expect(result.id).toBe('disp-1');
     expect(tx.deliveryEarning.update).toHaveBeenCalledWith({ where: { id: 'earn-1' }, data: { status: 'DISPUTED' } });
+  });
+});
+
+describe('delivery partner earnings dashboard', () => {
+  it('returns partner-scoped credits with safe pharmacy and delivery-charge details', async () => {
+    const earning = {
+      id: 'earn-1',
+      orderId: 'order-1',
+      amount: 40,
+      currency: 'INR',
+      status: 'PENDING_MANUAL_SETTLEMENT',
+      note: null,
+      payoutId: null,
+      createdAt: new Date(),
+      settledAt: null,
+      order: {
+        id: 'order-1',
+        publicId: 'MG-45FBA56C',
+        deliveryCharge: 40,
+        assignedPharmacy: { name: 'Central Pharmacy', area: 'Adyar', city: 'Chennai' },
+      },
+      payout: null,
+    };
+    const db: any = {
+      deliveryEarning: { findMany: jest.fn().mockResolvedValue([earning]) },
+      deliveryPayout: { findMany: jest.fn().mockResolvedValue([]) },
+      deliveryEarningsDispute: { findMany: jest.fn().mockResolvedValue([]) },
+    };
+    const controller = new AppController(db, {} as any, {} as any, {} as any, {} as any, {} as any);
+
+    const result = await controller.deliveryEarnings({ user: { deliveryPartnerId: 'partner-1' } });
+
+    expect(result.pendingSettlement).toBe(40);
+    expect(result.records[0]).toMatchObject({
+      orderReference: 'MG-45FBA56C',
+      orderDetails: { pickupPharmacy: 'Central Pharmacy, Adyar, Chennai', deliveryCharge: 40 },
+    });
+    expect(db.deliveryEarning.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { partnerId: 'partner-1' },
+    }));
   });
 });
 
