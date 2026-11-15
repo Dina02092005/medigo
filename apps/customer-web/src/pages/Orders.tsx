@@ -707,8 +707,8 @@ export const Orders: React.FC<OrdersProps> = ({
             <div key={ord.id} className="order-history-card" style={{ backgroundColor: 'var(--color-card)', border: '1px solid var(--color-border)', borderRadius: 14, padding: 20 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12, marginBottom: 12 }}>
                 <div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <strong style={{ fontSize: 17, color: 'var(--color-primary)' }}>{ord.publicId}</strong>
+                  <div className="order-card-header-identity" style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 4 }}>
+                    <strong style={{ fontSize: 17, color: 'var(--color-primary)', whiteSpace: 'nowrap' }}>{ord.publicId}</strong>
                     <span className={`status-badge status-${ord.status}`}>
                       {formatRequiredStatus(ord.status, ord.paymentStatus, ord.decisions?.[0]?.decision, ord.statusHistory?.[0]?.note)}
                     </span>
@@ -756,7 +756,7 @@ export const Orders: React.FC<OrdersProps> = ({
               </div>
 
               {/* Actions */}
-              <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <div className="order-card-actions" style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                 <button
                   type="button"
                   className="btn-primary"
@@ -766,24 +766,26 @@ export const Orders: React.FC<OrdersProps> = ({
                   <Truck size={14} />
                   <span>{ord.status === 'DELIVERED' ? 'Delivery Completed (Details)' : 'Track Order & Follow-ups'}</span>
                 </button>
-                <button
-                  type="button"
-                  className="btn-outline"
-                  style={{ padding: '8px 16px', fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                  onClick={() => onViewReceipt(ord)}
-                >
-                  <Receipt size={14} />
-                  <span>View Receipt</span>
-                </button>
-                <button
-                  type="button"
-                  className="btn-outline"
-                  style={{ padding: '8px 16px', fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                  onClick={() => onReorder(ord)}
-                >
-                  <RotateCcw size={14} />
-                  <span>Reorder</span>
-                </button>
+                <div className="order-card-secondary-actions" style={{ display: 'inline-flex', gap: 8 }}>
+                  <button
+                    type="button"
+                    className="btn-outline"
+                    style={{ padding: '8px 16px', fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                    onClick={() => onViewReceipt(ord)}
+                  >
+                    <Receipt size={14} />
+                    <span>View Receipt</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-outline"
+                    style={{ padding: '8px 16px', fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                    onClick={() => onReorder(ord)}
+                  >
+                    <RotateCcw size={14} />
+                    <span>Reorder</span>
+                  </button>
+                </div>
               </div>
             </div>
           ))}
