@@ -2548,11 +2548,11 @@ export class AppController {
    if(p.role==='CUSTOMER')return this.customerOrderView(visibleOrder);
    return visibleOrder;
   }
- @Get('orders/:id/tracking-route') @Roles('CUSTOMER') @Throttle({default:{limit:30,ttl:60000}})
+ @Get('orders/:id/tracking-route') @Roles('CUSTOMER','ADMIN') @Throttle({default:{limit:30,ttl:60000}})
  async getCustomerTrackingRoute(@Param('id') id:string,@Req() req:any){
    const p=principal(req);
    const order=await this.db.order.findFirst({
-    where:{id,customerId:p.customerId||'__none__'},
+    where:p.role==='ADMIN'?{id}:{id,customerId:p.customerId||'__none__'},
     select:{
      id:true,status:true,paymentStatus:true,
      address:{select:{line1:true,area:true,city:true,state:true,postalCode:true,latitude:true,longitude:true}},
