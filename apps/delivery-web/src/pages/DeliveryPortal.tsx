@@ -3,7 +3,7 @@ import '../portals.css';
 import '../../../shared-assets/medigo-card-background.css';
 import { InlineIcon } from '../components/InlineIcon';
 
-type Session = { accessToken: string; user: { id: string; email: string; role: string; registrationRequired?: boolean; registration?: { name: string; phone: string } } };
+type Session = { accessToken: string; user: { id: string; email: string; role: string; homeNurse?: { id: string; name: string; phone: string }; registrationRequired?: boolean; registration?: { name: string; phone: string } } };
 type VehicleType = 'CYCLE' | 'E_BIKE' | 'TWO_WHEELER';
 type RegistrationFields = {
   addressLine1: string;
@@ -143,8 +143,9 @@ const deliveryBasePath = import.meta.env.BASE_URL;
 const tabs: Tab[] = ['home', 'deliveries', 'history', 'earnings', 'support', 'notifications', 'profile'];
 type SidebarTab = 'home' | 'deliveries' | 'history' | 'earnings' | 'support' | 'profile';
 const sidebarTabs: SidebarTab[] = ['home', 'deliveries', 'history', 'earnings', 'support', 'profile'];
-const mascotLogo = new URL('../assets/medigo-mascot.png', import.meta.url).href;
+const mascotLogo = new URL('../assets/medigo-logo.png', import.meta.url).href;
 const tokenKey = 'medigo-delivery-web-token';
+const portalRoleKey = 'medigo-delivery-web-role';
 const registrationSetupKey = 'medigo-delivery-registration-setup';
 const text = (value: unknown, fallback = '—') => typeof value === 'string' && value.trim() ? value : fallback;
 const statusLabel = (status: unknown) => {
@@ -198,7 +199,9 @@ async function request<T>(path: string, token: string, options: RequestInit = {}
 export default function DeliveryPortal() {
   const [splashVisible, setSplashVisible] = useState(true);
   const [token, setToken] = useState(() => localStorage.getItem(tokenKey) || '');
+  const [portalRole, setPortalRole] = useState<'DELIVERY' | 'HOME_NURSE'>(() => localStorage.getItem(portalRoleKey) === 'HOME_NURSE' ? 'HOME_NURSE' : 'DELIVERY');
   const [registrationSetup, setRegistrationSetup] = useState(() => localStorage.getItem(registrationSetupKey) === 'true');
+  const [darkMode, setDarkMode] = useState(() => localStorage.getItem('medigo-delivery-theme') === 'dark');
   const [registrationSubmitted, setRegistrationSubmitted] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -226,6 +229,7 @@ export default function DeliveryPortal() {
   const savedPhotoPreview = useRef('');
   const lastRegistrationStatus = useRef<{ token: string; status: string } | null>(null);
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
+  const [loginRole, setLoginRole] = useState<'DELIVERY' | 'HOME_NURSE'>('DELIVERY');
   const [showPassword, setShowPassword] = useState(false);
   const [orders, setOrders] = useState<Order[]>([]);
   const [notifications, setNotifications] = useState<DeliveryNotification[]>([]);
@@ -348,8 +352,10 @@ export default function DeliveryPortal() {
   useEffect(() => {
     const handleExpired = () => {
       localStorage.removeItem(tokenKey);
+      localStorage.removeItem(portalRoleKey);
       localStorage.removeItem(registrationSetupKey);
       setToken('');
+      setPortalRole('DELIVERY');
       setRegistrationSetup(false);
       setError('Your session has expired. Please sign in again.');
     };
@@ -358,14 +364,14 @@ export default function DeliveryPortal() {
   }, []);
 
   useEffect(() => {
-    if (token) {
+    if (token && portalRole === 'DELIVERY') {
       if (!registrationSetup) {
         void load();
         void loadNotifications();
       }
       void request<Profile>('/delivery/profile', token).then(setProfile).catch((cause) => setError(cause.message));
     }
-  }, [token, registrationSetup]);
+  }, [token, registrationSetup, portalRole]);
 
   useEffect(() => {
     const status = profile?.registrationStatus;
@@ -381,14 +387,14 @@ export default function DeliveryPortal() {
   }, [profile?.registrationStatus, registrationSetup, token]);
 
   useEffect(() => {
-    if (!token || !registrationSetup) return;
+    if (!token || portalRole !== 'DELIVERY' || !registrationSetup) return;
     const timer = window.setInterval(() => {
       void request<Profile>('/delivery/profile', token)
         .then(setProfile)
         .catch((cause) => setError(cause instanceof Error ? cause.message : 'Could not refresh application status'));
     }, 30_000);
     return () => window.clearInterval(timer);
-  }, [token, registrationSetup]);
+  }, [token, registrationSetup, portalRole]);
 
   useEffect(() => {
     if (!notificationMenuOpen) return;
@@ -431,21 +437,21 @@ export default function DeliveryPortal() {
   }, [registrationSetup]);
 
   useEffect(() => {
-    if (!token || registrationSetup) return;
+    if (!token || portalRole !== 'DELIVERY' || registrationSetup) return;
     void loadNotifications();
     const timer = window.setInterval(() => void loadNotifications(), 10_000);
     return () => window.clearInterval(timer);
-  }, [token, registrationSetup]);
+  }, [token, registrationSetup, portalRole]);
 
   useEffect(() => {
-    if (!token || registrationSetup || !['home', 'deliveries'].includes(tab)) return;
+    if (!token || portalRole !== 'DELIVERY' || registrationSetup || !['home', 'deliveries'].includes(tab)) return;
     const timer = window.setInterval(() => void load(), 5_000);
     return () => window.clearInterval(timer);
-  }, [token, tab, registrationSetup]);
+  }, [token, tab, registrationSetup, portalRole]);
 
   useEffect(() => {
-    if (token && !registrationSetup && tab === 'support') void loadSupportTickets();
-  }, [token, tab, registrationSetup]);
+    if (token && portalRole === 'DELIVERY' && !registrationSetup && tab === 'support') void loadSupportTickets();
+  }, [token, tab, registrationSetup, portalRole]);
 
   const loadEarnings = async () => {
     if (!token) return;
@@ -464,14 +470,17 @@ export default function DeliveryPortal() {
   };
 
   useEffect(() => {
-    if (!token || registrationSetup || !['home', 'earnings'].includes(tab)) return;
+    if (!token || portalRole !== 'DELIVERY' || registrationSetup || !['home', 'earnings'].includes(tab)) return;
     void loadEarnings();
-  }, [token, tab, registrationSetup]);
+  }, [token, tab, registrationSetup, portalRole]);
 
   useEffect(() => {
     const restoreTabFromPath = () => {
       const { pathname } = window.location;
-      if (!isDeliveryPath(pathname)) {
+      if (portalRole === 'HOME_NURSE') {
+        window.history.replaceState(null, '', `${deliveryBasePath}nursing`);
+        setTab('home');
+      } else if (!isDeliveryPath(pathname)) {
         window.history.replaceState(null, '', `${deliveryBasePath}home`);
         setTab('home');
       } else {
@@ -481,12 +490,12 @@ export default function DeliveryPortal() {
     };
 
     window.addEventListener('popstate', restoreTabFromPath);
-    if (token && !registrationSetup && window.location.pathname === deliveryBasePath) {
+    if (token && portalRole === 'DELIVERY' && !registrationSetup && window.location.pathname === deliveryBasePath) {
       window.history.replaceState(null, '', `${deliveryBasePath}home`);
       setTab('home');
     }
     return () => window.removeEventListener('popstate', restoreTabFromPath);
-  }, [token, registrationSetup]);
+  }, [token, registrationSetup, portalRole]);
 
   useEffect(() => {
     const update = () => setOnline(navigator.onLine);
@@ -727,8 +736,24 @@ export default function DeliveryPortal() {
         method: 'POST',
         body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
       });
-      if (session.user.role !== 'DELIVERY') throw new Error('This account is not registered as a delivery partner.');
+      if (session.user.role !== loginRole) throw new Error(loginRole === 'HOME_NURSE'
+        ? 'This account is not registered as a home nurse. Choose Delivery partner if that is your account type.'
+        : 'This account is not registered as a delivery partner. Choose Home nurse if that is your account type.');
+      if (loginRole === 'HOME_NURSE') {
+        if (!session.user.homeNurse?.id) throw new Error('This nurse account is not linked to an active nursing profile. Contact MediGo operations.');
+        localStorage.setItem(tokenKey, session.accessToken);
+        localStorage.setItem(portalRoleKey, 'HOME_NURSE');
+        localStorage.removeItem(registrationSetupKey);
+        setPortalRole('HOME_NURSE');
+        setRegistrationSetup(false);
+        setToken(session.accessToken);
+        setPassword('');
+        window.history.replaceState(null, '', `${deliveryBasePath}nursing`);
+        return;
+      }
       localStorage.setItem(tokenKey, session.accessToken);
+      localStorage.setItem(portalRoleKey, 'DELIVERY');
+      setPortalRole('DELIVERY');
       if (session.user.registrationRequired) {
         localStorage.setItem(registrationSetupKey, 'true');
         setRegistrationSetup(true);
@@ -802,8 +827,10 @@ export default function DeliveryPortal() {
     } finally {
       stopTracking();
       localStorage.removeItem(tokenKey);
+      localStorage.removeItem(portalRoleKey);
       localStorage.removeItem(registrationSetupKey);
       setToken('');
+      setPortalRole('DELIVERY');
       setRegistrationSetup(false);
       setPassword('');
       setTab('home');
@@ -1190,6 +1217,14 @@ export default function DeliveryPortal() {
     }
   }
 
+  function toggleTheme() {
+    setDarkMode((dark) => {
+      const next = !dark;
+      localStorage.setItem('medigo-delivery-theme', next ? 'dark' : 'light');
+      return next;
+    });
+  }
+
   function navigateTo(nextTab: Tab) {
     setTab(nextTab);
     setSelectedOrderId('');
@@ -1411,6 +1446,11 @@ export default function DeliveryPortal() {
               {authMode === 'login' ? 'Sign in to continue to your account.' : 'Register to deliver essential medicines safely in your city.'}
             </p>
 
+            {authMode === 'login' && <div className="portal-role-picker" role="group" aria-label="Choose portal role">
+              <button type="button" className={loginRole === 'DELIVERY' ? 'selected' : ''} aria-pressed={loginRole === 'DELIVERY'} onClick={() => { setLoginRole('DELIVERY'); setError(''); }}>Delivery partner</button>
+              <button type="button" className={loginRole === 'HOME_NURSE' ? 'selected' : ''} aria-pressed={loginRole === 'HOME_NURSE'} onClick={() => { setLoginRole('HOME_NURSE'); setError(''); }}>Home nurse</button>
+            </div>}
+
             {error && <p className="delivery-error" role="alert">{error}</p>}
             {notice && <p className="delivery-success" role="status">{notice}</p>}
 
@@ -1548,6 +1588,8 @@ export default function DeliveryPortal() {
     );
   }
 
+  if (portalRole === 'HOME_NURSE') return <HomeNurseWorkspace token={token} onSignOut={() => void signOut()} darkMode={darkMode} onToggleTheme={toggleTheme} />;
+
   const pickupCount = activeOrders.filter((order) => ['READY', 'READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER'].includes(order.status)).length;
   const inProgressCount = assignedOrders.filter((order) => ['DELIVERY_ACCEPTED', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'IN_DELIVERY'].includes(order.status)).length;
   const completedToday = orders.filter((order) => order.status === 'DELIVERED' && new Date(order.updatedAt).toDateString() === new Date().toDateString()).length;
@@ -1557,7 +1599,7 @@ export default function DeliveryPortal() {
   const todayLabel = new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric' }).format(new Date());
 
   return (
-    <div className="delivery-shell">
+    <div className={`delivery-shell${darkMode ? ' delivery-dark' : ''}`}>
       <aside className="delivery-sidebar">
         <div className="delivery-brand">
           <img src={mascotLogo} alt="" />
@@ -1584,6 +1626,9 @@ export default function DeliveryPortal() {
           <span>Delivery partner</span>
           <div className="delivery-top-actions">
             <span className={`delivery-connectivity ${online ? '' : 'is-offline'}`}>{online ? 'Connected' : 'Offline'}</span>
+            <button type="button" className="delivery-theme-toggle" aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'} title={darkMode ? 'Switch to light mode' : 'Switch to dark mode'} onClick={toggleTheme}>
+              <InlineIcon name={darkMode ? 'sun' : 'moon'} size={16} />
+            </button>
             <div className="delivery-notification-anchor" ref={notificationMenuRef}>
               <button className={`delivery-notification-bell${notificationMenuOpen || tab === 'notifications' ? ' active' : ''}`} onClick={() => {
                 const open = !notificationMenuOpen;
@@ -3116,6 +3161,87 @@ export default function DeliveryPortal() {
       )}
     </div>
   );
+}
+
+type NursingVisit = {
+  id: string;
+  serviceType: string;
+  scheduledAt: string;
+  durationMinutes: number;
+  status: 'REQUESTED' | 'CONFIRMED' | 'ASSIGNED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
+  customerNotes?: string | null;
+  addressSnapshot: { line1?: string; area?: string; city?: string; postalCode?: string };
+  quotedPrice?: string | number | null;
+  customer: { name?: string | null; phone: string };
+};
+type NurseProfile = { id: string; name: string; phone: string; email?: string; specialties: string[]; serviceAreas: string[] };
+
+function HomeNurseWorkspace({ token, onSignOut, darkMode, onToggleTheme }: { token: string; onSignOut: () => void; darkMode: boolean; onToggleTheme: () => void }) {
+  const [profile, setProfile] = useState<NurseProfile | null>(null);
+  const [visits, setVisits] = useState<NursingVisit[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [busyId, setBusyId] = useState('');
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  useEffect(() => {
+    let mounted = true;
+    const loadVisits = async (showLoading = false) => {
+      if (showLoading) setLoading(true);
+      try {
+        const [nurse, assignedVisits] = await Promise.all([
+          request<NurseProfile>('/nursing/profile', token),
+          request<NursingVisit[]>('/nursing/bookings', token),
+        ]);
+        if (mounted) { setProfile(nurse); setVisits(assignedVisits); setError(''); }
+      } catch (cause) {
+        if (mounted) setError(cause instanceof Error ? cause.message : 'Could not load nursing visits.');
+      } finally { if (mounted) setLoading(false); }
+    };
+    void loadVisits(true);
+    const timer = window.setInterval(() => void loadVisits(), 15_000);
+    return () => { mounted = false; window.clearInterval(timer); };
+  }, [token]);
+
+  async function updateVisit(visit: NursingVisit) {
+    if (busyId) return;
+    const status = visit.status === 'ASSIGNED' ? 'IN_PROGRESS' : 'COMPLETED';
+    setBusyId(visit.id); setError(''); setNotice('');
+    try {
+      await request(`/nursing/bookings/${visit.id}/status`, token, { method: 'PATCH', body: JSON.stringify({ status }) });
+      setVisits((current) => current.map((item) => item.id === visit.id ? { ...item, status } : item));
+      setNotice(status === 'IN_PROGRESS' ? 'Visit marked as started.' : 'Visit marked as completed.');
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not update visit status.'); }
+    finally { setBusyId(''); }
+  }
+
+  const activeVisits = visits.filter((visit) => !['COMPLETED', 'CANCELLED'].includes(visit.status));
+  const visitHistory = visits.filter((visit) => ['COMPLETED', 'CANCELLED'].includes(visit.status));
+  const addressText = (visit: NursingVisit) => [visit.addressSnapshot?.line1, visit.addressSnapshot?.area, visit.addressSnapshot?.city, visit.addressSnapshot?.postalCode].filter(Boolean).join(', ');
+  const renderVisit = (visit: NursingVisit) => <article className="nurse-visit-card" key={visit.id}>
+    <div className="nurse-visit-main"><div className="nurse-visit-title"><h3>{visit.serviceType.replaceAll('_', ' ')}</h3><span className={`nurse-visit-status ${visit.status.toLowerCase()}`}>{visit.status.replaceAll('_', ' ')}</span></div>
+      <p className="nurse-visit-datetime">{new Date(visit.scheduledAt).toLocaleString()} · {visit.durationMinutes} minutes</p>
+      <div className="nurse-visit-patient"><strong>{visit.customer.name || 'Customer'}</strong><a href={`tel:${visit.customer.phone}`}>{visit.customer.phone}</a></div>
+      <p className="nurse-visit-address">{addressText(visit) || 'Address unavailable'}</p>
+      {visit.customerNotes && <p className="nurse-visit-notes">{visit.customerNotes}</p>}
+    </div>
+    {visit.status === 'ASSIGNED' && <button className="delivery-primary" disabled={busyId === visit.id} onClick={() => void updateVisit(visit)}>{busyId === visit.id ? 'Saving…' : 'Start visit'}</button>}
+    {visit.status === 'IN_PROGRESS' && <button className="delivery-primary" disabled={busyId === visit.id} onClick={() => void updateVisit(visit)}>{busyId === visit.id ? 'Saving…' : 'Complete visit'}</button>}
+  </article>;
+
+  return <main className={`nurse-workspace${darkMode ? ' nurse-dark' : ''}`}>
+    <header className="nurse-topbar"><div className="nurse-brand"><img src={mascotLogo} alt="" /><span><strong>MEDIGO</strong><small>HOME NURSING</small></span></div><div className="nurse-account"><span>{profile?.name || 'Home nurse'}</span><button type="button" className="delivery-theme-toggle" aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'} title={darkMode ? 'Switch to light mode' : 'Switch to dark mode'} onClick={onToggleTheme}><InlineIcon name={darkMode ? 'sun' : 'moon'} size={16} /></button><button className="delivery-secondary" onClick={onSignOut}>Sign out</button></div></header>
+    <div className="nurse-content"><section className="nurse-welcome"><div><span className="nurse-eyebrow">NURSING WORKSPACE</span><h1>Your care visits</h1><p>Review only the visits assigned to your account and update their progress.</p></div><div className="nurse-welcome-icon" aria-hidden="true">✚</div></section>
+      {error && <p className="nurse-alert error" role="alert">{error}</p>}{notice && <p className="nurse-alert success" role="status">{notice}</p>}
+      <section className="nurse-profile-strip"><div><span>Specialties</span><strong>{profile?.specialties.join(' · ') || 'Nursing care'}</strong></div><div><span>Service areas</span><strong>{profile?.serviceAreas.join(' · ') || 'Assigned areas'}</strong></div><div><span>Active visits</span><strong>{activeVisits.length}</strong></div></section>
+      <section className="nurse-visits-section"><div className="nurse-section-heading"><div><h2>Assigned visits</h2><p>Visit details are limited to work assigned to you.</p></div><button className="delivery-secondary" onClick={() => window.location.reload()}>Refresh</button></div>
+        {loading ? <p className="nurse-empty">Loading your visits…</p> : activeVisits.length ? <div className="nurse-visit-list">{activeVisits.map(renderVisit)}</div> : <p className="nurse-empty">No active visits are assigned to you right now.</p>}
+      </section>
+      <section className="nurse-visits-section"><div className="nurse-section-heading"><div><h2>Visit history</h2><p>Completed and cancelled visits assigned to you.</p></div></div>
+        {loading ? <p className="nurse-empty">Loading visit history…</p> : visitHistory.length ? <div className="nurse-visit-list">{visitHistory.map(renderVisit)}</div> : <p className="nurse-empty">No visit history yet.</p>}
+      </section>
+    </div>
+  </main>;
 }
 
 function ProfilePhotoCropper({
