@@ -3,6 +3,7 @@ import { formatOrderStatus, orderStatuses } from '../services/order-statuses';
 import { InlineIcon } from '../components/InlineIcon';
 
 type Request = <T>(path: string, options?: RequestInit) => Promise<T>;
+type PharmacySettlementMethod = 'BANK_TRANSFER' | 'CASH';
 type AdminNotification = { id: string; type: string; title: string; message: string; resourceType?: string | null; resourceId?: string | null; readAt?: string | null; createdAt: string };
 type QuotedMedicine = { quantity?: string | number | null; unitPrice?: string | number | null; retailPrice?: string | number | null };
 type PharmacyEstimate = { items?: QuotedMedicine[] | null; retailTotal?: string | number | null; total?: string | number | null };
@@ -25,6 +26,16 @@ function formatINR(value: string | number) {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   }).format(Number(value) || 0);
+}
+
+function financialMethodLabel(method: string | null | undefined) {
+  const labels: Record<string, string> = {
+    BANK_TRANSFER: 'Bank transfer',
+    CASH: 'Cash',
+    ONLINE: 'Online',
+    COD: 'Cash on delivery',
+  };
+  return method ? labels[method] || method.replaceAll('_', ' ') : '—';
 }
 
 type DirectoryRecord = {
@@ -277,9 +288,6 @@ function ServiceAreaManagement({ request }: { request: Request }) {
     </fieldset>;
   }
   return <section className="workspace service-area-management">
-    <header className="support-section-heading">
-      <p>Define coverage by city, locality, and PIN code, then link it to pharmacies and delivery partners.</p>
-    </header>
     {error && <p className="error" role="alert">{error}</p>}
     {notice && <p className="success" role="status">{notice}</p>}
     {!draft && <div className="service-area-toolbar"><span>{areas.length} service areas configured</span><button type="button" className="primary" onClick={startCreate}>Add service area</button></div>}
@@ -477,9 +485,6 @@ function NotificationHistory({ request, openNotification }: { request: Request; 
 
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
   return <section className="workspace notification-history-page">
-    <header className="support-section-heading">
-      <p>Browse previous admin notifications and open the related record.</p>
-    </header>
     {error && <p className="error" role="alert">{error}</p>}
     {loading && <p className="muted" role="status">Loading notification history...</p>}
     {!loading && !error && !notifications.length && <p className="muted empty">No notifications have been received yet.</p>}
@@ -514,9 +519,6 @@ function PartnerOperationsHome({ page, navigate }: { page: 'Pharmacies' | 'Deliv
   const tablePage = pharmacy ? 'Pharmacy table' : 'Delivery partner table';
   const entity = pharmacy ? 'pharmacy' : 'delivery partner';
   return <section className="workspace">
-    <header className="support-section-heading">
-      <p>Choose an operation to manage {pharmacy ? 'pharmacies' : 'delivery partners'}.</p>
-    </header>
     <div className="admin-partner-operation-cards admin-master-workflow-cards">
       <button type="button" className="admin-partner-operation-card" onClick={() => navigate(accessPage)}>
         <span className="admin-partner-operation-copy"><strong>Manage access</strong><small>Review and manage {entity} access requests.</small></span>
@@ -638,9 +640,6 @@ function DeliveryDisputes({ request }: { request: Request }) {
 
   const visibleDisputes = selectedId ? disputes.filter((dispute) => dispute.id === selectedId) : disputes;
   return <section className="workspace">
-    <header className="support-section-heading">
-      <p>Review the partner's dispute and record its resolution.</p>
-    </header>
     {selectedId && <button type="button" className="support-query-back" onClick={clearSelectedDispute}>← Back to delivery disputes</button>}
     {error && <p className="error" role="alert">{error}</p>}
     {loading && <p className="muted" role="status">Loading earnings disputes...</p>}
@@ -1004,41 +1003,38 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
   }
 
   return (
-    <section className={isCreatePage ? `partner-create-page${pharmacy ? ' partner-create-page--pharmacy' : ''}` : 'panel admin-panel'}>
-      {isCreatePage ? <header className="partner-create-page-heading">
-    <button type="button" className="quiet" onClick={() => navigate(page)}>← Back to {page.toLowerCase()}</button>
-    <span className="eyebrow">PARTNER NETWORK</span>
-    <h2>Create a {pharmacy ? 'pharmacy' : 'delivery partner'} profile</h2>
-    <p>Enter the required details and verify the mobile number to add a new partner.</p>
+    <section className={isCreatePage ? `partner-create-page partner-create-page--compact${pharmacy ? ' partner-create-page--pharmacy' : ''}` : 'panel admin-panel'}>
+      {isCreatePage ? <header className="partner-create-page-heading partner-create-page-heading--simple">
+        <button type="button" className="quiet" onClick={() => navigate(page)}>← Back to {page.toLowerCase()}</button>
       </header> : <div className="admin-toolbar">
-    <input className={inputClass} aria-label={`Search ${page.toLowerCase()}`} placeholder="Search by name or phone" value={query} onChange={(event) => setQuery(event.target.value)} />
-    <button className="primary" onClick={() => navigate(pharmacy ? 'Add pharmacy' : 'Add delivery partner')}>Add {pharmacy ? 'pharmacy' : 'partner'}</button>
+        <input className={inputClass} aria-label={`Search ${page.toLowerCase()}`} placeholder="Search by name or phone" value={query} onChange={(event) => setQuery(event.target.value)} />
+        <button className="primary" onClick={() => navigate(pharmacy ? 'Add pharmacy' : 'Add delivery partner')}>Add {pharmacy ? 'pharmacy' : 'partner'}</button>
       </div>}
       {error && <p className="error">{error}</p>}
       {editor && (
         <div className={isCreatePage ? 'partner-create-layout' : undefined}>
         <form className={`admin-editor onboarding-form${isSimpleProfileEdit ? ' partner-edit-simple' : ''}`} noValidate onSubmit={(event) => isSimpleProfileEdit || formStep >= steps.length - 1 ? void save(event) : continueForm(event)}>
-          <header className="onboarding-header">
+          {!isCreatePage && <header className="onboarding-header">
             <div>
               <p className="eyebrow">{editor === 'new' ? 'NEW NETWORK PROFILE' : 'PROFILE DETAILS'}</p>
               <h3>{editor === 'new' ? 'Add' : 'Edit'} {pharmacy ? 'pharmacy' : 'delivery partner'}</h3>
               <p className="muted">{isSimpleProfileEdit ? `Update the ${pharmacy ? 'pharmacy' : 'delivery partner'} details below, then save your changes.` : `Complete each section to create the profile. You can revisit completed sections before saving.`}</p>
             </div>
             <button type="button" className="onboarding-close admin-close-button" aria-label="Close form" onClick={() => { setEditor(null); setError(''); if (isCreatePage) navigate(page); }}>×</button>
-          </header>
+          </header>}
           {!isSimpleProfileEdit && <nav className="onboarding-steps" aria-label="Profile form progress">
             {steps.map((step, index) => (
-              <button type="button" className={'onboarding-step' + (formStep === index ? ' active' : '') + (formStep > index ? ' complete' : '')} key={step.title} aria-current={formStep === index ? 'step' : undefined} disabled={index > formStep} onClick={() => setFormStep(index)}>
+              <button type="button" className={'onboarding-step' + (formStep === index ? ' active' : '') + (formStep > index ? ' complete' : '')} key={step.title} aria-label={`${step.title}, step ${index + 1} of ${steps.length}${formStep === index ? ', current step' : formStep > index ? ', completed' : ''}`} aria-current={formStep === index ? 'step' : undefined} disabled={index > formStep} onClick={() => setFormStep(index)}>
                 <span className="onboarding-step-number">{formStep > index ? <InlineIcon name="check" size={14} /> : index + 1}</span>
                 <span><strong>{step.title}</strong><small>{step.caption}</small></span>
               </button>
             ))}
           </nav>}
-          {!isSimpleProfileEdit && <div className="onboarding-progress" role="progressbar" aria-valuemin={1} aria-valuemax={steps.length} aria-valuenow={formStep + 1}>
+          {!isSimpleProfileEdit && !isCreatePage && <div className="onboarding-progress" role="progressbar" aria-valuemin={1} aria-valuemax={steps.length} aria-valuenow={formStep + 1}>
             <span style={{ width: `${((formStep + 1) / steps.length) * 100}%` }} />
           </div>}
           <div className="onboarding-form-body">
-            {!isSimpleProfileEdit && <p className="onboarding-note"><span className="onboarding-secure-icon" aria-hidden="true"><InlineIcon name="check" size={14} /></span> Sensitive identity numbers are encrypted before storage. New delivery partner applications require PDF, JPG, or PNG document scans up to 5 MB each. Payout details can be added later if needed.</p>}
+            {!isSimpleProfileEdit && !isCreatePage && <p className="onboarding-note"><span className="onboarding-secure-icon" aria-hidden="true"><InlineIcon name="check" size={14} /></span> Sensitive identity numbers are encrypted before storage. New delivery partner applications require PDF, JPG, or PNG document scans up to 5 MB each. Payout details can be added later if needed.</p>}
             {pharmacy ? <>
               <section className="onboarding-step-panel" data-onboarding-step="0" hidden={!isSimpleProfileEdit && formStep !== 0}>
                 <div className="onboarding-section-heading"><span>01</span><div><h4>Business and contact</h4><p>Tell us how this pharmacy will appear in the MediGo network.</p></div></div>
@@ -1171,29 +1167,6 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
             </div>
           </footer>
         </form>
-        {isCreatePage && <aside className="partner-create-aside">
-          <section className="partner-aside-card partner-current-step" aria-live="polite">
-            <span className="partner-aside-kicker">YOU'RE ON</span>
-            <span className="partner-aside-step">{String(formStep + 1).padStart(2, '0')} <span>/{String(steps.length).padStart(2, '0')}</span></span>
-            <h3>{steps[formStep].title}</h3>
-            <p>{steps[formStep].caption}. Complete this section, then continue to the next step.</p>
-            <div className="partner-aside-progress"><span style={{ width: `${((formStep + 1) / steps.length) * 100}%` }} /></div>
-            <small>{Math.round(((formStep + 1) / steps.length) * 100)}% complete</small>
-          </section>
-          <section className="partner-aside-card">
-            <span className="partner-aside-icon" aria-hidden="true"><InlineIcon name="check" size={16} /></span>
-            <h3>Before you begin</h3>
-            <ul>
-              <li>Check the contact email inbox for a verification code.</li>
-              <li>Have your business or identity details ready to enter.</li>
-              <li>Bank and payout information is not required.</li>
-            </ul>
-          </section>
-          <section className="partner-aside-secure">
-            <span aria-hidden="true">●</span>
-            <p><strong>Your information is protected</strong><br />Sensitive identity numbers are encrypted before storage. Only document references are collected here.</p>
-          </section>
-        </aside>}
         </div>
       )}
       {!isCreatePage && <div className="table-wrap"><table className={pharmacy ? 'pharmacy-directory-table' : 'partner-directory-table'}><thead><tr><th>Name</th><th>{pharmacy ? 'Area' : 'Phone'}</th><th>{pharmacy ? 'License' : 'Login'}</th>{pharmacy && <th>Compliance</th>}<th>Status</th><th>Actions</th></tr></thead><tbody>
@@ -2128,17 +2101,8 @@ function FinancialManagement({ request, openOrder, navigate, view }: {
   navigate: (page: string) => void;
   view: string;
 }) {
-  const sections = [
-    { page: 'Financials', label: 'Overview' },
-    { page: 'Transactions', label: 'Transactions' },
-    { page: 'Pharmacy Settlements', label: 'Pharmacy settlements' },
-    { page: 'Delivery Settlements', label: 'Delivery settlements' },
-    { page: 'Refunds', label: 'Refunds' },
-  ];
   return <section className="workspace financial-workspace">
-    <nav className="financial-section-tabs" aria-label="Financial sections">
-      {sections.map((section) => <button key={section.page} type="button" className={view === section.page ? 'active' : ''} aria-current={view === section.page ? 'page' : undefined} onClick={() => navigate(section.page)}>{section.label}</button>)}
-    </nav>
+    <button type="button" className="financial-back-link" onClick={() => navigate('Financials')}><span aria-hidden="true">&larr;</span> Back to Financials</button>
     {view === 'Transactions' ? <TransactionManagement request={request} openOrder={openOrder} />
       : view === 'Delivery Settlements' ? <DeliverySettlementManagement request={request} />
         : view === 'Refunds' ? <RefundCancellationManagement request={request} />
@@ -2149,6 +2113,7 @@ function FinancialManagement({ request, openOrder, navigate, view }: {
 function PharmacySettlementManagement({ request, openOrder }: { request: Request; openOrder: (id: string) => void }) {
   const [financials, setFinancials] = useState<any>(null);
   const [settlementRecords, setSettlementRecords] = useState<any[]>([]);
+  const [settlementMethods, setSettlementMethods] = useState<Record<string, PharmacySettlementMethod>>({});
   const [settlementReferences, setSettlementReferences] = useState<Record<string, string>>({});
   const [settlementNotes, setSettlementNotes] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
@@ -2175,9 +2140,10 @@ function PharmacySettlementManagement({ request, openOrder }: { request: Request
   useEffect(() => { void loadData(); }, []);
 
   async function settlePharmacy(orderId: string) {
+    const method = settlementMethods[orderId] || 'BANK_TRANSFER';
     const settlementReference = settlementReferences[orderId]?.trim();
-    if (!settlementReference || settlementReference.length < 3) {
-      setError('Enter the bank transfer or payment reference to record this settlement.');
+    if (method !== 'CASH' && (!settlementReference || settlementReference.length < 3)) {
+      setError('Enter the bank transfer reference to record this settlement.');
       return;
     }
     setError('');
@@ -2185,9 +2151,10 @@ function PharmacySettlementManagement({ request, openOrder }: { request: Request
       await request(`/admin/orders/${orderId}/settle-pharmacy`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ settlementReference, notes: settlementNotes[orderId] || undefined }),
+        body: JSON.stringify({ method, settlementReference: settlementReference || undefined, notes: settlementNotes[orderId] || undefined }),
       });
-      setNotice(`Pharmacy settlement recorded for order ${orderId}.`);
+      setNotice(`Pharmacy payment recorded for order ${orderId}.`);
+      setSettlementMethods((current) => ({ ...current, [orderId]: 'BANK_TRANSFER' }));
       setSettlementReferences((current) => ({ ...current, [orderId]: '' }));
       setSettlementNotes((current) => ({ ...current, [orderId]: '' }));
       await loadData();
@@ -2237,7 +2204,7 @@ function PharmacySettlementManagement({ request, openOrder }: { request: Request
     </div>
 
     <section className="financial-panel">
-      <header className="financial-panel-heading"><div><h2>Pharmacy settlements</h2><p>Enter the bank or transfer reference after sending payment. This records the settlement; it does not initiate a transfer.</p></div></header>
+      <header className="financial-panel-heading"><div><h2>Pharmacy settlements</h2><p>Complete payment outside MediGo, then record it here. Bank transfers need a transfer reference; cash can be recorded with optional receipt details. This screen does not initiate payments.</p></div></header>
 
       {settlementsList.length === 0 ? (
         <p className="muted empty">No orders requiring settlement found.</p>
@@ -2247,23 +2214,36 @@ function PharmacySettlementManagement({ request, openOrder }: { request: Request
           <tbody>
             {settlementsList.map((ord: any) => {
               const partnerP = Number(ord.partnerPrice || 0);
+              const pharmacyDue = Number(ord.pharmacySettlementAmount ?? ord.partnerPrice ?? 0);
               const marginP = Number(ord.platformMargin || 0);
               const delivP = Number(ord.deliveryCharge || 0);
               const totalP = Number(ord.finalTotal || (partnerP + marginP + delivP));
               const isSettled = ord.pharmacySettlementStatus === 'SETTLED';
+              const method = settlementMethods[ord.id] || 'BANK_TRANSFER';
 
               return <tr key={ord.id}>
                 <td data-label="Order"><button type="button" className="text-button" onClick={() => openOrder(ord.id)}>{ord.publicId || ord.id}</button></td>
                 <td data-label="Pharmacy">{ord.pharmacy?.name || 'Assigned Pharmacy'}</td>
-                <td data-label="Pharmacy due"><strong>₹{partnerP.toFixed(2)}</strong></td>
+                <td data-label="Pharmacy due"><strong>₹{pharmacyDue.toFixed(2)}</strong></td>
                 <td data-label="Platform margin">₹{marginP.toFixed(2)}</td>
                 <td data-label="Delivery fee">₹{delivP.toFixed(2)}</td>
                 <td data-label="Customer total"><strong>₹{totalP.toFixed(2)}</strong></td>
                 <td data-label="Status"><span className={`financial-status ${isSettled ? 'paid' : 'pending'}`}>{isSettled ? 'Settled' : 'Pending'}</span></td>
                 <td data-label="Settlement action">{!isSettled && <div className="financial-settlement-fields">
-                  <input aria-label={`Settlement reference for ${ord.publicId}`} value={settlementReferences[ord.id] || ''} placeholder="Bank / UTR reference" onChange={(event) => setSettlementReferences((current) => ({ ...current, [ord.id]: event.target.value }))} />
-                  <input aria-label={`Settlement notes for ${ord.publicId}`} value={settlementNotes[ord.id] || ''} placeholder="Optional note" onChange={(event) => setSettlementNotes((current) => ({ ...current, [ord.id]: event.target.value }))} />
-                  <button type="button" className="primary" disabled={!settlementReferences[ord.id]?.trim()} onClick={() => void settlePharmacy(ord.id)}>Record payment</button>
+                  <label>Payment method<select aria-label={`Payment method for ${ord.publicId}`} value={method} onChange={(event) => {
+                    setSettlementMethods((current) => ({ ...current, [ord.id]: event.target.value as PharmacySettlementMethod }));
+                    setSettlementReferences((current) => ({ ...current, [ord.id]: '' }));
+                  }}>
+                    <option value="BANK_TRANSFER">Bank transfer</option>
+                    <option value="CASH">Cash</option>
+                  </select></label>
+                  <label>{method === 'CASH' ? 'Cash receipt number (optional)' : 'Bank / UTR reference'}
+                    <input aria-label={`${method === 'CASH' ? 'Cash receipt number' : 'Bank transfer reference'} for ${ord.publicId}`} value={settlementReferences[ord.id] || ''} maxLength={120} required={method !== 'CASH'} placeholder={method === 'CASH' ? 'Optional receipt number' : 'Bank / UTR reference'} onChange={(event) => setSettlementReferences((current) => ({ ...current, [ord.id]: event.target.value }))} />
+                  </label>
+                  <label>{method === 'CASH' ? 'Cash handover note (optional)' : 'Notes (optional)'}
+                    <input aria-label={`Settlement note for ${ord.publicId}`} value={settlementNotes[ord.id] || ''} maxLength={500} placeholder={method === 'CASH' ? 'Received by / receipt details' : 'Optional note'} onChange={(event) => setSettlementNotes((current) => ({ ...current, [ord.id]: event.target.value }))} />
+                  </label>
+                  <button type="button" className="primary" disabled={method !== 'CASH' && !settlementReferences[ord.id]?.trim()} onClick={() => void settlePharmacy(ord.id)}>{method === 'CASH' ? 'Record cash payment' : 'Record bank transfer'}</button>
                 </div>}</td>
               </tr>;
             })}
@@ -2273,42 +2253,121 @@ function PharmacySettlementManagement({ request, openOrder }: { request: Request
     </section>
 
     <section className="financial-panel">
-      <header className="financial-panel-heading"><div><h2>Settlement history</h2><p>Recorded pharmacy payments with their references and timestamps.</p></div></header>
-      {settlementRecords.length ? <div className="table-wrap financial-table-wrap"><table className="financial-table"><thead><tr><th>Order</th><th>Pharmacy</th><th>Amount</th><th>Reference</th><th>Recorded</th><th>Notes</th></tr></thead><tbody>
-        {settlementRecords.map((record) => <tr key={record.id}><td data-label="Order"><button className="text-button" type="button" onClick={() => openOrder(record.order.id)}>{record.order.publicId}</button></td><td data-label="Pharmacy">{record.order.pharmacyAssignments?.[0]?.pharmacy?.name || 'Pharmacy'}</td><td data-label="Amount"><strong>₹{Number(record.amount).toFixed(2)}</strong></td><td data-label="Reference">{record.reference}</td><td data-label="Recorded">{new Date(record.createdAt).toLocaleString()}</td><td data-label="Notes">{record.notes || '—'}</td></tr>)}
+      <header className="financial-panel-heading"><div><h2>Settlement history</h2><p>Recorded payment method, reference, notes, and timestamp for each pharmacy settlement.</p></div></header>
+      {settlementRecords.length ? <div className="table-wrap financial-table-wrap"><table className="financial-table"><thead><tr><th>Order</th><th>Pharmacy</th><th>Amount</th><th>Method</th><th>Reference / receipt</th><th>Recorded</th><th>Notes</th></tr></thead><tbody>
+        {settlementRecords.map((record) => <tr key={record.id}><td data-label="Order"><button className="text-button" type="button" onClick={() => openOrder(record.order.id)}>{record.order.publicId}</button></td><td data-label="Pharmacy">{record.order.pharmacyAssignments?.[0]?.pharmacy?.name || 'Pharmacy'}</td><td data-label="Amount"><strong>₹{Number(record.amount).toFixed(2)}</strong></td><td data-label="Method">{financialMethodLabel(record.method || 'BANK_TRANSFER')}</td><td data-label="Reference / receipt">{record.reference || '—'}</td><td data-label="Recorded">{new Date(record.createdAt).toLocaleString()}</td><td data-label="Notes">{record.notes || '—'}</td></tr>)}
       </tbody></table></div> : <p className="muted empty">No pharmacy settlements have been recorded.</p>}
     </section>
   </section>;
 }
 
 function TransactionManagement({ request, openOrder }: { request: Request; openOrder: (id: string) => void }) {
-  const [transactions, setTransactions] = useState<any[]>([]);
+  const [result, setResult] = useState<{
+    data: Array<{
+      id: string;
+      type: 'CUSTOMER_PAYMENT' | 'PHARMACY_SETTLEMENT' | 'DELIVERY_PAYOUT' | 'REFUND';
+      partyType: string;
+      partyName: string;
+      orderId: string | null;
+      orderPublicId: string | null;
+      payoutReference: string | null;
+      status: string;
+      amount: number;
+      currency: string;
+      reference: string | null;
+      method: string | null;
+      date: string;
+    }>;
+    total: number;
+    page: number;
+    pageSize: number;
+    pageCount: number;
+    truncated: boolean;
+    summary: {
+      customer: { count: number; amount: number };
+      pharmacy: { count: number; amount: number };
+      deliveryPartner: { count: number; amount: number };
+      refunds: { count: number; amount: number };
+    };
+  } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [filters, setFilters] = useState({ type: 'ALL', status: '', search: '', from: '', to: '', page: 1 });
   useEffect(() => {
-    request<any[]>('/admin/transactions')
-      .then(setTransactions)
-      .catch((cause) => setError(cause instanceof Error ? cause.message : 'Could not load payment records.'))
-      .finally(() => setLoading(false));
-  }, [request]);
-  return <section className="financial-panel">
-    <header className="financial-panel-heading"><div><h2>Customer payment records</h2><p>Latest recorded payment outcome per order. This is not a gateway-level attempt ledger.</p></div><span className="financial-history-note">Up to 250 recent orders</span></header>
-    {error && <p className="error" role="alert">{error}</p>}
-    {loading ? <p className="muted empty">Loading payment records…</p> : transactions.length ? <div className="table-wrap financial-table-wrap"><table className="financial-table">
-      <thead><tr><th>Order</th><th>Customer</th><th>Payment status</th><th>Method</th><th>Amount</th><th>Payment reference</th><th>Recorded</th></tr></thead>
-      <tbody>{transactions.map((transaction) => {
-        const event = transaction.statusHistory?.[0];
-        return <tr key={transaction.id}>
-          <td data-label="Order"><button type="button" className="text-button" onClick={() => openOrder(transaction.id)}>{transaction.publicId}</button></td>
-          <td data-label="Customer">{transaction.customer?.name || transaction.customer?.phone || 'Customer'}</td>
-          <td data-label="Payment status"><span className={`financial-status ${transaction.paymentStatus === 'PAID' ? 'paid' : transaction.paymentStatus === 'FAILED' ? 'failed' : 'pending'}`}>{transaction.paymentStatus || 'Unknown'}</span></td>
-          <td data-label="Method">{transaction.paymentMethod || '—'}</td>
-          <td data-label="Amount"><strong>₹{Number(transaction.finalTotal || 0).toFixed(2)}</strong></td>
-          <td data-label="Payment reference">{transaction.paymentRef || '—'}</td>
-          <td data-label="Recorded">{event ? new Date(event.createdAt).toLocaleString() : new Date(transaction.updatedAt).toLocaleString()}</td>
-        </tr>;
-      })}</tbody>
-    </table></div> : <p className="muted empty">No payment records found.</p>}
+    let active = true;
+    const query = new URLSearchParams({
+      type: filters.type,
+      page: String(filters.page),
+      limit: '25',
+    });
+    if (filters.status) query.set('status', filters.status);
+    if (filters.search.trim()) query.set('search', filters.search.trim());
+    if (filters.from) query.set('from', filters.from);
+    if (filters.to) query.set('to', filters.to);
+    setLoading(true);
+    setError('');
+    request<typeof result>(`/admin/transactions?${query.toString()}`)
+      .then((response) => { if (active) setResult(response); })
+      .catch((cause) => { if (active) setError(cause instanceof Error ? cause.message : 'Could not load financial transactions.'); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [request, filters]);
+  const updateFilter = (key: 'type' | 'status' | 'search' | 'from' | 'to', value: string) => {
+    setFilters((current) => ({ ...current, [key]: value, page: 1 }));
+  };
+  const clearFilters = () => setFilters({ type: 'ALL', status: '', search: '', from: '', to: '', page: 1 });
+  const filtered = Boolean(filters.type !== 'ALL' || filters.status || filters.search || filters.from || filters.to);
+  const summaryCards = result ? [
+    { key: 'customer', label: 'Paid customer payments', details: result.summary.customer, currency: 'INR' },
+    { key: 'pharmacy', label: 'Pharmacy settlements', details: result.summary.pharmacy, currency: 'INR' },
+    { key: 'delivery', label: 'Delivery payouts', details: result.summary.deliveryPartner, currency: 'INR' },
+    { key: 'refunds', label: 'Completed refunds', details: result.summary.refunds, currency: 'INR' },
+  ] : [];
+  return <section className="financial-ledger">
+    <section className="financial-ledger-summary" aria-label="Financial transaction totals">
+      {summaryCards.map((card) => <article className="financial-ledger-card" key={card.key}>
+        <span>{card.label}</span>
+        <strong>{formatINR(card.details.amount)}</strong>
+        <small>{card.details.count.toLocaleString()} recorded</small>
+      </article>)}
+    </section>
+    <section className="financial-panel">
+      <header className="financial-panel-heading"><div><h2>Transactions</h2><p>Read-only activity across customer payments, pharmacy settlements, delivery payouts, and refunds. Customer rows show each order’s latest stored payment state, not every gateway attempt. Record transfers from the separate settlement pages.</p></div></header>
+      {error && <p className="error" role="alert">{error}</p>}
+      <div className="financial-ledger-filters">
+        <label>Transaction type<select className="admin-input" value={filters.type} onChange={(event) => updateFilter('type', event.target.value)}>
+          <option value="ALL">All types</option><option value="CUSTOMER">Customer</option><option value="PHARMACY">Pharmacy</option><option value="DELIVERY_PARTNER">Delivery partner</option><option value="REFUND">Refund</option>
+        </select></label>
+        <label>Status<select className="admin-input" value={filters.status} onChange={(event) => updateFilter('status', event.target.value)}>
+          <option value="">All statuses</option><option value="PAID">Paid</option><option value="COD_PENDING">COD pending</option><option value="PENDING">Pending</option><option value="PROCESSING">Processing</option><option value="FAILED">Failed</option><option value="REFUNDED">Refunded</option><option value="REJECTED">Rejected</option>
+        </select></label>
+        <label className="financial-ledger-search">Search<input className="admin-input" type="search" maxLength={120} value={filters.search} onChange={(event) => updateFilter('search', event.target.value)} placeholder="Party, order, payout or reference" /></label>
+        <label>From<input className="admin-input" type="date" value={filters.from} max={filters.to || undefined} onChange={(event) => updateFilter('from', event.target.value)} /></label>
+        <label>To<input className="admin-input" type="date" value={filters.to} min={filters.from || undefined} onChange={(event) => updateFilter('to', event.target.value)} /></label>
+        <button type="button" className="quiet financial-ledger-clear" onClick={clearFilters} disabled={!filtered}>Clear filters</button>
+      </div>
+      <div className="financial-ledger-meta">
+        <span>{loading ? 'Updating transactions…' : `${(result?.total || 0).toLocaleString()} matching records`}</span>
+        <span className="financial-history-note">Summary totals follow the selected date range.</span>
+      </div>
+      {result?.truncated && <p className="financial-history-note" role="status">Showing the most recent 5,000 matching records. Add filters to narrow the results.</p>}
+      {loading ? <p className="muted empty">Loading transactions…</p> : result?.data.length ? <div className="table-wrap financial-table-wrap"><table className="financial-table financial-ledger-table">
+        <thead><tr><th>Date</th><th>Type</th><th>Party</th><th>Order / payout</th><th>Status</th><th>Amount</th><th>Reference / method</th></tr></thead>
+        <tbody>{result.data.map((transaction) => <tr key={transaction.id}>
+          <td data-label="Date">{new Date(transaction.date).toLocaleString()}</td>
+          <td data-label="Type">{transaction.type.replaceAll('_', ' ').toLowerCase().replace(/(^| )\w/g, (letter) => letter.toUpperCase())}</td>
+          <td data-label="Party"><strong>{transaction.partyName}</strong><span className="financial-cell-note">{transaction.partyType}</span></td>
+          <td data-label="Order / payout">{transaction.orderId ? <button type="button" className="text-button" onClick={() => transaction.orderId && openOrder(transaction.orderId)}>{transaction.orderPublicId || 'View order'}</button> : transaction.payoutReference || '—'}</td>
+          <td data-label="Status"><span className={`financial-status ${['PAID', 'REFUNDED'].includes(transaction.status) ? 'paid' : ['FAILED', 'REJECTED'].includes(transaction.status) ? 'failed' : 'pending'}`}>{transaction.status.replaceAll('_', ' ')}</span></td>
+          <td data-label="Amount"><strong>{transaction.currency === 'INR' ? formatINR(transaction.amount) : `${transaction.currency} ${Number(transaction.amount).toFixed(2)}`}</strong></td>
+          <td data-label="Reference / method">{transaction.reference || '—'}{transaction.method && <span className="financial-cell-note">{financialMethodLabel(transaction.method)}</span>}</td>
+        </tr>)}</tbody>
+      </table></div> : <p className="muted empty">No transactions match these filters.</p>}
+      {result && result.pageCount > 1 && <div className="financial-ledger-pagination">
+        <span className="muted">Page <strong>{result.page}</strong> of {result.pageCount}{result.truncated ? '+' : ''}</span>
+        <div className="actions"><button type="button" disabled={loading || result.page <= 1} onClick={() => setFilters((current) => ({ ...current, page: current.page - 1 }))}>Previous</button><button type="button" disabled={loading || result.page >= result.pageCount} onClick={() => setFilters((current) => ({ ...current, page: current.page + 1 }))}>Next</button></div>
+      </div>}
+    </section>
   </section>;
 }
 

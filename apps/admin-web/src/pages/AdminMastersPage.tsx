@@ -6,9 +6,6 @@ export default function AdminMastersPage({ navigate }: { navigate: (page: string
     { title: 'Service Areas', description: 'Define city, locality, and PIN coverage for the care network.', action: 'Manage service areas', page: 'Service Areas' },
   ];
   return <section className="workspace">
-    <header className="support-section-heading">
-      <p>Choose a directory to manage.</p>
-    </header>
     <div className="admin-partner-operation-cards admin-master-cards">
       {masters.map((master) => <button key={master.page} type="button" className="admin-partner-operation-card" onClick={() => navigate(master.page)}>
         <span className="admin-partner-operation-copy"><strong>{master.title}</strong><small>{master.description}</small></span>

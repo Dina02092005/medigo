@@ -162,7 +162,8 @@ export default function AdminSupportQueriesPage({ request, apiUrl }: { request: 
   const visibleCustomers = [...customers].filter((query) => (queryId ? query.id === queryId : matchesStatusGroup(query.status))).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   const visiblePartners = [...partners].filter((ticket) => (queryId ? ticket.id === queryId : matchesStatusGroup(ticket.status))).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   return <section className="workspace">
-    {error && <p className="error" role="alert">{error}</p>}
+    {!section && <h1 className="admin-page-title">Support queries</h1>}
+    {error && <div className="admin-retry-state" role="alert"><p>{error}</p><button type="button" onClick={() => void load()} disabled={loading}>Retry</button></div>}
     {loading && <p className="muted" role="status">Loading support queries...</p>}
     {!section && <div className="support-query-cards">
       <button type="button" className="support-query-card" onClick={() => openSection('customers')} disabled={loading}>
@@ -179,7 +180,6 @@ export default function AdminSupportQueriesPage({ request, apiUrl }: { request: 
     {section && <button type="button" className="support-query-back" onClick={queryId ? clearSelectedQuery : backToSections}>{queryId ? `← Back to ${section === 'customers' ? 'customer' : 'delivery partner'} queries` : '← Back to query types'}</button>}
     {section && <header className="support-section-heading">
       <h2>{section === 'customers' ? 'Customer queries' : 'Delivery partner queries'}</h2>
-      <p>{section === 'customers' ? 'Requests submitted from the customer Help & Support page.' : 'Requests submitted by delivery partners, with response and resolution controls.'}</p>
     </header>}
     {section && !queryId && <div className="support-status-tabs" role="tablist" aria-label="Filter support queries by resolution status">
       <button type="button" role="tab" aria-selected={statusGroup === 'unresolved'} className={statusGroup === 'unresolved' ? 'active' : ''} onClick={() => selectStatusGroup('unresolved')}>Unresolved <span>{(section === 'customers' ? customers : partners).filter((query) => query.status.toUpperCase() !== 'RESOLVED').length}</span></button>
@@ -211,7 +211,7 @@ export default function AdminSupportQueriesPage({ request, apiUrl }: { request: 
             : <button className="primary" disabled={busyId === query.id} onClick={() => void updateCustomerQuery(query, 'RESOLVED')}>Resolve query</button>}
         </div>
       </div>
-    </article>)}</div> : <div className="panel">{queryId ? 'Customer support query not found.' : `No ${statusGroup} customer support queries.`}</div>)}
+    </article>)}</div> : <div className="panel">{queryId ? 'Query not found.' : `No ${statusGroup} queries.`}</div>)}
     {!loading && section === 'partners' && (visiblePartners.length ? <div className="support-ticket-list">{visiblePartners.map((ticket) => <article className="support-ticket-card" key={ticket.id}>
       <header className="support-ticket-header">
         <div><span className="support-ticket-kicker">DELIVERY PARTNER QUERY</span><h2>{ticket.category.replaceAll('_', ' ')}</h2></div>
@@ -244,6 +244,6 @@ export default function AdminSupportQueriesPage({ request, apiUrl }: { request: 
         <textarea id={`support-response-${ticket.id}`} value={responses[ticket.id] ?? ticket.response ?? ''} onChange={(event) => setResponses((current) => ({ ...current, [ticket.id]: event.target.value }))} maxLength={2000} placeholder="Write a response to the delivery partner..." />
         <div className="actions"><button disabled={busyId === ticket.id} onClick={() => void update(ticket, 'IN_PROGRESS')}>Save response</button><button className="primary" disabled={busyId === ticket.id} onClick={() => void update(ticket, 'RESOLVED')}>Resolve ticket</button></div>
       </div>}
-    </article>)}</div> : <div className="panel">{queryId ? 'Delivery partner support query not found.' : `No ${statusGroup} delivery partner support queries.`}</div>)}
+    </article>)}</div> : <div className="panel">{queryId ? 'Query not found.' : `No ${statusGroup} queries.`}</div>)}
   </section>;
 }
