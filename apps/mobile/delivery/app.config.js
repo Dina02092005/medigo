@@ -8,6 +8,8 @@ module.exports = ({ config }) => ({
   ...config,
   plugins: [
     ...(config.plugins || []),
+    'expo-document-picker',
+    'expo-sharing',
     ['expo-build-properties', { android: { usesCleartextTraffic: false } }],
     ['./plugins/withApiNetworkSecurity', { apiUrl }],
   ],

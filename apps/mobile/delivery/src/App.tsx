@@ -5,6 +5,9 @@ import { QueryClient, QueryClientProvider, useMutation, useQuery, useQueryClient
 import * as SecureStore from 'expo-secure-store';
 import * as Location from 'expo-location';
 import * as ImagePicker from 'expo-image-picker';
+import * as DocumentPicker from 'expo-document-picker';
+import * as FileSystem from 'expo-file-system/legacy';
+import * as Sharing from 'expo-sharing';
 import Constants from 'expo-constants';
 import { ApiError, api, apiBase } from './api';
 import { LOCATION_TASK } from './backgroundLocation';
@@ -19,7 +22,7 @@ type Order = {
   customer?: { name?: string; phone?: string };
   address?: { line1: string; area: string; city: string };
   pharmacyAssignments?: Array<{ assignedAt: string; pharmacy?: { name: string; area: string; addressLine1?: string; city?: string; state?: string; postalCode?: string } }>;
-  deliveryAssignments?: Array<{ assignedAt: string; status: string; packageIntegrityConfirmed?: boolean; handoverTemperature?: number | null }>;
+  deliveryAssignments?: Array<{ assignedAt: string; status: string; active?: boolean; packageIntegrityConfirmed?: boolean; handoverTemperature?: number | null }>;
   deliveryAttempts?: Array<{ outcome: string; reason?: string | null; notes?: string | null; createdAt: string }>;
   handlingInstructions?: string | null;
   requiresTemperatureControl?: boolean;
@@ -63,7 +66,9 @@ type Profile = {
 type DeliveryNotification = { id: string; type: string; title: string; message: string; readAt?: string | null; resourceType?: string | null; resourceId?: string | null; createdAt: string };
 type Session = { accessToken: string; user: { role: string; email: string; registrationRequired?: boolean; registration?: { name: string; phone: string } } };
 type Tab = 'home' | 'deliveries' | 'history' | 'earnings' | 'support' | 'notifications' | 'profile';
-type SupportTicket = { id: string; category: string; message: string; status: string; response?: string | null; createdAt: string; resourceId?: string | null };
+type SupportAttachment = { id: string; fileName: string; mimeType: string; size: number };
+type SupportTicket = { id: string; category: string; message: string; status: string; response?: string | null; createdAt: string; resourceId?: string | null; attachments?: SupportAttachment[] };
+type SupportUpload = { uri: string; name: string; type: string; size: number };
 const supportCategories = [
   { label: 'Delivery problem', value: 'DELIVERY_PROBLEM' },
   { label: 'Damaged or missing package', value: 'PACKAGE_DAMAGED_OR_MISSING' },
@@ -73,7 +78,10 @@ const supportCategories = [
 ];
 type PayoutRecord = { id: string; payoutReference: string; amount: number; currency: string; status: string; settlementReference?: string | null; paidAt?: string | null; createdAt: string };
 type DisputeRecord = { id: string; reason: string; description: string; status: string; resolutionNotes?: string | null; earningId?: string | null; payoutId?: string | null; createdAt: string; resolvedAt?: string | null };
-type EarningsRecord = { id: string; orderReference: string; amount: number; currency: string; status: string; payoutReference?: string | null; createdAt: string };
+type EarningsRecord = { id: string; orderReference: string; amount: number; currency: string; status: string; payoutReference?: string | null; createdAt: string; settledAt?: string | null };
+type EarningsDateRange = 'THIS_MONTH' | 'LAST_30_DAYS' | 'ALL_AVAILABLE';
+type EarningsFilter = 'ALL' | 'PENDING' | 'SETTLED' | 'DISPUTED';
+type SupportStatusFilter = 'ALL' | 'OPEN' | 'IN_PROGRESS' | 'RESOLVED';
 type EarningsStatus = {
   ledgerConfigured: boolean;
   payoutsConfigured: boolean;
@@ -169,6 +177,10 @@ function DeliveryApp() {
   const [historyQuery, setHistoryQuery] = useState('');
   const [historyDate, setHistoryDate] = useState('');
   const [historyStatus, setHistoryStatus] = useState('ALL');
+  const [earningsDateRange, setEarningsDateRange] = useState<EarningsDateRange>('THIS_MONTH');
+  const [earningsFilter, setEarningsFilter] = useState<EarningsFilter>('ALL');
+  const [earningsSearch, setEarningsSearch] = useState('');
+  const [earningsChartDays, setEarningsChartDays] = useState<7 | 30>(7);
   const [tab, setTab] = useState<Tab>('home');
   const [networkConnected, setNetworkConnected] = useState<boolean | null>(null);
   const [notificationMenuOpen, setNotificationMenuOpen] = useState(false);
@@ -185,11 +197,18 @@ function DeliveryApp() {
 
   // Earnings dispute state
   const [disputeTarget, setDisputeTarget] = useState<{ earningId?: string; payoutId?: string; reference: string } | null>(null);
-  const [disputeReason, setDisputeReason] = useState<'INCORRECT_AMOUNT' | 'MISSING_PAYOUT' | 'DELAYED_SETTLEMENT' | 'OTHER'>('INCORRECT_AMOUNT');
+  const [disputeReason, setDisputeReason] = useState<'INCORRECT_AMOUNT' | 'MISSING_BONUS' | 'INCORRECT_DISTANCE' | 'DELAYED_SETTLEMENT'>('INCORRECT_AMOUNT');
   const [disputeDescription, setDisputeDescription] = useState('');
 
   const [supportCategory, setSupportCategory] = useState('DELIVERY_PROBLEM');
   const [supportMessage, setSupportMessage] = useState('');
+  const [supportOrderId, setSupportOrderId] = useState('');
+  const [supportOrderPickerOpen, setSupportOrderPickerOpen] = useState(false);
+  const [supportAttachments, setSupportAttachments] = useState<SupportUpload[]>([]);
+  const [supportSearch, setSupportSearch] = useState('');
+  const [supportStatusFilter, setSupportStatusFilter] = useState<SupportStatusFilter>('ALL');
+  const [supportPage, setSupportPage] = useState(1);
+  const [expandedSupportTicketId, setExpandedSupportTicketId] = useState('');
   const [locationStatus, setLocationStatus] = useState('Checking permission');
   const introX = useRef(new Animated.Value(-120)).current;
   const introBounce = useRef(new Animated.Value(0)).current;
@@ -224,14 +243,27 @@ function DeliveryApp() {
   });
   const profileQuery = useQuery({ queryKey: ['delivery-profile', token], queryFn: () => api<Profile>('/delivery/profile', token), enabled: !!token, refetchInterval: registrationSetup ? 30_000 : false });
   const notificationsQuery = useQuery({ queryKey: ['delivery-notifications', token], queryFn: () => api<{ data: DeliveryNotification[]; unreadCount: number }>('/delivery/notifications', token), enabled: !!token && !registrationSetup, refetchInterval: 10_000 });
-  const markAllNotificationsReadMutation = useMutation({
-    mutationFn: () => api<{ updated: number }>('/delivery/notifications/read-all', token, { method: 'POST', body: '{}' }),
-    onSuccess: async () => {
-      await cache.invalidateQueries({ queryKey: ['delivery-notifications', token] });
-      setNotice('Unread notifications cleared. Your notification history is still available.');
+  const clearNotificationMutation = useMutation({
+    mutationFn: (id: string) => api<{ deleted: boolean }>(`/delivery/notifications/${encodeURIComponent(id)}`, token, { method: 'DELETE' }),
+    onSuccess: (_result, id) => {
+      cache.setQueryData<{ data: DeliveryNotification[]; unreadCount: number }>(['delivery-notifications', token], (old) => old ? {
+        ...old,
+        data: old.data.filter((item) => item.id !== id),
+        unreadCount: Math.max(0, old.unreadCount - (old.data.some((item) => item.id === id && !item.readAt) ? 1 : 0)),
+      } : old);
+      setNotice('Notification cleared.');
       setError('');
     },
-    onError: (cause) => setError(cause instanceof Error ? cause.message : 'Could not clear unread notifications. Please try again.'),
+    onError: (cause) => setError(cause instanceof Error ? cause.message : 'Could not clear notification. Please try again.'),
+  });
+  const clearAllNotificationsMutation = useMutation({
+    mutationFn: () => api<{ deleted: number }>('/delivery/notifications', token, { method: 'DELETE' }),
+    onSuccess: () => {
+      cache.setQueryData(['delivery-notifications', token], { data: [], unreadCount: 0 });
+      setNotice('All notifications cleared.');
+      setError('');
+    },
+    onError: (cause) => setError(cause instanceof Error ? cause.message : 'Could not clear notifications. Please try again.'),
   });
   const supportQuery = useQuery({ queryKey: ['delivery-support', token], queryFn: () => api<unknown>('/delivery/support', token).then((res) => list<SupportTicket>(Array.isArray(res) ? res : (res as { data?: unknown })?.data)), enabled: !!token && !registrationSetup && tab === 'support' });
   const earningsQuery = useQuery({ queryKey: ['delivery-earnings', token], queryFn: () => api<EarningsStatus>('/delivery/earnings', token), enabled: !!token && !registrationSetup && tab === 'earnings' });
@@ -294,7 +326,73 @@ function DeliveryApp() {
   const availableOrders = useMemo(() => orders.filter((order) => ['APPROVED', 'PREPARING', 'READY'].includes(order.status) && order.deliveryAssignments?.[0]?.status === 'ASSIGNED'), [orders]);
   const assignedOrders = useMemo(() => orders.filter((order) => !!order.deliveryAssignments?.length), [orders]);
   const activeOrders = useMemo(() => assignedOrders.filter((order) => ['APPROVED', 'PREPARING', 'READY', 'IN_DELIVERY'].includes(order.status)), [assignedOrders]);
-  const currentFilterOrders = useMemo(() => tab === 'history' ? assignedOrders.filter((order) => terminal.includes(text(order.status, '')) && text(order.publicId, '').toLowerCase().includes(historyQuery.trim().toLowerCase()) && (!historyDate || order.updatedAt?.slice(0, 10) === historyDate) && (historyStatus === 'ALL' || order.status === historyStatus)) : assignedOrders.filter((order) => filter === 'ALL' || order.status === filter), [assignedOrders, tab, filter, historyQuery, historyDate, historyStatus]);
+  const currentFilterOrders = useMemo(() => tab === 'history'
+    ? assignedOrders.filter((order) => {
+      const assignments = order.deliveryAssignments || [];
+      const hasLiveAssignment = assignments.some((assignment) => assignment.active !== false && ['ASSIGNED', 'ACCEPTED', 'ARRIVED_AT_PHARMACY', 'PICKED_UP'].includes(assignment.status));
+      const ignored = !hasLiveAssignment && assignments.some((assignment) => assignment.status === 'REJECTED');
+      const isHistoryEntry = terminal.includes(text(order.status, '')) || ignored;
+      const matchesStatus = historyStatus === 'ALL' || (historyStatus === 'IGNORED' ? ignored : order.status === historyStatus && !ignored);
+      return isHistoryEntry
+        && text(order.publicId, '').toLowerCase().includes(historyQuery.trim().toLowerCase())
+        && (!historyDate || order.updatedAt?.slice(0, 10) === historyDate)
+        && matchesStatus;
+    })
+    : assignedOrders.filter((order) => filter === 'ALL' || order.status === filter),
+  [assignedOrders, tab, filter, historyQuery, historyDate, historyStatus]);
+  const filteredEarningsRecords = useMemo(() => {
+    const records = earningsQuery.data?.records || [];
+    const now = new Date();
+    const rangeStart = earningsDateRange === 'THIS_MONTH'
+      ? new Date(now.getFullYear(), now.getMonth(), 1)
+      : earningsDateRange === 'LAST_30_DAYS'
+        ? new Date(now.getFullYear(), now.getMonth(), now.getDate() - 29)
+        : null;
+    const query = earningsSearch.trim().toLowerCase();
+    return records.filter((record) => {
+      const createdAt = new Date(record.createdAt);
+      if (rangeStart && (Number.isNaN(createdAt.getTime()) || createdAt < rangeStart)) return false;
+      if (earningsFilter === 'PENDING' && !['PENDING_MANUAL_SETTLEMENT', 'PENDING', 'PROCESSING'].includes(record.status)) return false;
+      if (earningsFilter === 'SETTLED' && record.status !== 'SETTLED') return false;
+      if (earningsFilter === 'DISPUTED' && record.status !== 'DISPUTED') return false;
+      return !query || `${record.orderReference} ${record.payoutReference || ''} ${record.status}`.toLowerCase().includes(query);
+    });
+  }, [earningsQuery.data?.records, earningsDateRange, earningsFilter, earningsSearch]);
+  const earningsChart = useMemo(() => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    return Array.from({ length: earningsChartDays }, (_, index) => {
+      const date = new Date(today);
+      date.setDate(today.getDate() - (earningsChartDays - index - 1));
+      const amount = (earningsQuery.data?.records || []).reduce((total, record) => {
+        const createdAt = new Date(record.createdAt);
+        return createdAt.toDateString() === date.toDateString() ? total + record.amount : total;
+      }, 0);
+      return { date, amount };
+    });
+  }, [earningsQuery.data?.records, earningsChartDays]);
+  const filteredSupportTickets = useMemo(() => {
+    const query = supportSearch.trim().toLowerCase();
+    return [...(supportQuery.data || [])]
+      .sort((left, right) => new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime())
+      .filter((ticket) => supportStatusFilter === 'ALL' || ticket.status.toUpperCase() === supportStatusFilter)
+      .filter((ticket) => {
+        if (!query) return true;
+        const relatedOrder = orders.find((order) => order.id === ticket.resourceId);
+        return [
+          ticket.id,
+          ticket.category,
+          ticket.status,
+          ticket.message,
+          ticket.response || '',
+          ticket.resourceId || '',
+          relatedOrder?.publicId || '',
+        ].some((value) => value.toLowerCase().includes(query));
+      });
+  }, [orders, supportQuery.data, supportSearch, supportStatusFilter]);
+  const supportPageCount = Math.max(1, Math.ceil(filteredSupportTickets.length / 4));
+  const currentSupportPage = Math.min(supportPage, supportPageCount);
+  const visibleSupportTickets = filteredSupportTickets.slice((currentSupportPage - 1) * 4, currentSupportPage * 4);
   useEffect(() => { const cause = ordersQuery.error || profileQuery.error; if (cause instanceof ApiError && cause.status === 401) { setError('Your session expired. Sign in again.'); void signOut(); } else if (cause) setError(cause.message); }, [ordersQuery.error, profileQuery.error]);
   useEffect(() => { if (!token) return; void Location.getForegroundPermissionsAsync().then((permission) => setLocationStatus(permission.granted ? 'Location permission allowed' : 'Location permission not granted')); }, [token]);
 
@@ -493,11 +591,112 @@ function DeliveryApp() {
   async function markDeliveryNotificationRead(item: DeliveryNotification) {
     if (item.readAt) return;
     try {
-      await api(`/delivery/notifications/${item.id}/read`, token, { method: 'PATCH', body: '{}' });
+      await api(`/delivery/notifications/${encodeURIComponent(item.id)}/read`, token, { method: 'PATCH', body: '{}' });
       await cache.invalidateQueries({ queryKey: ['delivery-notifications', token] });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not mark notification as read');
     }
+  }
+  async function chooseSupportAttachments() {
+    setError('');
+    const remaining = 3 - supportAttachments.length;
+    if (remaining <= 0) {
+      setError('A support request can include up to three attachments.');
+      return;
+    }
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: ['application/pdf', 'image/jpeg', 'image/png'],
+        copyToCacheDirectory: true,
+        multiple: true,
+      });
+      if (result.canceled) return;
+      const selected: SupportUpload[] = [];
+      const issues: string[] = [];
+      for (const asset of result.assets) {
+        const name = asset.name || 'attachment';
+        const extensionType = /\.pdf$/i.test(name) ? 'application/pdf'
+          : /\.jpe?g$/i.test(name) ? 'image/jpeg'
+            : /\.png$/i.test(name) ? 'image/png' : '';
+        const type = ['application/pdf', 'image/jpeg', 'image/png'].includes(asset.mimeType || '')
+          ? asset.mimeType || extensionType
+          : extensionType;
+        if (!['application/pdf', 'image/jpeg', 'image/png'].includes(type)) {
+          issues.push(`${name}: choose a PDF, JPG, or PNG file.`);
+          continue;
+        }
+        if (!asset.size || asset.size > 5 * 1024 * 1024) {
+          issues.push(`${name}: files must be non-empty and 5 MB or smaller.`);
+          continue;
+        }
+        selected.push({ uri: asset.uri, name, type, size: asset.size });
+      }
+      const accepted = selected.slice(0, remaining);
+      setSupportAttachments((current) => [...current, ...accepted]);
+      if (selected.length > remaining) issues.push('Only three attachments can be added to one request.');
+      if (issues.length) setError(issues.join(' '));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not select support attachments.');
+    }
+  }
+  async function downloadSupportAttachment(ticket: SupportTicket, attachment: SupportAttachment) {
+    setError('');
+    try {
+      if (!FileSystem.cacheDirectory) throw new Error('Temporary file storage is unavailable on this device.');
+      const safeName = attachment.fileName.replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_');
+      const localUri = `${FileSystem.cacheDirectory}support-${Date.now()}-${safeName}`;
+      const result = await FileSystem.downloadAsync(
+        `${apiBase}/delivery/support/${encodeURIComponent(ticket.id)}/attachments/${encodeURIComponent(attachment.id)}`,
+        localUri,
+        { headers: { authorization: `Bearer ${token}` } },
+      );
+      if (result.status !== 200) throw new Error('Could not download this support attachment. Try again.');
+      if (!await Sharing.isAvailableAsync()) throw new Error('File sharing is not available on this device.');
+      await Sharing.shareAsync(result.uri, { mimeType: attachment.mimeType, dialogTitle: attachment.fileName });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not download support attachment.');
+    }
+  }
+  async function exportEarningsCsv() {
+    if (!filteredEarningsRecords.length) return;
+    setError('');
+    try {
+      if (!FileSystem.cacheDirectory) throw new Error('Temporary file storage is unavailable on this device.');
+      if (!await Sharing.isAvailableAsync()) throw new Error('File sharing is not available on this device.');
+      const rows = [
+        ['Order reference', 'Amount', 'Currency', 'Status', 'Payout batch', 'Credited at', 'Settled at', 'Record ID'],
+        ...filteredEarningsRecords.map((record) => [
+          record.orderReference,
+          record.amount.toFixed(2),
+          record.currency,
+          label(record.status),
+          record.payoutReference || 'Pending settlement batch',
+          new Date(record.createdAt).toISOString(),
+          record.settledAt ? new Date(record.settledAt).toISOString() : '',
+          record.id,
+        ]),
+      ];
+      const csv = `\uFEFF${rows.map((row) => row.map((value) => {
+        const cell = String(value ?? '').replace(/^[=+\-@]/, (prefix) => `'${prefix}`);
+        return `"${cell.replace(/"/g, '""')}"`;
+      }).join(',')).join('\r\n')}`;
+      const uri = `${FileSystem.cacheDirectory}medigo-earnings-${new Date().toISOString().slice(0, 10)}.csv`;
+      await FileSystem.writeAsStringAsync(uri, csv, { encoding: FileSystem.EncodingType.UTF8 });
+      await Sharing.shareAsync(uri, { mimeType: 'text/csv', dialogTitle: 'Export earnings statement' });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not export earnings statement.');
+    }
+  }
+  function showEarningDetails(record: EarningsRecord) {
+    Alert.alert('Delivery credit details', [
+      `Order: ${record.orderReference}`,
+      `Amount: ${record.currency} ${record.amount.toFixed(2)}`,
+      `Status: ${label(record.status)}`,
+      `Payout batch: ${record.payoutReference || 'Pending settlement batch'}`,
+      `Credited: ${dateTime(record.createdAt)}`,
+      `Settled: ${record.settledAt ? dateTime(record.settledAt) : 'Not settled'}`,
+      `Record ID: ${record.id}`,
+    ].join('\n'), [{ text: 'Close' }]);
   }
   async function chooseProfilePhoto() {
     setError('');
@@ -582,7 +781,29 @@ function DeliveryApp() {
   });
 
   const assignmentMutation = useMutation({ mutationFn: ({ order, decision }: { order: Order; decision: 'accept' | 'reject' }) => api(`/delivery/orders/${order.id}/${decision}`, token, { method: 'POST', body: '{}' }), onSuccess: async (_data, variables) => { setNotice(variables.decision === 'accept' ? `${variables.order.publicId} accepted. We’ll notify you when the pharmacy has it ready for pickup.` : `${variables.order.publicId} declined.`); setError(''); await cache.invalidateQueries({ queryKey: ['delivery-orders', token] }); }, onError: (cause) => setError(cause instanceof Error ? cause.message : 'This assignment could not be updated.') });
-  const supportMutation = useMutation({ mutationFn: () => api('/delivery/support', token, { method: 'POST', body: JSON.stringify({ category: supportCategory, message: supportMessage.trim() }) }), onSuccess: async () => { setNotice('Support request submitted.'); setSupportMessage(''); setError(''); await cache.invalidateQueries({ queryKey: ['delivery-support', token] }); }, onError: (cause) => setError(cause instanceof Error ? cause.message : 'Could not save support request') });
+  const supportMutation = useMutation({
+    mutationFn: () => {
+      const body = new FormData();
+      body.append('category', supportCategory);
+      body.append('message', supportMessage.trim());
+      if (supportOrderId) body.append('orderId', supportOrderId);
+      supportAttachments.forEach((attachment) => body.append('attachments', {
+        uri: attachment.uri,
+        name: attachment.name,
+        type: attachment.type,
+      } as unknown as Blob));
+      return api('/delivery/support', token, { method: 'POST', body });
+    },
+    onSuccess: async () => {
+      setNotice('Support request submitted.');
+      setSupportMessage('');
+      setSupportOrderId('');
+      setSupportAttachments([]);
+      setError('');
+      await cache.invalidateQueries({ queryKey: ['delivery-support', token] });
+    },
+    onError: (cause) => setError(cause instanceof Error ? cause.message : 'Could not save support request'),
+  });
 
   const disputeMutation = useMutation({
     mutationFn: () =>
@@ -852,17 +1073,17 @@ function DeliveryApp() {
             <Text numberOfLines={2} style={styles.body}>{item.message}</Text>
             <Text style={styles.muted}>{dateTime(item.createdAt)}</Text>
           </Pressable>
-          {!item.readAt && <Pressable accessibilityRole="button" style={styles.notificationReadButton} onPress={() => void markDeliveryNotificationRead(item)}><Text style={styles.link}>Read</Text></Pressable>}
+          <Pressable accessibilityRole="button" accessibilityLabel={`Clear notification: ${item.title}`} style={styles.notificationClearButton} disabled={clearNotificationMutation.isPending} onPress={() => clearNotificationMutation.mutate(item.id)}><Text style={styles.link}>Clear</Text></Pressable>
         </View>) : <View style={styles.notificationMenuEmpty}>
           {notificationsQuery.isFetching ? <ActivityIndicator color={C.green} /> : <Text style={styles.body}>You’re all caught up.</Text>}
         </View>}
-        {unreadCount > 0 && <Pressable
+        {!!notificationsQuery.data?.data.length && <Pressable
           accessibilityRole="button"
-          style={[styles.notificationClear, markAllNotificationsReadMutation.isPending && styles.disabled]}
-          disabled={markAllNotificationsReadMutation.isPending}
-          onPress={() => markAllNotificationsReadMutation.mutate()}
+          style={[styles.notificationClear, clearAllNotificationsMutation.isPending && styles.disabled]}
+          disabled={clearAllNotificationsMutation.isPending}
+          onPress={() => clearAllNotificationsMutation.mutate()}
         >
-          <Text style={styles.link}>{markAllNotificationsReadMutation.isPending ? 'Clearing…' : 'Mark all as read'}</Text>
+          <Text style={styles.link}>{clearAllNotificationsMutation.isPending ? 'Clearing…' : 'Clear all notifications'}</Text>
         </Pressable>}
         <Pressable accessibilityRole="button" style={styles.notificationMore} onPress={() => {
           setNotificationMenuOpen(false);
@@ -913,7 +1134,7 @@ function DeliveryApp() {
               <View style={styles.card}>
                 <View style={styles.sectionHead}><View><Text style={styles.eyebrow}>NEW OFFERS</Text><Text style={styles.sectionTitle}>Delivery offers to accept</Text></View><Text style={styles.offerCount}>{availableOrders.length} available</Text></View>
                 {!profile?.available && <Text style={styles.hint}>Go online to accept a delivery offer.</Text>}
-                {ordersQuery.isLoading && !orders.length ? <View style={styles.loadingInline}><ActivityIndicator color={C.green} /><Text style={styles.body}>Checking for delivery offers…</Text></View> : availableOrders.length ? availableOrders.slice(0, 3).map((order) => <OrderCard key={order.id} order={order} tracking={trackingOrderId === order.id} onMaps={openMaps} onStatus={updateStatus} onPickup={(order) => { setHandoverOrderId(order.id); setHandoverIntegrityChecked(false); setHandoverTempInput(''); }} onDecision={decideAssignment} onTrack={startTracking} onDetails={() => setSelectedOrderId(order.id)} busy={statusMutation.isPending || assignmentMutation.isPending || arrivalMutation.isPending || pickupMutation.isPending || !profile?.available} />) : <View style={styles.offerEmpty}><Text style={styles.cardTitle}>No new offers right now</Text><Text style={styles.body}>We’ll show new delivery offers here as soon as they’re available.</Text></View>}
+                {ordersQuery.isLoading && !orders.length ? <View style={styles.loadingInline}><ActivityIndicator color={C.green} /><Text style={styles.body}>Checking for delivery offers…</Text></View> : availableOrders.length ? availableOrders.slice(0, 2).map((order) => <OrderCard key={order.id} order={order} tracking={trackingOrderId === order.id} onMaps={openMaps} onStatus={updateStatus} onPickup={(order) => { setHandoverOrderId(order.id); setHandoverIntegrityChecked(false); setHandoverTempInput(''); }} onDecision={decideAssignment} onTrack={startTracking} onDetails={() => setSelectedOrderId(order.id)} busy={statusMutation.isPending || assignmentMutation.isPending || arrivalMutation.isPending || pickupMutation.isPending || !profile?.available} />) : <View style={styles.offerEmpty}><Text style={styles.cardTitle}>No new offers right now</Text><Text style={styles.body}>We’ll show new delivery offers here as soon as they’re available.</Text></View>}
               </View>
               <View style={styles.sectionHead}><Text style={styles.sectionTitle}>Active assignments</Text><Pressable accessibilityRole="button" onPress={() => setTab('deliveries')}><Text style={styles.link}>See all ({assignedOrders.length})</Text></Pressable></View>
               {ordersQuery.isLoading && !orders.length ? <View style={styles.empty}><ActivityIndicator color={C.green} /><Text style={styles.body}>Loading assignments…</Text></View> : activeOrders.length ? activeOrders.slice(0, 2).map((order) => <OrderCard key={order.id} order={order} tracking={trackingOrderId === order.id} onMaps={openMaps} onStatus={updateStatus} onPickup={(order) => { setHandoverOrderId(order.id); setHandoverIntegrityChecked(false); setHandoverTempInput(''); }} onDecision={decideAssignment} onTrack={startTracking} onDetails={() => setSelectedOrderId(order.id)} busy={statusMutation.isPending || assignmentMutation.isPending || arrivalMutation.isPending || pickupMutation.isPending} />) : <Empty title="No active deliveries" copy="New assignments will appear here when available." onRetry={() => void ordersQuery.refetch()} />}
@@ -939,7 +1160,12 @@ function DeliveryApp() {
                 ? currentFilterOrders.map((order) => <OrderCard key={order.id} order={order} tracking={trackingOrderId === order.id} onMaps={openMaps} onStatus={updateStatus} onPickup={(order) => { setHandoverOrderId(order.id); setHandoverIntegrityChecked(false); setHandoverTempInput(''); }} onDecision={decideAssignment} onTrack={startTracking} onDetails={() => setSelectedOrderId(order.id)} busy={statusMutation.isPending || assignmentMutation.isPending || arrivalMutation.isPending || pickupMutation.isPending} />)
                 : <Empty title="No assignments in this view" copy="Orders you accept will appear here with their pickup and delivery details." onRetry={() => void ordersQuery.refetch()} />}
             </>}
-            {tab === 'history' && <><Text style={styles.eyebrow}>PAST WORK</Text><Text style={styles.title}>Delivery history</Text><Text style={[styles.subtitle, styles.bottomGap]}>Completed and reported deliveries.</Text><TextInput value={historyQuery} onChangeText={setHistoryQuery} placeholder="Search delivery ID" style={styles.input} accessibilityLabel="Search by delivery ID" /><TextInput value={historyDate} onChangeText={setHistoryDate} placeholder="Date · YYYY-MM-DD" style={styles.input} accessibilityLabel="Filter history by date" /><View style={styles.filterRow}>{(['ALL', 'DELIVERED', 'FAILED_DELIVERY', 'CANCELLED'] as const).map((item) => <Pressable key={item} style={historyStatus === item ? styles.filterActive : styles.filter} onPress={() => setHistoryStatus(item)}><Text style={historyStatus === item ? styles.filterTextActive : styles.filterText}>{item === 'ALL' ? 'All' : item === 'FAILED_DELIVERY' ? 'Failed' : item === 'DELIVERED' ? 'Delivery completed' : 'Cancelled'}</Text></Pressable>)}</View>{currentFilterOrders.length ? currentFilterOrders.map((order) => <OrderCard key={order.id} order={order} tracking={trackingOrderId === order.id} onMaps={openMaps} onStatus={updateStatus} onPickup={(order) => { setHandoverOrderId(order.id); setHandoverIntegrityChecked(false); setHandoverTempInput(''); }} onDecision={decideAssignment} onTrack={startTracking} onDetails={() => setSelectedOrderId(order.id)} busy={statusMutation.isPending} history />) : <Empty title="No deliveries match these filters" copy="Try another search, date, or status." onRetry={() => void ordersQuery.refetch()} />}</>}
+            {tab === 'history' && <><Text style={styles.eyebrow}>PAST WORK</Text><Text style={styles.title}>Delivery history</Text><Text style={[styles.subtitle, styles.bottomGap]}>Completed, declined, and reported deliveries.</Text><TextInput value={historyQuery} onChangeText={setHistoryQuery} placeholder="Search delivery ID" style={styles.input} accessibilityLabel="Search by delivery ID" /><TextInput value={historyDate} onChangeText={setHistoryDate} placeholder="Date · YYYY-MM-DD" style={styles.input} accessibilityLabel="Filter history by date" /><View style={styles.filterRow}>{(['ALL', 'DELIVERED', 'FAILED_DELIVERY', 'CANCELLED', 'IGNORED'] as const).map((item) => <Pressable key={item} style={historyStatus === item ? styles.filterActive : styles.filter} onPress={() => setHistoryStatus(item)}><Text style={historyStatus === item ? styles.filterTextActive : styles.filterText}>{item === 'ALL' ? 'All' : item === 'FAILED_DELIVERY' ? 'Failed' : item === 'DELIVERED' ? 'Delivery completed' : item === 'CANCELLED' ? 'Cancelled' : 'Ignored'}</Text></Pressable>)}</View>{currentFilterOrders.length ? currentFilterOrders.map((order) => {
+              const assignments = order.deliveryAssignments || [];
+              const hasLiveAssignment = assignments.some((assignment) => assignment.active !== false && ['ASSIGNED', 'ACCEPTED', 'ARRIVED_AT_PHARMACY', 'PICKED_UP'].includes(assignment.status));
+              const ignored = !hasLiveAssignment && assignments.some((assignment) => assignment.status === 'REJECTED');
+              return <OrderCard key={order.id} order={order} tracking={trackingOrderId === order.id} onMaps={openMaps} onStatus={updateStatus} onPickup={(order) => { setHandoverOrderId(order.id); setHandoverIntegrityChecked(false); setHandoverTempInput(''); }} onDecision={decideAssignment} onTrack={startTracking} onDetails={() => setSelectedOrderId(order.id)} busy={statusMutation.isPending} history ignored={ignored} />;
+            }) : <Empty title="No deliveries match these filters" copy="Try another search, date, or status." onRetry={() => void ordersQuery.refetch()} />}</>}
             {tab === 'earnings' && <>
               <View style={styles.headingRow}>
                 <View style={styles.earningsHeading}>
@@ -951,6 +1177,29 @@ function DeliveryApp() {
                   {earningsQuery.isFetching ? <ActivityIndicator color={C.green} size="small" /> : <Text style={styles.link}>↻</Text>}
                 </Pressable>
               </View>
+              {earningsQuery.data?.ledgerConfigured && <View style={styles.card}>
+                <View style={styles.cardTop}>
+                  <Text style={styles.sectionTitle}>Credit activity</Text>
+                  <View style={styles.filterRow}>
+                    {([7, 30] as const).map((days) => <Pressable key={days} style={earningsChartDays === days ? styles.filterActive : styles.filter} onPress={() => setEarningsChartDays(days)}><Text style={earningsChartDays === days ? styles.filterTextActive : styles.filterText}>{days} days</Text></Pressable>)}
+                  </View>
+                </View>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12, paddingVertical: 8 }}>
+                  {earningsChart.map(({ date, amount }) => {
+                    const maxAmount = Math.max(1, ...earningsChart.map((entry) => entry.amount));
+                    const chartLabel = earningsChartDays === 7
+                      ? date.toLocaleDateString(undefined, { weekday: 'short' })
+                      : String(date.getDate());
+                    return <View key={date.toISOString()} style={{ width: 42, alignItems: 'center', justifyContent: 'flex-end', gap: 5 }}>
+                      <Text style={styles.muted} numberOfLines={1}>{amount ? amount.toFixed(0) : '—'}</Text>
+                      <View style={{ width: 20, height: 72, justifyContent: 'flex-end', borderRadius: 5, backgroundColor: C.soft, overflow: 'hidden' }}>
+                        <View style={{ height: Math.max(4, amount / maxAmount * 68), borderRadius: 5, backgroundColor: C.green }} />
+                      </View>
+                      <Text style={styles.muted}>{chartLabel}</Text>
+                    </View>;
+                  })}
+                </ScrollView>
+              </View>}
               {earningsQuery.isLoading ? (
                 <View style={styles.earningsUnavailable}>
                   <ActivityIndicator color={C.green} />
@@ -973,6 +1222,28 @@ function DeliveryApp() {
                   </View>
                   <Text style={styles.body}>{earningsQuery.data.message}</Text>
 
+                  <View style={styles.card}>
+                    <Text style={styles.sectionTitle}>Per-delivery earnings</Text>
+                    <Text style={styles.muted}>{filteredEarningsRecords.length} of {earningsQuery.data.records.length} credits</Text>
+                    <View style={styles.filterRow}>
+                      {([
+                        ['THIS_MONTH', 'This month'],
+                        ['LAST_30_DAYS', 'Last 30 days'],
+                        ['ALL_AVAILABLE', 'All time'],
+                      ] as const).map(([range, rangeLabel]) => <Pressable key={range} style={earningsDateRange === range ? styles.filterActive : styles.filter} onPress={() => setEarningsDateRange(range)}><Text style={earningsDateRange === range ? styles.filterTextActive : styles.filterText}>{rangeLabel}</Text></Pressable>)}
+                    </View>
+                    <View style={styles.filterRow}>
+                      {([
+                        ['ALL', 'All'],
+                        ['PENDING', 'Pending'],
+                        ['SETTLED', 'Settled'],
+                        ['DISPUTED', 'Disputed'],
+                      ] as const).map(([statusFilter, statusLabel]) => <Pressable key={statusFilter} style={earningsFilter === statusFilter ? styles.filterActive : styles.filter} onPress={() => setEarningsFilter(statusFilter)}><Text style={earningsFilter === statusFilter ? styles.filterTextActive : styles.filterText}>{statusLabel}</Text></Pressable>)}
+                    </View>
+                    <TextInput value={earningsSearch} onChangeText={setEarningsSearch} placeholder="Search order ref or payout batch" style={styles.input} accessibilityLabel="Search earnings records" />
+                    <Pressable accessibilityRole="button" style={[styles.secondary, !filteredEarningsRecords.length && styles.disabled]} disabled={!filteredEarningsRecords.length} onPress={() => void exportEarningsCsv()}><Text style={styles.secondaryText}>Export statement (CSV)</Text></Pressable>
+                  </View>
+
                   {earningsQuery.data.payouts?.length ? (
                     <View style={{ gap: 8 }}>
                       <Text style={styles.sectionTitle}>Confirmed payouts</Text>
@@ -984,6 +1255,16 @@ function DeliveryApp() {
                           </View>
                           <Text style={styles.body}>{payout.currency} {payout.amount.toFixed(2)}{payout.settlementReference ? ` · Ref: ${payout.settlementReference}` : ''}</Text>
                           <Text style={styles.muted}>{new Date(payout.createdAt).toLocaleDateString()}</Text>
+                          <Pressable style={styles.secondary} onPress={() => Alert.alert('Payout details', [
+                            `Reference: ${payout.payoutReference}`,
+                            `Amount: ${payout.currency} ${payout.amount.toFixed(2)}`,
+                            `Status: ${label(payout.status)}`,
+                            `Settlement reference: ${payout.settlementReference || '—'}`,
+                            `Created: ${dateTime(payout.createdAt)}`,
+                            `Paid: ${payout.paidAt ? dateTime(payout.paidAt) : 'Not paid'}`,
+                          ].join('\n'), [{ text: 'Close' }])}>
+                            <Text style={styles.secondaryText}>View details</Text>
+                          </Pressable>
                           <Pressable
                             style={styles.secondary}
                             onPress={() => {
@@ -998,10 +1279,9 @@ function DeliveryApp() {
                     </View>
                   ) : null}
 
-                  {earningsQuery.data.records.length ? (
+                  {filteredEarningsRecords.length ? (
                     <View style={{ gap: 8, marginTop: 8 }}>
-                      <Text style={styles.sectionTitle}>Delivery credits</Text>
-                      {earningsQuery.data.records.map((record) => (
+                      {filteredEarningsRecords.map((record) => (
                         <View key={record.id} style={styles.card}>
                           <View style={styles.cardTop}>
                             <Text style={styles.cardTitle}>{record.orderReference}</Text>
@@ -1009,6 +1289,9 @@ function DeliveryApp() {
                           </View>
                           <Text style={styles.body}>{record.currency} {record.amount.toFixed(2)}{record.payoutReference ? ` · Payout: ${record.payoutReference}` : ''}</Text>
                           <Text style={styles.muted}>{new Date(record.createdAt).toLocaleString()}</Text>
+                          <Pressable style={styles.secondary} onPress={() => showEarningDetails(record)}>
+                            <Text style={styles.secondaryText}>View details</Text>
+                          </Pressable>
                           {record.status !== 'DISPUTED' && (
                             <Pressable
                               style={styles.secondary}
@@ -1024,7 +1307,7 @@ function DeliveryApp() {
                       ))}
                     </View>
                   ) : (
-                    <Empty title="No delivery credits yet" copy="Completed deliveries will appear here after they are credited." onRetry={() => void earningsQuery.refetch()} />
+                    <Empty title={earningsQuery.data.records.length ? 'No matching credits' : 'No delivery credits yet'} copy={earningsQuery.data.records.length ? 'Try another search, status, or date range.' : 'Completed deliveries will appear here after they are credited.'} onRetry={() => void earningsQuery.refetch()} />
                   )}
 
                   {earningsQuery.data.disputes?.length ? (
@@ -1054,14 +1337,14 @@ function DeliveryApp() {
                       <Text style={styles.fieldLabel}>Dispute reason</Text>
                       {[
                         ['Incorrect amount', 'INCORRECT_AMOUNT'],
-                        ['Missing payout', 'MISSING_PAYOUT'],
+                        ['Missing bonus', 'MISSING_BONUS'],
+                        ['Incorrect distance', 'INCORRECT_DISTANCE'],
                         ['Delayed settlement', 'DELAYED_SETTLEMENT'],
-                        ['Other inquiry', 'OTHER'],
                       ].map(([lbl, val]) => (
                         <Pressable
                           key={val}
                           style={disputeReason === val ? styles.filterActive : styles.filter}
-                          onPress={() => setDisputeReason(val as any)}
+                          onPress={() => setDisputeReason(val as 'INCORRECT_AMOUNT' | 'MISSING_BONUS' | 'INCORRECT_DISTANCE' | 'DELAYED_SETTLEMENT')}
                         >
                           <Text style={disputeReason === val ? styles.filterTextActive : styles.filterText}>{lbl}</Text>
                         </Pressable>
@@ -1116,8 +1399,30 @@ function DeliveryApp() {
                   <Text style={styles.supportSelectText}>{supportCategories.find((item) => item.value === supportCategory)?.label || 'Choose an issue type'}</Text>
                   <Text style={styles.supportSelectArrow}>⌄</Text>
                 </Pressable>
+                <Text style={styles.fieldLabel}>Related delivery</Text>
+                <Pressable accessibilityRole="button" accessibilityState={{ expanded: supportOrderPickerOpen }} style={styles.supportSelect} onPress={() => setSupportOrderPickerOpen((open) => !open)}>
+                  <Text style={styles.supportSelectText}>{supportOrderId ? assignedOrders.find((order) => order.id === supportOrderId)?.publicId || supportOrderId : 'No related delivery'}</Text>
+                  <Text style={styles.supportSelectArrow}>{supportOrderPickerOpen ? '⌃' : '⌄'}</Text>
+                </Pressable>
+                {supportOrderPickerOpen && <ScrollView nestedScrollEnabled style={{ maxHeight: 180, borderWidth: 1, borderColor: C.border, borderRadius: 8 }}>
+                  <Pressable accessibilityRole="button" style={styles.supportOrderOption} onPress={() => { setSupportOrderId(''); setSupportOrderPickerOpen(false); }}>
+                    <Text style={styles.supportSelectText}>No related delivery</Text>
+                  </Pressable>
+                  {assignedOrders.map((order) => <Pressable key={order.id} accessibilityRole="button" style={styles.supportOrderOption} onPress={() => { setSupportOrderId(order.id); setSupportOrderPickerOpen(false); }}>
+                    <Text style={styles.supportSelectText}>{order.publicId}</Text>
+                    <Text style={styles.muted}>{label(order.status)}</Text>
+                  </Pressable>)}
+                </ScrollView>}
                 <Text style={styles.fieldLabel}>Details</Text>
                 <TextInput value={supportMessage} onChangeText={setSupportMessage} placeholder="Describe what happened and include an order reference if relevant." multiline maxLength={2000} style={[styles.input, styles.supportDetails]} accessibilityLabel="Support request details" />
+                <Text style={styles.fieldLabel}>Attachments · PDF, JPG, or PNG · up to 5 MB each</Text>
+                <Pressable accessibilityRole="button" style={styles.secondary} disabled={supportAttachments.length >= 3} onPress={() => void chooseSupportAttachments()}>
+                  <Text style={styles.secondaryText}>Add attachments ({supportAttachments.length}/3)</Text>
+                </Pressable>
+                {supportAttachments.map((attachment, index) => <View key={`${attachment.uri}-${index}`} style={styles.supportAttachment}>
+                  <Text style={styles.body} numberOfLines={1}>{attachment.name} · {(attachment.size / (1024 * 1024)).toFixed(1)} MB</Text>
+                  <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${attachment.name}`} onPress={() => setSupportAttachments((current) => current.filter((_, itemIndex) => itemIndex !== index))}><Text style={styles.link}>Remove</Text></Pressable>
+                </View>)}
                 <Primary title="Submit support request" busy={supportMutation.isPending} disabled={supportMessage.trim().length < 5} onPress={() => {
                   if (supportMessage.trim().length < 5) {
                     setError('Add at least five characters describing the issue.');
@@ -1126,16 +1431,52 @@ function DeliveryApp() {
                   supportMutation.mutate();
                 }} />
               </View>
-              <Text style={styles.sectionTitle}>My support requests</Text>
-              {supportQuery.isLoading ? <View style={styles.empty}><ActivityIndicator color={C.green} /><Text style={styles.body}>Loading support requests…</Text></View> : supportQuery.data?.length ? supportQuery.data.map((ticket) => <View key={ticket.id} style={styles.supportTicket}>
+              <Text style={styles.sectionTitle}>My support requests · {supportQuery.data?.length || 0}</Text>
+              {supportQuery.isError && !supportQuery.data ? <View style={styles.empty}>
+                <Text style={styles.cardTitle}>Support requests couldn’t be loaded</Text>
+                <Text style={styles.body}>{supportQuery.error instanceof Error ? supportQuery.error.message : 'Check your connection and try again.'}</Text>
+                <Pressable style={styles.secondary} onPress={() => void supportQuery.refetch()}><Text style={styles.secondaryText}>Try again</Text></Pressable>
+              </View> : supportQuery.isLoading ? <View style={styles.empty}><ActivityIndicator color={C.green} /><Text style={styles.body}>Loading support requests…</Text></View> : supportQuery.data?.length ? <>
+                <TextInput value={supportSearch} onChangeText={(value) => { setSupportSearch(value); setSupportPage(1); }} placeholder="Search topic, message, ID, or delivery" style={styles.input} accessibilityLabel="Search support requests" />
+                <View style={styles.filterRow}>{([
+                  ['ALL', 'All'],
+                  ['OPEN', 'Open'],
+                  ['IN_PROGRESS', 'In progress'],
+                  ['RESOLVED', 'Resolved'],
+                ] as const).map(([statusFilter, statusLabel]) => <Pressable key={statusFilter} style={supportStatusFilter === statusFilter ? styles.filterActive : styles.filter} onPress={() => { setSupportStatusFilter(statusFilter); setSupportPage(1); }}><Text style={supportStatusFilter === statusFilter ? styles.filterTextActive : styles.filterText}>{statusLabel}</Text></Pressable>)}</View>
+                {filteredSupportTickets.length > 0 && <Text style={styles.muted}>Showing {(currentSupportPage - 1) * 4 + 1}–{Math.min(currentSupportPage * 4, filteredSupportTickets.length)} of {filteredSupportTickets.length}</Text>}
+                {visibleSupportTickets.length ? visibleSupportTickets.map((ticket) => <View key={ticket.id} style={styles.supportTicket}>
                 <View style={styles.supportTicketHeader}>
-                  <Text style={styles.cardTitle}>{label(ticket.category)}</Text>
+                  <Pressable accessibilityRole="button" accessibilityState={{ expanded: expandedSupportTicketId === ticket.id }} style={{ flex: 1 }} onPress={() => setExpandedSupportTicketId((current) => current === ticket.id ? '' : ticket.id)}>
+                    <Text style={styles.cardTitle}>{label(ticket.category)}</Text>
+                    <Text style={styles.muted}>#{ticket.id.slice(0, 8).toUpperCase()} · {dateTime(ticket.createdAt)}</Text>
+                  </Pressable>
                   <Text style={[styles.supportStatus, ticket.status !== 'OPEN' && styles.supportStatusResolved]}>{label(ticket.status)}</Text>
                 </View>
                 <Text style={styles.body}>{text(ticket.message, 'No details provided.')}</Text>
-                {ticket.response ? <View style={styles.supportResponse}><Text style={styles.supportResponseLabel}>Support response</Text><Text style={styles.body}>{ticket.response}</Text></View> : null}
-                <Text style={styles.muted}>{dateTime(ticket.createdAt)}</Text>
-              </View>) : <Empty title="No support requests yet" copy="Submit a request above and its status will appear here." onRetry={() => void supportQuery.refetch()} />}
+                <View style={styles.supportTicketHeader}>
+                  <Text style={styles.muted}>{ticket.resourceId ? `Delivery · ${orders.find((order) => order.id === ticket.resourceId)?.publicId || ticket.resourceId}` : 'No delivery linked'}</Text>
+                  <Pressable accessibilityRole="button" onPress={() => setExpandedSupportTicketId((current) => current === ticket.id ? '' : ticket.id)}><Text style={styles.link}>{expandedSupportTicketId === ticket.id ? 'Hide details' : 'View details'}</Text></Pressable>
+                </View>
+                {expandedSupportTicketId === ticket.id && <>
+                  {ticket.response ? <View style={styles.supportResponse}><Text style={styles.supportResponseLabel}>Support response</Text><Text style={styles.body}>{ticket.response}</Text></View> : null}
+                  <Text style={styles.muted}>Request ID · {ticket.id}</Text>
+                  {!!ticket.attachments?.length && <View style={{ gap: 6 }}>
+                    <Text style={styles.fieldLabel}>Attachments</Text>
+                    {ticket.attachments.map((attachment) => <Pressable key={attachment.id} accessibilityRole="button" style={styles.secondary} onPress={() => void downloadSupportAttachment(ticket, attachment)}>
+                      <Text style={styles.secondaryText}>{attachment.fileName} · {(attachment.size / (1024 * 1024)).toFixed(1)} MB</Text>
+                    </Pressable>)}
+                  </View>}
+                </>}
+              </View>) : <View style={styles.empty}>
+                  <Text style={styles.body}>{supportSearch ? `No requests match “${supportSearch}”.` : `No ${supportStatusFilter === 'IN_PROGRESS' ? 'in progress' : supportStatusFilter.toLowerCase()} requests found.`}</Text>
+                  <Pressable style={styles.secondary} onPress={() => { setSupportSearch(''); setSupportStatusFilter('ALL'); setSupportPage(1); }}><Text style={styles.secondaryText}>Clear filters</Text></Pressable>
+                </View>}
+                {supportPageCount > 1 && <View style={styles.buttonRow}>
+                  <Pressable disabled={currentSupportPage === 1} style={[styles.secondary, currentSupportPage === 1 && styles.disabled]} onPress={() => setSupportPage((page) => Math.max(1, page - 1))}><Text style={styles.secondaryText}>Previous</Text></Pressable>
+                  <Pressable disabled={currentSupportPage === supportPageCount} style={[styles.secondary, currentSupportPage === supportPageCount && styles.disabled]} onPress={() => setSupportPage((page) => Math.min(supportPageCount, page + 1))}><Text style={styles.secondaryText}>Next</Text></Pressable>
+                </View>}
+              </> : <Empty title="No support requests yet" copy="Submit a request above and its status will appear here." onRetry={() => void supportQuery.refetch()} />}
             </>}
             {tab === 'notifications' && <>
               <Text style={styles.eyebrow}>UPDATES</Text>
@@ -1143,13 +1484,13 @@ function DeliveryApp() {
               <View style={styles.notificationPageHeading}>
                 <Text style={styles.subtitle}>{unreadCount} unread · New updates appear automatically.</Text>
                 <View style={styles.notificationPageActions}>
-                  {unreadCount > 0 && <Pressable
+                  {!!notificationsQuery.data?.data.length && <Pressable
                     accessibilityRole="button"
-                    disabled={markAllNotificationsReadMutation.isPending}
-                    style={[styles.notificationClear, markAllNotificationsReadMutation.isPending && styles.disabled]}
-                    onPress={() => markAllNotificationsReadMutation.mutate()}
+                    disabled={clearAllNotificationsMutation.isPending}
+                    style={[styles.notificationClear, clearAllNotificationsMutation.isPending && styles.disabled]}
+                    onPress={() => clearAllNotificationsMutation.mutate()}
                   >
-                    <Text style={styles.link}>{markAllNotificationsReadMutation.isPending ? 'Clearing…' : 'Mark all as read'}</Text>
+                    <Text style={styles.link}>{clearAllNotificationsMutation.isPending ? 'Clearing…' : 'Clear all notifications'}</Text>
                   </Pressable>}
                   <Pressable accessibilityRole="button" accessibilityLabel="Refresh notifications" disabled={notificationsQuery.isFetching} onPress={() => void notificationsQuery.refetch()} style={styles.refresh}>
                     {notificationsQuery.isFetching ? <ActivityIndicator color={C.green} size="small" /> : <Text style={styles.link}>↻</Text>}
@@ -1169,15 +1510,17 @@ function DeliveryApp() {
                   <Text style={styles.eyebrow}>{dateTime(item.createdAt)}</Text>
                   <Text style={[styles.notificationReadState, !item.readAt && styles.notificationUnreadState]}>{item.readAt ? 'Read' : 'Unread'}</Text>
                 </View>
-                <Text style={styles.cardTitle}>{item.title}</Text>
-                <Text style={styles.body}>{item.message}</Text>
+                <Pressable accessibilityRole="button" onPress={() => void markDeliveryNotificationRead(item)}>
+                  <Text style={styles.cardTitle}>{item.title}</Text>
+                  <Text style={styles.body}>{item.message}</Text>
+                </Pressable>
                 {item.resourceType === 'Order' && item.resourceId && <Pressable accessibilityRole="button" style={styles.secondary} onPress={() => {
                   setTab('deliveries');
                   setSelectedOrderId(item.resourceId!);
                   void markDeliveryNotificationRead(item);
                   void ordersQuery.refetch();
                 }}><Text style={styles.secondaryText}>View delivery</Text></Pressable>}
-                {!item.readAt && <Pressable accessibilityRole="button" style={styles.secondary} onPress={() => void markDeliveryNotificationRead(item)}><Text style={styles.secondaryText}>Mark as read</Text></Pressable>}
+                <Pressable accessibilityRole="button" accessibilityLabel={`Clear notification: ${item.title}`} disabled={clearNotificationMutation.isPending} style={styles.secondary} onPress={() => clearNotificationMutation.mutate(item.id)}><Text style={styles.secondaryText}>Clear notification</Text></Pressable>
               </View>) : <Empty title="You’re all caught up" copy="New assignments and delivery changes will appear here." onRetry={() => void notificationsQuery.refetch()} />}
             </>}
             {tab === 'profile' && registrationSetup && (registrationSubmitted || profile?.registrationRequired === false) && <>
@@ -1472,6 +1815,10 @@ function OrderInfo({ order, onMaps, detailed = false }: { order: Order; onMaps: 
   const pickupAddress = [pickup?.name, pickup?.addressLine1, pickup?.area, pickup?.city, pickup?.state, pickup?.postalCode].filter(Boolean).join(', ');
   const dropoff = [order.address?.line1, order.address?.area, order.address?.city].filter(Boolean).join(', ');
   const phone = order.customer?.phone;
+  const assignmentStatus = order.deliveryAssignments?.[0]?.status;
+  const assignmentLabel = assignmentStatus === 'REJECTED' ? 'Offer declined'
+    : assignmentStatus === 'ASSIGNED' ? 'Offer received'
+      : order.deliveryAssignments?.length ? 'Accepted' : 'Available';
   return <>
     {order.requiresTemperatureControl ? (
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}><MobileIcon name="thermometer" color="#0277bd" /><Text style={[styles.body, { color: '#0277bd', fontWeight: '700' }]}>Temperature-Controlled Item</Text></View>
@@ -1484,11 +1831,11 @@ function OrderInfo({ order, onMaps, detailed = false }: { order: Order; onMaps: 
     ) : null}
     <View style={styles.route}><View style={styles.routeDot}><Text style={styles.routeNumber}>1</Text></View><View style={styles.routeInfo}><Text style={styles.routeLabel}>PICKUP</Text><Text style={styles.body}>{pickupAddress || 'Pickup details unavailable'}</Text><Pressable onPress={() => onMaps(pickupAddress)}><Text style={styles.link}>Navigate to pharmacy ↗</Text></Pressable></View></View>
     <View style={styles.route}><View style={styles.routeDot}><Text style={styles.routeNumber}>2</Text></View><View style={styles.routeInfo}><Text style={styles.routeLabel}>DROP-OFF</Text><Text style={styles.cardTitle}>{order.customer?.name || 'Customer'}</Text>{detailed && phone && <Pressable onPress={() => void Linking.openURL(`tel:${phone}`)}><Text style={styles.link}>Call customer · {phone}</Text></Pressable>}<Text style={styles.body}>{dropoff || 'Delivery address unavailable'}</Text><Pressable onPress={() => onMaps(dropoff)}><Text style={styles.link}>Navigate to customer ↗</Text></Pressable></View></View>
-    {detailed && <Text style={styles.body}>{order.deliveryAssignments?.[0]?.status === 'ASSIGNED' ? 'Offer received' : 'Accepted'} {new Date(order.deliveryAssignments?.[0]?.assignedAt || order.createdAt || Date.now()).toLocaleString()}{'\n'}Order reference · {order.publicId}</Text>}
+    {detailed && <Text style={styles.body}>{assignmentLabel} {new Date(order.deliveryAssignments?.[0]?.assignedAt || order.createdAt || Date.now()).toLocaleString()}{'\n'}Order reference · {order.publicId}</Text>}
   </>;
 }
 
-function OrderCard({ order, onMaps, onStatus, onPickup, onDecision, onTrack, onDetails, busy, history = false, tracking = false }: { order: Order; onMaps: (address: string) => void; onStatus: (order: Order, status: 'IN_DELIVERY' | 'DELIVERED' | 'FAILED_DELIVERY') => void; onPickup: (order: Order) => void; onDecision: (order: Order, decision: 'accept' | 'reject') => void; onTrack: (order: Order) => void; onDetails: () => void; busy: boolean; history?: boolean; tracking?: boolean }) {
+function OrderCard({ order, onMaps, onStatus, onPickup, onDecision, onTrack, onDetails, busy, history = false, ignored = false, tracking = false }: { order: Order; onMaps: (address: string) => void; onStatus: (order: Order, status: 'IN_DELIVERY' | 'DELIVERED' | 'FAILED_DELIVERY') => void; onPickup: (order: Order) => void; onDecision: (order: Order, decision: 'accept' | 'reject') => void; onTrack: (order: Order) => void; onDetails: () => void; busy: boolean; history?: boolean; ignored?: boolean; tracking?: boolean }) {
   const pickup = order.pharmacyAssignments?.[0]?.pharmacy;
   const dropoff = [order.address?.line1, order.address?.area, order.address?.city].filter(Boolean).join(', ');
   const pickupAddress = [pickup?.name, pickup?.addressLine1, pickup?.area, pickup?.city, pickup?.state, pickup?.postalCode].filter(Boolean).join(', ');
@@ -1502,13 +1849,13 @@ function OrderCard({ order, onMaps, onStatus, onPickup, onDecision, onTrack, onD
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
         {order.requiresTemperatureControl ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}><MobileIcon name="thermometer" size={12} color="#0277bd" /><Text style={{ fontSize: 9, color: '#0277bd', fontWeight: '700' }}>Cold</Text></View> : null}
-        <Text style={styles.status}>{label(order.status)}</Text>
+        <Text style={styles.status}>{ignored ? 'Ignored' : label(order.status)}</Text>
       </View>
     </View>
     {order.handlingInstructions ? (
       <Text style={styles.warning}>Handling: {order.handlingInstructions}</Text>
     ) : null}
-    <Text style={styles.body}>{assignmentStatus === 'ASSIGNED' ? 'Offer received' : hasAssignment ? 'Accepted' : 'Available'} {dateTime(order.deliveryAssignments?.[0]?.assignedAt || order.createdAt)}</Text>
+    <Text style={styles.body}>{ignored ? 'Offer declined' : assignmentStatus === 'ASSIGNED' ? 'Offer received' : hasAssignment ? 'Accepted' : 'Available'} {dateTime(order.deliveryAssignments?.[0]?.assignedAt || order.createdAt)}</Text>
     <OrderInfo order={order} onMaps={onMaps} />
     <View style={styles.buttonRow}>
       {(hasAssignment || order.status !== 'READY') && <Pressable style={styles.secondary} onPress={onDetails}>
@@ -1560,7 +1907,7 @@ const styles = StyleSheet.create({
   notificationMenuHeader: { paddingBottom: 8, borderBottomWidth: 1, borderColor: C.border, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   notificationPreview: { paddingVertical: 9, borderBottomWidth: 1, borderColor: '#edf1ee', flexDirection: 'row', alignItems: 'center', gap: 8 },
   notificationPreviewContent: { flex: 1, gap: 4 },
-  notificationReadButton: { minHeight: 36, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center' },
+  notificationClearButton: { minHeight: 36, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center' },
   notificationPreviewUnread: { paddingLeft: 8, borderLeftWidth: 3, borderLeftColor: C.green, backgroundColor: '#f7fbf8' },
   notificationMenuEmpty: { minHeight: 65, alignItems: 'center', justifyContent: 'center' },
   notificationMore: { minHeight: 40, marginTop: 8, borderWidth: 1, borderColor: C.border, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
@@ -1571,6 +1918,8 @@ const styles = StyleSheet.create({
   notificationUnread: { borderLeftWidth: 4, borderLeftColor: C.green, backgroundColor: '#fbfdfb' },
   notificationReadState: { color: C.muted, fontSize: 9, fontWeight: '700' },
   notificationUnreadState: { color: C.green },
+  supportOrderOption: { minHeight: 44, paddingHorizontal: 12, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: C.border, justifyContent: 'center', gap: 3 },
+  supportAttachment: { minHeight: 38, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   supportForm: { gap: 10, padding: 14, borderWidth: 1, borderColor: C.border, borderRadius: 10, backgroundColor: '#fff' },
   supportSelect: { minHeight: 44, paddingHorizontal: 12, borderWidth: 1, borderColor: '#dce6df', borderRadius: 8, backgroundColor: '#fff', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   supportSelectText: { color: '#34493d', fontSize: 11 },
