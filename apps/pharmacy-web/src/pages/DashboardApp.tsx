@@ -129,6 +129,13 @@ function pharmacyNavIcon(page: string) {
       </svg>
     );
   }
+  if (page === 'Financials') {
+    return (
+      <svg viewBox="0 0 24 24" fill="currentColor" width="19" height="19" aria-hidden="true">
+        <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v13a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 18.5v-13Zm4 3a.75.75 0 0 0 0 1.5h8a.75.75 0 0 0 0-1.5H8Zm0 3.75a.75.75 0 0 0 0 1.5h5.5a.75.75 0 0 0 0-1.5H8Zm0 3.75a.75.75 0 0 0 0 1.5h3.5a.75.75 0 0 0 0-1.5H8Z" />
+      </svg>
+    );
+  }
   if (page === 'Reports & Analytics') {
     return (
       <svg viewBox="0 0 24 24" fill="currentColor" width="19" height="19" aria-hidden="true">
@@ -163,6 +170,7 @@ const pharmacyPages = [
   'Order Approval',
   'Order Picked Up',
   'Completed',
+  'Financials',
   'Reports & Analytics',
   'Settings & User Roles',
 ];
@@ -176,6 +184,7 @@ const pharmacyPagePaths: Record<string, string> = {
   'Order Approval': '/order-approval',
   'Order Picked Up': '/order-picked-up',
   Completed: '/completed',
+  Financials: '/financials',
   'Reports & Analytics': '/reports-analytics',
   'Settings & User Roles': '/settings-user-roles',
 };
@@ -191,6 +200,7 @@ const pharmacyLegacyHashPages: Record<string, string> = {
   needs_review: 'Needs Review',
   order_approval: 'Order Approval',
   order_picked_up: 'Order Picked Up',
+  financials: 'Financials',
   'reports-analytics': 'Reports & Analytics',
   'reports-and-analytics': 'Reports & Analytics',
   'settings-user-roles': 'Settings & User Roles',
@@ -1240,6 +1250,7 @@ function DashboardApp({ application }: { application: Role }) {
           </button>
 
           {[
+            { item: 'Financials', cls: 'nav-financials' },
             { item: 'Reports & Analytics', cls: 'nav-analytics' },
             { item: 'Settings & User Roles', cls: 'nav-settings' },
           ].map(({ item, cls }) => (
@@ -1481,6 +1492,8 @@ function DashboardApp({ application }: { application: Role }) {
             viewPrescription={viewPrescription}
             onError={(message) => setError(message)}
           />
+        ) : page === 'Financials' ? (
+          <PharmacyFinancialsPage request={request} openOrder={openOrder} />
         ) : (
           <PharmacyWorkspacePage
             page={page}
@@ -2758,6 +2771,317 @@ function PharmacyDashboard({
           </button>
         </div>
       </article>
+    </div>
+  );
+}
+
+function PharmacyFinancialsPage({
+  request,
+  openOrder,
+}: {
+  request: <T>(path: string, options?: RequestInit) => Promise<T>;
+  openOrder: (id: string) => void;
+}) {
+  const [data, setData] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [activeTab, setActiveTab] = useState<'history' | 'orders'>('history');
+  const [filters, setFilters] = useState({
+    status: 'ALL',
+    method: 'ALL',
+    from: '',
+    to: '',
+    search: '',
+  });
+
+  async function loadFinancials(current = filters) {
+    setLoading(true);
+    setError('');
+    try {
+      const params = new URLSearchParams();
+      if (current.status !== 'ALL') params.set('status', current.status);
+      if (current.method !== 'ALL') params.set('method', current.method);
+      if (current.from) params.set('from', current.from);
+      if (current.to) params.set('to', current.to);
+      if (current.search.trim()) params.set('search', current.search.trim());
+      const query = params.toString();
+      const res = await request<any>(`/pharmacy/financials${query ? `?${query}` : ''}`);
+      setData(res);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not load pharmacy financials');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void loadFinancials(filters);
+    }, 180);
+    return () => window.clearTimeout(timer);
+  }, [filters]);
+
+  const summary = data?.summary || {
+    totalOrders: 0,
+    totalAmount: 0,
+    settledAmount: 0,
+    dueAmount: 0,
+    pendingAmount: 0,
+    settledCount: 0,
+    dueCount: 0,
+    pendingCount: 0,
+    currentBalanceDue: 0,
+  };
+  const historyList = data?.settlementHistory || [];
+  const ordersList = data?.orders || [];
+  const activeReminder = data?.activeReminder;
+  const formatInr = (val: unknown) =>
+    new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(val) || 0);
+
+  return (
+    <div className="pharmacy-orders-view">
+      <header className="pharmacy-page-header">
+        <div>
+          <h1>Financials &amp; Settlements</h1>
+          <p>Track amounts owed by MediGo Admin, recorded payouts, remaining balance, and payment reminders.</p>
+        </div>
+        <button type="button" className="pharmacy-btn-secondary" onClick={() => void loadFinancials(filters)}>
+          Refresh
+        </button>
+      </header>
+
+      {error && <div className="error">{error}</div>}
+
+      {activeReminder && (
+        <div
+          role="status"
+          style={{
+            padding: '12px 16px',
+            borderRadius: 10,
+            background: '#FFFBEB',
+            border: '1px solid #FDE68A',
+            color: '#92400E',
+            marginBottom: 16,
+          }}
+        >
+          <strong>Balance Payment Reminder from MediGo Admin:</strong> Remaining balance{' '}
+          <strong>{formatInr(activeReminder.balanceRemaining)}</strong> scheduled for{' '}
+          <strong>{new Date(activeReminder.balanceReminderAt).toLocaleDateString()}</strong>
+          {activeReminder.balanceReminderNote ? ` — ${activeReminder.balanceReminderNote}` : ''}
+        </div>
+      )}
+
+      <div className="pharmacy-analytics-kpis" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', marginBottom: 20 }}>
+        <article className="pharmacy-analytics-kpi-card">
+          <span className="pharmacy-analytics-kpi-eyebrow">TOTAL AMOUNT</span>
+          <div className="pharmacy-analytics-kpi-val">{formatInr(summary.totalAmount)}</div>
+          <small style={{ color: '#64748B', marginTop: 4 }}>{summary.totalOrders} orders</small>
+        </article>
+        <article className="pharmacy-analytics-kpi-card">
+          <span className="pharmacy-analytics-kpi-eyebrow">SETTLED (PAID BY ADMIN)</span>
+          <div className="pharmacy-analytics-kpi-val" style={{ color: '#059669' }}>{formatInr(summary.settledAmount)}</div>
+          <small style={{ color: '#64748B', marginTop: 4 }}>{summary.settledCount} settled orders</small>
+        </article>
+        <article className="pharmacy-analytics-kpi-card">
+          <span className="pharmacy-analytics-kpi-eyebrow">DUE (BALANCE REMAINING)</span>
+          <div className="pharmacy-analytics-kpi-val" style={{ color: Number(summary.dueAmount) > 0 ? '#D97706' : '#0F172A' }}>
+            {formatInr(summary.dueAmount)}
+          </div>
+          <small style={{ color: '#64748B', marginTop: 4 }}>{summary.dueCount} delivered &amp; payable</small>
+        </article>
+        <article className="pharmacy-analytics-kpi-card">
+          <span className="pharmacy-analytics-kpi-eyebrow">PENDING (ALL UNSETTLED)</span>
+          <div className="pharmacy-analytics-kpi-val">{formatInr(summary.pendingAmount)}</div>
+          <small style={{ color: '#64748B', marginTop: 4 }}>{summary.pendingCount} unsettled orders</small>
+        </article>
+      </div>
+
+      <div className="pharmacy-filters-bar" role="search" aria-label="Financial filters">
+        <div className="pharmacy-filters-top-row">
+          <div className="pharmacy-search-input-wrap">
+            <input
+              type="search"
+              placeholder="Search Order ID, UTR / reference, notes..."
+              value={filters.search}
+              onChange={(e) => setFilters((prev) => ({ ...prev, search: e.target.value }))}
+            />
+          </div>
+          <div className="pharmacy-status-filter-field">
+            <label htmlFor="pharmacy-fin-status">Status</label>
+            <select
+              id="pharmacy-fin-status"
+              className="pharmacy-status-filter-select"
+              value={filters.status}
+              onChange={(e) => setFilters((prev) => ({ ...prev, status: e.target.value }))}
+            >
+              <option value="ALL">All</option>
+              <option value="DUE">Due (Ready)</option>
+              <option value="PENDING">Pending (All Unsettled)</option>
+              <option value="SETTLED">Settled</option>
+            </select>
+          </div>
+          <div className="pharmacy-status-filter-field">
+            <label htmlFor="pharmacy-fin-method">Method</label>
+            <select
+              id="pharmacy-fin-method"
+              className="pharmacy-status-filter-select"
+              value={filters.method}
+              onChange={(e) => setFilters((prev) => ({ ...prev, method: e.target.value }))}
+            >
+              <option value="ALL">All methods</option>
+              <option value="BANK_TRANSFER">Bank transfer</option>
+              <option value="CASH">Cash</option>
+            </select>
+          </div>
+          <div className="pharmacy-date-pickers-wrap">
+            <input
+              type="date"
+              className="pharmacy-date-picker-input"
+              aria-label="From date"
+              value={filters.from}
+              onChange={(e) => setFilters((prev) => ({ ...prev, from: e.target.value }))}
+            />
+            <input
+              type="date"
+              className="pharmacy-date-picker-input"
+              aria-label="To date"
+              value={filters.to}
+              onChange={(e) => setFilters((prev) => ({ ...prev, to: e.target.value }))}
+            />
+            {(filters.status !== 'ALL' || filters.method !== 'ALL' || filters.from || filters.to || filters.search) && (
+              <button
+                type="button"
+                className="pharmacy-clear-dates-btn"
+                onClick={() => setFilters({ status: 'ALL', method: 'ALL', from: '', to: '', search: '' })}
+              >
+                Clear
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <div className="pharmacy-quick-filters" style={{ marginTop: 12 }}>
+        <button
+          type="button"
+          className={`pharmacy-quick-filter-pill ${activeTab === 'history' ? 'active' : ''}`}
+          onClick={() => setActiveTab('history')}
+        >
+          <span>Settlement History</span>
+          <span className="pharmacy-quick-filter-count">{historyList.length}</span>
+        </button>
+        <button
+          type="button"
+          className={`pharmacy-quick-filter-pill ${activeTab === 'orders' ? 'active' : ''}`}
+          onClick={() => setActiveTab('orders')}
+        >
+          <span>Orders Financial Breakdown</span>
+          <span className="pharmacy-quick-filter-count">{ordersList.length}</span>
+        </button>
+      </div>
+
+      <div className="pharmacy-table-card">
+        {activeTab === 'history' ? (
+          <table className="pharmacy-table-v2">
+            <thead>
+              <tr>
+                <th>TYPE / ORDER</th>
+                <th>AMOUNT PAID</th>
+                <th>BALANCE AFTER</th>
+                <th>METHOD</th>
+                <th>REFERENCE</th>
+                <th>REMINDER</th>
+                <th>RECORDED</th>
+                <th>NOTES</th>
+              </tr>
+            </thead>
+            <tbody>
+              {historyList.length > 0 ? (
+                historyList.map((rec: any) => (
+                  <tr key={rec.id}>
+                    <td>
+                      {rec.order ? (
+                        <button type="button" className="text-button" onClick={() => openOrder(rec.order.id)}>
+                          {rec.order.publicId}
+                        </button>
+                      ) : (
+                        <>
+                          <div className="pharmacy-order-id-main">Admin Settlement</div>
+                          <div className="pharmacy-patient-name">Due snapshot: {formatInr(rec.totalDueSnapshot || 0)}</div>
+                        </>
+                      )}
+                    </td>
+                    <td><strong style={{ color: '#059669' }}>{formatInr(rec.amount)}</strong></td>
+                    <td>{rec.balanceRemaining != null ? formatInr(rec.balanceRemaining) : '—'}</td>
+                    <td>{rec.method === 'CASH' ? 'Cash' : 'Bank transfer'}</td>
+                    <td>{rec.reference || '—'}</td>
+                    <td>
+                      {rec.balanceReminderAt ? (
+                        <div>
+                          <div>{new Date(rec.balanceReminderAt).toLocaleDateString()}</div>
+                          {rec.balanceReminderNote && <small style={{ color: '#64748B' }}>{rec.balanceReminderNote}</small>}
+                        </div>
+                      ) : '—'}
+                    </td>
+                    <td>{new Date(rec.createdAt).toLocaleString()}</td>
+                    <td>{rec.notes || '—'}</td>
+                  </tr>
+                ))
+              ) : (
+                <tr>
+                  <td colSpan={8} style={{ textAlign: 'center', padding: 32, color: '#64748B' }}>
+                    {loading ? 'Loading settlement history...' : 'No settlements recorded yet.'}
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        ) : (
+          <table className="pharmacy-table-v2">
+            <thead>
+              <tr>
+                <th>ORDER ID &amp; CUSTOMER</th>
+                <th>ORDER STATUS</th>
+                <th>PAYMENT</th>
+                <th>PHARMACY AMOUNT</th>
+                <th>SETTLEMENT</th>
+                <th>DATE</th>
+              </tr>
+            </thead>
+            <tbody>
+              {ordersList.length > 0 ? (
+                ordersList.map((ord: any) => {
+                  const amount = Number(ord.pharmacySettlementAmount ?? ord.partnerPrice ?? 0);
+                  const isSettled = ord.pharmacySettlementStatus === 'SETTLED';
+                  return (
+                    <tr key={ord.id} onClick={() => openOrder(ord.id)} style={{ cursor: 'pointer' }}>
+                      <td>
+                        <div className="pharmacy-order-id-main">{ord.publicId}</div>
+                        <div className="pharmacy-patient-name">{ord.customer?.name || ord.customer?.phone || 'Customer'}</div>
+                      </td>
+                      <td>{formatOrderStatus(ord.status)}</td>
+                      <td>{ord.paymentStatus || 'PENDING'}</td>
+                      <td><strong>{formatInr(amount)}</strong></td>
+                      <td>
+                        <span className={`pharmacy-status-pill ${isSettled ? 'green' : 'amber'}`}>
+                          {isSettled ? 'Settled' : 'Pending'}
+                        </span>
+                      </td>
+                      <td>{formatPharmacyDate(ord.createdAt)}</td>
+                    </tr>
+                  );
+                })
+              ) : (
+                <tr>
+                  <td colSpan={6} style={{ textAlign: 'center', padding: 32, color: '#64748B' }}>
+                    {loading ? 'Loading orders...' : 'No matching orders found.'}
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        )}
+      </div>
     </div>
   );
 }
