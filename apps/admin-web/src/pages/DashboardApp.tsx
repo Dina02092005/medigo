@@ -55,7 +55,7 @@ type Order = {
   deliveryAttempts?: Array<{ attemptNumber: number; outcome: string; reason?: string | null; notes?: string | null; createdAt: string }>;
 };
 type Choice = { id: string; name: string; active?: boolean; available?: boolean; area?: string };
-type ServiceAreaChoice = { id: string; active: boolean; postalCode: string; pharmacies: Array<{ pharmacy: { id: string } }> };
+type ServiceAreaChoice = { id: string; name: string; city: string; locality: string; active: boolean; postalCode: string; pharmacies: Array<{ pharmacy: { id: string } }> };
 type Registration = {
   id: string;
   role: string;
@@ -447,6 +447,11 @@ function DashboardApp({ application }: { application: Role }) {
     if (to) params.to = to;
     navigateToPage('Order list', params);
   }
+  const loadTopMedicines = useCallback((from: string, to: string, areaIds: string[]) => {
+    const params = new URLSearchParams({ from, to });
+    areaIds.forEach((areaId) => params.append('area', areaId));
+    return request<Array<{ name: string; units: number; orders: number }>>(`/admin/top-medicines?${params.toString()}`);
+  }, []);
 
   function backFromOrder() {
     if (window.history.state?.orderDetail) {
@@ -1100,7 +1105,7 @@ function DashboardApp({ application }: { application: Role }) {
         {busy && <p className="muted">Loading...</p>}
         {selected ? <OrderDetails key={selected.id} application={application} darkMode={application === 'ADMIN' && adminDarkMode} order={selected} pharmacies={pharmacies} serviceAreas={serviceAreas} mutate={mutate} back={backFromOrder} download={downloadPrescription} onError={(message) => setError(message)} />
           : application === 'ADMIN' && ['Manage pharmacy access', 'Manage delivery access'].includes(page) ? <PartnerAccessRequests role={page === 'Manage pharmacy access' ? 'PHARMACY' : 'DELIVERY'} registrations={registrations} onReview={reviewRegistration} onVerifyDocuments={verifyRegistrationDocuments} onOpenDocument={openRegistrationDocument} />
-          : application === 'ADMIN' && page === 'Dashboard' ? <AdminDashboardPage metrics={metrics} pharmacies={pharmacies.length} deliveryPartners={partners.length} navigate={navigateToPage} openOrders={openOrdersFromOverview} orders={orders} total={orderFilters.total} page={orderFilters.page} filters={orderFilters} onFiltersChange={updateOrderFilters} openOrder={openOrder} />
+          : application === 'ADMIN' && page === 'Dashboard' ? <AdminDashboardPage metrics={metrics} pharmacies={pharmacies.length} deliveryPartners={partners.length} navigate={navigateToPage} openOrders={openOrdersFromOverview} loadTopMedicines={loadTopMedicines} serviceAreas={serviceAreas} orders={orders} total={orderFilters.total} page={orderFilters.page} filters={orderFilters} onFiltersChange={updateOrderFilters} openOrder={openOrder} />
           : application === 'ADMIN' && page === 'Orders' ? <AdminOrdersPage navigate={navigateToPage} counts={adminWorkflowCounts} />
           : application === 'ADMIN' && page === 'Financials' ? <AdminFinancialsPage navigate={navigateToPage} />
           : application === 'ADMIN' && page === 'Masters' ? <AdminMastersPage navigate={navigateToPage} />
