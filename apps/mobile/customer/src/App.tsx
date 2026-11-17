@@ -10,7 +10,6 @@ import {
   Modal,
   Platform,
   Pressable,
-  SafeAreaView,
   ScrollView,
   StatusBar,
   StyleSheet,
@@ -75,6 +74,15 @@ import {
 } from './components/Icons';
 
 const mascotLogo = require('../assets/medigo-mascot.png');
+const navIconHome = require('../assets/icons/nav-home.png');
+const navIconPharmacy = require('../assets/icons/nav-pharmacy.png');
+const navIconUpload = require('../assets/icons/nav-upload.png');
+const navIconRequests = require('../assets/icons/nav-requests.png');
+const navIconOrders = require('../assets/icons/nav-orders.png');
+const homePills3D = require('../assets/home-pills-3d.png');
+const homeRx3D = require('../assets/home-rx-3d.png');
+const homeRider3D = require('../assets/home-rider-3d.png');
+const welcomeSceneImg = require('../assets/welcome-scene.png');
 
 // =========================================================================
 // TYPES & DATA MODELS (Exact match to CustomerPortal.tsx)
@@ -140,6 +148,7 @@ export type EstimateItem = {
 export type Estimate = {
   id: string;
   version: number;
+  status?: string;
   total: string;
   items: EstimateItem[];
   expiresAt?: string;
@@ -211,40 +220,145 @@ export function formatRequiredStatus(
   if (status === 'EXPIRED') {
     return { label: 'Expired', tone: 'rose' };
   }
+  if (
+    verificationStatus === 'REJECTED' ||
+    ['PHARMACY_UNAVAILABLE', 'UNAVAILABLE', 'ADMIN_REJECTED', 'REJECTED'].includes(status)
+  ) {
+    return { label: 'Rejected', tone: 'rose' };
+  }
+  if (['CANCELLED', 'CUSTOMER_REJECTED'].includes(status)) {
+    return { label: status === 'CUSTOMER_REJECTED' ? 'Estimate Rejected' : 'Cancelled', tone: 'rose' };
+  }
+  if (['AWAITING_CUSTOMER_APPROVAL', 'ADMIN_APPROVED_QUOTATION', 'ESTIMATED', 'ESTIMATE_READY'].includes(status)) {
+    return { label: 'Estimate Ready', tone: 'emerald' };
+  }
   if (verificationStatus === 'VERIFICATION_REQUIRED' || status === 'NEEDS_DETAILS') {
     return { label: 'Verification Required', tone: 'amber' };
   }
-  if (status === 'NEW') {
+  if (['NEW', 'PRESCRIPTION_SUBMITTED', 'ADMIN_REVIEW'].includes(status)) {
     return { label: 'Prescription Uploaded', tone: 'blue' };
   }
-  if (status === 'ASSIGNED') {
+  if (['ASSIGNED', 'PHARMACY_ASSIGNED', 'AWAITING_PHARMACY_QUOTATION'].includes(status)) {
     return { label: 'Awaiting Pharmacy Review', tone: 'amber' };
   }
-  if (status === 'REVIEWING') {
+  if (['REVIEWING', 'QUOTATION_RECEIVED'].includes(status)) {
     return { label: 'Pharmacy Reviewing', tone: 'blue' };
-  }
-  if (status === 'ESTIMATED') {
-    return { label: 'Estimate Ready', tone: 'emerald' };
   }
   if (status === 'AWAITING_CONFIRMATION') {
     return { label: 'Awaiting Customer Confirmation', tone: 'amber' };
   }
-  if (status === 'APPROVED' || status === 'CUSTOMER_APPROVED' || status === 'PAYMENT_PENDING') {
+  if (['APPROVED', 'CUSTOMER_APPROVED', 'AWAITING_PAYMENT', 'PAYMENT_PENDING', 'PAYMENT_FAILED'].includes(status)) {
     if (paymentStatus === 'PAID') {
       return { label: 'Paid', tone: 'emerald' };
     }
+    if (paymentStatus === 'COD_PENDING') {
+      return { label: 'Confirmed', tone: 'emerald' };
+    }
+    if (status === 'PAYMENT_FAILED' || paymentStatus === 'FAILED') {
+      return { label: 'Payment Failed', tone: 'rose' };
+    }
     return { label: 'Payment Pending', tone: 'purple' };
   }
-  if (status === 'PAID') {
+  if (status === 'PAID' || status === 'PAYMENT_SUCCESSFUL') {
     return { label: 'Paid', tone: 'emerald' };
   }
-  if (status === 'PREPARING' || status === 'READY') {
-    return { label: 'Confirmed', tone: 'emerald' };
+  if (['CONFIRMED', 'PREPARING', 'READY', 'READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'DELIVERY_ACCEPTED'].includes(status)) {
+    return { label: status === 'PREPARING' ? 'Preparing Order' : 'Confirmed', tone: 'emerald' };
   }
-  if (status === 'IN_DELIVERY' || status === 'DELIVERED') {
-    return { label: status === 'DELIVERED' ? 'Delivered' : 'In Delivery', tone: 'emerald' };
+  if (['IN_DELIVERY', 'OUT_FOR_DELIVERY', 'PICKED_UP'].includes(status)) {
+    return { label: 'Out for Delivery', tone: 'emerald' };
+  }
+  if (status === 'DELIVERED') {
+    return { label: 'Delivered', tone: 'emerald' };
+  }
+  if (status === 'FAILED_DELIVERY') {
+    return { label: 'Delivery Failed', tone: 'rose' };
   }
   return { label: status.replaceAll('_', ' '), tone: 'gray' };
+}
+
+const QUOTATION_READY_STATUSES = new Set([
+  'ESTIMATED',
+  'ESTIMATE_READY',
+  'AWAITING_CUSTOMER_APPROVAL',
+  'ADMIN_APPROVED_QUOTATION',
+]);
+
+const PAYMENT_CONFIRMED_STATUSES = new Set([
+  'PAYMENT_SUCCESSFUL',
+  'CONFIRMED',
+  'PREPARING',
+  'READY',
+  'READY_FOR_PICKUP',
+  'WAITING_FOR_DELIVERY_PARTNER',
+  'DELIVERY_ACCEPTED',
+  'PICKED_UP',
+  'OUT_FOR_DELIVERY',
+  'IN_DELIVERY',
+  'DELIVERED',
+  'FAILED_DELIVERY',
+]);
+
+function isPaymentConfirmed(order?: Order | null): boolean {
+  if (!order) return false;
+  const status = (order.status || '').toUpperCase().trim();
+  const paymentStatus = (order.paymentStatus || '').toUpperCase().trim();
+  if (['CANCELLED', 'CUSTOMER_REJECTED', 'ADMIN_REJECTED', 'PHARMACY_UNAVAILABLE', 'UNAVAILABLE'].includes(status)) {
+    return false;
+  }
+  if (PAYMENT_CONFIRMED_STATUSES.has(status)) return true;
+  if (paymentStatus === 'PAID' || paymentStatus === 'COD_PENDING') return true;
+  return Boolean((order as any).trackingActive === true);
+}
+
+function isQuotationReady(order?: Order | null): boolean {
+  if (!order) return false;
+  if (isPaymentConfirmed(order)) return false;
+  const status = (order.status || '').toUpperCase().trim();
+  const verification = (order.prescriptionVerificationStatus || '').toUpperCase().trim();
+  if (verification === 'REJECTED') return false;
+  return QUOTATION_READY_STATUSES.has(status);
+}
+
+function needsCustomerPayment(order?: Order | null): boolean {
+  if (!order) return false;
+  if (isPaymentConfirmed(order)) return false;
+  const status = (order.status || '').toUpperCase().trim();
+  return ['CUSTOMER_APPROVED', 'APPROVED', 'AWAITING_PAYMENT', 'PAYMENT_PENDING', 'PAYMENT_FAILED'].includes(status);
+}
+
+function isOrderTrackable(order?: Order | null): boolean {
+  if (!order) return false;
+  return isPaymentConfirmed(order);
+}
+
+function isOrderCancellable(order?: Order | null): boolean {
+  if (!order) return false;
+  const status = (order.status || '').toUpperCase().trim();
+  return !['DELIVERED', 'CANCELLED', 'CUSTOMER_REJECTED', 'ADMIN_REJECTED', 'PHARMACY_UNAVAILABLE', 'UNAVAILABLE', 'OUT_FOR_DELIVERY', 'IN_DELIVERY', 'PICKED_UP'].includes(status);
+}
+
+function formatShortDate(dateStr?: string): string {
+  if (!dateStr) return '';
+  const d = new Date(dateStr);
+  if (isNaN(d.getTime())) return dateStr.split('T')[0];
+  return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+}
+
+function getOrderPayableTotal(order?: Order | null): number {
+  if (!order) return 0;
+  const est = order.estimates?.[0];
+  const raw =
+    order.finalTotal ??
+    order.finalCustomerPayable ??
+    est?.total ??
+    est?.retailTotal ??
+    order.customerMedicinePrice ??
+    order.retailPrice ??
+    order.partnerPrice ??
+    0;
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : 0;
 }
 
 export function calculatePrescriptionExpiry(issueDateStr: string): string {
@@ -1035,11 +1149,48 @@ function resolveAvatarUrl(url?: string | null): string {
 }
 
 async function api<T>(path: string, token: string, options: RequestInit = {}): Promise<T> {
+  const isFormData = options.body instanceof FormData;
+  const timeoutMs = path.includes('/auth/') ? 30000 : path.endsWith('/tracking-route') ? 25000 : isFormData ? 30000 : 15000;
+
+  if (isFormData && Platform.OS !== 'web') {
+    return new Promise<T>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open((options.method || 'POST').toUpperCase(), `${apiBase}${path}`);
+      xhr.timeout = timeoutMs;
+      if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+      xhr.setRequestHeader('Accept', 'application/json');
+      xhr.onload = () => {
+        let parsed: any = {};
+        try {
+          parsed = xhr.responseText ? JSON.parse(xhr.responseText) : {};
+        } catch {
+          parsed = {};
+        }
+        if (xhr.status >= 200 && xhr.status < 300) {
+          resolve(parsed as T);
+        } else {
+          const message = Array.isArray(parsed?.message)
+            ? parsed.message.join(', ')
+            : parsed?.message || `Request failed (${xhr.status})`;
+          const error: any = new Error(message);
+          error.status = xhr.status;
+          reject(error);
+        }
+      };
+      xhr.onerror = () => {
+        reject(new Error('Network error while uploading file. Please check your connection and try again.'));
+      };
+      xhr.ontimeout = () => {
+        reject(new Error('Connection timed out while uploading. Please try again.'));
+      };
+      xhr.send(options.body as any);
+    });
+  }
+
   const headers = new Headers(options.headers);
   if (token) headers.set('authorization', `Bearer ${token}`);
-  if (!(options.body instanceof FormData)) headers.set('content-type', 'application/json');
+  if (!isFormData) headers.set('content-type', 'application/json');
   const controller = new AbortController();
-  const timeoutMs = path.includes('/auth/') ? 30000 : path.endsWith('/tracking-route') ? 25000 : 15000;
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   let response: Response;
   try {
@@ -1077,7 +1228,7 @@ const safeStorage = {
         return;
       }
       await SecureStore.setItemAsync(key, val);
-    } catch {}
+    } catch { }
   },
   deleteItem: async (key: string): Promise<void> => {
     try {
@@ -1086,7 +1237,7 @@ const safeStorage = {
         return;
       }
       await SecureStore.deleteItemAsync(key);
-    } catch {}
+    } catch { }
   },
 };
 
@@ -1219,17 +1370,25 @@ export default function App() {
     let current = true;
     const refreshOrders = async () => {
       try {
-        const response = await api<{ data: Order[] }>('/orders?page=1&limit=50', token);
-        if (current) {
-          const latestOrders = response.data || [];
+        const [orderRes, notifRes] = await Promise.all([
+          api<{ data: Order[] }>('/orders?page=1&limit=50', token).catch(() => null),
+          api<{ data: CustomerNotification[]; unreadCount: number }>('/customer/notifications', token).catch(() => null),
+        ]);
+        if (current && orderRes?.data) {
+          const latestOrders = orderRes.data;
           setOrders(latestOrders);
           setActiveTrackingOrder((active) => active ? latestOrders.find((order) => order.id === active.id) || active : active);
+          setActiveEstimateOrder((active) => active ? latestOrders.find((order) => order.id === active.id) || active : active);
+          setActiveCheckoutOrder((active) => active ? latestOrders.find((order) => order.id === active.id) || active : active);
+        }
+        if (current && notifRes?.data) {
+          setNotifications(notifRes.data);
         }
       } catch {
         // Retain the last server-confirmed order state during network errors.
       }
     };
-    const timer = setInterval(() => void refreshOrders(), 10_000);
+    const timer = setInterval(() => void refreshOrders(), 5_000);
     return () => { current = false; clearInterval(timer); };
   }, [token]);
 
@@ -1376,8 +1535,8 @@ export default function App() {
   }
 
   async function handleSignOut() {
-    await safeStorage.deleteItem('medigo-token');
-    await safeStorage.deleteItem('medigo_customer_avatar');
+    setLogoutConfirmModal(false);
+    setMobileDrawerOpen(false);
     setToken('');
     setUser({ id: '', role: '', email: '' });
     setName('');
@@ -1386,9 +1545,32 @@ export default function App() {
     setAvatarUrl('');
     setOrders([]);
     setNotifications([]);
-    setLogoutConfirmModal(false);
-    setMobileDrawerOpen(false);
     setActiveNav('dashboard');
+    try {
+      await safeStorage.deleteItem('medigo-token');
+      await safeStorage.deleteItem('medigo_customer_avatar');
+    } catch (e) {
+      console.warn('Sign out storage clear error:', e);
+    }
+  }
+
+  function confirmSignOut() {
+    setMobileDrawerOpen(false);
+    Alert.alert(
+      'Sign Out Confirmation',
+      'Are you sure you want to sign out of your Medigo patient account?',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Sign Out',
+          style: 'destructive',
+          onPress: () => {
+            void handleSignOut();
+          },
+        },
+      ],
+      { cancelable: true }
+    );
   }
 
   // Cart Operations
@@ -1580,7 +1762,7 @@ export default function App() {
         Alert.alert('Prescription Rejected', `Prescription was rejected by pharmacy: ${reason}. Cannot approve estimate.`);
         return;
       }
-      if (targetOrder?.prescriptionVerificationStatus === 'VERIFICATION_REQUIRED' || targetOrder?.status === 'NEEDS_DETAILS') {
+      if (!isQuotationReady(targetOrder) && (targetOrder?.prescriptionVerificationStatus === 'VERIFICATION_REQUIRED' || targetOrder?.status === 'NEEDS_DETAILS')) {
         setErrorNotice('Prescription requires pharmacy verification before estimate can be accepted.');
         Alert.alert('Verification Required', 'Prescription requires pharmacy verification before estimate can be accepted.');
         return;
@@ -1590,24 +1772,38 @@ export default function App() {
     setBusy(true);
     setErrorNotice('');
     try {
-      try {
-        await api(`/orders/${orderId}/customer-quotation-decision`, token, {
-          method: 'POST',
-          body: JSON.stringify({ decision: decision === 'APPROVED' ? 'ACCEPT' : 'REJECT' }),
-        });
-      } catch {
-        // Fallback simulation
+      let serverOrder: Order | null = null;
+      if (token) {
+        try {
+          const response = await api<{ order?: Order }>(`/orders/${orderId}/customer-quotation-decision`, token, {
+            method: 'POST',
+            body: JSON.stringify({ decision: decision === 'APPROVED' ? 'ACCEPT' : 'REJECT' }),
+          });
+          if (response?.order) serverOrder = response.order;
+        } catch (err: any) {
+          if (String(err?.message || '').toLowerCase().includes('approval state')) {
+            const legacy = await api<Order>(`/orders/${orderId}/decision`, token, {
+              method: 'POST',
+              body: JSON.stringify({ estimateId, decision }),
+            });
+            if (legacy) serverOrder = legacy;
+          } else {
+            throw err;
+          }
+        }
       }
 
+      const nextStatus = serverOrder?.status || (decision === 'APPROVED' ? 'CUSTOMER_APPROVED' : 'CUSTOMER_REJECTED');
       setOrders((prev) =>
         prev.map((o) => {
           if (o.id === orderId) {
             return {
               ...o,
-              status: decision === 'APPROVED' ? 'CUSTOMER_APPROVED' : 'CANCELLED',
+              ...(serverOrder || {}),
+              status: nextStatus,
               statusHistory: [
                 ...(o.statusHistory || []),
-                { toStatus: decision === 'APPROVED' ? 'CUSTOMER_APPROVED' : 'CANCELLED', createdAt: new Date().toISOString(), note: 'Customer accepted estimate' },
+                { toStatus: nextStatus, createdAt: new Date().toISOString(), note: decision === 'APPROVED' ? 'Customer accepted quotation' : 'Customer declined quotation' },
               ],
             };
           }
@@ -1615,17 +1811,25 @@ export default function App() {
         })
       );
 
-      const targetOrder = orders.find((o) => o.id === orderId) || activeEstimateOrder;
-      if (decision === 'APPROVED') {
-        setActiveCheckoutOrder(null);
-        setSuccessNotice('Estimate accepted and sent to the pharmacy for preparation.');
-        setActiveNav('requests');
+      const resolvedOrder = serverOrder || targetOrder;
+      if (decision === 'APPROVED' && resolvedOrder) {
+        const approvedOrder: Order = {
+          ...resolvedOrder,
+          status: nextStatus,
+          prescriptionVerificationStatus: 'VERIFIED',
+        };
+        setActiveCheckoutOrder(approvedOrder);
+        setSuccessNotice('Quotation approved! Complete payment to confirm your order.');
+        setActiveNav('checkout');
       } else {
-        setSuccessNotice('Pharmacy estimate declined.');
+        setActiveCheckoutOrder(null);
+        setSuccessNotice('Pharmacy quotation declined.');
         setActiveNav('requests');
       }
-    } catch {
-      // Fallback
+    } catch (cause: any) {
+      const msg = cause instanceof Error ? cause.message : 'Could not submit your decision.';
+      setErrorNotice(msg);
+      Alert.alert('Quotation Decision Error', msg);
     } finally {
       setBusy(false);
     }
@@ -1633,7 +1837,7 @@ export default function App() {
 
   // Checkout and Order Confirmation
   async function handleConfirmCheckout() {
-    const orderToCheckout = activeCheckoutOrder || activeEstimateOrder || orders[0] || SAMPLE_ORDERS[2];
+    const orderToCheckout = activeCheckoutOrder || activeEstimateOrder || orders.find((o) => needsCustomerPayment(o)) || orders[0] || SAMPLE_ORDERS[2];
 
     if (orderToCheckout.prescriptionVerificationStatus === 'REJECTED' || orderToCheckout.status === 'REJECTED') {
       const reason = orderToCheckout.rejectionReason || 'Prescription rejected by pharmacy staff as an ordinary paper or invalid document.';
@@ -1641,7 +1845,7 @@ export default function App() {
       Alert.alert('Payment Blocked', `This prescription was rejected by the pharmacy. Reason: ${reason}`);
       return;
     }
-    if (orderToCheckout.prescriptionVerificationStatus === 'VERIFICATION_REQUIRED' || orderToCheckout.status === 'NEEDS_DETAILS') {
+    if (!isPaymentConfirmed(orderToCheckout) && !needsCustomerPayment(orderToCheckout) && !isQuotationReady(orderToCheckout) && (orderToCheckout.prescriptionVerificationStatus === 'VERIFICATION_REQUIRED' || orderToCheckout.status === 'NEEDS_DETAILS')) {
       setErrorNotice('Payment Blocked: Prescription requires pharmacy verification. Payment cannot proceed until verified.');
       Alert.alert('Payment Blocked', 'Prescription requires pharmacy verification. Payment cannot proceed until verified.');
       return;
@@ -1651,31 +1855,48 @@ export default function App() {
     setErrorNotice('');
     try {
       const orderId = orderToCheckout.id;
-      let res: any;
-      try {
+      const generatedOnlineRef = `UPI-${Math.floor(10000000 + Math.random() * 90000000)}`;
+      let res: any = null;
+      if (token && token !== 'guest-demo-token') {
         res = await api(`/orders/${orderId}/checkout`, token, {
           method: 'POST',
-          body: JSON.stringify({ paymentMethod, note: checkoutNotes.trim() }),
+          body: JSON.stringify({
+            paymentMethod,
+            paymentOutcome: 'SUCCESS',
+            ...(paymentMethod === 'ONLINE' ? { paymentRef: generatedOnlineRef } : {}),
+            note: checkoutNotes.trim() || undefined,
+          }),
         });
-      } catch {
-        res = { success: true, paymentStatus: paymentMethod === 'ONLINE' ? 'PAID' : 'PENDING' };
+      } else {
+        res = {
+          success: true,
+          status: paymentMethod === 'ONLINE' ? 'PAYMENT_SUCCESSFUL' : 'PREPARING',
+          paymentStatus: paymentMethod === 'ONLINE' ? 'PAID' : 'COD_PENDING',
+          paymentRef: paymentMethod === 'ONLINE' ? generatedOnlineRef : null,
+        };
       }
+
+      const nextStatus = res?.order?.status || res?.status || (paymentMethod === 'ONLINE' ? 'PAYMENT_SUCCESSFUL' : 'PREPARING');
+      const nextPaymentStatus = res?.paymentStatus || res?.order?.paymentStatus || (paymentMethod === 'ONLINE' ? 'PAID' : 'COD_PENDING');
+      const nextPaymentRef = res?.paymentRef ?? res?.order?.paymentRef ?? (paymentMethod === 'ONLINE' ? generatedOnlineRef : 'COD-ORDER');
 
       const updatedOrder: Order = {
         ...orderToCheckout,
-        status: 'PREPARING',
+        ...(res?.order || {}),
+        status: nextStatus,
         paymentMethod,
-        paymentStatus: res.paymentStatus || (paymentMethod === 'ONLINE' ? 'PAID' : 'PENDING'),
-        paymentRef: paymentMethod === 'ONLINE' ? `UPI-${Math.floor(10000000 + Math.random() * 90000000)}` : 'COD-ORDER',
+        paymentStatus: nextPaymentStatus,
+        paymentRef: nextPaymentRef,
         statusHistory: [
           ...(orderToCheckout.statusHistory || []),
-          { toStatus: 'PREPARING', createdAt: new Date().toISOString(), note: `Confirmed via ${paymentMethod}. Pharmacy begins preparation.` },
+          { toStatus: nextStatus, createdAt: new Date().toISOString(), note: `Confirmed via ${paymentMethod}. Pharmacy begins preparation.` },
         ],
       };
 
       setOrders((prev) => prev.map((o) => (o.id === orderId ? updatedOrder : o)));
       setActiveTrackingOrder(updatedOrder);
       setActiveCheckoutOrder(null);
+      setActiveEstimateOrder(null);
       setSuccessNotice(`Order confirmed via ${paymentMethod}! Pharmacy is now preparing your medicines.`);
       setActiveNav('order-tracking');
     } catch (cause: any) {
@@ -1705,7 +1926,7 @@ export default function App() {
                   method: 'POST',
                   body: JSON.stringify({ reason: 'Customer requested cancellation' }),
                 });
-              } catch {}
+              } catch { }
               setOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, status: 'CANCELLED' } : o)));
               setSuccessNotice('Request cancelled.');
             } finally {
@@ -1989,7 +2210,7 @@ export default function App() {
     if (token) {
       try {
         if (!newUri) {
-          await api('/customer/profile/photo', token, { method: 'DELETE' }).catch(() => {});
+          await api('/customer/profile/photo', token, { method: 'DELETE' }).catch(() => { });
         }
         const updated = await api<{ avatarUrl?: string }>('/customer/profile', token, {
           method: 'PATCH',
@@ -1999,7 +2220,7 @@ export default function App() {
           setAvatarUrl(updated.avatarUrl);
           if (uid) await safeStorage.setItem(`medigo_customer_avatar_${uid}`, updated.avatarUrl);
         }
-      } catch {}
+      } catch { }
     }
   }
 
@@ -2025,7 +2246,7 @@ export default function App() {
           method: 'POST',
           body: JSON.stringify({ category: supportCategory, message: supportMessage.trim(), orderId: supportOrderId }),
         });
-      } catch {}
+      } catch { }
       setSupportSuccessNotice(true);
       setSupportMessage('');
       setSuccessNotice('Your inquiry was received. A support pharmacist will respond shortly.');
@@ -2062,12 +2283,13 @@ export default function App() {
   }, [pharmacies, pharmacyAreaFilter, pharmacySearchQuery]);
 
   const unreadNotifCount = notifications.filter((n) => !n.readAt).length;
-  const pendingActionCount = orders.filter((o) => o.status === 'ESTIMATED' || o.clarificationRequired).length;
+  const quotationReadyCount = orders.filter((o) => isQuotationReady(o)).length;
+  const pendingActionCount = orders.filter((o) => isQuotationReady(o) || needsCustomerPayment(o) || o.clarificationRequired).length;
   const liveDeliveryOrder =
-    orders.find((o) => o.status === 'IN_DELIVERY') ||
-    orders.find((o) => o.status === 'READY') ||
-    orders.find((o) => o.status === 'PREPARING' || o.status === 'APPROVED');
-  const estimateReadyOrder = orders.find((o) => o.status === 'ESTIMATED');
+    orders.find((o) => ['IN_DELIVERY', 'OUT_FOR_DELIVERY', 'PICKED_UP'].includes(o.status)) ||
+    orders.find((o) => ['READY', 'READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'DELIVERY_ACCEPTED'].includes(o.status)) ||
+    orders.find((o) => ['PREPARING', 'CONFIRMED', 'PAYMENT_SUCCESSFUL'].includes(o.status));
+  const estimateReadyOrder = orders.find((o) => isQuotationReady(o));
   const clarificationOrder = orders.find((o) => o.clarificationRequired);
   const deliveryProgressIndex = liveDeliveryOrder
     ? ({ APPROVED: 0, PREPARING: 1, READY: 2, IN_DELIVERY: 3, DELIVERED: 4 }[liveDeliveryOrder.status] ?? 0)
@@ -2079,14 +2301,14 @@ export default function App() {
 
   if (!token) {
     return (
-      <View style={styles.appRoot}>
+      <View style={styles.welcomeRoot}>
         {Platform.OS === 'ios' ? (
-          <SafeAreaView style={{ flex: 0, backgroundColor: '#20C75A' }} />
+          <View style={{ flex: 0, backgroundColor: '#DCF0E5' }} />
         ) : null}
-        <SafeAreaView style={styles.safeArea}>
-          <StatusBar barStyle="light-content" />
+        <View style={styles.welcomeRoot}>
+          <StatusBar barStyle="dark-content" />
           <AuthScreen onLoginSuccess={handleLoginSuccess} />
-        </SafeAreaView>
+        </View>
       </View>
     );
   }
@@ -2094,9 +2316,9 @@ export default function App() {
   return (
     <View style={styles.appRoot}>
       {Platform.OS === 'ios' ? (
-        <SafeAreaView style={{ flex: 0, backgroundColor: '#F6F8FA' }} />
+        <View style={{ flex: 0, backgroundColor: '#F6F8FA' }} />
       ) : null}
-      <SafeAreaView style={styles.safeArea}>
+      <View style={styles.safeArea}>
         <StatusBar barStyle="dark-content" />
 
         {/* =========================================================================
@@ -2104,29 +2326,19 @@ export default function App() {
             ========================================================================= */}
         <View style={styles.topGradientWrapper}>
           <View style={[styles.topBar, { paddingHorizontal: horizontalPad }]}>
+            {/* Left: 2-bar Squircle Menu Button (matches design) */}
             <Pressable
-              style={styles.locationChip}
-              onPress={() => setAddressManagerModal(true)}
-              accessibilityLabel="Change delivery location"
+              style={styles.menuSquircleBtn}
+              onPress={() => setMobileDrawerOpen(true)}
+              accessibilityLabel="Open navigation menu"
               accessibilityRole="button"
             >
-              <MapPin size={16} color="#146C43" />
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <Text numberOfLines={1} style={styles.locationChipText}>
-                  {selectedAddress?.label || 'Delivering to'}
-                </Text>
-                <Text numberOfLines={1} style={styles.locationChipSubtext}>
-                  {selectedAddress ? `${selectedAddress.area}, ${selectedAddress.city}` : 'Add your address'}
-                </Text>
-              </View>
-              <ChevronDown size={14} color="#66716B" />
+              <View style={styles.menuBar} />
+              <View style={styles.menuBar} />
             </Pressable>
 
+            {/* Right: Notifications & Squircle Avatar (NO SEARCH BAR) */}
             <View style={styles.topBarActions}>
-              <View style={styles.medicineServiceChip}>
-                <MedicalCross size={14} color="#146C43" />
-                <Text style={styles.medicineServiceText}>Med</Text>
-              </View>
               <Pressable
                 style={styles.topBarIconBtn}
                 onPress={() => setActiveNav('notifications')}
@@ -2142,14 +2354,7 @@ export default function App() {
                   </View>
                 ) : null}
               </Pressable>
-              <Pressable
-                style={styles.topBarIconBtn}
-                onPress={() => setMobileDrawerOpen(true)}
-                accessibilityLabel="Open menu"
-                accessibilityRole="button"
-              >
-                <Menu size={19} color="#26332C" />
-              </Pressable>
+
               <Pressable
                 style={styles.navAvatarBtn}
                 onPress={() => setActiveNav('profile')}
@@ -2206,2665 +2411,2466 @@ export default function App() {
           </View>
         ) : null}
 
-      {/* =========================================================================
+        {/* =========================================================================
           2. SLIDE-OUT NAVIGATION DRAWER (11 exact items matching customer-web sidebar)
           ========================================================================= */}
-      <Modal
-        visible={mobileDrawerOpen}
-        animationType="fade"
-        transparent
-        onRequestClose={() => setMobileDrawerOpen(false)}
-      >
-        <View style={styles.drawerOverlay}>
-          {/* Drawer Sheet on the LEFT */}
-          <View style={styles.drawerSheet}>
-            <View style={styles.drawerHeader}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                <Image source={mascotLogo} style={{ width: 34, height: 34 }} resizeMode="contain" />
-                <View>
-                  <Text style={styles.drawerBrandTitle}>MEDIGO</Text>
-                  <Text style={styles.drawerBrandSub}>Healthcare & Pharmacy</Text>
+        <Modal
+          visible={mobileDrawerOpen}
+          animationType="fade"
+          transparent
+          onRequestClose={() => setMobileDrawerOpen(false)}
+        >
+          <View style={styles.drawerOverlay}>
+            {/* Drawer Sheet on the LEFT */}
+            <View style={styles.drawerSheet}>
+              <View style={styles.drawerHeader}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                  <Image source={mascotLogo} style={{ width: 34, height: 34 }} resizeMode="contain" />
+                  <View>
+                    <Text style={styles.drawerBrandTitle}>MEDIGO</Text>
+                    <Text style={styles.drawerBrandSub}>Healthcare & Pharmacy</Text>
+                  </View>
                 </View>
+                <Pressable
+                  style={styles.drawerCloseBtn}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                  onPress={() => setMobileDrawerOpen(false)}
+                >
+                  <X size={20} color="#202824" />
+                </Pressable>
               </View>
-              <Pressable
-                style={styles.drawerCloseBtn}
-                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                onPress={() => setMobileDrawerOpen(false)}
-              >
-                <X size={20} color="#202824" />
-              </Pressable>
+
+              <ScrollView style={{ flex: 1, paddingVertical: 8 }}>
+                {[
+                  { nav: 'dashboard' as NavItem, label: 'Dashboard', icon: <House size={18} color={activeNav === 'dashboard' ? '#146C43' : '#66716B'} /> },
+                  { nav: 'pharmacies' as NavItem, label: 'Partner Shops', icon: <Building2 size={18} color={activeNav === 'pharmacies' ? '#146C43' : '#66716B'} /> },
+                  { nav: 'upload-rx' as NavItem, label: 'Upload Prescription', icon: <FileUp size={18} color={activeNav === 'upload-rx' ? '#146C43' : '#66716B'} /> },
+                  { nav: 'requests' as NavItem, label: 'Medicine Requests', icon: <ClipboardList size={18} color={activeNav === 'requests' || activeNav === 'estimate-review' ? '#146C43' : '#66716B'} />, badge: pendingActionCount },
+                  { nav: 'orders' as NavItem, label: 'Order History', icon: <Package size={18} color={activeNav === 'orders' || activeNav === 'order-tracking' ? '#146C43' : '#66716B'} /> },
+                  { nav: 'addresses' as NavItem, label: 'Delivery Addresses', icon: <MapPin size={18} color={activeNav === 'addresses' ? '#146C43' : '#66716B'} /> },
+                  { nav: 'payments' as NavItem, label: 'Payments & Receipts', icon: <Receipt size={18} color={activeNav === 'payments' ? '#146C43' : '#66716B'} /> },
+                  { nav: 'support' as NavItem, label: 'Help & Support', icon: <MessageCircle size={18} color={activeNav === 'support' ? '#146C43' : '#66716B'} /> },
+                ].map((item) => {
+                  const isItemActive = activeNav === item.nav || (item.nav === 'requests' && activeNav === 'estimate-review') || (item.nav === 'orders' && activeNav === 'order-tracking');
+                  return (
+                    <Pressable
+                      key={item.nav}
+                      style={[styles.drawerItem, isItemActive && styles.drawerItemActive]}
+                      onPress={() => {
+                        setActiveNav(item.nav);
+                        setMobileDrawerOpen(false);
+                      }}
+                    >
+                      <View style={styles.drawerItemIcon}>{item.icon}</View>
+                      <Text style={[styles.drawerItemLabel, isItemActive && styles.drawerItemLabelActive]}>
+                        {item.label}
+                      </Text>
+                      {item.badge ? (
+                        <View style={styles.drawerItemBadge}>
+                          <Text style={styles.drawerItemBadgeText}>{item.badge}</Text>
+                        </View>
+                      ) : null}
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+
+              <View style={styles.drawerFooter}>
+                <View style={styles.drawerUserAvatar}>
+                  {avatarUrl ? (
+                    <Image source={{ uri: resolveAvatarUrl(avatarUrl) }} style={{ width: 34, height: 34, borderRadius: 17 }} />
+                  ) : (
+                    <Text style={styles.drawerUserAvatarText}>{name ? name.charAt(0).toUpperCase() : (email ? email.charAt(0).toUpperCase() : 'U')}</Text>
+                  )}
+                </View>
+                <View style={{ flex: 1, marginLeft: 10 }}>
+                  <Text style={styles.drawerUserName}>{name || (email ? email.split('@')[0] : 'Patient')}</Text>
+                  <Text style={styles.drawerUserRole}>{email || 'Verified Patient'}</Text>
+                </View>
+                <Pressable style={styles.drawerSignOutBtn} onPress={confirmSignOut}>
+                  <LogOut size={16} color="#C53030" />
+                </Pressable>
+              </View>
             </View>
 
-            <ScrollView style={{ flex: 1, paddingVertical: 8 }}>
-              {[
-                { nav: 'dashboard' as NavItem, label: 'Dashboard', icon: <House size={18} color={activeNav === 'dashboard' ? '#146C43' : '#66716B'} /> },
-                { nav: 'pharmacies' as NavItem, label: 'Partner Shops', icon: <Building2 size={18} color={activeNav === 'pharmacies' ? '#146C43' : '#66716B'} /> },
-                { nav: 'upload-rx' as NavItem, label: 'Upload Prescription', icon: <FileUp size={18} color={activeNav === 'upload-rx' ? '#146C43' : '#66716B'} /> },
-                { nav: 'requests' as NavItem, label: 'Medicine Requests', icon: <ClipboardList size={18} color={activeNav === 'requests' || activeNav === 'estimate-review' ? '#146C43' : '#66716B'} />, badge: pendingActionCount },
-                { nav: 'orders' as NavItem, label: 'Order History', icon: <Package size={18} color={activeNav === 'orders' || activeNav === 'order-tracking' ? '#146C43' : '#66716B'} /> },
-                { nav: 'addresses' as NavItem, label: 'Delivery Addresses', icon: <MapPin size={18} color={activeNav === 'addresses' ? '#146C43' : '#66716B'} /> },
-                { nav: 'payments' as NavItem, label: 'Payments & Receipts', icon: <Receipt size={18} color={activeNav === 'payments' ? '#146C43' : '#66716B'} /> },
-                { nav: 'support' as NavItem, label: 'Help & Support', icon: <MessageCircle size={18} color={activeNav === 'support' ? '#146C43' : '#66716B'} /> },
-              ].map((item) => {
-                const isItemActive = activeNav === item.nav || (item.nav === 'requests' && activeNav === 'estimate-review') || (item.nav === 'orders' && activeNav === 'order-tracking');
-                return (
-                  <Pressable
-                    key={item.nav}
-                    style={[styles.drawerItem, isItemActive && styles.drawerItemActive]}
-                    onPress={() => {
-                      setActiveNav(item.nav);
-                      setMobileDrawerOpen(false);
-                    }}
-                  >
-                    <View style={styles.drawerItemIcon}>{item.icon}</View>
-                    <Text style={[styles.drawerItemLabel, isItemActive && styles.drawerItemLabelActive]}>
-                      {item.label}
-                    </Text>
-                    {item.badge ? (
-                      <View style={styles.drawerItemBadge}>
-                        <Text style={styles.drawerItemBadgeText}>{item.badge}</Text>
-                      </View>
-                    ) : null}
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
-
-            <View style={styles.drawerFooter}>
-              <View style={styles.drawerUserAvatar}>
-                {avatarUrl ? (
-                  <Image source={{ uri: resolveAvatarUrl(avatarUrl) }} style={{ width: 34, height: 34, borderRadius: 17 }} />
-                ) : (
-                  <Text style={styles.drawerUserAvatarText}>{name ? name.charAt(0).toUpperCase() : (email ? email.charAt(0).toUpperCase() : 'U')}</Text>
-                )}
-              </View>
-              <View style={{ flex: 1, marginLeft: 10 }}>
-                <Text style={styles.drawerUserName}>{name || (email ? email.split('@')[0] : 'Patient')}</Text>
-                <Text style={styles.drawerUserRole}>{email || 'Verified Patient'}</Text>
-              </View>
-              <Pressable style={styles.drawerSignOutBtn} onPress={() => setLogoutConfirmModal(true)}>
-                <LogOut size={16} color="#C53030" />
-              </Pressable>
-            </View>
+            {/* Backdrop on the RIGHT */}
+            <Pressable
+              style={styles.drawerBackdrop}
+              onPress={() => setMobileDrawerOpen(false)}
+              accessibilityLabel="Close Drawer"
+            />
           </View>
+        </Modal>
 
-          {/* Backdrop on the RIGHT */}
-          <Pressable
-            style={styles.drawerBackdrop}
-            onPress={() => setMobileDrawerOpen(false)}
-            accessibilityLabel="Close Drawer"
-          />
-        </View>
-      </Modal>
-
-      {/* =========================================================================
+        {/* =========================================================================
           3. MAIN SCROLLABLE CONTENT BODY (15 Views Matching Web)
           ========================================================================= */}
-      <ScrollView
-        contentContainerStyle={styles.contentBody}
-        showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
-      >
-        {/* =========================================================================
+        <ScrollView
+          contentContainerStyle={styles.contentBody}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
+          {/* =========================================================================
             VIEW 1: DASHBOARD (Smooth Green Gradient Header fading cleanly to White)
             ========================================================================= */}
-        {activeNav === 'dashboard' && (
-          <View>
-            <View style={styles.dashboardHeroGradientWrap}>
-              <View
-                style={[
-                  { paddingHorizontal: horizontalPad, width: '100%', alignSelf: 'center', gap: 16 },
-                  maxContentWidth ? { maxWidth: maxContentWidth } : null,
-                ]}
-              >
-                <View style={styles.dashboardBrandRow}>
-                  <View style={styles.dashboardBrand}>
-                    <View style={styles.dashboardBrandIcon}>
-                      <Truck size={21} color="#FFFFFF" />
-                    </View>
-                    <View>
-                      <Text style={styles.dashboardBrandName}>MEDIGO</Text>
-                      <Text style={styles.dashboardBrandSubtitle}>HEALTHCARE & PHARMACY</Text>
-                    </View>
-                  </View>
-                  <View style={styles.dashboardVerifiedBadge}>
-                    <ShieldCheck size={14} color="#146C43" />
-                    <Text style={styles.dashboardVerifiedText}>Verified</Text>
-                  </View>
-                </View>
-
-                <View style={[styles.heroBanner, isCompactScreen && { padding: 15 }]}>
-                  <View style={styles.heroTag}>
-                    <Text style={styles.heroTagText}>LICENSED PHARMACY PARTNERS</Text>
-                  </View>
-                  <Text style={[styles.heroTitle, isCompactScreen && { fontSize: 19, lineHeight: 25 }]}>
-                    Your medicines, delivered with care.
-                  </Text>
-                  <Text style={styles.heroDesc}>
-                    Upload a prescription or browse verified local pharmacies. Review your medicine estimate and track delivery from one place.
-                  </Text>
-                  <View style={styles.heroBtnRow}>
-                    <Pressable
-                      style={styles.heroPrimaryButton}
-                      onPress={() => setActiveNav('upload-rx')}
-                    >
-                      <FileUp size={17} color="#FFFFFF" />
-                      <Text style={styles.heroPrimaryButtonText}>Upload prescription</Text>
-                    </Pressable>
-                    <Pressable
-                      style={styles.heroSecondaryButton}
-                      onPress={() => setActiveNav('pharmacies')}
-                    >
-                      <Text style={styles.heroSecondaryButtonText}>Browse shops</Text>
-                    </Pressable>
-                  </View>
-                </View>
-              </View>
-            </View>
-
-            <View
-              style={[
-                styles.screenBodyContainer,
-                { paddingHorizontal: horizontalPad },
-                maxContentWidth ? { maxWidth: maxContentWidth } : null,
-              ]}
-            >
-
-            {estimateReadyOrder ? <View style={styles.actionAlertWarning}>
-              <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
-                <View style={styles.alertIconBoxWarning}>
-                  <AlertTriangle size={20} color="#d97706" />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <View style={styles.alertHeaderRow}>
-                    <Text style={styles.alertTitle}>
-                      Estimate ready for approval · {estimateReadyOrder.publicId}
-                    </Text>
-                    <View style={styles.amberBadge}>
-                      <Text style={styles.amberBadgeText}>AWAITING APPROVAL</Text>
-                    </View>
-                  </View>
-                  <Text style={styles.alertDesc}>
-                    {estimateReadyOrder.pharmacyAssignments?.[0]?.pharmacy?.name || 'Your pharmacy'} has sent an estimate
-                    {estimateReadyOrder.estimates?.[0]?.total ? ` of ₹${estimateReadyOrder.estimates[0].total}` : ''}.
-                  </Text>
-                </View>
-              </View>
-              <Pressable
-                style={styles.btnAlertActionAmber}
-                onPress={() => {
-                  const targetOrd: Order = {
-                    ...estimateReadyOrder,
-                    estimates: estimateReadyOrder.estimates || [],
-                  };
-                  setActiveEstimateOrder(targetOrd);
-                  setActiveNav('estimate-review');
-                }}
-              >
-                <Text style={styles.btnAlertActionAmberText}>Review Estimate</Text>
-                <ArrowRight size={14} color="#FFFFFF" />
-              </Pressable>
-            </View> : null}
-
-            {clarificationOrder ? <View style={styles.actionAlertDanger}>
-              <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
-                <View style={styles.alertIconBoxDanger}>
-                  <AlertTriangle size={20} color="#dc2626" />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <View style={styles.alertHeaderRow}>
-                    <Text style={styles.alertTitleDanger}>
-                      Prescription clarification needed · {clarificationOrder.publicId}
-                    </Text>
-                    <View style={styles.redBadge}>
-                      <Text style={styles.redBadgeText}>CLARIFICATION REQUIRED</Text>
-                    </View>
-                  </View>
-                  <Text style={styles.alertDesc}>
-                    {clarificationOrder.clarificationReason || 'Your pharmacy needs more information to continue this request.'}
-                  </Text>
-                </View>
-              </View>
-              <Pressable
-                style={styles.btnAlertActionRed}
-                onPress={() => setActiveNav('requests')}
-              >
-                <Text style={styles.btnAlertActionRedText}>View request</Text>
-                <ArrowRight size={14} color="#FFFFFF" />
-              </Pressable>
-            </View>
-            : null}
-
-            {/* LIVE MEDICINE DELIVERY TRACKER */}
-            {liveDeliveryOrder && (
-              <View style={styles.liveDeliveryCard}>
-                <View style={styles.liveDeliveryHeader}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
-                    <View style={styles.liveDeliveryIconBox}>
-                      <Truck size={20} color="#146C43" />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.liveDeliveryTitle}>
-                        Live Medicine Delivery · {orders.find((o) => ['IN_DELIVERY', 'READY', 'PREPARING'].includes(o.status))?.publicId}
-                      </Text>
-                      <Text style={styles.liveDeliverySub}>
-                        Partner Pharmacy: {orders.find((o) => ['IN_DELIVERY', 'READY', 'PREPARING'].includes(o.status))?.pharmacyAssignments?.[0]?.pharmacy?.name} · Destined to {selectedAddress?.area || 'Adyar'}
-                      </Text>
-                    </View>
-                  </View>
-                  <View style={styles.outForDeliveryBadge}>
-                    <Text style={styles.outForDeliveryBadgeText}>
-                      {formatRequiredStatus(liveDeliveryOrder.status, liveDeliveryOrder.prescriptionVerificationStatus, liveDeliveryOrder.paymentStatus).label}
-                    </Text>
-                  </View>
-                </View>
-
-                {/* 5-step progress pipeline */}
-                <View style={styles.pipelineTrack}>
-                  {['CONFIRMED', 'PREPARING', 'READY', 'IN_DELIVERY', 'DELIVERED'].map((st, i) => (
-                    <View key={st} style={[styles.pipelineBar, i <= deliveryProgressIndex && styles.pipelineBarDone]} />
-                  ))}
-                </View>
-
-                <View style={styles.liveDeliveryFooter}>
-                  <Text style={styles.riderDetailText}>
-                    {liveDeliveryOrder.deliveryAssignments?.[0]?.partner
-                      ? `Rider: ${liveDeliveryOrder.deliveryAssignments[0].partner.name}`
-                      : 'Finding a Delivery Partner'}
-                  </Text>
-                  <Pressable
-                    style={styles.btnViewTracking}
-                    onPress={() => {
-                      setActiveTrackingOrder(liveDeliveryOrder);
-                      setActiveNav('order-tracking');
-                    }}
-                  >
-                    <Text style={styles.btnViewTrackingText}>View Live Tracking →</Text>
-                  </Pressable>
-                </View>
-              </View>
-            )}
-
-
-
-            {/* Our Partner Medical Shops - Informational Only */}
-            <View style={styles.whiteCard}>
-              <View style={styles.cardHeaderRow}>
-                <Text style={styles.cardHeaderTitle}>Our Partner Medical Shops</Text>
-                <Pressable onPress={() => setActiveNav('pharmacies')}>
-                  <Text style={styles.linkText}>View All Partners →</Text>
-                </Pressable>
-              </View>
-              <Text style={{ fontSize: 12, color: '#64748b', marginBottom: 12 }}>
-                Displaying our verified pharmacy business partners. Central Admin handles prescription review, assignment, and pricing.
-              </Text>
-              <View style={{ gap: 10 }}>
-                {pharmacies.slice(0, 3).map((pharm) => (
-                  <View key={pharm.id} style={{ padding: 12, borderRadius: 8, borderWidth: 1, borderColor: '#e2e8f0', backgroundColor: '#f8fafc', flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                    <View style={{ width: 40, height: 40, borderRadius: 8, backgroundColor: '#e2e8f0', alignItems: 'center', justifyContent: 'center' }}>
-                      <Building2 size={22} color="#166534" />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={{ fontSize: 14, fontWeight: '700', color: '#0f172a' }}>{pharm.name}</Text>
-                      <Text style={{ fontSize: 12, color: '#64748b' }}>Location: {pharm.area || 'Chennai'}, Tamil Nadu</Text>
-                    </View>
-                    <View style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: '#dcfce7' }}>
-                      <Text style={{ fontSize: 11, fontWeight: '700', color: '#166534' }}>Partner Shop</Text>
-                    </View>
-                  </View>
-                ))}
-              </View>
-            </View>
-
-            {/* Recent Orders Overview */}
-            <View style={styles.whiteCard}>
-              <View style={styles.cardHeaderRow}>
-                <Text style={styles.cardHeaderTitle}>Recent Orders</Text>
-                <Pressable onPress={() => setActiveNav('orders')}>
-                  <Text style={styles.linkText}>View History →</Text>
-                </Pressable>
-              </View>
-              <View style={{ gap: 8 }}>
-                {orders.slice(0, 2).map((ord) => (
-                  <View key={ord.id} style={styles.recentOrderItem}>
-                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <Text style={styles.recentOrderPublicId}>{ord.publicId}</Text>
-                      {(() => {
-                        const statusInfo = formatRequiredStatus(ord.status, ord.prescriptionVerificationStatus, ord.paymentStatus);
-                        return (
-                          <View style={styles.statusBadge}>
-                            <Text style={styles.statusBadgeText}>{statusInfo.label.toUpperCase()}</Text>
-                          </View>
-                        );
-                      })()}
-                    </View>
-                    <Text style={styles.recentOrderSub}>
-                      {ord.pharmacyAssignments?.[0]?.pharmacy?.name} · {formatOrderedDate(ord.createdAt)}
-                    </Text>
-                    <View style={{ flexDirection: 'row', gap: 6, marginTop: 4 }}>
-                      {ord.status === 'ESTIMATED' ? (
-                        <Pressable
-                          style={[styles.btnPrimarySolid, { flex: 1, paddingVertical: 6 }]}
-                          onPress={() => {
-                            const targetOrd: Order = {
-                              ...ord,
-                              estimates: ord.estimates && ord.estimates.length > 0 ? ord.estimates : SAMPLE_ORDERS[2].estimates,
-                            };
-                            setActiveEstimateOrder(targetOrd);
-                            setActiveNav('estimate-review');
-                          }}
-                        >
-                          <Text style={[styles.btnPrimarySolidText, { fontSize: 11.5 }]}>Review Estimate</Text>
-                        </Pressable>
-                      ) : ['IN_DELIVERY', 'READY', 'PREPARING'].includes(ord.status) ? (
-                        <Pressable
-                          style={[styles.btnPrimarySolid, { flex: 1, paddingVertical: 6 }]}
-                          onPress={() => {
-                            setActiveTrackingOrder(ord);
-                            setActiveNav('order-tracking');
-                          }}
-                        >
-                          <Truck size={12} color="#FFFFFF" />
-                          <Text style={[styles.btnPrimarySolidText, { fontSize: 11.5 }]}>Track</Text>
-                        </Pressable>
-                      ) : (
-                        <Pressable
-                          style={[styles.btnSecondary, { flex: 1, paddingVertical: 6 }]}
-                          onPress={() => {
-                            setActiveReceiptOrder(ord);
-                            setActiveNav('payments');
-                          }}
-                        >
-                          <Receipt size={12} color="#146C43" />
-                          <Text style={[styles.btnSecondaryText, { fontSize: 11.5, color: '#146C43' }]}>Receipt</Text>
-                        </Pressable>
-                      )}
-                    </View>
-                  </View>
-                ))}
-              </View>
-            </View>
-
-            {/* Patient Support Helpline Card */}
-            <View style={[styles.whiteCard, { backgroundColor: '#F4FAF6', borderColor: '#CDE6D6' }]}>
-              <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
-                <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: '#EBF5EE', alignItems: 'center', justifyContent: 'center' }}>
-                  <Phone size={18} color="#146C43" />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={{ fontSize: 11, fontWeight: '800', color: '#146C43', textTransform: 'uppercase', letterSpacing: 0.5 }}>
-                    PATIENT SUPPORT HELPLINE
-                  </Text>
-                  <Text style={{ fontSize: 15, fontWeight: '900', color: '#104D35' }}>1800-MEDIGO (1800-633-446)</Text>
-                  <Text style={{ fontSize: 11.5, color: '#66716B', marginTop: 2 }}>
-                    Connect with a licensed pharmacist for dosage or substitution guidance. Free service for Medigo patients.
-                  </Text>
-                </View>
-              </View>
-            </View>
-            </View>
-          </View>
-        )}
-
-        {/* =========================================================================
-            VIEW 2: OUR PARTNER MEDICAL SHOPS (INFORMATIONAL ONLY)
-            ========================================================================= */}
-        {activeNav === 'pharmacies' && (
-          <View>
-            <ScreenGradientHeader
-              title="Our Partner Medical Shops"
-              subtitle="Our network of verified licensed partner pharmacies across Chennai. Informational directory only — Central Admin reviews prescriptions, assigns fulfillment pharmacies, and configures customer pricing."
-              horizontalPad={horizontalPad}
-              compact={isCompactScreen}
-              maxContentWidth={maxContentWidth}
-            />
-            <View
-              style={[
-                styles.screenBodyContainer,
-                { paddingHorizontal: horizontalPad },
-                maxContentWidth ? { maxWidth: maxContentWidth } : null,
-              ]}
-            >
-
-            {/* Location context card */}
-            <View style={styles.locationContextCard}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 }}>
-                <View style={styles.locationIconBox}>
-                  <MapPin size={22} color="#166534" />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.deliveringToTitle}>
-                    Delivering to: {selectedAddress ? `${selectedAddress.label} · ${selectedAddress.line1}, ${selectedAddress.area}, ${selectedAddress.city}` : 'Home · 12, Gandhi Street, Adyar, Chennai'}
-                  </Text>
-                  <Text style={styles.deliveringToSub}>
-                    Partner medical shops in <Text style={{ fontWeight: '800' }}>{selectedAddress?.area || 'Adyar'}</Text> and surrounding localities provide standard and express courier dispatch.
-                  </Text>
-                </View>
-              </View>
-              <Pressable
-                style={styles.btnChangeLocation}
-                onPress={() => setAddressManagerModal(true)}
-              >
-                <Text style={styles.btnChangeLocationText}>Change Location</Text>
-              </Pressable>
-            </View>
-
-            {/* Search Input */}
-            <View style={styles.searchBar}>
-              <Search size={16} color="#66716B" />
-              <TextInput
-                style={styles.searchInput}
-                placeholder="Search partner shop by name or locality…"
-                placeholderTextColor="#8F9A94"
-                value={pharmacySearchQuery}
-                onChangeText={setPharmacySearchQuery}
-              />
-            </View>
-
-            {/* Area Filter Pills */}
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 2 }}>
-              {uniqueAreas.map((area) => {
-                const isActive = pharmacyAreaFilter === area;
-                return (
-                  <Pressable
-                    key={area}
-                    style={[styles.areaFilterPill, isActive && styles.areaFilterPillActive]}
-                    onPress={() => setPharmacyAreaFilter(area)}
-                  >
-                    <Text style={[styles.areaFilterPillText, isActive && styles.areaFilterPillTextActive]}>
-                      {area === 'All' ? 'All Areas' : area}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
-
-            {/* Partner Pharmacy Informational Cards */}
-            <View style={{ gap: 16 }}>
-              {filteredPharmacies.map((pharm) => {
-                const isExpress = selectedAddress && selectedAddress.area.toLowerCase() === pharm.area.toLowerCase();
-
-                return (
-                  <View key={pharm.id} style={styles.pharmacyCardModern}>
-                    <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
-                      <View style={styles.pharmacyIconBox}>
-                        <Building2 size={24} color="#146C43" />
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.pharmacyCardName}>{pharm.name}</Text>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 3, flexWrap: 'wrap' }}>
-                          <View style={styles.verifiedLicenseBadge}>
-                            <ShieldCheck size={12} color="#047857" />
-                            <Text style={styles.verifiedLicenseBadgeText}>
-                              Verified License · {pharm.licenseRef || 'DL-TN/2024/091'}
-                            </Text>
-                          </View>
-                          <Text style={styles.pharmacyDistanceText}>{pharm.distance || '1.2 km away'}</Text>
-                        </View>
-                      </View>
-                    </View>
-
-                    {/* Metadata details box */}
-                    <View style={styles.pharmacyMetaBox}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                        <MapPin size={13} color="#146C43" />
-                        <Text style={styles.pharmacyMetaLineText}>
-                          <Text style={{ fontWeight: '700' }}>Address / Location:</Text> {pharm.area}, Chennai, Tamil Nadu
-                        </Text>
-                      </View>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                        <Clock size={13} color="#66716B" />
-                        <Text style={styles.pharmacyMetaLineText}>
-                          <Text style={{ fontWeight: '700' }}>Hours:</Text> {pharm.operatingHours || '8:00 AM – 11:00 PM'}
-                        </Text>
-                      </View>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                        <Truck size={13} color={isExpress ? '#15803d' : '#66716B'} />
-                        <Text style={[styles.pharmacyMetaLineText, { color: isExpress ? '#15803d' : '#66716B', fontWeight: isExpress ? '700' : '500' }]}>
-                          {isExpress ? 'Express 30-min Delivery to your address' : 'Standard Delivery'}
-                        </Text>
-                      </View>
-                    </View>
-
-                    {/* Informational Partner Footer - No selection / ordering actions */}
-                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8, paddingTop: 10, borderTopWidth: 1, borderTopColor: '#f1f5f9' }}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                        <ShieldCheck size={14} color="#166534" />
-                        <Text style={{ fontSize: 12, fontWeight: '700', color: '#166534' }}>Registered Network Partner</Text>
-                      </View>
-                      <Text style={{ fontSize: 11.5, color: '#64748b' }}>Informational Partner Only</Text>
-                    </View>
-                  </View>
-                );
-              })}
-            </View>
-            </View>
-          </View>
-        )}
-
-
-
-        {/* =========================================================================
-            VIEW 4: UPLOAD PRESCRIPTION
-            ========================================================================= */}
-        {activeNav === 'upload-rx' && (
-          <View>
-            <ScreenGradientHeader
-              title="Upload Doctor's Prescription"
-              subtitle="Attach a clear digital scan, photo, or PDF prescription for licensed pharmacist verification."
-              horizontalPad={horizontalPad}
-              compact={isCompactScreen}
-              maxContentWidth={maxContentWidth}
-            />
-            <View
-              style={[
-                styles.screenBodyContainer,
-                { paddingHorizontal: horizontalPad },
-                maxContentWidth ? { maxWidth: maxContentWidth } : null,
-              ]}
-            >
-
-            {/* Delivery Address & Location Selection */}
-            <View style={styles.whiteCard}>
-              <View style={styles.cardHeaderRow}>
-                <Text style={styles.reviewSectionTag}>1. DELIVERY ADDRESS &amp; LOCATION</Text>
-                <Pressable onPress={() => setAddressManagerModal(true)}>
-                  <Text style={styles.linkText}>Change Location</Text>
-                </Pressable>
-              </View>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                <View style={[styles.pharmacyIconBoxSelected, { backgroundColor: '#EBF5EE' }]}>
-                  <MapPin size={20} color="#146C43" />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.addressLineName}>
-                    {(selectedAddress || savedAddresses[0] || DEFAULT_ADDRESSES[0])?.label || 'Home'} · {(selectedAddress || savedAddresses[0] || DEFAULT_ADDRESSES[0])?.receiverName || name || 'Patient'}
-                  </Text>
-                  <Text style={styles.metaLineText}>
-                    {(selectedAddress || savedAddresses[0] || DEFAULT_ADDRESSES[0])?.line1}, {(selectedAddress || savedAddresses[0] || DEFAULT_ADDRESSES[0])?.area}, {(selectedAddress || savedAddresses[0] || DEFAULT_ADDRESSES[0])?.city} {(selectedAddress || savedAddresses[0] || DEFAULT_ADDRESSES[0])?.postalCode}
-                  </Text>
-                  <Text style={styles.metaLineText}>Phone: {(selectedAddress || savedAddresses[0] || DEFAULT_ADDRESSES[0])?.receiverPhone || phone || '9876543210'}</Text>
-                </View>
-              </View>
-            </View>
-
-            {/* Regulatory Acceptance Notice - Requirement 2 */}
-            <View style={[styles.prescriptionNoticeBox, { backgroundColor: '#FEF3C7', borderColor: '#F59E0B' }]}>
-              <AlertTriangle size={18} color="#B45309" />
-              <Text style={[styles.prescriptionNoticeText, { color: '#92400E', fontWeight: '600' }]}>
-                Please upload a valid medical prescription issued by a qualified healthcare professional. Ordinary handwritten papers, personal notes, and unrelated documents are not accepted.
-              </Text>
-            </View>
-
-            {/* Verification Notice */}
-            <View style={styles.prescriptionNoticeBox}>
-              <ShieldCheck size={18} color="#166534" />
-              <Text style={styles.prescriptionNoticeText}>
-                <Text style={{ fontWeight: '800' }}>Manual Pharmacist Verification:</Text> No automated AI or OCR extracts details. The original document is transmitted directly to your selected pharmacy for manual verification of medicines, strengths, and statutory compliance.
-              </Text>
-            </View>
-
-            {/* Dropzone */}
-            <Pressable style={styles.prescriptionDropzone} onPress={handlePrescriptionPick}>
-              <FileUp size={44} color="#146C43" />
-              <Text style={styles.dropzoneTitle}>Tap to select doctor prescription</Text>
-              <Text style={styles.dropzoneSubtitle}>Supports PDF, JPG, PNG or WebP files (up to 10 MB)</Text>
-              <View style={styles.btnSelectFileFileUp}>
-                <FileUp size={15} color="#FFFFFF" />
-                <Text style={styles.btnSelectFileFileUpText}>Select File from Device</Text>
-              </View>
-            </Pressable>
-
-            {prescriptionError ? (
-              <View style={styles.errorNotice}>
-                <Text style={styles.errorNoticeText}>{prescriptionError}</Text>
-              </View>
-            ) : null}
-
-            {/* Attachment Preview Card */}
-            {prescriptionFile && (
-              <View style={styles.attachmentPreviewCard}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 }}>
-                  <View style={styles.attachmentIconBox}>
-                    <FileText size={24} color="#146C43" />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.attachmentFileName} numberOfLines={1}>{prescriptionFile.name}</Text>
-                    <Text style={styles.attachmentFileSize}>
-                      {((prescriptionFile.size || 0) / 1024).toFixed(1)} KB · Ready for Manual Pharmacist Review
-                    </Text>
-                  </View>
-                </View>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                  <Pressable onPress={() => setPrescriptionPreviewModal(true)}>
-                    <Text style={{ color: '#146C43', fontWeight: '800', fontSize: 13 }}>Preview</Text>
-                  </Pressable>
-                  <Pressable onPress={handlePrescriptionPick}>
-                    <Text style={{ color: '#146C43', fontWeight: '800', fontSize: 13 }}>Replace</Text>
-                  </Pressable>
-                  <Pressable onPress={removePrescription}>
-                    <Text style={styles.removeFileLink}>Remove</Text>
-                  </Pressable>
-                </View>
-              </View>
-            )}
-
-            {/* Preferred Medical Shop & Special Instructions Section */}
-            <View style={styles.whiteCard}>
-              <Text style={styles.reviewSectionTag}>2. PREFERRED MEDICAL SHOP &amp; SPECIAL INSTRUCTIONS (OPTIONAL)</Text>
-              <Text style={{ fontSize: 11.5, color: '#66716B', marginVertical: 4 }}>
-                Do you have a preferred medical shop or any special instructions?
-              </Text>
-              <View style={{ gap: 6, marginTop: 6 }}>
-                <Text style={styles.fieldLabel}>Preferred Medical Shop (Optional)</Text>
-                <TextInput
-                  style={styles.textInput}
-                  placeholder="Enter your preferred medical shop name..."
-                  placeholderTextColor="#8F9A94"
-                  value={preferredMedicalShop}
-                  onChangeText={setPreferredMedicalShop}
-                />
-                <Text style={{ fontSize: 11.5, color: '#6B7280' }}>
-                  Example: ABC Medicals.
-                </Text>
-              </View>
-
-              <View style={{ gap: 6, marginTop: 10 }}>
-                <Text style={styles.fieldLabel}>Special Dispensing Notes (Optional)</Text>
-                <TextInput
-                  style={styles.textInputArea}
-                  multiline
-                  numberOfLines={3}
-                  placeholder="e.g. Please deliver for 30 days; call me if specific brand is out of stock…"
-                  placeholderTextColor="#8F9A94"
-                  value={prescriptionNotes}
-                  onChangeText={setPrescriptionNotes}
-                />
-              </View>
-            </View>
-
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12, marginTop: 10 }}>
-              <Pressable style={[styles.btnSecondary, { flex: 1 }]} onPress={() => setActiveNav('dashboard')}>
-                <Text style={styles.btnSecondaryText}>Cancel</Text>
-              </Pressable>
-              <Pressable
-                style={[
-                  styles.btnPrimarySolid,
-                  { flex: 2 },
-                  (!prescriptionFile || busy) && { opacity: 0.5 },
-                ]}
-                disabled={!prescriptionFile || busy}
-                onPress={() => {
-                  void submitMedicineRequest();
-                }}
-              >
-                {busy ? (
-                  <ActivityIndicator color="#FFFFFF" size="small" />
-                ) : (
-                  <Text style={styles.btnPrimarySolidText}>Submit Prescription</Text>
-                )}
-              </Pressable>
-            </View>
-            </View>
-          </View>
-        )}
-
-        {/* =========================================================================
-            VIEW 5: REVIEW MEDICINE REQUEST
-            ========================================================================= */}
-        {activeNav === 'request-review' && (
-          <View>
-            <ScreenGradientHeader
-              title="Review Medicine Request"
-              subtitle="Please review your selected pharmacy, requested medicines, and delivery destination before submitting for pharmacist inspection."
-              horizontalPad={horizontalPad}
-              compact={isCompactScreen}
-              maxContentWidth={maxContentWidth}
-            />
-            <View
-              style={[
-                styles.screenBodyContainer,
-                { paddingHorizontal: horizontalPad },
-                maxContentWidth ? { maxWidth: maxContentWidth } : null,
-              ]}
-            >
-
-            {/* Central Prescription Routing Card */}
-            <View style={styles.whiteCard}>
-              <View style={styles.cardHeaderRow}>
-                <Text style={styles.reviewSectionTag}>PRESCRIPTION ROUTING</Text>
-              </View>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                <View style={[styles.pharmacyIconBoxSelected, { backgroundColor: '#EBF5EE' }]}>
-                  <ShieldCheck size={20} color="#146C43" />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.pharmacyTitleName}>Central Admin Review &amp; Assignment</Text>
-                  <Text style={styles.metaLineText}>Your request will be submitted directly to Medigo Central Admin for verification and assignment to an authorized partner pharmacy.</Text>
-                  {preferredMedicalShop ? (
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4 }}>
-                      <Star size={13} color="#166534" />
-                      <Text style={[styles.metaLineText, { color: '#166534', fontWeight: '700' }]}>Preferred Medical Shop: {preferredMedicalShop}</Text>
-                    </View>
-                  ) : null}
-                </View>
-              </View>
-            </View>
-
-            {/* Delivery Destination Card */}
-            <View style={styles.whiteCard}>
-              <View style={styles.cardHeaderRow}>
-                <Text style={styles.reviewSectionTag}>DELIVERY DESTINATION</Text>
-                <Pressable onPress={() => setAddressManagerModal(true)}>
-                  <Text style={styles.linkText}>Change Address</Text>
-                </Pressable>
-              </View>
-              <Text style={styles.addressLineName}>{(selectedAddress || savedAddresses[0] || DEFAULT_ADDRESSES[0])?.label || 'Home'} · {(selectedAddress || savedAddresses[0] || DEFAULT_ADDRESSES[0])?.receiverName || name || 'Patient'}</Text>
-              <Text style={styles.metaLineText}>
-                {selectedAddress?.line1}, {selectedAddress?.area}, {selectedAddress?.city} {selectedAddress?.postalCode}
-              </Text>
-              <Text style={styles.metaLineText}>Phone: {(selectedAddress || savedAddresses[0] || DEFAULT_ADDRESSES[0])?.receiverPhone || phone || '9876543210'}</Text>
-            </View>
-
-            {/* Requested Medications List - Requirement 5 Prescribed vs Requested */}
-            <View style={styles.whiteCard}>
-              <View style={styles.cardHeaderRow}>
-                <Text style={styles.cardHeaderTitle}>Requested Medications & Quantities</Text>
-              </View>
-
-              {medicineCart.length > 0 ? (
-                <View style={{ gap: 12 }}>
-                  {medicineCart.map((item) => {
-                    const prescribed = item.prescribedQuantity ?? item.quantity;
-                    const isPartial = item.quantity < prescribed;
-
-                    return (
-                      <View key={item.medicine.id} style={[styles.requestReviewItemRow, { flexDirection: 'column', alignItems: 'stretch' }]}>
-                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                          <View style={{ flex: 1 }}>
-                            <Text style={styles.requestReviewItemName}>{item.medicine.name} ({item.medicine.strength})</Text>
-                            <Text style={styles.requestReviewItemSub}>{item.medicine.dosageForm} · {item.medicine.packSize || 'Pack'}</Text>
-                          </View>
-                          <Pressable onPress={() => updateCartQuantity(item.medicine, -item.quantity)}>
-                            <X size={16} color="#C53030" />
-                          </Pressable>
-                        </View>
-
-                        {/* Prescribed vs Requested Steppers */}
-                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8, paddingVertical: 6, paddingHorizontal: 10, backgroundColor: '#F9FAFB', borderRadius: 8 }}>
-                          <View>
-                            <Text style={{ fontSize: 11, color: '#6B7280' }}>Prescribed Qty:</Text>
-                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 }}>
-                              <Pressable
-                                style={{ width: 22, height: 22, borderRadius: 4, backgroundColor: '#E5E7EB', alignItems: 'center', justifyContent: 'center' }}
-                                onPress={() => updateCartPrescribedQuantity(item.medicine.id, -1)}
-                              >
-                                <Text style={{ fontSize: 12, fontWeight: '700' }}>–</Text>
-                              </Pressable>
-                              <Text style={{ fontSize: 13, fontWeight: '800', color: '#1F2937' }}>{prescribed}</Text>
-                              <Pressable
-                                style={{ width: 22, height: 22, borderRadius: 4, backgroundColor: '#E5E7EB', alignItems: 'center', justifyContent: 'center' }}
-                                onPress={() => updateCartPrescribedQuantity(item.medicine.id, 1)}
-                              >
-                                <Text style={{ fontSize: 12, fontWeight: '700' }}>+</Text>
-                              </Pressable>
-                            </View>
-                          </View>
-
-                          <View>
-                            <Text style={{ fontSize: 11, color: '#6B7280', textAlign: 'right' }}>Requested Qty:</Text>
-                            <View style={[styles.qtyStepper, { marginTop: 2 }]}>
-                              <Pressable style={styles.qtyStepperBtn} onPress={() => updateCartQuantity(item.medicine, -1)}>
-                                <Text style={styles.qtyStepperBtnText}>–</Text>
-                              </Pressable>
-                              <Text style={styles.qtyStepperCount}>{item.quantity}</Text>
-                              <Pressable style={styles.qtyStepperBtn} onPress={() => updateCartQuantity(item.medicine, 1)}>
-                                <Text style={styles.qtyStepperBtnText}>+</Text>
-                              </Pressable>
-                            </View>
-                          </View>
-                        </View>
-
-                        {isPartial && (
-                          <View style={{ marginTop: 6, padding: 6, backgroundColor: '#EFF6FF', borderRadius: 6, borderWidth: 1, borderColor: '#BFDBFE' }}>
-                            <Text style={{ fontSize: 11, color: '#1D4ED8', fontWeight: '600' }}>
-                              Partial Quantity: Requesting {item.quantity} of {prescribed} prescribed. Flagged for pharmacy review.
-                            </Text>
-                          </View>
-                        )}
-                      </View>
-                    );
-                  })}
-                </View>
-              ) : (
-                <Text style={styles.emptyCartNotice}>
-                  No specific catalogue medicines selected. This request will be fulfilled based strictly on your attached prescription.
-                </Text>
-              )}
-            </View>
-
-            {/* Attached Prescription Card or Upload Prescription Prompt */}
-            {prescriptionFile ? (
-              <View style={styles.whiteCard}>
-                <View style={styles.cardHeaderRow}>
-                  <Text style={styles.reviewSectionTag}>ATTACHED PRESCRIPTION</Text>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                    <Pressable onPress={handlePrescriptionPick}>
-                      <Text style={styles.linkText}>Replace File</Text>
-                    </Pressable>
-                    <Pressable onPress={removePrescription}>
-                      <Text style={styles.removeFileLink}>Remove</Text>
-                    </Pressable>
-                  </View>
-                </View>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                  <View style={styles.attachmentIconBox}>
-                    <FileText size={22} color="#146C43" />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.attachmentFileName} numberOfLines={1}>{prescriptionFile.name}</Text>
-                    <Text style={styles.attachmentFileSize}>
-                      {((prescriptionFile.size || 0) / 1024).toFixed(1)} KB · Issue Date: {prescriptionIssueDate || 'Today'}
-                    </Text>
-                    <Text style={[styles.metaLineText, { fontSize: 11 }]}>
-                      Expiry: {calculatePrescriptionExpiry(prescriptionIssueDate) || '3 months from issue'}
-                    </Text>
-                  </View>
-                  <Pressable
-                    style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6, backgroundColor: '#EBF5EE', borderWidth: 1, borderColor: '#A3D9B8' }}
-                    onPress={() => setPrescriptionPreviewModal(true)}
-                  >
-                    <Text style={{ color: '#146C43', fontWeight: '800', fontSize: 12 }}>Preview</Text>
-                  </Pressable>
-                </View>
-                {isIssueDateUnconfirmed && (
-                  <View style={{ marginTop: 8, padding: 6, backgroundColor: '#FEF3C7', borderRadius: 6 }}>
-                    <Text style={{ fontSize: 11, color: '#92400E', fontWeight: '700' }}>
-                      Flagged: Issue date unconfirmed. Requires pharmacy verification.
-                    </Text>
-                  </View>
-                )}
-                <View style={{ flexDirection: 'row', justifyContent: 'flex-end', marginTop: 8 }}>
-                  <Pressable onPress={() => setActiveNav('upload-rx')}>
-                    <Text style={{ fontSize: 12, fontWeight: '700', color: '#146C43' }}>Edit Prescription Details →</Text>
-                  </Pressable>
-                </View>
-              </View>
-            ) : (
-              <View style={styles.dashedRxPromptCard}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                  <View style={styles.rxPromptIconBox}>
-                    <FileUp size={22} color="#166534" />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.rxPromptTitle}>Have a doctor's prescription slip?</Text>
-                    <Text style={styles.rxPromptSub}>
-                      Attaching your Rx helps the pharmacist fulfill restricted and Rx-required medications.
-                    </Text>
-                  </View>
-                </View>
-                <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
-                  <Pressable
-                    style={styles.btnSelectRxOutline}
-                    onPress={handlePrescriptionPick}
-                  >
-                    <FileUp size={14} color="#146C43" />
-                    <Text style={styles.btnSelectRxOutlineText}>Select PDF / Image</Text>
-                  </Pressable>
-                  <Pressable
-                    style={styles.btnSelectRxFull}
-                    onPress={() => setActiveNav('upload-rx')}
-                  >
-                    <Text style={styles.btnSelectRxFullText}>Upload Rx Screen →</Text>
-                  </Pressable>
-                </View>
-              </View>
-            )}
-
-            {/* Submission Explanatory Notice */}
-            <View style={styles.submissionNoticeBox}>
-              <Text style={styles.submissionNoticeText}>
-                <Text style={{ fontWeight: '800' }}>Submitted directly to Admin Backend.</Text> Medigo Central Admin reviews your prescription, assigns an authorized partner pharmacy, and approves final customer pricing before payment.
-              </Text>
-            </View>
-
-            <View style={{ flexDirection: 'row', gap: 12 }}>
-              <Pressable style={[styles.btnSecondary, { flex: 1 }]} onPress={() => setActiveNav('dashboard')}>
-                <Text style={styles.btnSecondaryText}>Back to Dashboard</Text>
-              </Pressable>
-              <Pressable
-                style={[styles.btnPrimarySolid, { flex: 2 }]}
-                disabled={busy || (!medicineCart.length && !prescriptionFile)}
-                onPress={submitMedicineRequest}
-              >
-                {busy ? (
-                  <ActivityIndicator color="#FFFFFF" size="small" />
-                ) : (
-                  <>
-                    <Text style={styles.btnPrimarySolidText}>Submit Prescription</Text>
-                    <ArrowRight size={14} color="#FFFFFF" />
-                  </>
-                )}
-              </Pressable>
-            </View>
-            </View>
-          </View>
-        )}
-
-        {/* =========================================================================
-            VIEW 6: MY MEDICINE REQUESTS (EXACT MATCH TO IMAGES 2 & 4 REFERENCE)
-            ========================================================================= */}
-        {activeNav === 'requests' && (
-          <View>
-            <ScreenGradientHeader
-              title="My Medicine Requests"
-              subtitle="Track requests awaiting pharmacy review and estimates."
-              horizontalPad={horizontalPad}
-              compact={isCompactScreen}
-              maxContentWidth={maxContentWidth}
-              rightSlot={
-                <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-                  <Pressable
-                    style={styles.headerActionGlassBtn}
-                    onPress={() => setActiveNav('upload-rx')}
-                  >
-                    <Text style={styles.headerActionGlassBtnText}>Upload Rx</Text>
-                  </Pressable>
-                  <Pressable
-                    style={styles.headerActionWhiteBtn}
-                    onPress={() => setActiveNav('upload-rx')}
-                  >
-                    <Text style={styles.headerActionWhiteBtnText}>+ New Request</Text>
-                  </Pressable>
-                </View>
-              }
-            />
-            <View
-              style={[
-                styles.screenBodyContainer,
-                { paddingHorizontal: horizontalPad },
-                maxContentWidth ? { maxWidth: maxContentWidth } : null,
-              ]}
-            >
-
-            {/* Filter Tabs (Exact match to Screenshot 3: All Requests, Action Required (1), Under Pharmacy Review) */}
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 2 }}>
-              {[
-                { key: 'ALL' as const, label: 'All Requests' },
-                { key: 'ACTION' as const, label: 'Action Required (1)' },
-                { key: 'REVIEWING' as const, label: 'Under Pharmacy Review' },
-              ].map((flt) => {
-                const isActive = requestFilter === flt.key;
-                return (
-                  <Pressable
-                    key={flt.key}
-                    style={[styles.areaFilterPill, isActive && styles.areaFilterPillActive]}
-                    onPress={() => setRequestFilter(flt.key)}
-                  >
-                    <Text style={[styles.areaFilterPillText, isActive && styles.areaFilterPillTextActive]}>
-                      {flt.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
-
-            {/* Requests List */}
-            <View style={{ gap: 14 }}>
-              {orders
-                .filter((o) => {
-                  if (requestFilter === 'ACTION') return o.status === 'ESTIMATED' || o.clarificationRequired;
-                  if (requestFilter === 'REVIEWING') return ['NEW', 'REVIEWING', 'ASSIGNED'].includes(o.status);
-                  if (requestFilter === 'ESTIMATED') return o.status === 'ESTIMATED';
-                  if (requestFilter === 'COMPLETED') return ['APPROVED', 'PREPARING', 'READY', 'IN_DELIVERY', 'DELIVERED'].includes(o.status);
-                  if (requestFilter === 'CANCELLED') return ['CANCELLED', 'UNAVAILABLE'].includes(o.status);
-                  return true;
-                })
-                .map((reqOrd) => {
-                  const isEstimated = reqOrd.status === 'ESTIMATED';
-
-                  return (
-                    <View
-                      key={reqOrd.id}
-                      style={[styles.requestCardModern, isEstimated && styles.requestCardModernEstimated]}
-                    >
-                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-                        <Text style={styles.requestCardPublicId}>{reqOrd.publicId}</Text>
-                        {(() => {
-                          const statusInfo = formatRequiredStatus(
-                            reqOrd.status,
-                            reqOrd.prescriptionVerificationStatus,
-                            reqOrd.paymentStatus
-                          );
-                          const toneColors: Record<string, { bg: string; text: string }> = {
-                            rose: { bg: '#FEE2E2', text: '#991B1B' },
-                            amber: { bg: '#FEF3C7', text: '#92400E' },
-                            emerald: { bg: '#DCFCE7', text: '#166534' },
-                            blue: { bg: '#DBEAFE', text: '#1E40AF' },
-                            purple: { bg: '#F3E8FF', text: '#6B21A8' },
-                            gray: { bg: '#F3F4F6', text: '#4B5563' },
-                          };
-                          const colors = toneColors[statusInfo.tone] || toneColors.gray;
-                          return (
-                            <View style={[styles.statusBadgeCapsule, { backgroundColor: colors.bg }]}>
-                              <Text style={[styles.statusBadgeCapsuleText, { color: colors.text }]}>
-                                {statusInfo.label.toUpperCase()}
-                              </Text>
-                            </View>
-                          );
-                        })()}
-                      </View>
-                      <Text style={styles.requestCardSub}>
-                        Fulfilling Pharmacy: <Text style={{ fontWeight: '700' }}>{reqOrd.pharmacyAssignments?.[0]?.pharmacy?.name || 'Apollo Pharmacy'}</Text> • Submitted: {formatSubmittedDate(reqOrd.createdAt)}
-                      </Text>
-
-                      {/* Rejection Banner - Requirement 2 */}
-                      {(reqOrd.prescriptionVerificationStatus === 'REJECTED' || reqOrd.status === 'REJECTED') && (
-                        <View style={[styles.clarificationAlertBox, { backgroundColor: '#FEF2F2', borderColor: '#FCA5A5', marginTop: 8 }]}>
-                          <AlertTriangle size={16} color="#DC2626" />
-                          <View style={{ flex: 1 }}>
-                            <Text style={[styles.clarificationAlertText, { color: '#B91C1C', fontWeight: '800' }]}>
-                              Prescription Rejected by Pharmacy
-                            </Text>
-                            <Text style={{ fontSize: 12, color: '#7F1D1D', marginTop: 2 }}>
-                              Reason: {reqOrd.rejectionReason || 'Uploaded document was determined to be an ordinary paper, shopping list, or invalid prescription. Prescriptions must be issued by a registered medical practitioner.'}
-                            </Text>
-                            <Text style={{ fontSize: 11, color: '#991B1B', marginTop: 4, fontWeight: '700' }}>
-                              Payment and checkout are blocked.
-                            </Text>
-                          </View>
-                        </View>
-                      )}
-
-                      {/* Verification Required Banner - Requirement 2 */}
-                      {(reqOrd.prescriptionVerificationStatus === 'VERIFICATION_REQUIRED' || reqOrd.status === 'NEEDS_DETAILS') && (
-                        <View style={[styles.clarificationAlertBox, { backgroundColor: '#FEF3C7', borderColor: '#FCD34D', marginTop: 8 }]}>
-                          <AlertTriangle size={16} color="#D97706" />
-                          <View style={{ flex: 1 }}>
-                            <Text style={[styles.clarificationAlertText, { color: '#92400E', fontWeight: '800' }]}>
-                              Pharmacy Verification Required
-                            </Text>
-                            <Text style={{ fontSize: 12, color: '#78350F', marginTop: 2 }}>
-                              Pharmacist is manually inspecting prescription authenticity and doctor issue date before issuing estimate. Payment cannot proceed until verified.
-                            </Text>
-                          </View>
-                        </View>
-                      )}
-
-                      {/* Prescription Issue & Expiry Metadata */}
-                      {reqOrd.prescriptionIssueDate && (
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 }}>
-                          <Clock size={13} color="#6B7280" />
-                          <Text style={{ fontSize: 11.5, color: '#4B5563' }}>
-                            Issue Date: <Text style={{ fontWeight: '700' }}>{reqOrd.prescriptionIssueDate}</Text> · Expiry: <Text style={{ fontWeight: '700' }}>{reqOrd.prescriptionExpiryDate || calculatePrescriptionExpiry(reqOrd.prescriptionIssueDate)}</Text>
-                          </Text>
-                        </View>
-                      )}
-
-                      {/* Clarification Callout if needed */}
-                      {reqOrd.clarificationRequired && (
-                        <View style={styles.clarificationAlertBox}>
-                          <AlertTriangle size={15} color="#991b1b" />
-                          <Text style={styles.clarificationAlertText}>
-                            <Text style={{ fontWeight: '800' }}>Pharmacist Notice:</Text> {reqOrd.clarificationReason}
-                          </Text>
-                        </View>
-                      )}
-
-                      {/* Item list box (Prescribed vs Requested) */}
-                      <View style={styles.requestItemsBox}>
-                        {reqOrd.items?.map((it, idx) => (
-                          <View key={idx} style={styles.requestItemLine}>
-                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
-                              <Pill size={15} color="#059669" />
-                              <Text style={styles.requestItemLineDesc}>{it.description}</Text>
-                            </View>
-                            <Text style={styles.requestItemLineQty}>
-                              Qty: {it.quantity}{it.prescribedQuantity && it.prescribedQuantity !== it.quantity ? ` (Prescribed: ${it.prescribedQuantity})` : ''}
-                            </Text>
-                          </View>
-                        ))}
-                      </View>
-
-                      {isEstimated && reqOrd.prescriptionVerificationStatus !== 'REJECTED' && reqOrd.prescriptionVerificationStatus !== 'VERIFICATION_REQUIRED' && (
-                        <Pressable
-                          style={[styles.btnPrimarySolid, { marginBottom: 8 }]}
-                          onPress={() => {
-                            const targetOrd: Order = {
-                              ...reqOrd,
-                              estimates: reqOrd.estimates && reqOrd.estimates.length > 0 ? reqOrd.estimates : SAMPLE_ORDERS[2].estimates,
-                            };
-                            setActiveEstimateOrder(targetOrd);
-                            setActiveNav('estimate-review');
-                          }}
-                        >
-                          <Text style={styles.btnPrimarySolidText}>Review Estimate (₹{reqOrd.estimates?.[0]?.total || '125.50'})</Text>
-                          <ArrowRight size={14} color="#FFFFFF" />
-                        </Pressable>
-                      )}
-
-                      {/* Action buttons (Exact match to Screenshot 3: Ask Support + Cancel Request side by side) */}
-                      <View style={{ flexDirection: 'row', gap: 10, marginTop: 4 }}>
-                        <Pressable
-                          style={styles.btnAskSupportOutline}
-                          onPress={() => setActiveNav('support')}
-                        >
-                          <Text style={styles.btnAskSupportOutlineText}>Ask Support</Text>
-                        </Pressable>
-                        <Pressable
-                          style={styles.btnCancelRequestOutline}
-                          onPress={() => handleCancelRequest(reqOrd.id)}
-                        >
-                          <Text style={styles.btnCancelRequestOutlineText}>Cancel Request</Text>
-                        </Pressable>
-                      </View>
-                    </View>
-                  );
-                })}
-            </View>
-            </View>
-          </View>
-        )}
-
-        {/* =========================================================================
-            VIEW 7: PHARMACY ESTIMATE REVIEW
-            ========================================================================= */}
-        {activeNav === 'estimate-review' && activeEstimateOrder && (
-          <View>
-            <ScreenGradientHeader
-              title="Pharmacy Estimate Review"
-              subtitle={`Itemized binding pricing and proposed substitutes prepared by ${activeEstimateOrder.pharmacyAssignments?.[0]?.pharmacy?.name || 'Apollo Pharmacy'}.`}
-              horizontalPad={horizontalPad}
-              compact={isCompactScreen}
-              maxContentWidth={maxContentWidth}
-              topSlot={
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                  <Pressable onPress={() => setActiveNav('requests')}>
-                    <Text style={styles.headerLinkWhite}>My Requests</Text>
-                  </Pressable>
-                  <Text style={styles.headerCrumbSep}>/</Text>
-                  <Text style={styles.headerCrumbSep}>{activeEstimateOrder.publicId}</Text>
-                  <Text style={styles.headerCrumbSep}>/</Text>
-                  <Text style={styles.headerCrumbCurrent}>Estimate Review</Text>
-                </View>
-              }
-              badgeSlot={
-                <View style={styles.amberBadge}>
-                  <Text style={styles.amberBadgeText}>Awaiting Approval</Text>
-                </View>
-              }
-            />
-            <View
-              style={[
-                styles.screenBodyContainer,
-                { paddingHorizontal: horizontalPad },
-                maxContentWidth ? { maxWidth: maxContentWidth } : null,
-              ]}
-            >
-
-            {/* Metadata 3-col info */}
-            <View style={styles.estimateMetaCardsContainer}>
-              <View style={styles.estimateMetaCardItem}>
-                <Text style={styles.estimateMetaCardLabel}>Fulfilling Pharmacy</Text>
-                <Text style={styles.estimateMetaCardVal}>{activeEstimateOrder.pharmacyAssignments?.[0]?.pharmacy?.name}</Text>
-                <Text style={styles.estimateMetaCardSub}>{activeEstimateOrder.pharmacyAssignments?.[0]?.pharmacy?.area} · Verified DL</Text>
-              </View>
-              <View style={styles.estimateMetaCardItem}>
-                <Text style={styles.estimateMetaCardLabel}>Estimate Reference</Text>
-                <Text style={styles.estimateMetaCardVal}>{(activeEstimateOrder.estimates?.[0]?.id || 'est-v1') || 'EST-v1'}</Text>
-                <Text style={styles.estimateMetaCardSub}>Version 1 · Currency: INR (₹)</Text>
-              </View>
-              <View style={styles.estimateMetaCardItem}>
-                <Text style={styles.estimateMetaCardLabel}>Valid Until</Text>
-                <Text style={[styles.estimateMetaCardVal, { color: '#b45309' }]}>24 Hours from Issue</Text>
-                <Text style={styles.estimateMetaCardSub}>Price locked upon approval</Text>
-              </View>
-            </View>
-
-            {/* Pharmacist Dispensing Notes */}
-            {activeEstimateOrder.estimates?.[0]?.note && (
-              <View style={styles.pharmacistAdviceBox}>
-                <MessageCircle size={18} color="#854d0e" />
-                <View style={{ flex: 1 }}>
-                  <Text style={{ fontSize: 13, fontWeight: '800', color: '#854d0e' }}>Pharmacist Advice & Clinical Note:</Text>
-                  <Text style={{ fontSize: 12.5, color: '#854d0e', marginTop: 2 }}>{activeEstimateOrder.estimates?.[0]?.note}</Text>
-                </View>
-              </View>
-            )}
-
-            {/* Itemized Medicine Breakdown */}
-            <View style={styles.whiteCard}>
-              <Text style={{ fontSize: 15, fontWeight: '800', color: '#202824', marginBottom: 12 }}>
-                Itemized Medicine Quotes & Alternatives
-              </Text>
-
-              <View style={{ gap: 10 }}>
-                {(activeEstimateOrder.estimates?.[0]?.items || SAMPLE_ORDERS[2].estimates[0].items)?.map((item, idx) => {
-                  const isAlternative = item.isAlternative || item.supplyStatus === 'Alternative Proposed';
-                  const isUnavailable = item.supplyStatus === 'Unavailable';
-                  const isApproved = approvedAlternatives[item.id || ''] !== false;
-
-                  return (
-                    <View
-                      key={item.id || idx}
-                      style={[
-                        styles.estimateItemCard,
-                        isUnavailable && { backgroundColor: '#fef2f2', borderColor: '#fecaca' },
-                        isAlternative && { backgroundColor: '#fffbeb', borderColor: '#fef08a' },
-                      ]}
-                    >
-                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                        <View style={{ flex: 1 }}>
-                          <Text style={styles.estimateItemTitle}>{item.description}</Text>
-                          {isAlternative && (
-                            <View style={styles.alternativeBadge}>
-                              <RotateCcw size={10} color="#92400e" />
-                              <Text style={styles.alternativeBadgeText}>Proposed Alternative</Text>
-                            </View>
-                          )}
-                          {isUnavailable && (
-                            <View style={styles.unavailableBadge}>
-                              <Text style={styles.unavailableBadgeText}>Out of Stock</Text>
-                            </View>
-                          )}
-                          {item.genericDetail && (
-                            <Text style={styles.estimateItemGeneric}>{item.genericDetail}</Text>
-                          )}
-                        </View>
-                        <Text style={styles.estimateItemTotalAmount}>₹{item.lineTotal}</Text>
-                      </View>
-
-                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: '#f1f5f9' }}>
-                        <Text style={{ fontSize: 12, color: '#66716B' }}>
-                          Qty: <Text style={{ fontWeight: '700' }}>{item.quantity}</Text> · Unit: ₹{item.unitPrice}
-                        </Text>
-
-                        {!isUnavailable ? (
-                          <Pressable
-                            style={[styles.btnDecisionToggle, isApproved ? styles.btnDecisionApproved : styles.btnDecisionDeclined]}
-                            onPress={() => setApprovedAlternatives((prev) => ({ ...prev, [item.id || '']: !isApproved }))}
-                          >
-                            {isApproved ? <Check size={12} color="#166534" /> : <X size={12} color="#991b1b" />}
-                            <Text style={[styles.btnDecisionToggleText, isApproved ? { color: '#166534' } : { color: '#991b1b' }]}>
-                              {isApproved ? 'Accept' : 'Decline'}
-                            </Text>
-                          </Pressable>
-                        ) : (
-                          <Text style={{ fontSize: 11, color: '#8F9A94', fontWeight: '700' }}>Excluded</Text>
-                        )}
-                      </View>
-                    </View>
-                  );
-                })}
-              </View>
-            </View>
-
-            {/* Payment & Estimate Summary */}
-            {(() => {
-              const est = activeEstimateOrder.estimates?.[0];
-              const medicineSubtotal = Number(activeEstimateOrder.retailPrice ?? est?.retailTotal ?? est?.total ?? activeEstimateOrder.partnerPrice ?? 350);
-              const platformMargin = Number(activeEstimateOrder.platformMargin ?? 0);
-              const deliveryCharge = Number(activeEstimateOrder.deliveryCharge ?? 0);
-              const finalPayable = Number(activeEstimateOrder.finalTotal ?? activeEstimateOrder.finalCustomerPayable ?? (medicineSubtotal + platformMargin + deliveryCharge));
-              const customerMedicinePrice = Number(activeEstimateOrder.customerMedicinePrice ?? (medicineSubtotal + platformMargin));
-
-              return (
-                <View style={styles.whiteCard}>
-                  <Text style={{ fontSize: 15, fontWeight: '800', color: '#202824', marginBottom: 10 }}>Final Quotation Summary</Text>
-                  <View style={styles.billLine}>
-                    <Text style={styles.billLineLabel}>Medicines Subtotal:</Text>
-                    <Text style={styles.billLineVal}>₹{medicineSubtotal.toFixed(2)}</Text>
-                  </View>
-                  <View style={styles.billLine}>
-                    <Text style={styles.billLineLabel}>Delivery Charge:</Text>
-                    <Text style={styles.billLineVal}>₹{deliveryCharge.toFixed(2)}</Text>
-                  </View>
-                  <View style={styles.billLine}>
-                    <Text style={styles.billLineLabel}>MediGo additional amount:</Text>
-                    <Text style={styles.billLineVal}>₹{(customerMedicinePrice - medicineSubtotal).toFixed(2)}</Text>
-                  </View>
-                  <View style={[styles.billLine, { borderTopWidth: 2, borderTopColor: '#D9E2DC', paddingTop: 8, marginTop: 4 }]}>
-                    <Text style={styles.billTotalLabel}>Final Payable Amount:</Text>
-                    <Text style={styles.billTotalVal}>₹{finalPayable.toFixed(2)}</Text>
-                  </View>
-                </View>
-              );
-            })()}
-
-            {/* Actions: Accept & Pay / Reject Quotation */}
-            <View style={{ gap: 10 }}>
-              <Pressable
-                style={styles.btnPrimarySolid}
-                onPress={() => decideEstimate(activeEstimateOrder.id, (activeEstimateOrder.estimates?.[0]?.id || 'est-v1'), 'APPROVED')}
-              >
-                <Text style={styles.btnPrimarySolidText}>
-                  Accept &amp; Send to Pharmacy
-                </Text>
-                <ArrowRight size={14} color="#FFFFFF" />
-              </Pressable>
-
-              <View style={{ flexDirection: 'row', gap: 10 }}>
-                <Pressable
-                  style={[styles.btnSecondary, { flex: 1 }]}
-                  onPress={() => {
-                    setSupportCategory('Estimate Clarification');
-                    setSupportOrderId(activeEstimateOrder.id);
-                    setSupportMessage(`Hello, regarding quotation for request ${activeEstimateOrder.publicId}: `);
-                    setActiveNav('support');
-                  }}
-                >
-                  <Text style={[styles.btnSecondaryText, { color: '#146C43' }]}>Ask Pharmacist</Text>
-                </Pressable>
-                <Pressable
-                  style={[styles.btnDangerOutline, { flex: 1 }]}
-                  onPress={() => decideEstimate(activeEstimateOrder.id, (activeEstimateOrder.estimates?.[0]?.id || 'est-v1'), 'CANCELLED')}
-                >
-                  <Text style={styles.btnDangerOutlineText}>Reject Quotation</Text>
-                </Pressable>
-              </View>
-            </View>
-            </View>
-          </View>
-        )}
-
-        {/* =========================================================================
-            VIEW 8: CHECKOUT & PAYMENT
-            ========================================================================= */}
-        {activeNav === 'checkout' && (() => {
-          const orderToCheck = activeCheckoutOrder || activeEstimateOrder || orders[0] || SAMPLE_ORDERS[2];
-          const isRejectedOrder = orderToCheck?.prescriptionVerificationStatus === 'REJECTED' || orderToCheck?.status === 'REJECTED';
-          const isVerificationRequiredOrder = orderToCheck?.prescriptionVerificationStatus === 'VERIFICATION_REQUIRED' || orderToCheck?.status === 'NEEDS_DETAILS';
-
-          return (
-          <View>
-            <ScreenGradientHeader
-              title="Checkout & Payment"
-              subtitle="Review approved medications and select your preferred payment method to begin medicine packaging."
-              horizontalPad={horizontalPad}
-              compact={isCompactScreen}
-              maxContentWidth={maxContentWidth}
-            />
-            <View
-              style={[
-                styles.screenBodyContainer,
-                { paddingHorizontal: horizontalPad },
-                maxContentWidth ? { maxWidth: maxContentWidth } : null,
-              ]}
-            >
-
-            {/* Rejection Payment Guard Banner */}
-            {isRejectedOrder && (
-              <View style={[styles.clarificationAlertBox, { backgroundColor: '#FEF2F2', borderColor: '#FCA5A5' }]}>
-                <AlertTriangle size={18} color="#DC2626" />
-                <View style={{ flex: 1 }}>
-                  <Text style={{ fontSize: 13, fontWeight: '800', color: '#B91C1C' }}>Payment Blocked — Prescription Rejected</Text>
-                  <Text style={{ fontSize: 12, color: '#7F1D1D', marginTop: 2 }}>
-                    Reason: {orderToCheck?.rejectionReason || 'The uploaded file is an ordinary handwritten paper or invalid prescription.'}
-                  </Text>
-                  <Text style={{ fontSize: 11, color: '#991B1B', marginTop: 4, fontWeight: '700' }}>
-                    Payment cannot proceed for rejected prescriptions.
-                  </Text>
-                </View>
-              </View>
-            )}
-
-            {/* Verification Required Payment Guard Banner */}
-            {isVerificationRequiredOrder && (
-              <View style={[styles.clarificationAlertBox, { backgroundColor: '#FEF3C7', borderColor: '#FCD34D' }]}>
-                <AlertTriangle size={18} color="#D97706" />
-                <View style={{ flex: 1 }}>
-                  <Text style={{ fontSize: 13, fontWeight: '800', color: '#92400E' }}>Payment Blocked — Verification Required</Text>
-                  <Text style={{ fontSize: 12, color: '#78350F', marginTop: 2 }}>
-                    Pharmacy staff must establish the authenticity of this prescription before payment can be processed.
-                  </Text>
-                </View>
-              </View>
-            )}
-
-            {/* Approved Items Summary */}
-            <View style={styles.whiteCard}>
-              <Text style={{ fontSize: 15, fontWeight: '800', color: '#202824', marginBottom: 10 }}>Approved Medicine Order Summary</Text>
-              <View style={styles.requestItemsBox}>
-                <View style={styles.requestItemLine}>
-                  <Text style={styles.requestItemLineDesc}>Paracetamol 500 mg (Strip of 10)</Text>
-                  <Text style={styles.requestItemLineQty}>₹20.00</Text>
-                </View>
-                <View style={styles.requestItemLine}>
-                  <Text style={styles.requestItemLineDesc}>Amoxyclav 625 mg (Generic Co-Amoxiclav)</Text>
-                  <Text style={styles.requestItemLineQty}>₹185.00</Text>
-                </View>
-                <View style={[styles.requestItemLine, { borderTopWidth: 1, borderTopColor: '#D9E2DC', paddingTop: 6 }]}>
-                  <Text style={{ fontSize: 12.5, color: '#66716B' }}>Delivery Fee:</Text>
-                  <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#146C43' }}>FREE</Text>
-                </View>
-                <View style={[styles.requestItemLine, { paddingTop: 4 }]}>
-                  <Text style={{ fontSize: 14, fontWeight: '900', color: '#202824' }}>Total Payable:</Text>
-                  <Text style={{ fontSize: 16, fontWeight: '900', color: '#146C43' }}>₹205.00</Text>
-                </View>
-              </View>
-            </View>
-
-            {/* Delivery Destination */}
-            <View style={styles.whiteCard}>
-              <Text style={styles.reviewSectionTag}>DELIVERY DESTINATION</Text>
-              <Text style={styles.addressLineName}>{selectedAddress?.label} · {selectedAddress?.receiverName || name}</Text>
-              <Text style={styles.metaLineText}>{selectedAddress?.line1}, {selectedAddress?.area}, {selectedAddress?.city} {selectedAddress?.postalCode}</Text>
-              <Text style={styles.metaLineText}>Phone: {selectedAddress?.receiverPhone || phone}</Text>
-            </View>
-
-            {/* Payment Method Selection */}
-            <View style={styles.whiteCard}>
-              <Text style={{ fontSize: 15, fontWeight: '800', color: '#202824', marginBottom: 12 }}>Select Payment Method</Text>
-              <Pressable
-                style={[styles.paymentMethodCard, paymentMethod === 'COD' && styles.paymentMethodCardActive]}
-                onPress={() => setPaymentMethod('COD')}
-              >
-                <View style={styles.radioDot}>
-                  {paymentMethod === 'COD' && <View style={styles.radioDotInner} />}
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.paymentMethodTitle}>Cash on Delivery (COD)</Text>
-                  <Text style={styles.paymentMethodSub}>Pay with cash or UPI QR code at your doorstep upon handover.</Text>
-                </View>
-              </Pressable>
-
-              <Pressable
-                style={[styles.paymentMethodCard, paymentMethod === 'ONLINE' && styles.paymentMethodCardActive]}
-                onPress={() => setPaymentMethod('ONLINE')}
-              >
-                <View style={styles.radioDot}>
-                  {paymentMethod === 'ONLINE' && <View style={styles.radioDotInner} />}
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.paymentMethodTitle}>Online Payment (UPI / Cards)</Text>
-                  <Text style={styles.paymentMethodSub}>Instant checkout via Google Pay, PhonePe, Cards or NetBanking.</Text>
-                </View>
-              </Pressable>
-            </View>
-
-            {/* Delivery Notes */}
-            <View style={{ gap: 6 }}>
-              <Text style={styles.fieldLabel}>Delivery Instructions (Optional)</Text>
-              <TextInput
-                style={styles.textInput}
-                placeholder="e.g. Leave package with front desk security…"
-                placeholderTextColor="#8F9A94"
-                value={checkoutNotes}
-                onChangeText={setCheckoutNotes}
-              />
-            </View>
-
-            <View style={{ flexDirection: 'row', gap: 10, marginTop: 8 }}>
-              <Pressable style={[styles.btnSecondary, { flex: 1 }]} onPress={() => setActiveNav('requests')}>
-                <Text style={styles.btnSecondaryText}>Cancel</Text>
-              </Pressable>
-              <Pressable
-                style={[
-                  styles.btnPrimarySolid,
-                  { flex: 2 },
-                  (isRejectedOrder || isVerificationRequiredOrder) && { opacity: 0.5 },
-                ]}
-                disabled={isRejectedOrder || isVerificationRequiredOrder}
-                onPress={handleConfirmCheckout}
-              >
-                <Text style={styles.btnPrimarySolidText}>Pay & Confirm (₹205.00) →</Text>
-              </Pressable>
-            </View>
-            </View>
-          </View>
-          );
-        })()}
-
-        {/* =========================================================================
-            VIEW 9: LIVE DELIVERY TRACKING
-            ========================================================================= */}
-        {activeNav === 'order-tracking' && activeTrackingOrder && (() => {
-          const partner = activeTrackingOrder.deliveryAssignments?.[0]?.partner || { name: '', phone: '', vehicle: '' };
-          const pharmacyName = activeTrackingOrder.pharmacyAssignments?.[0]?.pharmacy?.name || 'Apollo Pharmacy (Adyar Express)';
-          const customerAddress = activeTrackingOrder.address
-            ? `${activeTrackingOrder.address.line1}, ${activeTrackingOrder.address.area}, ${activeTrackingOrder.address.city}`
-            : '12, Gandhi Street, Adyar, Chennai';
-          const customerName = activeTrackingOrder.address?.receiverName || 'Priya Raman';
-
-          const getPhaseWeights = (status: string) => {
-            if (status === 'DELIVERED') return 4;
-            if (['IN_DELIVERY', 'PICKED_UP'].includes(status)) return 3;
-            if (['PREPARING', 'READY', 'ASSIGNED'].includes(status)) return 2;
-            return 1;
-          };
-          const currentPhase = getPhaseWeights(activeTrackingOrder.status);
-
-          const digits = (activeTrackingOrder.publicId || '').replace(/\D/g, '');
-          const deliveryOtp = deliveryCode || (digits + '753799').slice(-6);
-
-          return (
+          {activeNav === 'dashboard' && (
             <View>
-              <View style={styles.screenGradientHeaderWrap}>
-                <View
-                  pointerEvents="none"
-                  style={{
-                    position: 'absolute',
-                    top: -320,
-                    left: 0,
-                    right: 0,
-                    height: 322,
-                    backgroundColor: '#2DCE6A',
-                  }}
-                />
-                <SmoothGradientBackdrop bands={SUBPAGE_GRADIENT_BANDS} baseColor="#FFFFFF" />
+              <View style={styles.dashboardHeroGradientWrap}>
                 <View
                   style={[
-                    { paddingHorizontal: horizontalPad, width: '100%', alignSelf: 'center', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 },
+                    { paddingHorizontal: horizontalPad, width: '100%', alignSelf: 'center', gap: 16 },
                     maxContentWidth ? { maxWidth: maxContentWidth } : null,
                   ]}
                 >
-                  <Pressable
-                    style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}
-                    onPress={() => setActiveNav('orders')}
-                  >
-                    <Text style={styles.headerLinkWhite}>← My Orders</Text>
-                    <Text style={styles.headerCrumbSep}>/</Text>
-                    <Text style={styles.headerCrumbCurrent}>{activeTrackingOrder.publicId}</Text>
-                  </Pressable>
-                  <View style={styles.headerGlassBadge}>
-                    <Text style={styles.headerGlassBadgeText}>{activeTrackingOrder.status.replaceAll('_', ' ')}</Text>
+                  <View style={styles.dashboardBrandRow}>
+                    <View style={styles.dashboardBrand}>
+                      <Image
+                        source={mascotLogo}
+                        style={styles.dashboardBrandLogo}
+                        resizeMode="contain"
+                      />
+                      <View>
+                        <Text style={styles.dashboardBrandName}>MEDIGO</Text>
+                        <Text style={styles.dashboardBrandSubtitle}>HEALTHCARE & PHARMACY</Text>
+                      </View>
+                    </View>
+                    <View style={styles.dashboardVerifiedBadge}>
+                      <ShieldCheck size={14} color="#146C43" />
+                      <Text style={styles.dashboardVerifiedText}>Verified</Text>
+                    </View>
                   </View>
+
+                  {/* Card 1: Vibrant Blue "Medicine at your home" Hero Card */}
+                  <Pressable
+                    style={styles.homeBlueCard}
+                    onPress={() => setActiveNav('pharmacies')}
+                    accessibilityRole="button"
+                    accessibilityLabel="Browse Partner Pharmacies"
+                  >
+                    <View style={styles.homeBlueCardAccent} pointerEvents="none" />
+                    <View style={styles.homeBlueCardAccent2} pointerEvents="none" />
+                    <View style={styles.homeCardLeftCol}>
+                      <Text style={[styles.homeBlueCardTitle, isCompactScreen && { fontSize: 21, lineHeight: 27 }]}>
+                        Medicine{'\n'}at your home
+                      </Text>
+                      <View style={styles.homeBlueCardPill}>
+                        <Text style={styles.homeBlueCardPillText}>Partner Pharmacy →</Text>
+                      </View>
+                    </View>
+                    <Image
+                      source={homePills3D}
+                      style={[styles.homeBlueCardImg, isCompactScreen && { width: 108, height: 108 }]}
+                      resizeMode="contain"
+                    />
+                  </Pressable>
+
+                  {/* Card 2: Soft Lavender "Upload your prescription" Card */}
+                  <Pressable
+                    style={styles.homeLavenderCard}
+                    onPress={() => setActiveNav('upload-rx')}
+                    accessibilityRole="button"
+                    accessibilityLabel="Upload your prescription"
+                  >
+                    <View style={styles.homeLavenderAccent} pointerEvents="none" />
+                    <View style={styles.homeCardLeftCol}>
+                      <Text style={[styles.homeLavenderTitle, isCompactScreen && { fontSize: 20, lineHeight: 26 }]}>
+                        Upload your{'\n'}prescription
+                      </Text>
+                      <View style={styles.homePurpleUploadBtn}>
+                        <Text style={styles.homePurpleUploadBtnText}>Upload</Text>
+                      </View>
+                    </View>
+                    <Image
+                      source={homeRx3D}
+                      style={[styles.homeLavenderImg, isCompactScreen && { width: 96, height: 96 }]}
+                      resizeMode="contain"
+                    />
+                  </Pressable>
+
+                  {/* Card 3: Soft Mint "Live Tracking" Card */}
+                  {liveDeliveryOrder ? (
+                    <View style={styles.homeMintCard}>
+                      <View style={styles.homeMintAccent} pointerEvents="none" />
+                      <View style={styles.homeMintTopRow}>
+                        <View style={styles.homeMintRiderWrap}>
+                          <Image
+                            source={homeRider3D}
+                            style={[styles.homeMintRiderImg, isCompactScreen && { width: 88, height: 88 }]}
+                            resizeMode="contain"
+                          />
+                        </View>
+                        <View style={styles.homeMintInfoCol}>
+                          <Text style={styles.homeMintTitle}>Live Tracking</Text>
+                          <Text numberOfLines={1} style={styles.homeMintStatusLine}>
+                            {['IN_DELIVERY', 'OUT_FOR_DELIVERY', 'PICKED_UP'].includes(liveDeliveryOrder.status)
+                              ? 'Out for delivery!'
+                              : formatRequiredStatus(liveDeliveryOrder.status, liveDeliveryOrder.prescriptionVerificationStatus, liveDeliveryOrder.paymentStatus).label}{' '}
+                            · <Text style={{ fontWeight: '800' }}>{liveDeliveryOrder.publicId}</Text>
+                          </Text>
+                          <View style={styles.homeMintEtaPill}>
+                            <Text style={styles.homeMintEtaPillText}>
+                              {['IN_DELIVERY', 'OUT_FOR_DELIVERY', 'PICKED_UP'].includes(liveDeliveryOrder.status)
+                                ? 'Arriving in 12 mins'
+                                : liveDeliveryOrder.deliveryAssignments?.[0]?.partner
+                                ? `Rider: ${liveDeliveryOrder.deliveryAssignments[0].partner.name}`
+                                : 'Preparing your medicines'}
+                            </Text>
+                          </View>
+                          <Text numberOfLines={1} style={styles.homeMintRouteText}>
+                            {liveDeliveryOrder.pharmacyAssignments?.[0]?.pharmacy?.name || 'Apollo Pharmacy'} to{' '}
+                            {liveDeliveryOrder.address?.area || selectedAddress?.area || 'your location'}
+                          </Text>
+                        </View>
+                      </View>
+                      <View style={styles.homeMintFooterRow}>
+                        <Pressable
+                          onPress={() => {
+                            setActiveTrackingOrder(liveDeliveryOrder);
+                            setActiveNav('order-tracking');
+                          }}
+                        >
+                          <Text style={styles.homeMintViewStatusLink}>View status</Text>
+                        </Pressable>
+                        <Pressable
+                          style={styles.homeMintTrackBtn}
+                          onPress={() => {
+                            setActiveTrackingOrder(liveDeliveryOrder);
+                            setActiveNav('order-tracking');
+                          }}
+                        >
+                          <Text style={styles.homeMintTrackBtnText}>Track →</Text>
+                        </Pressable>
+                      </View>
+                    </View>
+                  ) : (
+                    <Pressable
+                      style={styles.homeMintCard}
+                      onPress={() => setActiveNav('orders')}
+                    >
+                      <View style={styles.homeMintAccent} pointerEvents="none" />
+                      <View style={styles.homeMintTopRow}>
+                        <View style={styles.homeMintRiderWrap}>
+                          <Image
+                            source={homeRider3D}
+                            style={[styles.homeMintRiderImg, isCompactScreen && { width: 88, height: 88 }]}
+                            resizeMode="contain"
+                          />
+                        </View>
+                        <View style={styles.homeMintInfoCol}>
+                          <Text style={styles.homeMintTitle}>Fast Delivery</Text>
+                          <Text style={styles.homeMintStatusLine}>Real-time order tracking</Text>
+                          <View style={styles.homeMintEtaPill}>
+                            <Text style={styles.homeMintEtaPillText}>Verified Pharmacies</Text>
+                          </View>
+                          <Text style={styles.homeMintRouteText}>Track deliveries live to your doorstep</Text>
+                        </View>
+                      </View>
+                      <View style={styles.homeMintFooterRow}>
+                        <Text style={styles.homeMintViewStatusLink}>Order history</Text>
+                        <View style={styles.homeMintTrackBtn}>
+                          <Text style={styles.homeMintTrackBtnText}>Orders →</Text>
+                        </View>
+                      </View>
+                    </Pressable>
+                  )}
                 </View>
               </View>
+
               <View
                 style={[
                   styles.screenBodyContainer,
-                  { paddingHorizontal: horizontalPad, gap: 18 },
+                  { paddingHorizontal: horizontalPad },
                   maxContentWidth ? { maxWidth: maxContentWidth } : null,
                 ]}
               >
 
-              {/* Mobile Toast Notice */}
-              {mobileFeedbackNotice && (
-                <View
-                  style={{
-                    backgroundColor: '#104D35',
-                    borderRadius: 12,
-                    paddingHorizontal: 16,
-                    paddingVertical: 12,
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                  }}
-                >
-                  <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '700', flex: 1 }}>{mobileFeedbackNotice}</Text>
-                  <Pressable onPress={() => setMobileFeedbackNotice(null)} style={{ padding: 4 }}>
-                    <X size={14} color="#FFFFFF" />
+                {estimateReadyOrder && !isPaymentConfirmed(estimateReadyOrder) ? <View style={styles.actionAlertWarning}>
+                  <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
+                    <View style={styles.alertIconBoxWarning}>
+                      <AlertTriangle size={20} color="#d97706" />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <View style={styles.alertHeaderRow}>
+                        <Text style={styles.alertTitle}>
+                          Estimate ready for approval · {estimateReadyOrder.publicId}
+                        </Text>
+                        <View style={styles.amberBadge}>
+                          <Text style={styles.amberBadgeText}>AWAITING APPROVAL</Text>
+                        </View>
+                      </View>
+                      <Text style={styles.alertDesc}>
+                        {estimateReadyOrder.pharmacyAssignments?.[0]?.pharmacy?.name || 'Your pharmacy'} has sent a quotation
+                        {getOrderPayableTotal(estimateReadyOrder) > 0 ? ` of ₹${getOrderPayableTotal(estimateReadyOrder).toFixed(2)}` : ''}.
+                      </Text>
+                    </View>
+                  </View>
+                  <Pressable
+                    style={styles.btnAlertActionAmber}
+                    onPress={() => {
+                      setActiveEstimateOrder(estimateReadyOrder);
+                      setActiveNav('estimate-review');
+                    }}
+                  >
+                    <Text style={styles.btnAlertActionAmberText}>Review Estimate</Text>
+                    <ArrowRight size={14} color="#FFFFFF" />
+                  </Pressable>
+                </View> : null}
+
+                {clarificationOrder ? <View style={styles.actionAlertDanger}>
+                  <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
+                    <View style={styles.alertIconBoxDanger}>
+                      <AlertTriangle size={20} color="#dc2626" />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <View style={styles.alertHeaderRow}>
+                        <Text style={styles.alertTitleDanger}>
+                          Prescription clarification needed · {clarificationOrder.publicId}
+                        </Text>
+                        <View style={styles.redBadge}>
+                          <Text style={styles.redBadgeText}>CLARIFICATION REQUIRED</Text>
+                        </View>
+                      </View>
+                      <Text style={styles.alertDesc}>
+                        {clarificationOrder.clarificationReason || 'Your pharmacy needs more information to continue this request.'}
+                      </Text>
+                    </View>
+                  </View>
+                  <Pressable
+                    style={styles.btnAlertActionRed}
+                    onPress={() => setActiveNav('requests')}
+                  >
+                    <Text style={styles.btnAlertActionRedText}>View request</Text>
+                    <ArrowRight size={14} color="#FFFFFF" />
                   </Pressable>
                 </View>
-              )}
+                  : null}
 
-              {/* =========================================================================
-                  1. SWIGGY / BLINKIT HERO LIVE STATUS BANNER
-                  ========================================================================= */}
-              <View
-                style={{
-                  backgroundColor: '#FFFFFF',
-                  borderRadius: 20,
-                  padding: 22,
-                  gap: 16,
-                  borderWidth: 1,
-                  borderColor: '#E2E8F0',
-                  shadowColor: '#000000',
-                  shadowOffset: { width: 0, height: 4 },
-                  shadowOpacity: 0.06,
-                  shadowRadius: 10,
-                  elevation: 3,
-                }}
-              >
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <View
-                    style={{
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      gap: 6,
-                      backgroundColor: '#F8FAFC',
-                      paddingHorizontal: 12,
-                      paddingVertical: 6,
-                      borderRadius: 14,
-                      borderWidth: 1,
-                      borderColor: '#E2E8F0',
-                    }}
-                  >
-                    <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: '#64748B' }} />
-                    <Text style={{ fontSize: 11.5, fontWeight: '800', color: '#0F172A', letterSpacing: 0.5 }}>
-                      DELIVERY STATUS
-                    </Text>
-                  </View>
-                  <View
-                    style={{
-                      backgroundColor: '#F8FAFC',
-                      paddingHorizontal: 12,
-                      paddingVertical: 6,
-                      borderRadius: 10,
-                      borderWidth: 1,
-                      borderColor: '#E2E8F0',
-                    }}
-                  >
-                    <Text style={{ fontSize: 12, color: '#0F172A', fontWeight: '700' }}>
-                      #{activeTrackingOrder.publicId}
-                    </Text>
-                  </View>
-                </View>
 
-                <View>
-                  <Text style={{ fontSize: 28, fontWeight: '900', color: '#0F172A', letterSpacing: -0.4 }}>
-                    {!partner.name && activeTrackingOrder.status !== 'DELIVERED'
-                      ? 'Finding a Delivery Partner'
-                      : activeTrackingOrder.status === 'DELIVERED'
-                      ? 'Delivered'
-                      : ['IN_DELIVERY', 'OUT_FOR_DELIVERY', 'PICKED_UP'].includes(activeTrackingOrder.status)
-                        ? 'Order is on the way'
-                        : 'Order is being prepared'}
+
+                {/* Our Partner Medical Shops - Informational Only */}
+                <View style={styles.whiteCard}>
+                  <View style={styles.cardHeaderRow}>
+                    <Text style={styles.cardHeaderTitle}>Our Partner Medical Shops</Text>
+                    <Pressable onPress={() => setActiveNav('pharmacies')}>
+                      <Text style={styles.linkText}>View All Partners →</Text>
+                    </Pressable>
+                  </View>
+                  <Text style={{ fontSize: 12, color: '#64748b', marginBottom: 12 }}>
+                    Displaying our verified pharmacy business partners. Central Admin handles prescription review, assignment, and pricing.
                   </Text>
-                  <Text style={{ fontSize: 13.5, color: '#475569', marginTop: 6, lineHeight: 20 }}>
-                    {!partner.name && activeTrackingOrder.status !== 'DELIVERED'
-                      ? 'Your order is being prepared while we find a delivery partner.'
-                      : activeTrackingOrder.status === 'DELIVERED'
-                      ? 'Your medicine package was safely delivered to your doorstep.'
-                      : `We’ll show ${partner.name || 'your delivery partner'}’s latest GPS location and road-route ETA when updates are available.`}
-                  </Text>
-                </View>
-
-                {/* 4-Step Blinkit / Swiggy Phase Line */}
-                <View style={{ marginTop: 10 }}>
-                  <View style={{ height: 4, backgroundColor: '#E2E8F0', borderRadius: 2, position: 'relative' }}>
-                    <View
-                      style={{
-                        position: 'absolute',
-                        left: 0,
-                        top: 0,
-                        bottom: 0,
-                        width:
-                          currentPhase === 4
-                            ? '100%'
-                            : currentPhase === 3
-                            ? '70%'
-                            : currentPhase === 2
-                            ? '35%'
-                            : '10%',
-                        backgroundColor: '#146C43',
-                        borderRadius: 2,
-                      }}
-                    />
-                  </View>
-                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 10 }}>
-                    {[
-                      { num: 1, label: 'Placed', done: currentPhase >= 1, active: currentPhase === 1 },
-                      { num: 2, label: 'Packed', done: currentPhase >= 2, active: currentPhase === 2 },
-                      { num: 3, label: 'On Way', done: currentPhase >= 3, active: currentPhase === 3 },
-                      { num: 4, label: 'Delivered', done: currentPhase >= 4, active: currentPhase === 4 },
-                    ].map((st) => (
-                      <View key={st.num} style={{ alignItems: 'center', gap: 4 }}>
-                        <View
-                          style={{
-                            width: 22,
-                            height: 22,
-                            borderRadius: 11,
-                            backgroundColor: st.done ? '#146C43' : st.active ? '#FFFFFF' : '#F8FAFC',
-                            borderWidth: st.active ? 2 : st.done ? 0 : 1.5,
-                            borderColor: st.active ? '#146C43' : '#CBD5E1',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                          }}
-                        >
-                          {st.done ? (
-                            <Check size={12} color="#FFFFFF" />
-                          ) : (
-                            <Text
-                              style={{
-                                fontSize: 10,
-                                color: st.active ? '#146C43' : '#94A3B8',
-                                fontWeight: '700',
-                              }}
-                            >
-                              {st.num}
-                            </Text>
-                          )}
+                  <View style={{ gap: 10 }}>
+                    {pharmacies.slice(0, 3).map((pharm) => (
+                      <View key={pharm.id} style={{ padding: 12, borderRadius: 8, borderWidth: 1, borderColor: '#e2e8f0', backgroundColor: '#f8fafc', flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                        <View style={{ width: 40, height: 40, borderRadius: 8, backgroundColor: '#e2e8f0', alignItems: 'center', justifyContent: 'center' }}>
+                          <Building2 size={22} color="#166534" />
                         </View>
-                        <Text
-                          style={{
-                            fontSize: 11,
-                            fontWeight: st.active ? '800' : '600',
-                            color: st.active ? '#0F172A' : '#64748B',
-                          }}
-                        >
-                          {st.label}
-                        </Text>
+                        <View style={{ flex: 1 }}>
+                          <Text style={{ fontSize: 14, fontWeight: '700', color: '#0f172a' }}>{pharm.name}</Text>
+                          <Text style={{ fontSize: 12, color: '#64748b' }}>Location: {pharm.area || 'Chennai'}, Tamil Nadu</Text>
+                        </View>
+                        <View style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: '#dcfce7' }}>
+                          <Text style={{ fontSize: 11, fontWeight: '700', color: '#166534' }}>Partner Shop</Text>
+                        </View>
                       </View>
                     ))}
                   </View>
                 </View>
-              </View>
 
-              <CustomerTrackingMap
-                order={activeTrackingOrder}
-                mapsConfigured={Platform.OS !== 'web' && Boolean(Platform.OS === 'android' ? Constants.expoConfig?.extra?.androidMapsApiKey : Constants.expoConfig?.extra?.iosMapsApiKey)}
-                onRequestRoute={(orderId) => api<TrackingRoute>(`/orders/${orderId}/tracking-route`, token)}
-              />
-              {/* =========================================================================
-                  3. DELIVERY PARTNER PROFILE & ACTIONS (SWIGGY / BLINKIT STYLE)
-                  ========================================================================= */}
-              <View style={styles.whiteCard}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingBottom: 14, borderBottomWidth: 1, borderColor: '#E7EEEA' }}>
-                  <View style={styles.riderAvatar}>
-                    <Truck size={22} color="#146C43" />
+                {/* Recent Orders Overview */}
+                <View style={styles.whiteCard}>
+                  <View style={styles.cardHeaderRow}>
+                    <Text style={styles.cardHeaderTitle}>Recent Orders</Text>
+                    <Pressable onPress={() => setActiveNav('orders')}>
+                      <Text style={styles.linkText}>View History →</Text>
+                    </Pressable>
                   </View>
-                  <View style={{ flex: 1 }}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                      <Text style={styles.riderNameTitle}>{partner.name || 'Assigning Delivery Partner'}</Text>
-                      <View style={{ backgroundColor: '#E8F5EC', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8 }}>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
-                          <Text style={{ fontSize: 10.5, fontWeight: '800', color: '#146C43' }}>
-                            {partner.name ? 'Assigned' : 'Dispatching'}
-                          </Text>
+                  <View style={{ gap: 8 }}>
+                    {orders.slice(0, 2).map((ord) => (
+                      <View key={ord.id} style={styles.recentOrderItem}>
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                          <Text style={styles.recentOrderPublicId}>{ord.publicId}</Text>
+                          {(() => {
+                            const statusInfo = formatRequiredStatus(ord.status, ord.prescriptionVerificationStatus, ord.paymentStatus);
+                            return (
+                              <View style={styles.statusBadge}>
+                                <Text style={styles.statusBadgeText}>{statusInfo.label.toUpperCase()}</Text>
+                              </View>
+                            );
+                          })()}
+                        </View>
+                        <Text style={styles.recentOrderSub}>
+                          {ord.pharmacyAssignments?.[0]?.pharmacy?.name} · {formatOrderedDate(ord.createdAt)}
+                        </Text>
+                        <View style={{ flexDirection: 'row', gap: 6, marginTop: 4 }}>
+                          {isQuotationReady(ord) ? (
+                            <Pressable
+                              style={[styles.btnPrimarySolid, { flex: 1, paddingVertical: 6 }]}
+                              onPress={() => {
+                                setActiveEstimateOrder(ord);
+                                setActiveNav('estimate-review');
+                              }}
+                            >
+                              <Text style={[styles.btnPrimarySolidText, { fontSize: 11.5 }]}>
+                                Review Quotation{getOrderPayableTotal(ord) > 0 ? ` (₹${getOrderPayableTotal(ord).toFixed(2)})` : ''}
+                              </Text>
+                            </Pressable>
+                          ) : needsCustomerPayment(ord) ? (
+                            <Pressable
+                              style={[styles.btnPrimarySolid, { flex: 1, paddingVertical: 6 }]}
+                              onPress={() => {
+                                setActiveCheckoutOrder(ord);
+                                setActiveNav('checkout');
+                              }}
+                            >
+                              <Text style={[styles.btnPrimarySolidText, { fontSize: 11.5 }]}>Proceed to Payment</Text>
+                            </Pressable>
+                          ) : ['IN_DELIVERY', 'OUT_FOR_DELIVERY', 'PICKED_UP', 'READY', 'READY_FOR_PICKUP', 'PREPARING', 'CONFIRMED'].includes(ord.status) ? (
+                            <Pressable
+                              style={[styles.btnPrimarySolid, { flex: 1, paddingVertical: 6 }]}
+                              onPress={() => {
+                                setActiveTrackingOrder(ord);
+                                setActiveNav('order-tracking');
+                              }}
+                            >
+                              <Truck size={12} color="#FFFFFF" />
+                              <Text style={[styles.btnPrimarySolidText, { fontSize: 11.5 }]}>Track</Text>
+                            </Pressable>
+                          ) : (
+                            <Pressable
+                              style={[styles.btnSecondary, { flex: 1, paddingVertical: 6 }]}
+                              onPress={() => {
+                                setActiveReceiptOrder(ord);
+                                setActiveNav('payments');
+                              }}
+                            >
+                              <Receipt size={12} color="#146C43" />
+                              <Text style={[styles.btnSecondaryText, { fontSize: 11.5, color: '#146C43' }]}>Receipt</Text>
+                            </Pressable>
+                          )}
                         </View>
                       </View>
+                    ))}
+                  </View>
+                </View>
+
+                {/* Patient Support Helpline Card */}
+                <View style={[styles.whiteCard, { backgroundColor: '#F4FAF6', borderColor: '#CDE6D6' }]}>
+                  <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
+                    <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: '#EBF5EE', alignItems: 'center', justifyContent: 'center' }}>
+                      <Phone size={18} color="#146C43" />
                     </View>
-                    <Text style={styles.metaLineText}>Vehicle: {partner.vehicle || 'Not provided'}</Text>
-                    <Text style={[styles.metaLineText, { color: '#146C43', fontWeight: '700', marginTop: 2 }]}>
-                      Status: {['IN_DELIVERY', 'OUT_FOR_DELIVERY', 'PICKED_UP'].includes(activeTrackingOrder.status)
-                        ? 'On the way to your delivery address'
-                        : activeTrackingOrder.status.replaceAll('_', ' ').toLowerCase()}
-                    </Text>
-                  </View>
-                </View>
-
-                {/* Call Rider Button (Preserving link) */}
-                <Pressable
-                  style={{
-                    backgroundColor: '#146C43',
-                    borderRadius: 12,
-                    paddingVertical: 11,
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: 8,
-                    marginTop: 12,
-                  }}
-                  onPress={() => Linking.openURL(`tel:${partner.phone}`)}
-                >
-                  <Phone size={14} color="#FFFFFF" />
-                  <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '800' }}>
-                    Call Rider ({partner.phone})
-                  </Text>
-                </Pressable>
-
-                {/* Quick Delivery Instructions (Iconic Blinkit/Swiggy Feature) */}
-                <View style={{ marginTop: 14 }}>
-                  <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#202824', marginBottom: 8 }}>
-                    Quick Instructions for {partner.name}:
-                  </Text>
-                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-                    {[
-                      { id: 'doorstep', label: 'Leave at doorstep', Icon: House },
-                      { id: 'no-bell', label: 'Do not ring bell', Icon: BellOff },
-                      { id: 'guard', label: 'Leave with guard', Icon: ShieldCheck },
-                      { id: 'call-gate', label: 'Call at gate', Icon: Phone },
-                      { id: 'pet', label: 'Pet at home', Icon: PawPrint },
-                    ].map((item) => {
-                      const isSelected = mobileInstructions.includes(item.id);
-                      const InstructionIcon = item.Icon;
-                      return (
-                        <Pressable
-                          key={item.id}
-                          style={{
-                            backgroundColor: isSelected ? '#E8F5EC' : '#F5F7F6',
-                            borderWidth: 1,
-                            borderColor: isSelected ? '#146C43' : '#D9E2DC',
-                            paddingHorizontal: 12,
-                            paddingVertical: 7,
-                            borderRadius: 16,
-                            flexDirection: 'row',
-                            alignItems: 'center',
-                            gap: 4,
-                          }}
-                          onPress={() => {
-                            if (isSelected) {
-                              setMobileInstructions(mobileInstructions.filter((id) => id !== item.id));
-                              setMobileFeedbackNotice(`Removed: "${item.label}".`);
-                            } else {
-                              setMobileInstructions([...mobileInstructions, item.id]);
-                              setMobileFeedbackNotice(`"${item.label}" instruction delivered to ${partner.name}!`);
-                            }
-                          }}
-                        >
-                          <InstructionIcon size={13} color={isSelected ? '#146C43' : '#66716B'} />
-                          <Text style={{ fontSize: 11.5, fontWeight: '700', color: isSelected ? '#146C43' : '#66716B' }}>
-                            {item.label}
-                          </Text>
-                          {isSelected && <Check size={11} color="#146C43" />}
-                        </Pressable>
-                      );
-                    })}
-                  </ScrollView>
-                </View>
-
-                {/* Tip Delivery Partner */}
-                <View style={{ marginTop: 14, paddingTop: 12, borderTopWidth: 1, borderColor: '#E7EEEA', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <View>
-                    <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#202824' }}>Tip your rider</Text>
-                    <Text style={{ fontSize: 11, color: '#8F9A94' }}>100% goes to {partner.name}</Text>
-                  </View>
-                  <View style={{ flexDirection: 'row', gap: 6 }}>
-                    {[20, 30, 50, 100].map((amt) => {
-                      const isSelected = mobileTrackingTip === amt;
-                      return (
-                        <Pressable
-                          key={amt}
-                          style={{
-                            backgroundColor: isSelected ? '#146C43' : '#FFFFFF',
-                            borderWidth: 1,
-                            borderColor: isSelected ? '#146C43' : '#D9E2DC',
-                            paddingHorizontal: 10,
-                            paddingVertical: 6,
-                            borderRadius: 8,
-                          }}
-                          onPress={() => {
-                            if (isSelected) {
-                              setMobileTrackingTip(null);
-                              setMobileFeedbackNotice('Tip removed.');
-                            } else {
-                              setMobileTrackingTip(amt);
-                              setMobileFeedbackNotice(`₹${amt} tip added for ${partner.name}!`);
-                            }
-                          }}
-                        >
-                          <Text style={{ fontSize: 11.5, fontWeight: '800', color: isSelected ? '#FFFFFF' : '#202824' }}>
-                            ₹{amt}
-                          </Text>
-                        </Pressable>
-                      );
-                    })}
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ fontSize: 11, fontWeight: '800', color: '#146C43', textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                        PATIENT SUPPORT HELPLINE
+                      </Text>
+                      <Text style={{ fontSize: 15, fontWeight: '900', color: '#104D35' }}>1800-MEDIGO (1800-633-446)</Text>
+                      <Text style={{ fontSize: 11.5, color: '#66716B', marginTop: 2 }}>
+                        Connect with a licensed pharmacist for dosage or substitution guidance. Free service for Medigo patients.
+                      </Text>
+                    </View>
                   </View>
                 </View>
               </View>
+            </View>
+          )}
 
-              {/* =========================================================================
-                  4. DELIVERY HANDOFF VERIFICATION CARD
-                  ========================================================================= */}
+          {/* =========================================================================
+            VIEW 2: OUR PARTNER MEDICAL SHOPS (INFORMATIONAL ONLY)
+            ========================================================================= */}
+          {activeNav === 'pharmacies' && (
+            <View>
+              <ScreenGradientHeader
+                title="Our Partner Medical Shops"
+                subtitle="Our network of verified licensed partner pharmacies across Chennai. Informational directory only — Central Admin reviews prescriptions, assigns fulfillment pharmacies, and configures customer pricing."
+                horizontalPad={horizontalPad}
+                compact={isCompactScreen}
+                maxContentWidth={maxContentWidth}
+              />
               <View
-                style={{
-                  backgroundColor: '#FFFFFF',
-                  borderWidth: 1,
-                  borderColor: '#D9E2DC',
-                  borderRadius: 16,
-                  padding: 16,
-                  gap: 10,
-                  shadowColor: '#000000',
-                  shadowOffset: { width: 0, height: 1 },
-                  shadowOpacity: 0.05,
-                  shadowRadius: 3,
-                  elevation: 1,
-                }}
+                style={[
+                  styles.screenBodyContainer,
+                  { paddingHorizontal: horizontalPad },
+                  maxContentWidth ? { maxWidth: maxContentWidth } : null,
+                ]}
               >
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-                  <Text style={{ fontSize: 15, fontWeight: '800', color: '#202824' }}>
-                    Delivery Handoff Code
-                  </Text>
-                  <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#D1D5DB', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8 }}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                      <ShieldCheck size={13} color="#000000" />
-                      <Text style={{ fontSize: 10.5, fontWeight: '800', color: '#000000' }}>Tamper Seal #MD-9982</Text>
+
+                {/* Location context card */}
+                <View style={styles.locationContextCard}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 }}>
+                    <View style={styles.locationIconBox}>
+                      <MapPin size={22} color="#166534" />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.deliveringToTitle}>
+                        Delivering to: {selectedAddress ? `${selectedAddress.label} · ${selectedAddress.line1}, ${selectedAddress.area}, ${selectedAddress.city}` : 'Home · 12, Gandhi Street, Adyar, Chennai'}
+                      </Text>
+                      <Text style={styles.deliveringToSub}>
+                        Partner medical shops in <Text style={{ fontWeight: '800' }}>{selectedAddress?.area || 'Adyar'}</Text> and surrounding localities provide standard and express courier dispatch.
+                      </Text>
                     </View>
                   </View>
-                </View>
-
-                <Text style={{ fontSize: 12.5, color: '#64748B', lineHeight: 18 }}>
-                  Show this code to your delivery partner when your order arrives. It expires after 10 minutes.
-                </Text>
-
-                {deliveryCodeExpiry ? (
-                  <Text style={{ fontSize: 11.5, color: '#8F9A94' }}>
-                    Expires {new Date(deliveryCodeExpiry).toLocaleTimeString()}
-                  </Text>
-                ) : null}
-
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 4, flexWrap: 'wrap', gap: 12 }}>
-                  <Text
-                    style={{
-                      fontSize: 26,
-                      fontWeight: '800',
-                      letterSpacing: 6,
-                      color: '#146C43',
-                      fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
-                    }}
-                  >
-                    {deliveryOtp}
-                  </Text>
                   <Pressable
-                    style={{
-                      backgroundColor: '#146C43',
-                      borderRadius: 10,
-                      paddingVertical: 9,
-                      paddingHorizontal: 14,
-                    }}
-                    onPress={() => void requestDeliveryCode(activeTrackingOrder.id)}
+                    style={styles.btnChangeLocation}
+                    onPress={() => setAddressManagerModal(true)}
                   >
-                    <Text style={{ color: '#FFFFFF', fontSize: 12.5, fontWeight: '700' }}>
-                      Refresh Delivery Code
-                    </Text>
+                    <Text style={styles.btnChangeLocationText}>Change Location</Text>
                   </Pressable>
                 </View>
-              </View>
 
-              {/* =========================================================================
-                  5. DETAILED 7-MILESTONE TIMELINE (PRESERVING ALL 7 MILESTONES)
-                  ========================================================================= */}
-              <View style={styles.whiteCard}>
-                <Pressable
-                  style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}
-                  onPress={() => setMobileTimelineExpanded(!mobileTimelineExpanded)}
-                >
-                  <View>
-                    <Text style={{ fontSize: 15, fontWeight: '800', color: '#202824' }}>
-                      Delivery Timeline Milestones (7/7)
-                    </Text>
-                    <Text style={{ fontSize: 11.5, color: '#66716B', marginTop: 2 }}>
-                      Multi-point verified fulfillment audit trail
-                    </Text>
-                  </View>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                    <Text style={{ fontSize: 12, color: '#146C43', fontWeight: '700' }}>
-                      {mobileTimelineExpanded ? 'Hide' : 'Show'}
-                    </Text>
-                    <ChevronDown size={14} color="#146C43" />
-                  </View>
-                </Pressable>
+                {/* Search Input */}
+                <View style={styles.searchBar}>
+                  <Search size={16} color="#66716B" />
+                  <TextInput
+                    style={styles.searchInput}
+                    placeholder="Search partner shop by name or locality…"
+                    placeholderTextColor="#8F9A94"
+                    value={pharmacySearchQuery}
+                    onChangeText={setPharmacySearchQuery}
+                  />
+                </View>
 
-                {mobileTimelineExpanded && (
-                  <View style={{ marginTop: 16 }}>
-                    {[
-                      { key: 'CONFIRMED', label: '1. Order Confirmed', desc: 'Customer estimate approved and payment recorded.' },
-                      { key: 'PREPARING', label: '2. Pharmacy Preparing Order', desc: 'Licensed pharmacist inspecting, packing & sealing package.' },
-                      { key: 'READY', label: '3. Ready for Pickup', desc: 'Package sealed with safety lock, awaiting delivery partner.' },
-                      { key: 'ASSIGNED', label: '4. Delivery Partner Assigned', desc: 'A delivery partner accepted this order.' },
-                      { key: 'PICKED_UP', label: '5. Package Picked Up', desc: 'Delivery partner has collected sealed medicines package.' },
-                      { key: 'IN_DELIVERY', label: '6. Out for Delivery', desc: 'Partner is currently en route to your delivery address.' },
-                      { key: 'DELIVERED', label: '7. Delivered', desc: 'Delivered safely to destination.' },
-                    ].map((step, idx) => {
-                      const stepWeights: Record<string, number> = {
-                        CONFIRMED: 1,
-                        PREPARING: 2,
-                        READY: 3,
-                        ASSIGNED: 4,
-                        PICKED_UP: 5,
-                        IN_DELIVERY: 6,
-                        DELIVERED: 7,
-                      };
-                      const currentWeight =
-                        activeTrackingOrder.status === 'DELIVERED'
-                          ? 7
-                          : activeTrackingOrder.status === 'IN_DELIVERY'
-                          ? 6
-                          : activeTrackingOrder.status === 'PREPARING'
-                          ? 2
-                          : activeTrackingOrder.status === 'READY'
-                          ? (activeTrackingOrder.deliveryAssignments?.length ? 4 : 3)
-                          : 1;
-                      const thisWeight = stepWeights[step.key] || 1;
-                      const isDone = currentWeight >= thisWeight;
-                      const isCurrent = currentWeight === thisWeight;
+                {/* Area Filter Pills */}
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 2 }}>
+                  {uniqueAreas.map((area) => {
+                    const isActive = pharmacyAreaFilter === area;
+                    return (
+                      <Pressable
+                        key={area}
+                        style={[styles.areaFilterPill, isActive && styles.areaFilterPillActive]}
+                        onPress={() => setPharmacyAreaFilter(area)}
+                      >
+                        <Text style={[styles.areaFilterPillText, isActive && styles.areaFilterPillTextActive]}>
+                          {area === 'All' ? 'All Areas' : area}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
 
-                      return (
-                        <View key={step.key} style={{ flexDirection: 'row', gap: 14, position: 'relative', paddingBottom: idx < 6 ? 20 : 0 }}>
-                          {idx < 6 && (
-                            <View
-                              style={{
-                                position: 'absolute',
-                                left: 13,
-                                top: 26,
-                                bottom: 0,
-                                width: 2,
-                                backgroundColor: isDone && currentWeight > thisWeight ? '#146C43' : '#D9E2DC',
-                              }}
-                            />
-                          )}
-                          <View style={[styles.stepCircle, isDone && styles.stepCircleDone]}>
-                            {isDone ? <Check size={12} color="#FFFFFF" /> : <Text style={styles.stepNum}>{idx + 1}</Text>}
+                {/* Partner Pharmacy Informational Cards */}
+                <View style={{ gap: 16 }}>
+                  {filteredPharmacies.map((pharm) => {
+                    const isExpress = selectedAddress && selectedAddress.area.toLowerCase() === pharm.area.toLowerCase();
+
+                    return (
+                      <View key={pharm.id} style={styles.pharmacyCardModern}>
+                        <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
+                          <View style={styles.pharmacyIconBox}>
+                            <Building2 size={24} color="#146C43" />
                           </View>
                           <View style={{ flex: 1 }}>
-                            <Text
-                              style={[
-                                styles.stepLabel,
-                                isCurrent && { color: '#146C43', fontWeight: '800' },
-                                isDone && { color: '#202824', fontWeight: '700' },
-                              ]}
-                            >
-                              {step.label}
+                            <Text style={styles.pharmacyCardName}>{pharm.name}</Text>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 3, flexWrap: 'wrap' }}>
+                              <View style={styles.verifiedLicenseBadge}>
+                                <ShieldCheck size={12} color="#047857" />
+                                <Text style={styles.verifiedLicenseBadgeText}>
+                                  Verified License · {pharm.licenseRef || 'DL-TN/2024/091'}
+                                </Text>
+                              </View>
+                              <Text style={styles.pharmacyDistanceText}>{pharm.distance || '1.2 km away'}</Text>
+                            </View>
+                          </View>
+                        </View>
+
+                        {/* Metadata details box */}
+                        <View style={styles.pharmacyMetaBox}>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                            <MapPin size={13} color="#146C43" />
+                            <Text style={styles.pharmacyMetaLineText}>
+                              <Text style={{ fontWeight: '700' }}>Address / Location:</Text> {pharm.area}, Chennai, Tamil Nadu
                             </Text>
-                            <Text style={{ fontSize: 11.5, color: '#66716B', marginTop: 2 }}>{step.desc}</Text>
+                          </View>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                            <Clock size={13} color="#66716B" />
+                            <Text style={styles.pharmacyMetaLineText}>
+                              <Text style={{ fontWeight: '700' }}>Hours:</Text> {pharm.operatingHours || '8:00 AM – 11:00 PM'}
+                            </Text>
+                          </View>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                            <Truck size={13} color={isExpress ? '#15803d' : '#66716B'} />
+                            <Text style={[styles.pharmacyMetaLineText, { color: isExpress ? '#15803d' : '#66716B', fontWeight: isExpress ? '700' : '500' }]}>
+                              {isExpress ? 'Express 30-min Delivery to your address' : 'Standard Delivery'}
+                            </Text>
+                          </View>
+                        </View>
+
+                        {/* Informational Partner Footer - No selection / ordering actions */}
+                        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8, paddingTop: 10, borderTopWidth: 1, borderTopColor: '#f1f5f9' }}>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                            <ShieldCheck size={14} color="#166534" />
+                            <Text style={{ fontSize: 12, fontWeight: '700', color: '#166534' }}>Registered Network Partner</Text>
+                          </View>
+                          <Text style={{ fontSize: 11.5, color: '#64748b' }}>Informational Partner Only</Text>
+                        </View>
+                      </View>
+                    );
+                  })}
+                </View>
+              </View>
+            </View>
+          )}
+
+
+
+          {/* =========================================================================
+            VIEW 4: UPLOAD PRESCRIPTION
+            ========================================================================= */}
+          {activeNav === 'upload-rx' && (
+            <View>
+              <ScreenGradientHeader
+                title="Upload Doctor's Prescription"
+                subtitle="Attach a clear digital scan, photo, or PDF prescription for licensed pharmacist verification."
+                horizontalPad={horizontalPad}
+                compact={isCompactScreen}
+                maxContentWidth={maxContentWidth}
+              />
+              <View
+                style={[
+                  styles.screenBodyContainer,
+                  { paddingHorizontal: horizontalPad },
+                  maxContentWidth ? { maxWidth: maxContentWidth } : null,
+                ]}
+              >
+
+                {/* Delivery Address & Location Selection */}
+                <View style={styles.whiteCard}>
+                  <View style={styles.cardHeaderRow}>
+                    <Text style={styles.reviewSectionTag}>1. DELIVERY ADDRESS &amp; LOCATION</Text>
+                    <Pressable onPress={() => setAddressManagerModal(true)}>
+                      <Text style={styles.linkText}>Change Location</Text>
+                    </Pressable>
+                  </View>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                    <View style={[styles.pharmacyIconBoxSelected, { backgroundColor: '#EBF5EE' }]}>
+                      <MapPin size={20} color="#146C43" />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.addressLineName}>
+                        {(selectedAddress || savedAddresses[0] || DEFAULT_ADDRESSES[0])?.label || 'Home'} · {(selectedAddress || savedAddresses[0] || DEFAULT_ADDRESSES[0])?.receiverName || name || 'Patient'}
+                      </Text>
+                      <Text style={styles.metaLineText}>
+                        {(selectedAddress || savedAddresses[0] || DEFAULT_ADDRESSES[0])?.line1}, {(selectedAddress || savedAddresses[0] || DEFAULT_ADDRESSES[0])?.area}, {(selectedAddress || savedAddresses[0] || DEFAULT_ADDRESSES[0])?.city} {(selectedAddress || savedAddresses[0] || DEFAULT_ADDRESSES[0])?.postalCode}
+                      </Text>
+                      <Text style={styles.metaLineText}>Phone: {(selectedAddress || savedAddresses[0] || DEFAULT_ADDRESSES[0])?.receiverPhone || phone || '9876543210'}</Text>
+                    </View>
+                  </View>
+                </View>
+
+                {/* Regulatory Acceptance Notice - Requirement 2 */}
+                <View style={[styles.prescriptionNoticeBox, { backgroundColor: '#FEF3C7', borderColor: '#F59E0B' }]}>
+                  <AlertTriangle size={18} color="#B45309" />
+                  <Text style={[styles.prescriptionNoticeText, { color: '#92400E', fontWeight: '600' }]}>
+                    Please upload a valid medical prescription issued by a qualified healthcare professional. Ordinary handwritten papers, personal notes, and unrelated documents are not accepted.
+                  </Text>
+                </View>
+
+                {/* Verification Notice */}
+                <View style={styles.prescriptionNoticeBox}>
+                  <ShieldCheck size={18} color="#166534" />
+                  <Text style={styles.prescriptionNoticeText}>
+                    <Text style={{ fontWeight: '800' }}>Manual Pharmacist Verification:</Text> No automated AI or OCR extracts details. The original document is transmitted directly to your selected pharmacy for manual verification of medicines, strengths, and statutory compliance.
+                  </Text>
+                </View>
+
+                {/* Dropzone */}
+                <Pressable style={styles.prescriptionDropzone} onPress={handlePrescriptionPick}>
+                  <FileUp size={44} color="#146C43" />
+                  <Text style={styles.dropzoneTitle}>Tap to select doctor prescription</Text>
+                  <Text style={styles.dropzoneSubtitle}>Supports PDF, JPG, PNG or WebP files (up to 10 MB)</Text>
+                  <View style={styles.btnSelectFileFileUp}>
+                    <FileUp size={15} color="#FFFFFF" />
+                    <Text style={styles.btnSelectFileFileUpText}>Select File from Device</Text>
+                  </View>
+                </Pressable>
+
+                {prescriptionError ? (
+                  <View style={styles.errorNotice}>
+                    <Text style={styles.errorNoticeText}>{prescriptionError}</Text>
+                  </View>
+                ) : null}
+
+                {/* Attachment Preview Card */}
+                {prescriptionFile && (
+                  <View style={styles.attachmentPreviewCard}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 }}>
+                      <View style={styles.attachmentIconBox}>
+                        <FileText size={24} color="#146C43" />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.attachmentFileName} numberOfLines={1}>{prescriptionFile.name}</Text>
+                        <Text style={styles.attachmentFileSize}>
+                          {((prescriptionFile.size || 0) / 1024).toFixed(1)} KB · Ready for Manual Pharmacist Review
+                        </Text>
+                      </View>
+                    </View>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                      <Pressable onPress={() => setPrescriptionPreviewModal(true)}>
+                        <Text style={{ color: '#146C43', fontWeight: '800', fontSize: 13 }}>Preview</Text>
+                      </Pressable>
+                      <Pressable onPress={handlePrescriptionPick}>
+                        <Text style={{ color: '#146C43', fontWeight: '800', fontSize: 13 }}>Replace</Text>
+                      </Pressable>
+                      <Pressable onPress={removePrescription}>
+                        <Text style={styles.removeFileLink}>Remove</Text>
+                      </Pressable>
+                    </View>
+                  </View>
+                )}
+
+                {/* Preferred Medical Shop & Special Instructions Section */}
+                <View style={styles.whiteCard}>
+                  <Text style={styles.reviewSectionTag}>2. PREFERRED MEDICAL SHOP &amp; SPECIAL INSTRUCTIONS (OPTIONAL)</Text>
+                  <Text style={{ fontSize: 11.5, color: '#66716B', marginVertical: 4 }}>
+                    Do you have a preferred medical shop or any special instructions?
+                  </Text>
+                  <View style={{ gap: 6, marginTop: 6 }}>
+                    <Text style={styles.fieldLabel}>Preferred Medical Shop (Optional)</Text>
+                    <TextInput
+                      style={styles.textInput}
+                      placeholder="Enter your preferred medical shop name..."
+                      placeholderTextColor="#8F9A94"
+                      value={preferredMedicalShop}
+                      onChangeText={setPreferredMedicalShop}
+                    />
+                    <Text style={{ fontSize: 11.5, color: '#6B7280' }}>
+                      Example: ABC Medicals.
+                    </Text>
+                  </View>
+
+                  <View style={{ gap: 6, marginTop: 10 }}>
+                    <Text style={styles.fieldLabel}>Special Dispensing Notes (Optional)</Text>
+                    <TextInput
+                      style={styles.textInputArea}
+                      multiline
+                      numberOfLines={3}
+                      placeholder="e.g. Please deliver for 30 days; call me if specific brand is out of stock…"
+                      placeholderTextColor="#8F9A94"
+                      value={prescriptionNotes}
+                      onChangeText={setPrescriptionNotes}
+                    />
+                  </View>
+                </View>
+
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12, marginTop: 10 }}>
+                  <Pressable style={[styles.btnSecondary, { flex: 1 }]} onPress={() => setActiveNav('dashboard')}>
+                    <Text style={styles.btnSecondaryText}>Cancel</Text>
+                  </Pressable>
+                  <Pressable
+                    style={[
+                      styles.btnPrimarySolid,
+                      { flex: 2 },
+                      (!prescriptionFile || busy) && { opacity: 0.5 },
+                    ]}
+                    disabled={!prescriptionFile || busy}
+                    onPress={() => {
+                      void submitMedicineRequest();
+                    }}
+                  >
+                    {busy ? (
+                      <ActivityIndicator color="#FFFFFF" size="small" />
+                    ) : (
+                      <Text style={styles.btnPrimarySolidText}>Submit Prescription</Text>
+                    )}
+                  </Pressable>
+                </View>
+              </View>
+            </View>
+          )}
+
+          {/* =========================================================================
+            VIEW 5: REVIEW MEDICINE REQUEST
+            ========================================================================= */}
+          {activeNav === 'request-review' && (
+            <View>
+              <ScreenGradientHeader
+                title="Review Medicine Request"
+                subtitle="Please review your selected pharmacy, requested medicines, and delivery destination before submitting for pharmacist inspection."
+                horizontalPad={horizontalPad}
+                compact={isCompactScreen}
+                maxContentWidth={maxContentWidth}
+              />
+              <View
+                style={[
+                  styles.screenBodyContainer,
+                  { paddingHorizontal: horizontalPad },
+                  maxContentWidth ? { maxWidth: maxContentWidth } : null,
+                ]}
+              >
+
+                {/* Central Prescription Routing Card */}
+                <View style={styles.whiteCard}>
+                  <View style={styles.cardHeaderRow}>
+                    <Text style={styles.reviewSectionTag}>PRESCRIPTION ROUTING</Text>
+                  </View>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                    <View style={[styles.pharmacyIconBoxSelected, { backgroundColor: '#EBF5EE' }]}>
+                      <ShieldCheck size={20} color="#146C43" />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.pharmacyTitleName}>Central Admin Review &amp; Assignment</Text>
+                      <Text style={styles.metaLineText}>Your request will be submitted directly to Medigo Central Admin for verification and assignment to an authorized partner pharmacy.</Text>
+                      {preferredMedicalShop ? (
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4 }}>
+                          <Star size={13} color="#166534" />
+                          <Text style={[styles.metaLineText, { color: '#166534', fontWeight: '700' }]}>Preferred Medical Shop: {preferredMedicalShop}</Text>
+                        </View>
+                      ) : null}
+                    </View>
+                  </View>
+                </View>
+
+                {/* Delivery Destination Card */}
+                <View style={styles.whiteCard}>
+                  <View style={styles.cardHeaderRow}>
+                    <Text style={styles.reviewSectionTag}>DELIVERY DESTINATION</Text>
+                    <Pressable onPress={() => setAddressManagerModal(true)}>
+                      <Text style={styles.linkText}>Change Address</Text>
+                    </Pressable>
+                  </View>
+                  <Text style={styles.addressLineName}>{(selectedAddress || savedAddresses[0] || DEFAULT_ADDRESSES[0])?.label || 'Home'} · {(selectedAddress || savedAddresses[0] || DEFAULT_ADDRESSES[0])?.receiverName || name || 'Patient'}</Text>
+                  <Text style={styles.metaLineText}>
+                    {selectedAddress?.line1}, {selectedAddress?.area}, {selectedAddress?.city} {selectedAddress?.postalCode}
+                  </Text>
+                  <Text style={styles.metaLineText}>Phone: {(selectedAddress || savedAddresses[0] || DEFAULT_ADDRESSES[0])?.receiverPhone || phone || '9876543210'}</Text>
+                </View>
+
+                {/* Requested Medications List - Requirement 5 Prescribed vs Requested */}
+                <View style={styles.whiteCard}>
+                  <View style={styles.cardHeaderRow}>
+                    <Text style={styles.cardHeaderTitle}>Requested Medications & Quantities</Text>
+                  </View>
+
+                  {medicineCart.length > 0 ? (
+                    <View style={{ gap: 12 }}>
+                      {medicineCart.map((item) => {
+                        const prescribed = item.prescribedQuantity ?? item.quantity;
+                        const isPartial = item.quantity < prescribed;
+
+                        return (
+                          <View key={item.medicine.id} style={[styles.requestReviewItemRow, { flexDirection: 'column', alignItems: 'stretch' }]}>
+                            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                              <View style={{ flex: 1 }}>
+                                <Text style={styles.requestReviewItemName}>{item.medicine.name} ({item.medicine.strength})</Text>
+                                <Text style={styles.requestReviewItemSub}>{item.medicine.dosageForm} · {item.medicine.packSize || 'Pack'}</Text>
+                              </View>
+                              <Pressable onPress={() => updateCartQuantity(item.medicine, -item.quantity)}>
+                                <X size={16} color="#C53030" />
+                              </Pressable>
+                            </View>
+
+                            {/* Prescribed vs Requested Steppers */}
+                            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8, paddingVertical: 6, paddingHorizontal: 10, backgroundColor: '#F9FAFB', borderRadius: 8 }}>
+                              <View>
+                                <Text style={{ fontSize: 11, color: '#6B7280' }}>Prescribed Qty:</Text>
+                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 }}>
+                                  <Pressable
+                                    style={{ width: 22, height: 22, borderRadius: 4, backgroundColor: '#E5E7EB', alignItems: 'center', justifyContent: 'center' }}
+                                    onPress={() => updateCartPrescribedQuantity(item.medicine.id, -1)}
+                                  >
+                                    <Text style={{ fontSize: 12, fontWeight: '700' }}>–</Text>
+                                  </Pressable>
+                                  <Text style={{ fontSize: 13, fontWeight: '800', color: '#1F2937' }}>{prescribed}</Text>
+                                  <Pressable
+                                    style={{ width: 22, height: 22, borderRadius: 4, backgroundColor: '#E5E7EB', alignItems: 'center', justifyContent: 'center' }}
+                                    onPress={() => updateCartPrescribedQuantity(item.medicine.id, 1)}
+                                  >
+                                    <Text style={{ fontSize: 12, fontWeight: '700' }}>+</Text>
+                                  </Pressable>
+                                </View>
+                              </View>
+
+                              <View>
+                                <Text style={{ fontSize: 11, color: '#6B7280', textAlign: 'right' }}>Requested Qty:</Text>
+                                <View style={[styles.qtyStepper, { marginTop: 2 }]}>
+                                  <Pressable style={styles.qtyStepperBtn} onPress={() => updateCartQuantity(item.medicine, -1)}>
+                                    <Text style={styles.qtyStepperBtnText}>–</Text>
+                                  </Pressable>
+                                  <Text style={styles.qtyStepperCount}>{item.quantity}</Text>
+                                  <Pressable style={styles.qtyStepperBtn} onPress={() => updateCartQuantity(item.medicine, 1)}>
+                                    <Text style={styles.qtyStepperBtnText}>+</Text>
+                                  </Pressable>
+                                </View>
+                              </View>
+                            </View>
+
+                            {isPartial && (
+                              <View style={{ marginTop: 6, padding: 6, backgroundColor: '#EFF6FF', borderRadius: 6, borderWidth: 1, borderColor: '#BFDBFE' }}>
+                                <Text style={{ fontSize: 11, color: '#1D4ED8', fontWeight: '600' }}>
+                                  Partial Quantity: Requesting {item.quantity} of {prescribed} prescribed. Flagged for pharmacy review.
+                                </Text>
+                              </View>
+                            )}
+                          </View>
+                        );
+                      })}
+                    </View>
+                  ) : (
+                    <Text style={styles.emptyCartNotice}>
+                      No specific catalogue medicines selected. This request will be fulfilled based strictly on your attached prescription.
+                    </Text>
+                  )}
+                </View>
+
+                {/* Attached Prescription Card or Upload Prescription Prompt */}
+                {prescriptionFile ? (
+                  <View style={styles.whiteCard}>
+                    <View style={styles.cardHeaderRow}>
+                      <Text style={styles.reviewSectionTag}>ATTACHED PRESCRIPTION</Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                        <Pressable onPress={handlePrescriptionPick}>
+                          <Text style={styles.linkText}>Replace File</Text>
+                        </Pressable>
+                        <Pressable onPress={removePrescription}>
+                          <Text style={styles.removeFileLink}>Remove</Text>
+                        </Pressable>
+                      </View>
+                    </View>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                      <View style={styles.attachmentIconBox}>
+                        <FileText size={22} color="#146C43" />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.attachmentFileName} numberOfLines={1}>{prescriptionFile.name}</Text>
+                        <Text style={styles.attachmentFileSize}>
+                          {((prescriptionFile.size || 0) / 1024).toFixed(1)} KB · Issue Date: {prescriptionIssueDate || 'Today'}
+                        </Text>
+                        <Text style={[styles.metaLineText, { fontSize: 11 }]}>
+                          Expiry: {calculatePrescriptionExpiry(prescriptionIssueDate) || '3 months from issue'}
+                        </Text>
+                      </View>
+                      <Pressable
+                        style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6, backgroundColor: '#EBF5EE', borderWidth: 1, borderColor: '#A3D9B8' }}
+                        onPress={() => setPrescriptionPreviewModal(true)}
+                      >
+                        <Text style={{ color: '#146C43', fontWeight: '800', fontSize: 12 }}>Preview</Text>
+                      </Pressable>
+                    </View>
+                    {isIssueDateUnconfirmed && (
+                      <View style={{ marginTop: 8, padding: 6, backgroundColor: '#FEF3C7', borderRadius: 6 }}>
+                        <Text style={{ fontSize: 11, color: '#92400E', fontWeight: '700' }}>
+                          Flagged: Issue date unconfirmed. Requires pharmacy verification.
+                        </Text>
+                      </View>
+                    )}
+                    <View style={{ flexDirection: 'row', justifyContent: 'flex-end', marginTop: 8 }}>
+                      <Pressable onPress={() => setActiveNav('upload-rx')}>
+                        <Text style={{ fontSize: 12, fontWeight: '700', color: '#146C43' }}>Edit Prescription Details →</Text>
+                      </Pressable>
+                    </View>
+                  </View>
+                ) : (
+                  <View style={styles.dashedRxPromptCard}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                      <View style={styles.rxPromptIconBox}>
+                        <FileUp size={22} color="#166534" />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.rxPromptTitle}>Have a doctor's prescription slip?</Text>
+                        <Text style={styles.rxPromptSub}>
+                          Attaching your Rx helps the pharmacist fulfill restricted and Rx-required medications.
+                        </Text>
+                      </View>
+                    </View>
+                    <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
+                      <Pressable
+                        style={styles.btnSelectRxOutline}
+                        onPress={handlePrescriptionPick}
+                      >
+                        <FileUp size={14} color="#146C43" />
+                        <Text style={styles.btnSelectRxOutlineText}>Select PDF / Image</Text>
+                      </Pressable>
+                      <Pressable
+                        style={styles.btnSelectRxFull}
+                        onPress={() => setActiveNav('upload-rx')}
+                      >
+                        <Text style={styles.btnSelectRxFullText}>Upload Rx Screen →</Text>
+                      </Pressable>
+                    </View>
+                  </View>
+                )}
+
+                {/* Submission Explanatory Notice */}
+                <View style={styles.submissionNoticeBox}>
+                  <Text style={styles.submissionNoticeText}>
+                    <Text style={{ fontWeight: '800' }}>Submitted directly to Admin Backend.</Text> Medigo Central Admin reviews your prescription, assigns an authorized partner pharmacy, and approves final customer pricing before payment.
+                  </Text>
+                </View>
+
+                <View style={{ flexDirection: 'row', gap: 12 }}>
+                  <Pressable style={[styles.btnSecondary, { flex: 1 }]} onPress={() => setActiveNav('dashboard')}>
+                    <Text style={styles.btnSecondaryText}>Back to Dashboard</Text>
+                  </Pressable>
+                  <Pressable
+                    style={[styles.btnPrimarySolid, { flex: 2 }]}
+                    disabled={busy || (!medicineCart.length && !prescriptionFile)}
+                    onPress={submitMedicineRequest}
+                  >
+                    {busy ? (
+                      <ActivityIndicator color="#FFFFFF" size="small" />
+                    ) : (
+                      <>
+                        <Text style={styles.btnPrimarySolidText}>Submit Prescription</Text>
+                        <ArrowRight size={14} color="#FFFFFF" />
+                      </>
+                    )}
+                  </Pressable>
+                </View>
+              </View>
+            </View>
+          )}
+
+          {/* =========================================================================
+            VIEW 6: MY MEDICINE REQUESTS (EXACT MATCH TO IMAGES 2 & 4 REFERENCE)
+            ========================================================================= */}
+          {activeNav === 'requests' && (
+            <View>
+              <ScreenGradientHeader
+                title="My Medicine Requests"
+                subtitle="Track requests awaiting pharmacy review and estimates."
+                horizontalPad={horizontalPad}
+                compact={isCompactScreen}
+                maxContentWidth={maxContentWidth}
+                rightSlot={
+                  <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                    <Pressable
+                      style={styles.headerActionGlassBtn}
+                      onPress={() => setActiveNav('upload-rx')}
+                    >
+                      <Text style={styles.headerActionGlassBtnText}>Upload Rx</Text>
+                    </Pressable>
+                    <Pressable
+                      style={styles.headerActionWhiteBtn}
+                      onPress={() => setActiveNav('upload-rx')}
+                    >
+                      <Text style={styles.headerActionWhiteBtnText}>+ New Request</Text>
+                    </Pressable>
+                  </View>
+                }
+              />
+              <View
+                style={[
+                  styles.screenBodyContainer,
+                  { paddingHorizontal: horizontalPad },
+                  maxContentWidth ? { maxWidth: maxContentWidth } : null,
+                ]}
+              >
+
+                {/* Filter Tabs */}
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 2 }}>
+                  {[
+                    { key: 'ALL' as const, label: 'All Requests' },
+                    { key: 'ESTIMATED' as const, label: `Quotation Ready (${quotationReadyCount})` },
+                    { key: 'ACTION' as const, label: `Action Required (${pendingActionCount})` },
+                    { key: 'REVIEWING' as const, label: 'Pending Review' },
+                  ].map((flt) => {
+                    const isActive = requestFilter === flt.key;
+                    return (
+                      <Pressable
+                        key={flt.key}
+                        style={[styles.areaFilterPill, isActive && styles.areaFilterPillActive]}
+                        onPress={() => setRequestFilter(flt.key)}
+                      >
+                        <Text style={[styles.areaFilterPillText, isActive && styles.areaFilterPillTextActive]}>
+                          {flt.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
+
+                {/* Requests List */}
+                <View style={{ gap: 14 }}>
+                  {orders
+                    .filter((o) => {
+                      if (requestFilter === 'ACTION') return isQuotationReady(o) || needsCustomerPayment(o) || o.clarificationRequired;
+                      if (requestFilter === 'REVIEWING') return ['NEW', 'PRESCRIPTION_SUBMITTED', 'ADMIN_REVIEW', 'REVIEWING', 'ASSIGNED', 'PHARMACY_ASSIGNED', 'AWAITING_PHARMACY_QUOTATION', 'QUOTATION_RECEIVED', 'NEEDS_DETAILS'].includes(o.status);
+                      if (requestFilter === 'ESTIMATED') return isQuotationReady(o);
+                      if (requestFilter === 'COMPLETED') return ['APPROVED', 'CONFIRMED', 'PREPARING', 'READY', 'READY_FOR_PICKUP', 'IN_DELIVERY', 'OUT_FOR_DELIVERY', 'DELIVERED'].includes(o.status);
+                      if (requestFilter === 'CANCELLED') return ['CANCELLED', 'CUSTOMER_REJECTED', 'ADMIN_REJECTED', 'UNAVAILABLE', 'PHARMACY_UNAVAILABLE'].includes(o.status);
+                      return true;
+                    })
+                    .map((reqOrd) => {
+                      const isEstimated = isQuotationReady(reqOrd);
+                      const needsPay = needsCustomerPayment(reqOrd);
+                      const payableAmt = getOrderPayableTotal(reqOrd);
+
+                      return (
+                        <View
+                          key={reqOrd.id}
+                          style={[styles.requestCardModern, isEstimated && styles.requestCardModernEstimated]}
+                        >
+                          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                            <Text style={styles.requestCardPublicId}>{reqOrd.publicId}</Text>
+                            {(() => {
+                              const statusInfo = formatRequiredStatus(
+                                reqOrd.status,
+                                reqOrd.prescriptionVerificationStatus,
+                                reqOrd.paymentStatus
+                              );
+                              const toneColors: Record<string, { bg: string; text: string }> = {
+                                rose: { bg: '#FEE2E2', text: '#991B1B' },
+                                amber: { bg: '#FEF3C7', text: '#92400E' },
+                                emerald: { bg: '#DCFCE7', text: '#166534' },
+                                blue: { bg: '#DBEAFE', text: '#1E40AF' },
+                                purple: { bg: '#F3E8FF', text: '#6B21A8' },
+                                gray: { bg: '#F3F4F6', text: '#4B5563' },
+                              };
+                              const colors = toneColors[statusInfo.tone] || toneColors.gray;
+                              return (
+                                <View style={[styles.statusBadgeCapsule, { backgroundColor: colors.bg }]}>
+                                  <Text style={[styles.statusBadgeCapsuleText, { color: colors.text }]}>
+                                    {statusInfo.label.toUpperCase()}
+                                  </Text>
+                                </View>
+                              );
+                            })()}
+                          </View>
+                          <Text style={styles.requestCardSub}>
+                            Fulfilling Pharmacy: <Text style={{ fontWeight: '700' }}>{reqOrd.pharmacyAssignments?.[0]?.pharmacy?.name || 'Apollo Pharmacy'}</Text> • Submitted: {formatSubmittedDate(reqOrd.createdAt)}
+                          </Text>
+
+                          {/* Rejection Banner - Requirement 2 */}
+                          {(reqOrd.prescriptionVerificationStatus === 'REJECTED' || reqOrd.status === 'REJECTED') && (
+                            <View style={[styles.clarificationAlertBox, { backgroundColor: '#FEF2F2', borderColor: '#FCA5A5', marginTop: 8 }]}>
+                              <AlertTriangle size={16} color="#DC2626" />
+                              <View style={{ flex: 1 }}>
+                                <Text style={[styles.clarificationAlertText, { color: '#B91C1C', fontWeight: '800' }]}>
+                                  Prescription Rejected by Pharmacy
+                                </Text>
+                                <Text style={{ fontSize: 12, color: '#7F1D1D', marginTop: 2 }}>
+                                  Reason: {reqOrd.rejectionReason || 'Uploaded document was determined to be an ordinary paper, shopping list, or invalid prescription. Prescriptions must be issued by a registered medical practitioner.'}
+                                </Text>
+                                <Text style={{ fontSize: 11, color: '#991B1B', marginTop: 4, fontWeight: '700' }}>
+                                  Payment and checkout are blocked.
+                                </Text>
+                              </View>
+                            </View>
+                          )}
+
+                          {/* Verification Required Banner - Requirement 2 */}
+                          {(reqOrd.prescriptionVerificationStatus === 'VERIFICATION_REQUIRED' || reqOrd.status === 'NEEDS_DETAILS') && (
+                            <View style={[styles.clarificationAlertBox, { backgroundColor: '#FEF3C7', borderColor: '#FCD34D', marginTop: 8 }]}>
+                              <AlertTriangle size={16} color="#D97706" />
+                              <View style={{ flex: 1 }}>
+                                <Text style={[styles.clarificationAlertText, { color: '#92400E', fontWeight: '800' }]}>
+                                  Pharmacy Verification Required
+                                </Text>
+                                <Text style={{ fontSize: 12, color: '#78350F', marginTop: 2 }}>
+                                  Pharmacist is manually inspecting prescription authenticity and doctor issue date before issuing estimate. Payment cannot proceed until verified.
+                                </Text>
+                              </View>
+                            </View>
+                          )}
+
+                          {/* Prescription Issue & Expiry Metadata */}
+                          {reqOrd.prescriptionIssueDate && (
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 }}>
+                              <Clock size={13} color="#6B7280" />
+                              <Text style={{ fontSize: 11.5, color: '#4B5563' }}>
+                                Issue Date: <Text style={{ fontWeight: '700' }}>{formatShortDate(reqOrd.prescriptionIssueDate)}</Text> · Expiry: <Text style={{ fontWeight: '700' }}>{formatShortDate(reqOrd.prescriptionExpiryDate || calculatePrescriptionExpiry(reqOrd.prescriptionIssueDate))}</Text>
+                              </Text>
+                            </View>
+                          )}
+
+                          {/* Clarification Callout if needed */}
+                          {reqOrd.clarificationRequired && (
+                            <View style={styles.clarificationAlertBox}>
+                              <AlertTriangle size={15} color="#991b1b" />
+                              <Text style={styles.clarificationAlertText}>
+                                <Text style={{ fontWeight: '800' }}>Pharmacist Notice:</Text> {reqOrd.clarificationReason}
+                              </Text>
+                            </View>
+                          )}
+
+                          {/* Item list box (Prescribed vs Requested) */}
+                          <View style={styles.requestItemsBox}>
+                            {reqOrd.items?.map((it, idx) => (
+                              <View key={idx} style={styles.requestItemLine}>
+                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+                                  <Pill size={15} color="#059669" />
+                                  <Text style={styles.requestItemLineDesc}>{it.description}</Text>
+                                </View>
+                                <Text style={styles.requestItemLineQty}>
+                                  Qty: {it.quantity}{it.prescribedQuantity && it.prescribedQuantity !== it.quantity ? ` (Prescribed: ${it.prescribedQuantity})` : ''}
+                                </Text>
+                              </View>
+                            ))}
+                          </View>
+
+                          {isEstimated && (
+                            <View style={{ marginBottom: 8, gap: 8 }}>
+                              {payableAmt > 0 && (
+                                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#ECFDF5', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, borderWidth: 1, borderColor: '#A7F3D0' }}>
+                                  <Text style={{ fontSize: 12, fontWeight: '700', color: '#065F46' }}>Estimated Payable</Text>
+                                  <Text style={{ fontSize: 15, fontWeight: '900', color: '#047857' }}>₹{payableAmt.toFixed(2)}</Text>
+                                </View>
+                              )}
+                              <Pressable
+                                style={styles.btnPrimarySolid}
+                                onPress={() => {
+                                  setActiveEstimateOrder(reqOrd);
+                                  setActiveNav('estimate-review');
+                                }}
+                              >
+                                <Text style={styles.btnPrimarySolidText}>
+                                  Review Quotation &amp; Decide{payableAmt > 0 ? ` (₹${payableAmt.toFixed(2)})` : ''}
+                                </Text>
+                                <ArrowRight size={14} color="#FFFFFF" />
+                              </Pressable>
+                            </View>
+                          )}
+
+                          {!isEstimated && needsPay && (
+                            <Pressable
+                              style={[styles.btnPrimarySolid, { marginBottom: 8 }]}
+                              onPress={() => {
+                                setActiveCheckoutOrder(reqOrd);
+                                setActiveNav('checkout');
+                              }}
+                            >
+                              <Text style={styles.btnPrimarySolidText}>
+                                Proceed to Payment{payableAmt > 0 ? ` (₹${payableAmt.toFixed(2)})` : ''}
+                              </Text>
+                              <ArrowRight size={14} color="#FFFFFF" />
+                            </Pressable>
+                          )}
+
+                          {!isEstimated && !needsPay && isOrderTrackable(reqOrd) && (
+                            <Pressable
+                              style={[styles.btnPrimarySolid, { marginBottom: 8 }]}
+                              onPress={() => {
+                                setActiveTrackingOrder(reqOrd);
+                                setActiveNav('order-tracking');
+                              }}
+                            >
+                              <Truck size={15} color="#FFFFFF" />
+                              <Text style={styles.btnPrimarySolidText}>
+                                {reqOrd.status === 'DELIVERED' ? 'View Delivery Status' : 'Track Delivery'}
+                              </Text>
+                              <ArrowRight size={14} color="#FFFFFF" />
+                            </Pressable>
+                          )}
+
+                          {/* Action buttons */}
+                          <View style={{ flexDirection: 'row', gap: 10, marginTop: 4 }}>
+                            <Pressable
+                              style={styles.btnAskSupportOutline}
+                              onPress={() => setActiveNav('support')}
+                            >
+                              <Text style={styles.btnAskSupportOutlineText}>Ask Support</Text>
+                            </Pressable>
+                            {isOrderCancellable(reqOrd) ? (
+                              <Pressable
+                                style={styles.btnCancelRequestOutline}
+                                onPress={() => handleCancelRequest(reqOrd.id)}
+                              >
+                                <Text style={styles.btnCancelRequestOutlineText}>Cancel Request</Text>
+                              </Pressable>
+                            ) : isOrderTrackable(reqOrd) ? (
+                              <Pressable
+                                style={styles.btnAskSupportOutline}
+                                onPress={() => {
+                                  setActiveReceiptOrder(reqOrd);
+                                  setActiveNav('payments');
+                                }}
+                              >
+                                <Text style={styles.btnAskSupportOutlineText}>View Receipt</Text>
+                              </Pressable>
+                            ) : null}
+                          </View>
+                        </View>
+                      );
+                    })}
+                </View>
+              </View>
+            </View>
+          )}
+
+          {/* =========================================================================
+            VIEW 7: PHARMACY ESTIMATE REVIEW
+            ========================================================================= */}
+          {activeNav === 'estimate-review' && activeEstimateOrder && (
+            <View>
+              <ScreenGradientHeader
+                title="Pharmacy Estimate Review"
+                subtitle={`Itemized binding pricing and proposed substitutes prepared by ${activeEstimateOrder.pharmacyAssignments?.[0]?.pharmacy?.name || 'Apollo Pharmacy'}.`}
+                horizontalPad={horizontalPad}
+                compact={isCompactScreen}
+                maxContentWidth={maxContentWidth}
+                topSlot={
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    <Pressable onPress={() => setActiveNav('requests')}>
+                      <Text style={styles.headerLinkWhite}>My Requests</Text>
+                    </Pressable>
+                    <Text style={styles.headerCrumbSep}>/</Text>
+                    <Text style={styles.headerCrumbSep}>{activeEstimateOrder.publicId}</Text>
+                    <Text style={styles.headerCrumbSep}>/</Text>
+                    <Text style={styles.headerCrumbCurrent}>Estimate Review</Text>
+                  </View>
+                }
+                badgeSlot={
+                  <View style={styles.amberBadge}>
+                    <Text style={styles.amberBadgeText}>Awaiting Approval</Text>
+                  </View>
+                }
+              />
+              <View
+                style={[
+                  styles.screenBodyContainer,
+                  { paddingHorizontal: horizontalPad },
+                  maxContentWidth ? { maxWidth: maxContentWidth } : null,
+                ]}
+              >
+
+                {/* Metadata 3-col info */}
+                <View style={styles.estimateMetaCardsContainer}>
+                  <View style={styles.estimateMetaCardItem}>
+                    <Text style={styles.estimateMetaCardLabel}>Fulfilling Pharmacy</Text>
+                    <Text style={styles.estimateMetaCardVal}>{activeEstimateOrder.pharmacyAssignments?.[0]?.pharmacy?.name}</Text>
+                    <Text style={styles.estimateMetaCardSub}>{activeEstimateOrder.pharmacyAssignments?.[0]?.pharmacy?.area} · Verified DL</Text>
+                  </View>
+                  <View style={styles.estimateMetaCardItem}>
+                    <Text style={styles.estimateMetaCardLabel}>Estimate Reference</Text>
+                    <Text style={styles.estimateMetaCardVal}>{(activeEstimateOrder.estimates?.[0]?.id || 'est-v1') || 'EST-v1'}</Text>
+                    <Text style={styles.estimateMetaCardSub}>Version 1 · Currency: INR (₹)</Text>
+                  </View>
+                  <View style={styles.estimateMetaCardItem}>
+                    <Text style={styles.estimateMetaCardLabel}>Valid Until</Text>
+                    <Text style={[styles.estimateMetaCardVal, { color: '#b45309' }]}>24 Hours from Issue</Text>
+                    <Text style={styles.estimateMetaCardSub}>Price locked upon approval</Text>
+                  </View>
+                </View>
+
+                {/* Pharmacist Dispensing Notes */}
+                {activeEstimateOrder.estimates?.[0]?.note && (
+                  <View style={styles.pharmacistAdviceBox}>
+                    <MessageCircle size={18} color="#854d0e" />
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ fontSize: 13, fontWeight: '800', color: '#854d0e' }}>Pharmacist Advice & Clinical Note:</Text>
+                      <Text style={{ fontSize: 12.5, color: '#854d0e', marginTop: 2 }}>{activeEstimateOrder.estimates?.[0]?.note}</Text>
+                    </View>
+                  </View>
+                )}
+
+                {/* Itemized Medicine Breakdown */}
+                <View style={styles.whiteCard}>
+                  <Text style={{ fontSize: 15, fontWeight: '800', color: '#202824', marginBottom: 12 }}>
+                    Itemized Medicine Quotes & Alternatives
+                  </Text>
+
+                  <View style={{ gap: 10 }}>
+                    {(activeEstimateOrder.estimates?.[0]?.items && activeEstimateOrder.estimates[0].items.length > 0
+                      ? activeEstimateOrder.estimates[0].items
+                      : (activeEstimateOrder.items || []).map((it, i) => ({
+                        id: it.id || `ord-item-${i}`,
+                        description: it.description,
+                        quantity: it.quantity,
+                        unitPrice: String(getOrderPayableTotal(activeEstimateOrder) / Math.max(1, it.quantity || 1)),
+                        lineTotal: String(getOrderPayableTotal(activeEstimateOrder)),
+                        supplyStatus: 'Available to Supply' as const,
+                      }))
+                    ).map((item: EstimateItem, idx: number) => {
+                      const isAlternative = item.isAlternative || item.supplyStatus === 'Alternative Proposed';
+                      const isUnavailable = item.supplyStatus === 'Unavailable';
+                      const isApproved = approvedAlternatives[item.id || ''] !== false;
+                      const unitNum = Number(item.unitPrice || 0);
+                      const qtyNum = Number(item.quantity || 1);
+                      const lineTotalNum = Number(item.lineTotal ?? unitNum * qtyNum);
+
+                      return (
+                        <View
+                          key={item.id || idx}
+                          style={[
+                            styles.estimateItemCard,
+                            isUnavailable && { backgroundColor: '#fef2f2', borderColor: '#fecaca' },
+                            isAlternative && { backgroundColor: '#fffbeb', borderColor: '#fef08a' },
+                          ]}
+                        >
+                          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                            <View style={{ flex: 1 }}>
+                              <Text style={styles.estimateItemTitle}>{item.description}</Text>
+                              {isAlternative && (
+                                <View style={styles.alternativeBadge}>
+                                  <RotateCcw size={10} color="#92400e" />
+                                  <Text style={styles.alternativeBadgeText}>Proposed Alternative</Text>
+                                </View>
+                              )}
+                              {isUnavailable && (
+                                <View style={styles.unavailableBadge}>
+                                  <Text style={styles.unavailableBadgeText}>Out of Stock</Text>
+                                </View>
+                              )}
+                              {item.genericDetail && (
+                                <Text style={styles.estimateItemGeneric}>{item.genericDetail}</Text>
+                              )}
+                            </View>
+                            <Text style={styles.estimateItemTotalAmount}>₹{Number.isFinite(lineTotalNum) ? lineTotalNum.toFixed(2) : '0.00'}</Text>
+                          </View>
+
+                          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: '#f1f5f9' }}>
+                            <Text style={{ fontSize: 12, color: '#66716B' }}>
+                              Qty: <Text style={{ fontWeight: '700' }}>{qtyNum}</Text> · Unit: ₹{Number.isFinite(unitNum) ? unitNum.toFixed(2) : '0.00'}
+                            </Text>
+
+                            {!isUnavailable ? (
+                              <Pressable
+                                style={[styles.btnDecisionToggle, isApproved ? styles.btnDecisionApproved : styles.btnDecisionDeclined]}
+                                onPress={() => setApprovedAlternatives((prev) => ({ ...prev, [item.id || '']: !isApproved }))}
+                              >
+                                {isApproved ? <Check size={12} color="#166534" /> : <X size={12} color="#991b1b" />}
+                                <Text style={[styles.btnDecisionToggleText, isApproved ? { color: '#166534' } : { color: '#991b1b' }]}>
+                                  {isApproved ? 'Accept' : 'Decline'}
+                                </Text>
+                              </Pressable>
+                            ) : (
+                              <Text style={{ fontSize: 11, color: '#8F9A94', fontWeight: '700' }}>Excluded</Text>
+                            )}
                           </View>
                         </View>
                       );
                     })}
                   </View>
-                )}
-              </View>
+                </View>
 
-              {/* =========================================================================
-                  6. ORDER PACKAGE DETAILS & DELIVERY DESTINATION
-                  ========================================================================= */}
-              <View style={styles.whiteCard}>
+                {/* Payment & Estimate Summary */}
+                {(() => {
+                  const est = activeEstimateOrder.estimates?.[0];
+                  const medicineSubtotal = Number(activeEstimateOrder.retailPrice ?? est?.retailTotal ?? est?.total ?? activeEstimateOrder.partnerPrice ?? 350);
+                  const platformMargin = Number(activeEstimateOrder.platformMargin ?? 0);
+                  const deliveryCharge = Number(activeEstimateOrder.deliveryCharge ?? 0);
+                  const finalPayable = Number(activeEstimateOrder.finalTotal ?? activeEstimateOrder.finalCustomerPayable ?? (medicineSubtotal + platformMargin + deliveryCharge));
+                  const customerMedicinePrice = Number(activeEstimateOrder.customerMedicinePrice ?? (medicineSubtotal + platformMargin));
+
+                  return (
+                    <View style={styles.whiteCard}>
+                      <Text style={{ fontSize: 15, fontWeight: '800', color: '#202824', marginBottom: 10 }}>Final Quotation Summary</Text>
+                      <View style={styles.billLine}>
+                        <Text style={styles.billLineLabel}>Medicines Subtotal:</Text>
+                        <Text style={styles.billLineVal}>₹{medicineSubtotal.toFixed(2)}</Text>
+                      </View>
+                      <View style={styles.billLine}>
+                        <Text style={styles.billLineLabel}>Delivery Charge:</Text>
+                        <Text style={styles.billLineVal}>₹{deliveryCharge.toFixed(2)}</Text>
+                      </View>
+                      <View style={styles.billLine}>
+                        <Text style={styles.billLineLabel}>MediGo additional amount:</Text>
+                        <Text style={styles.billLineVal}>₹{(customerMedicinePrice - medicineSubtotal).toFixed(2)}</Text>
+                      </View>
+                      <View style={[styles.billLine, { borderTopWidth: 2, borderTopColor: '#D9E2DC', paddingTop: 8, marginTop: 4 }]}>
+                        <Text style={styles.billTotalLabel}>Final Payable Amount:</Text>
+                        <Text style={styles.billTotalVal}>₹{finalPayable.toFixed(2)}</Text>
+                      </View>
+                    </View>
+                  );
+                })()}
+
+                {/* Actions: Accept & Pay / Reject Quotation */}
                 <View style={{ gap: 10 }}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                    <House size={16} color="#146C43" />
-                    <Text style={{ fontSize: 13, fontWeight: '800', color: '#202824' }}>Delivering To:</Text>
-                  </View>
-                  <Text style={{ fontSize: 13.5, fontWeight: '700', color: '#202824' }}>{customerName}</Text>
-                  <Text style={{ fontSize: 12, color: '#66716B', lineHeight: 16 }}>{customerAddress}</Text>
-
-                  <View style={{ height: 1, backgroundColor: '#E7EEEA', marginVertical: 4 }} />
-
-                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                      <Building2 size={16} color="#146C43" />
-                      <Text style={{ fontSize: 12.5, color: '#66716B' }}>
-                        Pharmacy: <Text style={{ fontWeight: '700', color: '#202824' }}>{pharmacyName}</Text>
-                      </Text>
-                    </View>
-                    <Text style={{ fontSize: 12, fontWeight: '800', color: '#146C43' }}>
-                      Paid ₹{activeTrackingOrder.estimates?.[0]?.total || '131.00'}
-                    </Text>
-                  </View>
-                </View>
-              </View>
-
-              {/* =========================================================================
-                  7. ACTION BUTTONS (PRESERVING ALL FEATURES EXACTLY)
-                  ========================================================================= */}
-              <View style={{ flexDirection: 'row', gap: 10 }}>
-                <Pressable style={[styles.btnSecondary, { flex: 1 }]} onPress={() => setActiveNav('orders')}>
-                  <Text style={styles.btnSecondaryText}>Back to Orders</Text>
-                </Pressable>
-                <Pressable
-                  style={[styles.btnSecondary, { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }]}
-                  onPress={() => setActiveReceiptOrder(activeTrackingOrder)}
-                >
-                  <Receipt size={14} color="#202824" />
-                  <Text style={styles.btnSecondaryText}>Receipt</Text>
-                </Pressable>
-                <Pressable
-                  style={[styles.btnPrimarySolid, { flex: 1.2, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }]}
-                  onPress={() => handleReorder(activeTrackingOrder)}
-                >
-                  <RotateCcw size={14} color="#FFFFFF" />
-                  <Text style={styles.btnPrimarySolidText}>Reorder</Text>
-                </Pressable>
-              </View>
-            </View>
-            </View>
-          );
-        })()}
-
-        {/* =========================================================================
-            VIEW 10: ORDER HISTORY (EXACT MATCH TO IMAGE 3 REFERENCE)
-            ========================================================================= */}
-        {activeNav === 'orders' && (
-          <View>
-            <ScreenGradientHeader
-              title="Order History"
-              subtitle="Confirmed orders, ongoing deliveries, and past completed transactions."
-              horizontalPad={horizontalPad}
-              compact={isCompactScreen}
-              maxContentWidth={maxContentWidth}
-            />
-            <View
-              style={[
-                styles.screenBodyContainer,
-                { paddingHorizontal: horizontalPad },
-                maxContentWidth ? { maxWidth: maxContentWidth } : null,
-              ]}
-            >
-
-            {/* Filter Tabs (Exact match to Image 3: All Orders, Active, Delivered, Cancelled) */}
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 2 }}>
-              {['ALL', 'ACTIVE', 'DELIVERED', 'CANCELLED'].map((flt) => {
-                const isActive = orderHistoryFilter === flt;
-                return (
-                  <Pressable
-                    key={flt}
-                    style={[styles.areaFilterPill, isActive && styles.areaFilterPillActive]}
-                    onPress={() => setOrderHistoryFilter(flt as any)}
-                  >
-                    <Text style={[styles.areaFilterPillText, isActive && styles.areaFilterPillTextActive]}>
-                      {flt === 'ALL' ? 'All Orders' : flt.charAt(0) + flt.slice(1).toLowerCase()}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
-
-            {/* Orders List (Exact match to Image 3) */}
-            <View style={{ gap: 14 }}>
-              {orders
-                .filter((o) => {
-                  if (orderHistoryFilter === 'ACTIVE') return ['CONFIRMED', 'PREPARING', 'READY', 'IN_DELIVERY'].includes(o.status);
-                  if (orderHistoryFilter === 'DELIVERED') return o.status === 'DELIVERED';
-                  if (orderHistoryFilter === 'CANCELLED') return o.status === 'CANCELLED';
-                  return true;
-                })
-                .map((ord) => (
-                  <View key={ord.id} style={styles.whiteCard}>
-                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-                      <Text style={styles.requestCardPublicId}>{ord.publicId}</Text>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                        {(() => {
-                          const statusInfo = formatRequiredStatus(ord.status, ord.prescriptionVerificationStatus, ord.paymentStatus);
-                          return (
-                            <View style={styles.statusBadgeCapsule}>
-                              <Text style={styles.statusBadgeCapsuleText}>{statusInfo.label.toUpperCase()}</Text>
-                            </View>
-                          );
-                        })()}
-                        <View style={styles.badgeCashOnDelivery}>
-                          <Text style={styles.textCashOnDelivery}>CASH ON DELIVERY</Text>
-                        </View>
-                      </View>
-                    </View>
-                    <Text style={styles.requestCardSub}>
-                      Pharmacy: <Text style={{ fontWeight: '700' }}>{ord.pharmacyAssignments?.[0]?.pharmacy?.name || 'Apollo Pharmacy'}</Text> • Ordered: {formatOrderedDate(ord.createdAt)}
-                    </Text>
-
-                    {/* Item list */}
-                    <View style={styles.requestItemsBox}>
-                      {ord.items?.map((it, idx) => (
-                        <View key={idx} style={styles.requestItemLine}>
-                          <Text style={styles.requestItemLineDesc}>{it.description}</Text>
-                          <Text style={styles.requestItemLineQty}>Qty: {it.quantity}</Text>
-                        </View>
-                      ))}
-                    </View>
-
-                    {/* Actions (Exact match to Screenshot 4: View Receipt + Reorder side by side) */}
-                    <View style={{ flexDirection: 'row', gap: 10, marginTop: 8 }}>
-                      <Pressable
-                        style={styles.btnOrderActionOutline}
-                        onPress={() => {
-                          setActiveReceiptOrder(ord);
-                          setActiveNav('payments');
-                        }}
-                      >
-                        <Receipt size={14} color="#1e293b" />
-                        <Text style={styles.btnOrderActionOutlineText}>View Receipt</Text>
-                      </Pressable>
-                      <Pressable
-                        style={styles.btnOrderActionOutline}
-                        onPress={() => {
-                          setSuccessNotice(`Reordering items from ${ord.publicId}...`);
-                          setActiveNav('upload-rx');
-                        }}
-                      >
-                        <RotateCcw size={14} color="#1e293b" />
-                        <Text style={styles.btnOrderActionOutlineText}>Reorder</Text>
-                      </Pressable>
-                    </View>
-                  </View>
-                ))}
-            </View>
-            </View>
-          </View>
-        )}
-
-        {/* =========================================================================
-            VIEW 11: SAVED DELIVERY ADDRESSES
-            ========================================================================= */}
-        {activeNav === 'addresses' && (
-          <View>
-            <ScreenGradientHeader
-              title="Saved Delivery Addresses"
-              subtitle="Manage destination locations for medicine order delivery and express pharmacy zone checking."
-              horizontalPad={horizontalPad}
-              compact={isCompactScreen}
-              maxContentWidth={maxContentWidth}
-              rightSlot={
-                <Pressable style={styles.headerActionWhiteBtn} onPress={() => setAddressFormModal(true)}>
-                  <Plus size={14} color="#0E8A42" />
-                  <Text style={styles.headerActionWhiteBtnText}>Add New</Text>
-                </Pressable>
-              }
-            />
-            <View
-              style={[
-                styles.screenBodyContainer,
-                { paddingHorizontal: horizontalPad },
-                maxContentWidth ? { maxWidth: maxContentWidth } : null,
-              ]}
-            >
-
-            <View style={{ gap: 12 }}>
-              {savedAddresses.map((addr) => {
-                const isCurrent = selectedAddress?.id === addr.id;
-                return (
-                  <View
-                    key={addr.id}
-                    style={[styles.whiteCard, isCurrent && { borderColor: '#146C43', borderWidth: 2 }]}
-                  >
-                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <Text style={styles.addressLineName}>{addr.label}</Text>
-                      {addr.isDefault && (
-                        <View style={styles.defaultBadge}>
-                          <Text style={styles.defaultBadgeText}>Default Address</Text>
-                        </View>
-                      )}
-                    </View>
-                    <Text style={styles.metaLineText}>Recipient: {addr.receiverName || name} ({addr.receiverPhone || phone})</Text>
-                    <Text style={styles.metaLineText}>{addr.line1}, {addr.area}, {addr.city} {addr.postalCode}</Text>
-
-                    <View style={{ flexDirection: 'row', justifyContent: 'flex-end', marginTop: 10 }}>
-                      {!isCurrent ? (
-                        <Pressable
-                          style={styles.btnSecondary}
-                          onPress={() => {
-                            setSelectedAddress(addr);
-                            setSuccessNotice(`Active delivery address switched to "${addr.label}" (${addr.area}).`);
-                          }}
-                        >
-                          <Text style={styles.btnSecondaryText}>Set as Active</Text>
-                        </Pressable>
-                      ) : (
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                          <Check size={14} color="#146C43" />
-                          <Text style={{ fontSize: 12, fontWeight: '800', color: '#146C43' }}>Active Destination</Text>
-                        </View>
-                      )}
-                    </View>
-                  </View>
-                );
-              })}
-            </View>
-            </View>
-          </View>
-        )}
-
-        {/* =========================================================================
-            VIEW 12: PAYMENTS & INVOICES
-            ========================================================================= */}
-        {activeNav === 'payments' && (
-          <View>
-            <ScreenGradientHeader
-              title="Payments & Invoices"
-              subtitle="Official tax invoices, digital pharmacy receipts, and completed payment records."
-              horizontalPad={horizontalPad}
-              compact={isCompactScreen}
-              maxContentWidth={maxContentWidth}
-            />
-            <View
-              style={[
-                styles.screenBodyContainer,
-                { paddingHorizontal: horizontalPad },
-                maxContentWidth ? { maxWidth: maxContentWidth } : null,
-              ]}
-            >
-
-            <View style={{ gap: 14 }}>
-              {orders
-                .filter((o) => o.estimates?.[0] && ['CONFIRMED', 'PREPARING', 'READY', 'IN_DELIVERY', 'DELIVERED'].includes(o.status))
-                .map((paidOrd) => (
-                  <View key={paidOrd.id} style={styles.whiteCard}>
-                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 }}>
-                      <View style={{ flex: 1 }}>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                          <Receipt size={18} color="#146C43" />
-                          <Text style={{ fontSize: 15, fontWeight: '800', color: '#202824' }}>Invoice for {paidOrd.publicId}</Text>
-                          <View style={styles.defaultBadge}>
-                            <Text style={styles.defaultBadgeText}>{paidOrd.paymentStatus || 'PAID'}</Text>
-                          </View>
-                        </View>
-                        <Text style={styles.metaLineText}>
-                          Dispensed by: {paidOrd.pharmacyAssignments?.[0]?.pharmacy?.name} · Ref: {paidOrd.paymentRef || 'TXN-99214'}
-                        </Text>
-                      </View>
-                      <View style={{ alignItems: 'flex-end' }}>
-                        <Text style={{ fontSize: 11, color: '#8F9A94' }}>Amount Paid</Text>
-                        <Text style={styles.estimatedPayableAmount}>₹{paidOrd.estimates[0]?.total}</Text>
-                      </View>
-                    </View>
-
-                    <View style={styles.requestItemsBox}>
-                      {paidOrd.estimates[0]?.items?.map((it, idx) => (
-                        <View key={idx} style={styles.requestItemLine}>
-                          <Text style={styles.requestItemLineDesc}>{it.description} (Qty: {it.quantity})</Text>
-                          <Text style={styles.requestItemLineQty}>₹{it.lineTotal}</Text>
-                        </View>
-                      ))}
-                      <View style={[styles.requestItemLine, { borderTopWidth: 1, borderTopColor: '#D9E2DC', paddingTop: 6 }]}>
-                        <Text style={{ fontSize: 12.5, color: '#66716B' }}>Delivery Fee:</Text>
-                        <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#146C43' }}>FREE</Text>
-                      </View>
-                    </View>
-
-                    <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 10, marginTop: 10 }}>
-                      <Pressable style={styles.btnSecondary} onPress={() => Alert.alert('Tax Invoice', `Invoice PDF for ${paidOrd.publicId} is downloaded.`)}>
-                        <Text style={styles.btnSecondaryText}>Print Tax Invoice</Text>
-                      </Pressable>
-                      <Pressable style={styles.btnPrimarySolid} onPress={() => handleReorder(paidOrd)}>
-                        <RotateCcw size={14} color="#FFFFFF" />
-                        <Text style={styles.btnPrimarySolidText}>Reorder Items</Text>
-                      </Pressable>
-                    </View>
-                  </View>
-                ))}
-            </View>
-            </View>
-          </View>
-        )}
-
-        {/* =========================================================================
-            VIEW 13: NOTIFICATIONS
-            ========================================================================= */}
-        {activeNav === 'notifications' && (
-          <View>
-            <ScreenGradientHeader
-              title="Notification Center"
-              subtitle="Updates on your medicine quote requests, pharmacist reviews, prescription notices, and driver dispatches."
-              horizontalPad={horizontalPad}
-              compact={isCompactScreen}
-              maxContentWidth={maxContentWidth}
-              rightSlot={
-                <Pressable
-                  style={styles.headerActionGlassBtn}
-                  onPress={() => {
-                    setNotifications((prev) => prev.map((n) => ({ ...n, readAt: new Date().toISOString() })));
-                    setSuccessNotice('All notifications marked as read.');
-                  }}
-                >
-                  <Text style={styles.headerActionGlassBtnText}>Mark All Read</Text>
-                </Pressable>
-              }
-            />
-            <View
-              style={[
-                styles.screenBodyContainer,
-                { paddingHorizontal: horizontalPad },
-                maxContentWidth ? { maxWidth: maxContentWidth } : null,
-              ]}
-            >
-
-            <View style={{ gap: 10 }}>
-              {notifications.map((notif) => (
-                <Pressable
-                  key={notif.id}
-                  style={[styles.whiteCard, !notif.readAt && { borderLeftWidth: 4, borderLeftColor: '#146C43' }]}
-                  onPress={() => {
-                    if (notif.targetNav) setActiveNav(notif.targetNav);
-                    else if (notif.orderId) {
-                      const ord = orders.find((o) => o.id === notif.orderId);
-                      if (ord?.status === 'ESTIMATED') {
-                        setActiveEstimateOrder(ord);
-                        setActiveNav('estimate-review');
-                      } else if (ord) {
-                        setActiveTrackingOrder(ord);
-                        setActiveNav('order-tracking');
-                      }
-                    }
-                  }}
-                >
-                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <Text style={{ fontSize: 13.5, fontWeight: '800', color: '#202824' }}>{notif.title}</Text>
-                    <Text style={{ fontSize: 11, color: '#8F9A94' }}>
-                      {new Date(notif.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                    </Text>
-                  </View>
-                  <Text style={{ fontSize: 12.5, color: '#66716B', marginTop: 4, lineHeight: 17 }}>{notif.message}</Text>
-                </Pressable>
-              ))}
-            </View>
-            </View>
-          </View>
-        )}
-
-        {/* =========================================================================
-            VIEW 14: HELP & PATIENT SUPPORT
-            ========================================================================= */}
-        {activeNav === 'support' && (
-          <View>
-            <ScreenGradientHeader
-              title="Patient Help & Support Center"
-              subtitle="Have questions about prescription clarity, medicine quotes, or delivery status? Reach our dedicated healthcare team."
-              horizontalPad={horizontalPad}
-              compact={isCompactScreen}
-              maxContentWidth={maxContentWidth}
-            />
-            <View
-              style={[
-                styles.screenBodyContainer,
-                { paddingHorizontal: horizontalPad },
-                maxContentWidth ? { maxWidth: maxContentWidth } : null,
-              ]}
-            >
-
-            {/* Instant contact channels */}
-            <View style={{ flexDirection: 'row', gap: 10 }}>
-              <Pressable
-                style={[styles.whiteCard, { flex: 1, backgroundColor: '#f0f6f2', borderColor: '#dbe8df' }]}
-                onPress={() => Linking.openURL('tel:1800633446')}
-              >
-                <Phone size={22} color="#146C43" />
-                <Text style={{ fontSize: 13, fontWeight: '800', color: '#202824', marginTop: 4 }}>Toll-Free Helpline</Text>
-                <Text style={{ fontSize: 14, fontWeight: '900', color: '#146C43' }}>1800-MEDIGO</Text>
-                <Text style={{ fontSize: 10.5, color: '#8F9A94' }}>6:00 AM – 11:00 PM</Text>
-              </Pressable>
-
-              <Pressable
-                style={[styles.whiteCard, { flex: 1, backgroundColor: '#f0fdf4', borderColor: '#bbf7d0' }]}
-                onPress={() => Linking.openURL('https://wa.me/919876543210')}
-              >
-                <MessageCircle size={22} color="#166534" />
-                <Text style={{ fontSize: 13, fontWeight: '800', color: '#166534', marginTop: 4 }}>WhatsApp Care Chat</Text>
-                <Text style={{ fontSize: 14, fontWeight: '900', color: '#16a34a' }}>+91 98765 43210</Text>
-                <Text style={{ fontSize: 10.5, color: '#4ade80' }}>Instant Pharmacist</Text>
-              </Pressable>
-            </View>
-
-            {/* Support Form */}
-            <View style={styles.whiteCard}>
-              <Text style={{ fontSize: 15, fontWeight: '800', color: '#202824', marginBottom: 12 }}>Submit Support Inquiry</Text>
-
-              {supportSuccessNotice && (
-                <View style={styles.successNotice}>
-                  <Text style={styles.successNoticeText}>Your inquiry was received. A support pharmacist will respond shortly.</Text>
-                </View>
-              )}
-
-              <View style={{ gap: 6, marginBottom: 10 }}>
-                <Text style={styles.fieldLabel}>Category</Text>
-                <View style={styles.categoryDropdownRow}>
-                  {['Estimate Clarification', 'Prescription Help', 'Order Tracking', 'Payment Issue'].map((cat) => (
-                    <Pressable
-                      key={cat}
-                      style={[styles.categoryDropdownChip, supportCategory === cat && styles.categoryDropdownChipActive]}
-                      onPress={() => setSupportCategory(cat)}
-                    >
-                      <Text style={[styles.categoryDropdownChipText, supportCategory === cat && styles.categoryDropdownChipTextActive]}>
-                        {cat}
-                      </Text>
-                    </Pressable>
-                  ))}
-                </View>
-              </View>
-
-              <View style={{ gap: 6, marginBottom: 12 }}>
-                <Text style={styles.fieldLabel}>Message Details</Text>
-                <TextInput
-                  style={styles.textInputArea}
-                  multiline
-                  numberOfLines={4}
-                  placeholder="Please describe your question or order concern in detail…"
-                  placeholderTextColor="#8F9A94"
-                  value={supportMessage}
-                  onChangeText={setSupportMessage}
-                />
-              </View>
-
-              <Pressable style={styles.btnPrimarySolid} disabled={busy} onPress={submitSupportTicket}>
-                <Text style={styles.btnPrimarySolidText}>{busy ? 'Sending Inquiry…' : 'Send Message to Support'}</Text>
-              </Pressable>
-            </View>
-
-            {/* FAQs */}
-            <View style={styles.whiteCard}>
-              <Text style={{ fontSize: 15, fontWeight: '800', color: '#202824', marginBottom: 10 }}>Frequently Asked Questions</Text>
-              <View style={{ gap: 8 }}>
-                <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#202824' }}>Why does my request show "Under Pharmacy Review"?</Text>
-                <Text style={{ fontSize: 11.5, color: '#66716B' }}>Licensed pharmacists inspect prescription validity and batch stock before generating an itemized binding estimate.</Text>
-                <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#202824', marginTop: 4 }}>Can I reject or substitute a suggested alternative?</Text>
-                <Text style={{ fontSize: 11.5, color: '#66716B' }}>Yes! You have full independent control to approve or decline every proposed substitute directly on the Estimate Review screen.</Text>
-                <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#202824', marginTop: 4 }}>When do I pay for my medicines?</Text>
-                <Text style={{ fontSize: 11.5, color: '#66716B' }}>You only pay after you review and accept the pharmacy estimate. No charges are made when submitting requests.</Text>
-              </View>
-            </View>
-            </View>
-          </View>
-        )}
-
-        {/* =========================================================================
-            VIEW 15: CUSTOMER PROFILE & SETTINGS (EXACT MATCH TO IMAGE 5 REFERENCE)
-            ========================================================================= */}
-        {activeNav === 'profile' && (
-          <View>
-            <ScreenGradientHeader
-              title="Customer Profile & Settings"
-              subtitle="Manage your personal information, contact credentials, and account security."
-              horizontalPad={horizontalPad}
-              compact={isCompactScreen}
-              maxContentWidth={maxContentWidth}
-            />
-            <View
-              style={[
-                styles.screenBodyContainer,
-                { paddingHorizontal: horizontalPad, gap: 16 },
-                maxContentWidth ? { maxWidth: maxContentWidth } : null,
-              ]}
-            >
-
-            {/* Profile Card */}
-            <View style={styles.whiteCard}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: 18 }}>
-                <Pressable
-                  style={styles.profileAvatarLargeContainer}
-                  onPress={() => setAvatarPickerModal(true)}
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                  accessibilityLabel="Change Profile Photo"
-                >
-                  {avatarUrl ? (
-                    <Image source={{ uri: resolveAvatarUrl(avatarUrl) }} style={styles.profileAvatarLargeImg} />
-                  ) : (
-                    <View style={styles.profileAvatarLarge}>
-                      <Text style={styles.profileAvatarLargeText}>{name ? name.charAt(0).toUpperCase() : (email ? email.charAt(0).toUpperCase() : 'U')}</Text>
-                    </View>
-                  )}
-                  <View style={styles.avatarEditBadge}>
-                    <Camera size={11} color="#FFFFFF" />
-                  </View>
-                </Pressable>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.profileNameTitle}>{name || (email ? email.split('@')[0] : 'Patient')}</Text>
-                  <Text style={styles.profileRoleSubtitle}>Verified Medigo Patient Account</Text>
-                  <Pressable
-                    style={styles.btnChangeAvatarPill}
-                    onPress={() => setAvatarPickerModal(true)}
-                  >
-                    <Text style={styles.btnChangeAvatarPillText}>Change Photo</Text>
-                  </Pressable>
-                </View>
-              </View>
-
-              <View style={{ gap: 12 }}>
-                <View style={{ gap: 6 }}>
-                  <Text style={styles.fieldLabel}>Full Name</Text>
-                  <TextInput
-                    style={styles.textInput}
-                    value={name}
-                    onChangeText={setName}
-                  />
-                </View>
-
-                <View style={{ gap: 6 }}>
-                  <Text style={styles.fieldLabel}>Registered Phone</Text>
-                  <TextInput
-                    style={styles.textInput}
-                    value={phone}
-                    onChangeText={setPhone}
-                    keyboardType="phone-pad"
-                  />
-                </View>
-
-                <View style={{ gap: 6 }}>
-                  <Text style={styles.fieldLabel}>Email Address</Text>
-                  <TextInput
-                    style={[styles.textInput, { backgroundColor: '#F5F7F6', color: '#66716B' }]}
-                    editable={false}
-                    value={email}
-                  />
-                </View>
-
-                <Pressable
-                  style={styles.btnSaveProfile}
-                  onPress={handleSaveProfileChanges}
-                >
-                  <Text style={styles.btnSaveProfileText}>Save Profile Changes</Text>
-                </Pressable>
-              </View>
-            </View>
-
-            {/* 2. SAVED DELIVERY ADDRESSES SECTION (Exact match to Customer Web) */}
-            <View style={styles.whiteCard}>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 14 }}>
-                <View style={{ flex: 1, paddingRight: 8 }}>
-                  <Text style={{ fontSize: 16, fontWeight: '800', color: '#202824', marginBottom: 3 }}>Saved Delivery Addresses</Text>
-                  <Text style={{ fontSize: 12, color: '#66716B', lineHeight: 16 }}>
-                    Manage destination locations for medicine order delivery and express pharmacy zone checking.
-                  </Text>
-                </View>
-                <Pressable
-                  style={styles.btnSmallAdd}
-                  onPress={() => setAddressFormModal(true)}
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                >
-                  <Plus size={14} color="#146C43" />
-                  <Text style={styles.btnSmallAddText}>+ Add New</Text>
-                </Pressable>
-              </View>
-
-              {savedAddresses.length === 0 ? (
-                <View style={{ padding: 20, backgroundColor: '#F9FBF9', borderRadius: 12, borderWidth: 1, borderColor: '#D9E2DC', borderStyle: 'dashed', alignItems: 'center' }}>
-                  <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: '#EBF5EE', alignItems: 'center', justifyContent: 'center', marginBottom: 10 }}>
-                    <MapPin size={22} color="#146C43" />
-                  </View>
-                  <Text style={{ fontSize: 14, fontWeight: '700', color: '#202824', marginBottom: 4 }}>No Addresses Saved</Text>
-                  <Text style={{ fontSize: 12, color: '#66716B', textAlign: 'center', marginBottom: 12 }}>
-                    Add your delivery address to enable express doorstep delivery from verified local pharmacies.
-                  </Text>
                   <Pressable
                     style={styles.btnPrimarySolid}
-                    onPress={() => setAddressFormModal(true)}
+                    onPress={() => decideEstimate(activeEstimateOrder.id, (activeEstimateOrder.estimates?.[0]?.id || 'est-v1'), 'APPROVED')}
                   >
-                    <Text style={styles.btnPrimarySolidText}>+ Add Delivery Address</Text>
+                    <Text style={styles.btnPrimarySolidText}>
+                      Accept &amp; Send to Pharmacy
+                    </Text>
+                    <ArrowRight size={14} color="#FFFFFF" />
+                  </Pressable>
+
+                  <View style={{ flexDirection: 'row', gap: 10 }}>
+                    <Pressable
+                      style={[styles.btnSecondary, { flex: 1 }]}
+                      onPress={() => {
+                        setSupportCategory('Estimate Clarification');
+                        setSupportOrderId(activeEstimateOrder.id);
+                        setSupportMessage(`Hello, regarding quotation for request ${activeEstimateOrder.publicId}: `);
+                        setActiveNav('support');
+                      }}
+                    >
+                      <Text style={[styles.btnSecondaryText, { color: '#146C43' }]}>Ask Pharmacist</Text>
+                    </Pressable>
+                    <Pressable
+                      style={[styles.btnDangerOutline, { flex: 1 }]}
+                      onPress={() => decideEstimate(activeEstimateOrder.id, (activeEstimateOrder.estimates?.[0]?.id || 'est-v1'), 'CANCELLED')}
+                    >
+                      <Text style={styles.btnDangerOutlineText}>Reject Quotation</Text>
+                    </Pressable>
+                  </View>
+                </View>
+              </View>
+            </View>
+          )}
+
+          {/* =========================================================================
+            VIEW 8: CHECKOUT & PAYMENT
+            ========================================================================= */}
+          {activeNav === 'checkout' && (() => {
+            const orderToCheck = activeCheckoutOrder || activeEstimateOrder || orders[0] || SAMPLE_ORDERS[2];
+            const isRejectedOrder = orderToCheck?.prescriptionVerificationStatus === 'REJECTED' || orderToCheck?.status === 'REJECTED';
+            const isVerificationRequiredOrder = orderToCheck?.prescriptionVerificationStatus === 'VERIFICATION_REQUIRED' || orderToCheck?.status === 'NEEDS_DETAILS';
+
+            return (
+              <View>
+                <ScreenGradientHeader
+                  title="Checkout & Payment"
+                  subtitle="Review approved medications and select your preferred payment method to begin medicine packaging."
+                  horizontalPad={horizontalPad}
+                  compact={isCompactScreen}
+                  maxContentWidth={maxContentWidth}
+                />
+                <View
+                  style={[
+                    styles.screenBodyContainer,
+                    { paddingHorizontal: horizontalPad },
+                    maxContentWidth ? { maxWidth: maxContentWidth } : null,
+                  ]}
+                >
+
+                  {/* Rejection Payment Guard Banner */}
+                  {isRejectedOrder && (
+                    <View style={[styles.clarificationAlertBox, { backgroundColor: '#FEF2F2', borderColor: '#FCA5A5' }]}>
+                      <AlertTriangle size={18} color="#DC2626" />
+                      <View style={{ flex: 1 }}>
+                        <Text style={{ fontSize: 13, fontWeight: '800', color: '#B91C1C' }}>Payment Blocked — Prescription Rejected</Text>
+                        <Text style={{ fontSize: 12, color: '#7F1D1D', marginTop: 2 }}>
+                          Reason: {orderToCheck?.rejectionReason || 'The uploaded file is an ordinary handwritten paper or invalid prescription.'}
+                        </Text>
+                        <Text style={{ fontSize: 11, color: '#991B1B', marginTop: 4, fontWeight: '700' }}>
+                          Payment cannot proceed for rejected prescriptions.
+                        </Text>
+                      </View>
+                    </View>
+                  )}
+
+                  {/* Verification Required Payment Guard Banner */}
+                  {isVerificationRequiredOrder && (
+                    <View style={[styles.clarificationAlertBox, { backgroundColor: '#FEF3C7', borderColor: '#FCD34D' }]}>
+                      <AlertTriangle size={18} color="#D97706" />
+                      <View style={{ flex: 1 }}>
+                        <Text style={{ fontSize: 13, fontWeight: '800', color: '#92400E' }}>Payment Blocked — Verification Required</Text>
+                        <Text style={{ fontSize: 12, color: '#78350F', marginTop: 2 }}>
+                          Pharmacy staff must establish the authenticity of this prescription before payment can be processed.
+                        </Text>
+                      </View>
+                    </View>
+                  )}
+
+                  {/* Approved Items Summary */}
+                  <View style={styles.whiteCard}>
+                    <Text style={{ fontSize: 15, fontWeight: '800', color: '#202824', marginBottom: 10 }}>Approved Medicine Order Summary</Text>
+                    <View style={styles.requestItemsBox}>
+                      <View style={styles.requestItemLine}>
+                        <Text style={styles.requestItemLineDesc}>Paracetamol 500 mg (Strip of 10)</Text>
+                        <Text style={styles.requestItemLineQty}>₹20.00</Text>
+                      </View>
+                      <View style={styles.requestItemLine}>
+                        <Text style={styles.requestItemLineDesc}>Amoxyclav 625 mg (Generic Co-Amoxiclav)</Text>
+                        <Text style={styles.requestItemLineQty}>₹185.00</Text>
+                      </View>
+                      <View style={[styles.requestItemLine, { borderTopWidth: 1, borderTopColor: '#D9E2DC', paddingTop: 6 }]}>
+                        <Text style={{ fontSize: 12.5, color: '#66716B' }}>Delivery Fee:</Text>
+                        <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#146C43' }}>FREE</Text>
+                      </View>
+                      <View style={[styles.requestItemLine, { paddingTop: 4 }]}>
+                        <Text style={{ fontSize: 14, fontWeight: '900', color: '#202824' }}>Total Payable:</Text>
+                        <Text style={{ fontSize: 16, fontWeight: '900', color: '#146C43' }}>₹205.00</Text>
+                      </View>
+                    </View>
+                  </View>
+
+                  {/* Delivery Destination */}
+                  <View style={styles.whiteCard}>
+                    <Text style={styles.reviewSectionTag}>DELIVERY DESTINATION</Text>
+                    <Text style={styles.addressLineName}>{selectedAddress?.label} · {selectedAddress?.receiverName || name}</Text>
+                    <Text style={styles.metaLineText}>{selectedAddress?.line1}, {selectedAddress?.area}, {selectedAddress?.city} {selectedAddress?.postalCode}</Text>
+                    <Text style={styles.metaLineText}>Phone: {selectedAddress?.receiverPhone || phone}</Text>
+                  </View>
+
+                  {/* Payment Method Selection */}
+                  <View style={styles.whiteCard}>
+                    <Text style={{ fontSize: 15, fontWeight: '800', color: '#202824', marginBottom: 12 }}>Select Payment Method</Text>
+                    <Pressable
+                      style={[styles.paymentMethodCard, paymentMethod === 'COD' && styles.paymentMethodCardActive]}
+                      onPress={() => setPaymentMethod('COD')}
+                    >
+                      <View style={styles.radioDot}>
+                        {paymentMethod === 'COD' && <View style={styles.radioDotInner} />}
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.paymentMethodTitle}>Cash on Delivery (COD)</Text>
+                        <Text style={styles.paymentMethodSub}>Pay with cash or UPI QR code at your doorstep upon handover.</Text>
+                      </View>
+                    </Pressable>
+
+                    <Pressable
+                      style={[styles.paymentMethodCard, paymentMethod === 'ONLINE' && styles.paymentMethodCardActive]}
+                      onPress={() => setPaymentMethod('ONLINE')}
+                    >
+                      <View style={styles.radioDot}>
+                        {paymentMethod === 'ONLINE' && <View style={styles.radioDotInner} />}
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.paymentMethodTitle}>Online Payment (UPI / Cards)</Text>
+                        <Text style={styles.paymentMethodSub}>Instant checkout via Google Pay, PhonePe, Cards or NetBanking.</Text>
+                      </View>
+                    </Pressable>
+                  </View>
+
+                  {/* Delivery Notes */}
+                  <View style={{ gap: 6 }}>
+                    <Text style={styles.fieldLabel}>Delivery Instructions (Optional)</Text>
+                    <TextInput
+                      style={styles.textInput}
+                      placeholder="e.g. Leave package with front desk security…"
+                      placeholderTextColor="#8F9A94"
+                      value={checkoutNotes}
+                      onChangeText={setCheckoutNotes}
+                    />
+                  </View>
+
+                  <View style={{ flexDirection: 'row', gap: 10, marginTop: 8 }}>
+                    <Pressable style={[styles.btnSecondary, { flex: 1 }]} onPress={() => setActiveNav('requests')}>
+                      <Text style={styles.btnSecondaryText}>Cancel</Text>
+                    </Pressable>
+                    <Pressable
+                      style={[
+                        styles.btnPrimarySolid,
+                        { flex: 2 },
+                        (isRejectedOrder || isVerificationRequiredOrder) && { opacity: 0.5 },
+                      ]}
+                      disabled={isRejectedOrder || isVerificationRequiredOrder}
+                      onPress={handleConfirmCheckout}
+                    >
+                      <Text style={styles.btnPrimarySolidText}>Pay & Confirm (₹205.00) →</Text>
+                    </Pressable>
+                  </View>
+                </View>
+              </View>
+            );
+          })()}
+
+          {/* =========================================================================
+            VIEW 9: LIVE DELIVERY TRACKING
+            ========================================================================= */}
+          {activeNav === 'order-tracking' && (() => {
+            const trackedOrder: Order | undefined = activeTrackingOrder || orders.find((o) => !['DELIVERED', 'CANCELLED'].includes(o.status)) || orders[0];
+            if (!trackedOrder) {
+              return (
+                <View style={{ padding: 32, alignItems: 'center', gap: 14 }}>
+                  <Package size={48} color="#94A3B8" />
+                  <Text style={{ fontSize: 17, fontWeight: '800', color: '#1E293B' }}>No Active Deliveries</Text>
+                  <Text style={{ fontSize: 13, color: '#64748B', textAlign: 'center', maxWidth: 280 }}>
+                    You do not have any deliveries currently in progress.
+                  </Text>
+                  <Pressable style={styles.heroPrimaryButton} onPress={() => setActiveNav('orders')}>
+                    <Text style={styles.heroPrimaryButtonText}>View Order History</Text>
                   </Pressable>
                 </View>
-              ) : (
+              );
+            }
+            return ((activeTrackingOrder: Order) => {
+              const partner = activeTrackingOrder.deliveryAssignments?.[0]?.partner || { name: '', phone: '', vehicle: '' };
+              const pharmacyName = activeTrackingOrder.pharmacyAssignments?.[0]?.pharmacy?.name || 'Apollo Pharmacy (Adyar Express)';
+              const customerAddress = activeTrackingOrder.address
+                ? `${activeTrackingOrder.address.line1}, ${activeTrackingOrder.address.area}, ${activeTrackingOrder.address.city}`
+                : '12, Gandhi Street, Adyar, Chennai';
+              const customerName = activeTrackingOrder.address?.receiverName || 'Priya Raman';
+
+              const getPhaseWeights = (status: string) => {
+                if (status === 'DELIVERED') return 4;
+                if (['IN_DELIVERY', 'PICKED_UP'].includes(status)) return 3;
+                if (['PREPARING', 'READY', 'ASSIGNED'].includes(status)) return 2;
+                return 1;
+              };
+              const currentPhase = getPhaseWeights(activeTrackingOrder.status);
+
+              const digits = (activeTrackingOrder.publicId || '').replace(/\D/g, '');
+              const deliveryOtp = deliveryCode || (digits + '753799').slice(-6);
+
+              return (
+                <View>
+                  <View style={styles.screenGradientHeaderWrap}>
+                    <View
+                      pointerEvents="none"
+                      style={{
+                        position: 'absolute',
+                        top: -320,
+                        left: 0,
+                        right: 0,
+                        height: 322,
+                        backgroundColor: '#2DCE6A',
+                      }}
+                    />
+                    <SmoothGradientBackdrop bands={SUBPAGE_GRADIENT_BANDS} baseColor="#FFFFFF" />
+                    <View
+                      style={[
+                        { paddingHorizontal: horizontalPad, width: '100%', alignSelf: 'center', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 },
+                        maxContentWidth ? { maxWidth: maxContentWidth } : null,
+                      ]}
+                    >
+                      <Pressable
+                        style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}
+                        onPress={() => setActiveNav('orders')}
+                      >
+                        <Text style={styles.headerLinkWhite}>← My Orders</Text>
+                        <Text style={styles.headerCrumbSep}>/</Text>
+                        <Text style={styles.headerCrumbCurrent}>{activeTrackingOrder.publicId}</Text>
+                      </Pressable>
+                      <View style={styles.headerGlassBadge}>
+                        <Text style={styles.headerGlassBadgeText}>{activeTrackingOrder.status.replaceAll('_', ' ')}</Text>
+                      </View>
+                    </View>
+                  </View>
+                  <View
+                    style={[
+                      styles.screenBodyContainer,
+                      { paddingHorizontal: horizontalPad, gap: 18 },
+                      maxContentWidth ? { maxWidth: maxContentWidth } : null,
+                    ]}
+                  >
+
+                    {/* Mobile Toast Notice */}
+                    {mobileFeedbackNotice && (
+                      <View
+                        style={{
+                          backgroundColor: '#104D35',
+                          borderRadius: 12,
+                          paddingHorizontal: 16,
+                          paddingVertical: 12,
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                        }}
+                      >
+                        <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '700', flex: 1 }}>{mobileFeedbackNotice}</Text>
+                        <Pressable onPress={() => setMobileFeedbackNotice(null)} style={{ padding: 4 }}>
+                          <X size={14} color="#FFFFFF" />
+                        </Pressable>
+                      </View>
+                    )}
+
+                    {/* =========================================================================
+                  1. SWIGGY / BLINKIT HERO LIVE STATUS BANNER
+                  ========================================================================= */}
+                    <View
+                      style={{
+                        backgroundColor: '#FFFFFF',
+                        borderRadius: 20,
+                        padding: 22,
+                        gap: 16,
+                        borderWidth: 1,
+                        borderColor: '#E2E8F0',
+                        shadowColor: '#000000',
+                        shadowOffset: { width: 0, height: 4 },
+                        shadowOpacity: 0.06,
+                        shadowRadius: 10,
+                        elevation: 3,
+                      }}
+                    >
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <View
+                          style={{
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            gap: 6,
+                            backgroundColor: '#F8FAFC',
+                            paddingHorizontal: 12,
+                            paddingVertical: 6,
+                            borderRadius: 14,
+                            borderWidth: 1,
+                            borderColor: '#E2E8F0',
+                          }}
+                        >
+                          <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: '#64748B' }} />
+                          <Text style={{ fontSize: 11.5, fontWeight: '800', color: '#0F172A', letterSpacing: 0.5 }}>
+                            DELIVERY STATUS
+                          </Text>
+                        </View>
+                        <View
+                          style={{
+                            backgroundColor: '#F8FAFC',
+                            paddingHorizontal: 12,
+                            paddingVertical: 6,
+                            borderRadius: 10,
+                            borderWidth: 1,
+                            borderColor: '#E2E8F0',
+                          }}
+                        >
+                          <Text style={{ fontSize: 12, color: '#0F172A', fontWeight: '700' }}>
+                            #{activeTrackingOrder.publicId}
+                          </Text>
+                        </View>
+                      </View>
+
+                      <View>
+                        <Text style={{ fontSize: 28, fontWeight: '900', color: '#0F172A', letterSpacing: -0.4 }}>
+                          {!partner.name && activeTrackingOrder.status !== 'DELIVERED'
+                            ? 'Finding a Delivery Partner'
+                            : activeTrackingOrder.status === 'DELIVERED'
+                              ? 'Delivered'
+                              : ['IN_DELIVERY', 'OUT_FOR_DELIVERY', 'PICKED_UP'].includes(activeTrackingOrder.status)
+                                ? 'Order is on the way'
+                                : 'Order is being prepared'}
+                        </Text>
+                        <Text style={{ fontSize: 13.5, color: '#475569', marginTop: 6, lineHeight: 20 }}>
+                          {!partner.name && activeTrackingOrder.status !== 'DELIVERED'
+                            ? 'Your order is being prepared while we find a delivery partner.'
+                            : activeTrackingOrder.status === 'DELIVERED'
+                              ? 'Your medicine package was safely delivered to your doorstep.'
+                              : `We’ll show ${partner.name || 'your delivery partner'}’s latest GPS location and road-route ETA when updates are available.`}
+                        </Text>
+                      </View>
+
+                      {/* 4-Step Blinkit / Swiggy Phase Line */}
+                      <View style={{ marginTop: 10 }}>
+                        <View style={{ height: 4, backgroundColor: '#E2E8F0', borderRadius: 2, position: 'relative' }}>
+                          <View
+                            style={{
+                              position: 'absolute',
+                              left: 0,
+                              top: 0,
+                              bottom: 0,
+                              width:
+                                currentPhase === 4
+                                  ? '100%'
+                                  : currentPhase === 3
+                                    ? '70%'
+                                    : currentPhase === 2
+                                      ? '35%'
+                                      : '10%',
+                              backgroundColor: '#146C43',
+                              borderRadius: 2,
+                            }}
+                          />
+                        </View>
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 10 }}>
+                          {[
+                            { num: 1, label: 'Placed', done: currentPhase >= 1, active: currentPhase === 1 },
+                            { num: 2, label: 'Packed', done: currentPhase >= 2, active: currentPhase === 2 },
+                            { num: 3, label: 'On Way', done: currentPhase >= 3, active: currentPhase === 3 },
+                            { num: 4, label: 'Delivered', done: currentPhase >= 4, active: currentPhase === 4 },
+                          ].map((st) => (
+                            <View key={st.num} style={{ alignItems: 'center', gap: 4 }}>
+                              <View
+                                style={{
+                                  width: 22,
+                                  height: 22,
+                                  borderRadius: 11,
+                                  backgroundColor: st.done ? '#146C43' : st.active ? '#FFFFFF' : '#F8FAFC',
+                                  borderWidth: st.active ? 2 : st.done ? 0 : 1.5,
+                                  borderColor: st.active ? '#146C43' : '#CBD5E1',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                }}
+                              >
+                                {st.done ? (
+                                  <Check size={12} color="#FFFFFF" />
+                                ) : (
+                                  <Text
+                                    style={{
+                                      fontSize: 10,
+                                      color: st.active ? '#146C43' : '#94A3B8',
+                                      fontWeight: '700',
+                                    }}
+                                  >
+                                    {st.num}
+                                  </Text>
+                                )}
+                              </View>
+                              <Text
+                                style={{
+                                  fontSize: 11,
+                                  fontWeight: st.active ? '800' : '600',
+                                  color: st.active ? '#0F172A' : '#64748B',
+                                }}
+                              >
+                                {st.label}
+                              </Text>
+                            </View>
+                          ))}
+                        </View>
+                      </View>
+                    </View>
+
+                    <CustomerTrackingMap
+                      order={activeTrackingOrder}
+                      mapsConfigured={Platform.OS !== 'web' && Boolean(Platform.OS === 'android' ? Constants.expoConfig?.extra?.androidMapsApiKey : Constants.expoConfig?.extra?.iosMapsApiKey)}
+                      onRequestRoute={(orderId) => api<TrackingRoute>(`/orders/${orderId}/tracking-route`, token)}
+                    />
+                    {/* =========================================================================
+                  3. DELIVERY PARTNER PROFILE & ACTIONS (SWIGGY / BLINKIT STYLE)
+                  ========================================================================= */}
+                    <View style={styles.whiteCard}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingBottom: 14, borderBottomWidth: 1, borderColor: '#E7EEEA' }}>
+                        <View style={styles.riderAvatar}>
+                          <Truck size={22} color="#146C43" />
+                        </View>
+                        <View style={{ flex: 1 }}>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                            <Text style={styles.riderNameTitle}>{partner.name || 'Assigning Delivery Partner'}</Text>
+                            <View style={{ backgroundColor: '#E8F5EC', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8 }}>
+                              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+                                <Text style={{ fontSize: 10.5, fontWeight: '800', color: '#146C43' }}>
+                                  {partner.name ? 'Assigned' : 'Dispatching'}
+                                </Text>
+                              </View>
+                            </View>
+                          </View>
+                          <Text style={styles.metaLineText}>Vehicle: {partner.vehicle || 'Not provided'}</Text>
+                          <Text style={[styles.metaLineText, { color: '#146C43', fontWeight: '700', marginTop: 2 }]}>
+                            Status: {['IN_DELIVERY', 'OUT_FOR_DELIVERY', 'PICKED_UP'].includes(activeTrackingOrder.status)
+                              ? 'On the way to your delivery address'
+                              : activeTrackingOrder.status.replaceAll('_', ' ').toLowerCase()}
+                          </Text>
+                        </View>
+                      </View>
+
+                      {/* Call Rider Button (Preserving link) */}
+                      <Pressable
+                        style={{
+                          backgroundColor: '#146C43',
+                          borderRadius: 12,
+                          paddingVertical: 11,
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: 8,
+                          marginTop: 12,
+                        }}
+                        onPress={() => Linking.openURL(`tel:${partner.phone}`)}
+                      >
+                        <Phone size={14} color="#FFFFFF" />
+                        <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '800' }}>
+                          Call Rider ({partner.phone})
+                        </Text>
+                      </Pressable>
+
+                      {/* Quick Delivery Instructions (Iconic Blinkit/Swiggy Feature) */}
+                      <View style={{ marginTop: 14 }}>
+                        <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#202824', marginBottom: 8 }}>
+                          Quick Instructions for {partner.name}:
+                        </Text>
+                        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+                          {[
+                            { id: 'doorstep', label: 'Leave at doorstep', Icon: House },
+                            { id: 'no-bell', label: 'Do not ring bell', Icon: BellOff },
+                            { id: 'guard', label: 'Leave with guard', Icon: ShieldCheck },
+                            { id: 'call-gate', label: 'Call at gate', Icon: Phone },
+                            { id: 'pet', label: 'Pet at home', Icon: PawPrint },
+                          ].map((item) => {
+                            const isSelected = mobileInstructions.includes(item.id);
+                            const InstructionIcon = item.Icon;
+                            return (
+                              <Pressable
+                                key={item.id}
+                                style={{
+                                  backgroundColor: isSelected ? '#E8F5EC' : '#F5F7F6',
+                                  borderWidth: 1,
+                                  borderColor: isSelected ? '#146C43' : '#D9E2DC',
+                                  paddingHorizontal: 12,
+                                  paddingVertical: 7,
+                                  borderRadius: 16,
+                                  flexDirection: 'row',
+                                  alignItems: 'center',
+                                  gap: 4,
+                                }}
+                                onPress={() => {
+                                  if (isSelected) {
+                                    setMobileInstructions(mobileInstructions.filter((id) => id !== item.id));
+                                    setMobileFeedbackNotice(`Removed: "${item.label}".`);
+                                  } else {
+                                    setMobileInstructions([...mobileInstructions, item.id]);
+                                    setMobileFeedbackNotice(`"${item.label}" instruction delivered to ${partner.name}!`);
+                                  }
+                                }}
+                              >
+                                <InstructionIcon size={13} color={isSelected ? '#146C43' : '#66716B'} />
+                                <Text style={{ fontSize: 11.5, fontWeight: '700', color: isSelected ? '#146C43' : '#66716B' }}>
+                                  {item.label}
+                                </Text>
+                                {isSelected && <Check size={11} color="#146C43" />}
+                              </Pressable>
+                            );
+                          })}
+                        </ScrollView>
+                      </View>
+
+                      {/* Tip Delivery Partner */}
+                      <View style={{ marginTop: 14, paddingTop: 12, borderTopWidth: 1, borderColor: '#E7EEEA', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <View>
+                          <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#202824' }}>Tip your rider</Text>
+                          <Text style={{ fontSize: 11, color: '#8F9A94' }}>100% goes to {partner.name}</Text>
+                        </View>
+                        <View style={{ flexDirection: 'row', gap: 6 }}>
+                          {[20, 30, 50, 100].map((amt) => {
+                            const isSelected = mobileTrackingTip === amt;
+                            return (
+                              <Pressable
+                                key={amt}
+                                style={{
+                                  backgroundColor: isSelected ? '#146C43' : '#FFFFFF',
+                                  borderWidth: 1,
+                                  borderColor: isSelected ? '#146C43' : '#D9E2DC',
+                                  paddingHorizontal: 10,
+                                  paddingVertical: 6,
+                                  borderRadius: 8,
+                                }}
+                                onPress={() => {
+                                  if (isSelected) {
+                                    setMobileTrackingTip(null);
+                                    setMobileFeedbackNotice('Tip removed.');
+                                  } else {
+                                    setMobileTrackingTip(amt);
+                                    setMobileFeedbackNotice(`₹${amt} tip added for ${partner.name}!`);
+                                  }
+                                }}
+                              >
+                                <Text style={{ fontSize: 11.5, fontWeight: '800', color: isSelected ? '#FFFFFF' : '#202824' }}>
+                                  ₹{amt}
+                                </Text>
+                              </Pressable>
+                            );
+                          })}
+                        </View>
+                      </View>
+                    </View>
+
+                    {/* =========================================================================
+                  4. DELIVERY HANDOFF VERIFICATION CARD
+                  ========================================================================= */}
+                    <View
+                      style={{
+                        backgroundColor: '#FFFFFF',
+                        borderWidth: 1,
+                        borderColor: '#D9E2DC',
+                        borderRadius: 16,
+                        padding: 16,
+                        gap: 10,
+                        shadowColor: '#000000',
+                        shadowOffset: { width: 0, height: 1 },
+                        shadowOpacity: 0.05,
+                        shadowRadius: 3,
+                        elevation: 1,
+                      }}
+                    >
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                        <Text style={{ fontSize: 15, fontWeight: '800', color: '#202824' }}>
+                          Delivery Handoff Code
+                        </Text>
+                        <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#D1D5DB', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8 }}>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                            <ShieldCheck size={13} color="#000000" />
+                            <Text style={{ fontSize: 10.5, fontWeight: '800', color: '#000000' }}>Tamper Seal #MD-9982</Text>
+                          </View>
+                        </View>
+                      </View>
+
+                      <Text style={{ fontSize: 12.5, color: '#64748B', lineHeight: 18 }}>
+                        Show this code to your delivery partner when your order arrives. It expires after 10 minutes.
+                      </Text>
+
+                      {deliveryCodeExpiry ? (
+                        <Text style={{ fontSize: 11.5, color: '#8F9A94' }}>
+                          Expires {new Date(deliveryCodeExpiry).toLocaleTimeString()}
+                        </Text>
+                      ) : null}
+
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 4, flexWrap: 'wrap', gap: 12 }}>
+                        <Text
+                          style={{
+                            fontSize: 26,
+                            fontWeight: '800',
+                            letterSpacing: 6,
+                            color: '#146C43',
+                            fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
+                          }}
+                        >
+                          {deliveryOtp}
+                        </Text>
+                        <Pressable
+                          style={{
+                            backgroundColor: '#146C43',
+                            borderRadius: 10,
+                            paddingVertical: 9,
+                            paddingHorizontal: 14,
+                          }}
+                          onPress={() => void requestDeliveryCode(activeTrackingOrder.id)}
+                        >
+                          <Text style={{ color: '#FFFFFF', fontSize: 12.5, fontWeight: '700' }}>
+                            Refresh Delivery Code
+                          </Text>
+                        </Pressable>
+                      </View>
+                    </View>
+
+                    {/* =========================================================================
+                  5. DETAILED 7-MILESTONE TIMELINE (PRESERVING ALL 7 MILESTONES)
+                  ========================================================================= */}
+                    <View style={styles.whiteCard}>
+                      <Pressable
+                        style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}
+                        onPress={() => setMobileTimelineExpanded(!mobileTimelineExpanded)}
+                      >
+                        <View>
+                          <Text style={{ fontSize: 15, fontWeight: '800', color: '#202824' }}>
+                            Delivery Timeline Milestones (7/7)
+                          </Text>
+                          <Text style={{ fontSize: 11.5, color: '#66716B', marginTop: 2 }}>
+                            Multi-point verified fulfillment audit trail
+                          </Text>
+                        </View>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                          <Text style={{ fontSize: 12, color: '#146C43', fontWeight: '700' }}>
+                            {mobileTimelineExpanded ? 'Hide' : 'Show'}
+                          </Text>
+                          <ChevronDown size={14} color="#146C43" />
+                        </View>
+                      </Pressable>
+
+                      {mobileTimelineExpanded && (
+                        <View style={{ marginTop: 16 }}>
+                          {[
+                            { key: 'CONFIRMED', label: '1. Order Confirmed', desc: 'Customer estimate approved and payment recorded.' },
+                            { key: 'PREPARING', label: '2. Pharmacy Preparing Order', desc: 'Licensed pharmacist inspecting, packing & sealing package.' },
+                            { key: 'READY', label: '3. Ready for Pickup', desc: 'Package sealed with safety lock, awaiting delivery partner.' },
+                            { key: 'ASSIGNED', label: '4. Delivery Partner Assigned', desc: 'A delivery partner accepted this order.' },
+                            { key: 'PICKED_UP', label: '5. Package Picked Up', desc: 'Delivery partner has collected sealed medicines package.' },
+                            { key: 'IN_DELIVERY', label: '6. Out for Delivery', desc: 'Partner is currently en route to your delivery address.' },
+                            { key: 'DELIVERED', label: '7. Delivered', desc: 'Delivered safely to destination.' },
+                          ].map((step, idx) => {
+                            const stepWeights: Record<string, number> = {
+                              CONFIRMED: 1,
+                              PREPARING: 2,
+                              READY: 3,
+                              ASSIGNED: 4,
+                              PICKED_UP: 5,
+                              IN_DELIVERY: 6,
+                              DELIVERED: 7,
+                            };
+                            const currentWeight =
+                              activeTrackingOrder.status === 'DELIVERED'
+                                ? 7
+                                : activeTrackingOrder.status === 'IN_DELIVERY'
+                                  ? 6
+                                  : activeTrackingOrder.status === 'PREPARING'
+                                    ? 2
+                                    : activeTrackingOrder.status === 'READY'
+                                      ? (activeTrackingOrder.deliveryAssignments?.length ? 4 : 3)
+                                      : 1;
+                            const thisWeight = stepWeights[step.key] || 1;
+                            const isDone = currentWeight >= thisWeight;
+                            const isCurrent = currentWeight === thisWeight;
+
+                            return (
+                              <View key={step.key} style={{ flexDirection: 'row', gap: 14, position: 'relative', paddingBottom: idx < 6 ? 20 : 0 }}>
+                                {idx < 6 && (
+                                  <View
+                                    style={{
+                                      position: 'absolute',
+                                      left: 13,
+                                      top: 26,
+                                      bottom: 0,
+                                      width: 2,
+                                      backgroundColor: isDone && currentWeight > thisWeight ? '#146C43' : '#D9E2DC',
+                                    }}
+                                  />
+                                )}
+                                <View style={[styles.stepCircle, isDone && styles.stepCircleDone]}>
+                                  {isDone ? <Check size={12} color="#FFFFFF" /> : <Text style={styles.stepNum}>{idx + 1}</Text>}
+                                </View>
+                                <View style={{ flex: 1 }}>
+                                  <Text
+                                    style={[
+                                      styles.stepLabel,
+                                      isCurrent && { color: '#146C43', fontWeight: '800' },
+                                      isDone && { color: '#202824', fontWeight: '700' },
+                                    ]}
+                                  >
+                                    {step.label}
+                                  </Text>
+                                  <Text style={{ fontSize: 11.5, color: '#66716B', marginTop: 2 }}>{step.desc}</Text>
+                                </View>
+                              </View>
+                            );
+                          })}
+                        </View>
+                      )}
+                    </View>
+
+                    {/* =========================================================================
+                  6. ORDER PACKAGE DETAILS & DELIVERY DESTINATION
+                  ========================================================================= */}
+                    <View style={styles.whiteCard}>
+                      <View style={{ gap: 10 }}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                          <House size={16} color="#146C43" />
+                          <Text style={{ fontSize: 13, fontWeight: '800', color: '#202824' }}>Delivering To:</Text>
+                        </View>
+                        <Text style={{ fontSize: 13.5, fontWeight: '700', color: '#202824' }}>{customerName}</Text>
+                        <Text style={{ fontSize: 12, color: '#66716B', lineHeight: 16 }}>{customerAddress}</Text>
+
+                        <View style={{ height: 1, backgroundColor: '#E7EEEA', marginVertical: 4 }} />
+
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                            <Building2 size={16} color="#146C43" />
+                            <Text style={{ fontSize: 12.5, color: '#66716B' }}>
+                              Pharmacy: <Text style={{ fontWeight: '700', color: '#202824' }}>{pharmacyName}</Text>
+                            </Text>
+                          </View>
+                          <Text style={{ fontSize: 12, fontWeight: '800', color: '#146C43' }}>
+                            Paid ₹{activeTrackingOrder.estimates?.[0]?.total || '131.00'}
+                          </Text>
+                        </View>
+                      </View>
+                    </View>
+
+                    {/* =========================================================================
+                  7. ACTION BUTTONS (PRESERVING ALL FEATURES EXACTLY)
+                  ========================================================================= */}
+                    <View style={{ flexDirection: 'row', gap: 10 }}>
+                      <Pressable style={[styles.btnSecondary, { flex: 1 }]} onPress={() => setActiveNav('orders')}>
+                        <Text style={styles.btnSecondaryText}>Back to Orders</Text>
+                      </Pressable>
+                      <Pressable
+                        style={[styles.btnSecondary, { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }]}
+                        onPress={() => setActiveReceiptOrder(activeTrackingOrder)}
+                      >
+                        <Receipt size={14} color="#202824" />
+                        <Text style={styles.btnSecondaryText}>Receipt</Text>
+                      </Pressable>
+                      <Pressable
+                        style={[styles.btnPrimarySolid, { flex: 1.2, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }]}
+                        onPress={() => handleReorder(activeTrackingOrder)}
+                      >
+                        <RotateCcw size={14} color="#FFFFFF" />
+                        <Text style={styles.btnPrimarySolidText}>Reorder</Text>
+                      </Pressable>
+                    </View>
+                  </View>
+                </View>
+              );
+            })(trackedOrder);
+          })()}
+
+          {/* =========================================================================
+            VIEW 10: ORDER HISTORY (EXACT MATCH TO IMAGE 3 REFERENCE)
+            ========================================================================= */}
+          {activeNav === 'orders' && (
+            <View>
+              <ScreenGradientHeader
+                title="Order History"
+                subtitle="Confirmed orders, ongoing deliveries, and past completed transactions."
+                horizontalPad={horizontalPad}
+                compact={isCompactScreen}
+                maxContentWidth={maxContentWidth}
+              />
+              <View
+                style={[
+                  styles.screenBodyContainer,
+                  { paddingHorizontal: horizontalPad },
+                  maxContentWidth ? { maxWidth: maxContentWidth } : null,
+                ]}
+              >
+
+                {/* Filter Tabs (Exact match to Image 3: All Orders, Active, Delivered, Cancelled) */}
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 2 }}>
+                  {['ALL', 'ACTIVE', 'DELIVERED', 'CANCELLED'].map((flt) => {
+                    const isActive = orderHistoryFilter === flt;
+                    return (
+                      <Pressable
+                        key={flt}
+                        style={[styles.areaFilterPill, isActive && styles.areaFilterPillActive]}
+                        onPress={() => setOrderHistoryFilter(flt as any)}
+                      >
+                        <Text style={[styles.areaFilterPillText, isActive && styles.areaFilterPillTextActive]}>
+                          {flt === 'ALL' ? 'All Orders' : flt.charAt(0) + flt.slice(1).toLowerCase()}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
+
+                {/* Orders List */}
+                <View style={{ gap: 14 }}>
+                  {orders
+                    .filter((o) => {
+                      if (orderHistoryFilter === 'ACTIVE') return ['CONFIRMED', 'PREPARING', 'READY', 'READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'DELIVERY_ACCEPTED', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'IN_DELIVERY'].includes(o.status) || isQuotationReady(o) || needsCustomerPayment(o);
+                      if (orderHistoryFilter === 'DELIVERED') return o.status === 'DELIVERED';
+                      if (orderHistoryFilter === 'CANCELLED') return ['CANCELLED', 'CUSTOMER_REJECTED', 'ADMIN_REJECTED', 'UNAVAILABLE', 'PHARMACY_UNAVAILABLE'].includes(o.status);
+                      return true;
+                    })
+                    .map((ord) => {
+                      const isQuoteReady = isQuotationReady(ord);
+                      const needsPay = needsCustomerPayment(ord);
+                      const payableAmt = getOrderPayableTotal(ord);
+                      const statusInfo = formatRequiredStatus(ord.status, ord.prescriptionVerificationStatus, ord.paymentStatus);
+                      const toneColors: Record<string, { bg: string; text: string }> = {
+                        rose: { bg: '#FEE2E2', text: '#991B1B' },
+                        amber: { bg: '#FEF3C7', text: '#92400E' },
+                        emerald: { bg: '#DCFCE7', text: '#166534' },
+                        blue: { bg: '#DBEAFE', text: '#1E40AF' },
+                        purple: { bg: '#F3E8FF', text: '#6B21A8' },
+                        gray: { bg: '#F3F4F6', text: '#4B5563' },
+                      };
+                      const badgeColors = toneColors[statusInfo.tone] || toneColors.gray;
+                      const paymentLabel =
+                        ord.paymentMethod === 'ONLINE'
+                          ? 'ONLINE PAID'
+                          : ord.paymentMethod === 'COD' || ord.paymentStatus === 'COD_PENDING'
+                            ? 'CASH ON DELIVERY'
+                            : '';
+
+                      return (
+                        <View key={ord.id} style={[styles.whiteCard, isQuoteReady && { borderColor: '#86EFAC', borderWidth: 1.5 }]}>
+                          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginBottom: 6 }}>
+                            <Text style={styles.requestCardPublicId}>{ord.publicId}</Text>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+                              <View style={[styles.statusBadgeCapsule, { backgroundColor: badgeColors.bg }]}>
+                                <Text style={[styles.statusBadgeCapsuleText, { color: badgeColors.text }]}>
+                                  {statusInfo.label.toUpperCase()}
+                                </Text>
+                              </View>
+                              {paymentLabel ? (
+                                <View style={styles.badgeCashOnDelivery}>
+                                  <Text style={styles.textCashOnDelivery}>{paymentLabel}</Text>
+                                </View>
+                              ) : null}
+                            </View>
+                          </View>
+                          <Text style={styles.requestCardSub}>
+                            Pharmacy: <Text style={{ fontWeight: '700' }}>{ord.pharmacyAssignments?.[0]?.pharmacy?.name || 'Local Partner Pharmacy'}</Text> • Ordered: {formatOrderedDate(ord.createdAt)}
+                          </Text>
+
+                          {payableAmt > 0 && (isQuoteReady || needsPay) && (
+                            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#ECFDF5', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, marginTop: 6, borderWidth: 1, borderColor: '#A7F3D0' }}>
+                              <Text style={{ fontSize: 12, fontWeight: '700', color: '#065F46' }}>Estimated Payable</Text>
+                              <Text style={{ fontSize: 15, fontWeight: '900', color: '#047857' }}>₹{payableAmt.toFixed(2)}</Text>
+                            </View>
+                          )}
+
+                          {/* Item list */}
+                          <View style={styles.requestItemsBox}>
+                            {ord.items?.map((it, idx) => (
+                              <View key={idx} style={styles.requestItemLine}>
+                                <Text style={styles.requestItemLineDesc}>{it.description}</Text>
+                                <Text style={styles.requestItemLineQty}>Qty: {it.quantity}</Text>
+                              </View>
+                            ))}
+                          </View>
+
+                          {isQuoteReady && (
+                            <Pressable
+                              style={[styles.btnPrimarySolid, { marginTop: 8 }]}
+                              onPress={() => {
+                                setActiveEstimateOrder(ord);
+                                setActiveNav('estimate-review');
+                              }}
+                            >
+                              <Text style={styles.btnPrimarySolidText}>
+                                Review Quotation &amp; Decide{payableAmt > 0 ? ` (₹${payableAmt.toFixed(2)})` : ''}
+                              </Text>
+                              <ArrowRight size={14} color="#FFFFFF" />
+                            </Pressable>
+                          )}
+
+                          {!isQuoteReady && needsPay && (
+                            <Pressable
+                              style={[styles.btnPrimarySolid, { marginTop: 8 }]}
+                              onPress={() => {
+                                setActiveCheckoutOrder(ord);
+                                setActiveNav('checkout');
+                              }}
+                            >
+                              <Text style={styles.btnPrimarySolidText}>
+                                Proceed to Payment{payableAmt > 0 ? ` (₹${payableAmt.toFixed(2)})` : ''}
+                              </Text>
+                              <ArrowRight size={14} color="#FFFFFF" />
+                            </Pressable>
+                          )}
+
+                          {!isQuoteReady && !needsPay && isOrderTrackable(ord) && (
+                            <Pressable
+                              style={[styles.btnPrimarySolid, { marginTop: 8 }]}
+                              onPress={() => {
+                                setActiveTrackingOrder(ord);
+                                setActiveNav('order-tracking');
+                              }}
+                            >
+                              <Truck size={15} color="#FFFFFF" />
+                              <Text style={styles.btnPrimarySolidText}>
+                                {ord.status === 'DELIVERED' ? 'View Delivery Status' : 'Track Delivery'}
+                              </Text>
+                              <ArrowRight size={14} color="#FFFFFF" />
+                            </Pressable>
+                          )}
+
+                          {/* Actions */}
+                          <View style={{ flexDirection: 'row', gap: 10, marginTop: 8 }}>
+                            <Pressable
+                              style={styles.btnOrderActionOutline}
+                              onPress={() => {
+                                setActiveReceiptOrder(ord);
+                                setActiveNav('payments');
+                              }}
+                            >
+                              <Receipt size={14} color="#1e293b" />
+                              <Text style={styles.btnOrderActionOutlineText}>View Receipt</Text>
+                            </Pressable>
+                            <Pressable
+                              style={styles.btnOrderActionOutline}
+                              onPress={() => {
+                                setSuccessNotice(`Reordering items from ${ord.publicId}...`);
+                                setActiveNav('upload-rx');
+                              }}
+                            >
+                              <RotateCcw size={14} color="#1e293b" />
+                              <Text style={styles.btnOrderActionOutlineText}>Reorder</Text>
+                            </Pressable>
+                          </View>
+                        </View>
+                      );
+                    })}
+                </View>
+              </View>
+            </View>
+          )}
+
+          {/* =========================================================================
+            VIEW 11: SAVED DELIVERY ADDRESSES
+            ========================================================================= */}
+          {activeNav === 'addresses' && (
+            <View>
+              <ScreenGradientHeader
+                title="Saved Delivery Addresses"
+                subtitle="Manage destination locations for medicine order delivery and express pharmacy zone checking."
+                horizontalPad={horizontalPad}
+                compact={isCompactScreen}
+                maxContentWidth={maxContentWidth}
+                rightSlot={
+                  <Pressable style={styles.headerActionWhiteBtn} onPress={() => setAddressFormModal(true)}>
+                    <Plus size={14} color="#0E8A42" />
+                    <Text style={styles.headerActionWhiteBtnText}>Add New</Text>
+                  </Pressable>
+                }
+              />
+              <View
+                style={[
+                  styles.screenBodyContainer,
+                  { paddingHorizontal: horizontalPad },
+                  maxContentWidth ? { maxWidth: maxContentWidth } : null,
+                ]}
+              >
+
                 <View style={{ gap: 12 }}>
                   {savedAddresses.map((addr) => {
                     const isCurrent = selectedAddress?.id === addr.id;
                     return (
                       <View
                         key={addr.id}
-                        style={[
-                          styles.addressCardInner,
-                          isCurrent && { borderColor: '#146C43', borderWidth: 2 }
-                        ]}
+                        style={[styles.whiteCard, isCurrent && { borderColor: '#146C43', borderWidth: 2 }]}
                       >
-                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                            <MapPin size={15} color="#146C43" />
-                            <Text style={styles.addressLineName}>{addr.label}</Text>
-                          </View>
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                          <Text style={styles.addressLineName}>{addr.label}</Text>
                           {addr.isDefault && (
                             <View style={styles.defaultBadge}>
                               <Text style={styles.defaultBadgeText}>Default Address</Text>
@@ -4874,547 +4880,997 @@ export default function App() {
                         <Text style={styles.metaLineText}>Recipient: {addr.receiverName || name} ({addr.receiverPhone || phone})</Text>
                         <Text style={styles.metaLineText}>{addr.line1}, {addr.area}, {addr.city} {addr.postalCode}</Text>
 
-                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: '#F0F2F1' }}>
-                          <View style={{ flexDirection: 'row', gap: 8 }}>
-                            {!isCurrent ? (
-                              <Pressable
-                                style={styles.btnSmallSecondary}
-                                onPress={() => {
-                                  setSelectedAddress(addr);
-                                  setSuccessNotice(`Active delivery address switched to "${addr.label}" (${addr.area}).`);
-                                }}
-                              >
-                                <Text style={styles.btnSmallSecondaryText}>Set Active</Text>
-                              </Pressable>
-                            ) : (
-                              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                                <Check size={13} color="#146C43" />
-                                <Text style={{ fontSize: 11.5, fontWeight: '800', color: '#146C43' }}>Active</Text>
-                              </View>
-                            )}
-
-                            {!addr.isDefault && (
-                              <Pressable
-                                style={styles.btnSmallSecondary}
-                                onPress={() => handleSetDefaultAddress(addr)}
-                              >
-                                <Text style={styles.btnSmallSecondaryText}>Set Default</Text>
-                              </Pressable>
-                            )}
-                          </View>
-
-                          <Pressable
-                            style={{ padding: 6 }}
-                            onPress={() => handleDeleteAddress(addr.id)}
-                            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                          >
-                            <Trash2 size={16} color="#DC2626" />
-                          </Pressable>
+                        <View style={{ flexDirection: 'row', justifyContent: 'flex-end', marginTop: 10 }}>
+                          {!isCurrent ? (
+                            <Pressable
+                              style={styles.btnSecondary}
+                              onPress={() => {
+                                setSelectedAddress(addr);
+                                setSuccessNotice(`Active delivery address switched to "${addr.label}" (${addr.area}).`);
+                              }}
+                            >
+                              <Text style={styles.btnSecondaryText}>Set as Active</Text>
+                            </Pressable>
+                          ) : (
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                              <Check size={14} color="#146C43" />
+                              <Text style={{ fontSize: 12, fontWeight: '800', color: '#146C43' }}>Active Destination</Text>
+                            </View>
+                          )}
                         </View>
                       </View>
                     );
                   })}
                 </View>
-              )}
-            </View>
-
-            {/* 3. Sign Out Card */}
-            <View style={styles.signOutCardRow}>
-              <View>
-                <Text style={styles.signOutCardTitle}>Sign Out of Account</Text>
-                <Text style={styles.signOutCardSub}>Sign out on this device.</Text>
               </View>
-              <Pressable
-                style={styles.btnSignOutOutline}
-                onPress={() => setLogoutConfirmModal(true)}
-              >
-                <Text style={styles.btnSignOutOutlineText}>Sign Out</Text>
-              </Pressable>
             </View>
-            </View>
-          </View>
-        )}
-      </ScrollView>
+          )}
 
-      {/* =========================================================================
-          4. BOTTOM NAVIGATION BAR
-          ========================================================================= */}
-      <View style={[styles.bottomNav, isCompactScreen && { paddingHorizontal: 4 }]}>
-        {[
-          { nav: 'dashboard' as NavItem, label: 'Home', icon: (c: string) => <House size={isCompactScreen ? 18 : 20} color={c} /> },
-          { nav: 'pharmacies' as NavItem, label: 'Shops', icon: (c: string) => <Building2 size={isCompactScreen ? 18 : 20} color={c} /> },
-          { nav: 'upload-rx' as NavItem, label: 'Upload Rx', icon: (c: string) => <Plus size={23} color={c} /> },
-          { nav: 'requests' as NavItem, label: 'Requests', icon: (c: string) => <ClipboardList size={isCompactScreen ? 18 : 20} color={c} /> },
-          { nav: 'orders' as NavItem, label: 'Orders', icon: (c: string) => <Package size={isCompactScreen ? 18 : 20} color={c} /> },
-        ].map((tab) => {
-          if (tab.nav === 'upload-rx') {
-            return (
-              <Pressable
-                key={tab.nav}
-                style={styles.bottomNavUploadBtn}
-                onPress={() => setActiveNav('upload-rx')}
-                accessibilityLabel="Upload prescription"
-                accessibilityRole="button"
-              >
-                <View style={[styles.bottomNavUploadCircle, activeNav === 'upload-rx' && styles.bottomNavUploadCircleActive]}>
-                  {tab.icon('#FFFFFF')}
-                </View>
-                <Text style={styles.bottomNavUploadLabel}>{tab.label}</Text>
-              </Pressable>
-            );
-          }
-          const isActive =
-            activeNav === tab.nav ||
-            (tab.nav === 'requests' && activeNav === 'estimate-review') ||
-            (tab.nav === 'orders' && activeNav === 'order-tracking');
-          return (
-            <Pressable
-              key={tab.nav}
-              style={[
-                styles.bottomNavBtn,
-              ]}
-              onPress={() => setActiveNav(tab.nav)}
-              accessibilityRole="button"
-              accessibilityState={{ selected: isActive }}
-            >
-              {tab.icon(isActive ? '#007a50' : '#64748b')}
-              <Text
-                numberOfLines={1}
+          {/* =========================================================================
+            VIEW 12: PAYMENTS & INVOICES
+            ========================================================================= */}
+          {activeNav === 'payments' && (
+            <View>
+              <ScreenGradientHeader
+                title="Payments & Invoices"
+                subtitle="Official tax invoices, digital pharmacy receipts, and completed payment records."
+                horizontalPad={horizontalPad}
+                compact={isCompactScreen}
+                maxContentWidth={maxContentWidth}
+              />
+              <View
                 style={[
-                  styles.bottomNavLabel,
-                  isCompactScreen && { fontSize: 10 },
-                  isActive && styles.bottomNavLabelActive,
+                  styles.screenBodyContainer,
+                  { paddingHorizontal: horizontalPad },
+                  maxContentWidth ? { maxWidth: maxContentWidth } : null,
                 ]}
               >
-                {tab.label}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
 
-      {/* =========================================================================
-          MODALS
-          ========================================================================= */}
+                <View style={{ gap: 14 }}>
+                  {orders
+                    .filter((o) => o.estimates?.[0] && ['CONFIRMED', 'PREPARING', 'READY', 'IN_DELIVERY', 'DELIVERED'].includes(o.status))
+                    .map((paidOrd) => (
+                      <View key={paidOrd.id} style={styles.whiteCard}>
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 }}>
+                          <View style={{ flex: 1 }}>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                              <Receipt size={18} color="#146C43" />
+                              <Text style={{ fontSize: 15, fontWeight: '800', color: '#202824' }}>Invoice for {paidOrd.publicId}</Text>
+                              <View style={styles.defaultBadge}>
+                                <Text style={styles.defaultBadgeText}>{paidOrd.paymentStatus || 'PAID'}</Text>
+                              </View>
+                            </View>
+                            <Text style={styles.metaLineText}>
+                              Dispensed by: {paidOrd.pharmacyAssignments?.[0]?.pharmacy?.name} · Ref: {paidOrd.paymentRef || 'TXN-99214'}
+                            </Text>
+                          </View>
+                          <View style={{ alignItems: 'flex-end' }}>
+                            <Text style={{ fontSize: 11, color: '#8F9A94' }}>Amount Paid</Text>
+                            <Text style={styles.estimatedPayableAmount}>₹{paidOrd.estimates[0]?.total}</Text>
+                          </View>
+                        </View>
 
-      {/* Prescription Document Preview Modal */}
-      <Modal visible={prescriptionPreviewModal} animationType="slide" transparent>
-        <View style={styles.modalOverlay}>
-          <View style={[styles.modalSheet, { maxHeight: '90%' }]}>
-            <View style={styles.modalHeader}>
-              <View>
-                <Text style={styles.modalHeaderTitle}>Prescription Document Preview</Text>
-                <Text style={{ fontSize: 11.5, color: '#6B7280' }}>
-                  Document check prior to pharmacy transmission
-                </Text>
+                        <View style={styles.requestItemsBox}>
+                          {paidOrd.estimates[0]?.items?.map((it, idx) => (
+                            <View key={idx} style={styles.requestItemLine}>
+                              <Text style={styles.requestItemLineDesc}>{it.description} (Qty: {it.quantity})</Text>
+                              <Text style={styles.requestItemLineQty}>₹{it.lineTotal}</Text>
+                            </View>
+                          ))}
+                          <View style={[styles.requestItemLine, { borderTopWidth: 1, borderTopColor: '#D9E2DC', paddingTop: 6 }]}>
+                            <Text style={{ fontSize: 12.5, color: '#66716B' }}>Delivery Fee:</Text>
+                            <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#146C43' }}>FREE</Text>
+                          </View>
+                        </View>
+
+                        <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 10, marginTop: 10 }}>
+                          <Pressable style={styles.btnSecondary} onPress={() => Alert.alert('Tax Invoice', `Invoice PDF for ${paidOrd.publicId} is downloaded.`)}>
+                            <Text style={styles.btnSecondaryText}>Print Tax Invoice</Text>
+                          </Pressable>
+                          <Pressable style={styles.btnPrimarySolid} onPress={() => handleReorder(paidOrd)}>
+                            <RotateCcw size={14} color="#FFFFFF" />
+                            <Text style={styles.btnPrimarySolidText}>Reorder Items</Text>
+                          </Pressable>
+                        </View>
+                      </View>
+                    ))}
+                </View>
               </View>
-              <Pressable onPress={() => setPrescriptionPreviewModal(false)}>
-                <X size={20} color="#202824" />
-              </Pressable>
             </View>
-            <ScrollView style={{ padding: 16 }}>
-              {prescriptionFile && (
-                <View style={{ gap: 14, alignItems: 'center' }}>
-                  {prescriptionFile.mimeType.startsWith('image/') ? (
-                    <Image
-                      source={{ uri: prescriptionFile.uri }}
-                      style={{ width: '100%', height: 320, borderRadius: 10, backgroundColor: '#F3F4F6' }}
-                      resizeMode="contain"
-                    />
-                  ) : (
-                    <View
-                      style={{
-                        width: '100%',
-                        padding: 30,
-                        backgroundColor: '#F9FAFB',
-                        borderRadius: 10,
-                        borderWidth: 1,
-                        borderColor: '#E5E7EB',
-                        alignItems: 'center',
-                        gap: 12,
+          )}
+
+          {/* =========================================================================
+            VIEW 13: NOTIFICATIONS
+            ========================================================================= */}
+          {activeNav === 'notifications' && (
+            <View>
+              <ScreenGradientHeader
+                title="Notification Center"
+                subtitle="Updates on your medicine quote requests, pharmacist reviews, prescription notices, and driver dispatches."
+                horizontalPad={horizontalPad}
+                compact={isCompactScreen}
+                maxContentWidth={maxContentWidth}
+                rightSlot={
+                  <Pressable
+                    style={styles.headerActionGlassBtn}
+                    onPress={() => {
+                      setNotifications((prev) => prev.map((n) => ({ ...n, readAt: new Date().toISOString() })));
+                      setSuccessNotice('All notifications marked as read.');
+                    }}
+                  >
+                    <Text style={styles.headerActionGlassBtnText}>Mark All Read</Text>
+                  </Pressable>
+                }
+              />
+              <View
+                style={[
+                  styles.screenBodyContainer,
+                  { paddingHorizontal: horizontalPad },
+                  maxContentWidth ? { maxWidth: maxContentWidth } : null,
+                ]}
+              >
+
+                <View style={{ gap: 10 }}>
+                  {notifications.map((notif) => (
+                    <Pressable
+                      key={notif.id}
+                      style={[styles.whiteCard, !notif.readAt && { borderLeftWidth: 4, borderLeftColor: '#146C43' }]}
+                      onPress={() => {
+                        if (notif.targetNav) setActiveNav(notif.targetNav);
+                        else if (notif.orderId) {
+                          const ord = orders.find((o) => o.id === notif.orderId);
+                          if (isQuotationReady(ord)) {
+                            setActiveEstimateOrder(ord!);
+                            setActiveNav('estimate-review');
+                          } else if (needsCustomerPayment(ord)) {
+                            setActiveCheckoutOrder(ord!);
+                            setActiveNav('checkout');
+                          } else if (ord) {
+                            setActiveTrackingOrder(ord);
+                            setActiveNav('order-tracking');
+                          }
+                        }
                       }}
                     >
-                      <FileText size={48} color="#146C43" />
-                      <Text style={{ fontSize: 14, fontWeight: '700', color: '#1F2937', textAlign: 'center' }}>
-                        {prescriptionFile.name}
-                      </Text>
-                      <Text style={{ fontSize: 12, color: '#6B7280' }}>
-                        Format: {prescriptionFile.mimeType} · {((prescriptionFile.size || 0) / 1024).toFixed(1)} KB
-                      </Text>
-                      <Text style={{ fontSize: 11.5, color: '#4B5563', textAlign: 'center', lineHeight: 16 }}>
-                        Original PDF documents are securely forwarded directly to your chosen licensed pharmacy for manual pharmacist verification.
-                      </Text>
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <Text style={{ fontSize: 13.5, fontWeight: '800', color: '#202824' }}>{notif.title}</Text>
+                        <Text style={{ fontSize: 11, color: '#8F9A94' }}>
+                          {new Date(notif.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                        </Text>
+                      </View>
+                      <Text style={{ fontSize: 12.5, color: '#66716B', marginTop: 4, lineHeight: 17 }}>{notif.message}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              </View>
+            </View>
+          )}
+
+          {/* =========================================================================
+            VIEW 14: HELP & PATIENT SUPPORT
+            ========================================================================= */}
+          {activeNav === 'support' && (
+            <View>
+              <ScreenGradientHeader
+                title="Patient Help & Support Center"
+                subtitle="Have questions about prescription clarity, medicine quotes, or delivery status? Reach our dedicated healthcare team."
+                horizontalPad={horizontalPad}
+                compact={isCompactScreen}
+                maxContentWidth={maxContentWidth}
+              />
+              <View
+                style={[
+                  styles.screenBodyContainer,
+                  { paddingHorizontal: horizontalPad },
+                  maxContentWidth ? { maxWidth: maxContentWidth } : null,
+                ]}
+              >
+
+                {/* Instant contact channels */}
+                <View style={{ flexDirection: 'row', gap: 10 }}>
+                  <Pressable
+                    style={[styles.whiteCard, { flex: 1, backgroundColor: '#f0f6f2', borderColor: '#dbe8df' }]}
+                    onPress={() => Linking.openURL('tel:1800633446')}
+                  >
+                    <Phone size={22} color="#146C43" />
+                    <Text style={{ fontSize: 13, fontWeight: '800', color: '#202824', marginTop: 4 }}>Toll-Free Helpline</Text>
+                    <Text style={{ fontSize: 14, fontWeight: '900', color: '#146C43' }}>1800-MEDIGO</Text>
+                    <Text style={{ fontSize: 10.5, color: '#8F9A94' }}>6:00 AM – 11:00 PM</Text>
+                  </Pressable>
+
+                  <Pressable
+                    style={[styles.whiteCard, { flex: 1, backgroundColor: '#f0fdf4', borderColor: '#bbf7d0' }]}
+                    onPress={() => Linking.openURL('https://wa.me/919876543210')}
+                  >
+                    <MessageCircle size={22} color="#166534" />
+                    <Text style={{ fontSize: 13, fontWeight: '800', color: '#166534', marginTop: 4 }}>WhatsApp Care Chat</Text>
+                    <Text style={{ fontSize: 14, fontWeight: '900', color: '#16a34a' }}>+91 98765 43210</Text>
+                    <Text style={{ fontSize: 10.5, color: '#4ade80' }}>Instant Pharmacist</Text>
+                  </Pressable>
+                </View>
+
+                {/* Support Form */}
+                <View style={styles.whiteCard}>
+                  <Text style={{ fontSize: 15, fontWeight: '800', color: '#202824', marginBottom: 12 }}>Submit Support Inquiry</Text>
+
+                  {supportSuccessNotice && (
+                    <View style={styles.successNotice}>
+                      <Text style={styles.successNoticeText}>Your inquiry was received. A support pharmacist will respond shortly.</Text>
                     </View>
                   )}
 
-                  <View style={{ width: '100%', padding: 12, backgroundColor: '#F0FDF4', borderRadius: 8, borderWidth: 1, borderColor: '#BBF7D0', gap: 6 }}>
-                    <Text style={{ fontSize: 12, fontWeight: '800', color: '#166534' }}>Document Checklist for Acceptance:</Text>
-                    {[
-                      'Issued by a qualified, registered medical practitioner',
-                      "Shows doctor's clinic/hospital header and registration number",
-                      'Patient name and issue date are legible',
-                      'Issued within the statutory 3-month validity period',
-                    ].map((item) => <View key={item} style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-                      <Check size={13} color="#166534" />
-                      <Text style={{ fontSize: 11.5, color: '#166534' }}>{item}</Text>
-                    </View>)}
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 4 }}>
-                      <X size={13} color="#B91C1C" />
-                      <Text style={{ fontSize: 11.5, color: '#B91C1C', fontWeight: '700' }}>
-                        Note: Ordinary handwritten notes, personal lists, or shopping slips will be rejected by pharmacy staff.
-                      </Text>
-                    </View>
-                  </View>
-
-                  <Pressable
-                    style={[styles.btnPrimarySolid, { width: '100%' }]}
-                    onPress={() => setPrescriptionPreviewModal(false)}
-                  >
-                    <Text style={styles.btnPrimarySolidText}>Close Preview</Text>
-                  </Pressable>
-                </View>
-              )}
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
-
-      {/* Address Switcher Modal */}
-      <Modal visible={addressManagerModal} animationType="slide" transparent>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalSheet}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalHeaderTitle}>Select Delivery Destination</Text>
-              <Pressable onPress={() => setAddressManagerModal(false)}>
-                <X size={20} color="#202824" />
-              </Pressable>
-            </View>
-            <ScrollView style={{ padding: 16 }}>
-              <View style={{ gap: 10, marginBottom: 16 }}>
-                {savedAddresses.map((addr) => {
-                  const isCur = selectedAddress?.id === addr.id;
-                  return (
-                    <Pressable
-                      key={addr.id}
-                      style={[styles.addressPickCard, isCur && styles.addressPickCardActive]}
-                      onPress={() => {
-                        setSelectedAddress(addr);
-                        setAddressManagerModal(false);
-                        setSuccessNotice(`Active address set to "${addr.label}" (${addr.area}).`);
-                      }}
-                    >
-                      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                        <Text style={{ fontSize: 14, fontWeight: '800', color: '#202824' }}>{addr.label}</Text>
-                        {isCur && (
-                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                            <Check size={12} color="#146C43" />
-                            <Text style={{ fontSize: 12, fontWeight: '800', color: '#146C43' }}>Active</Text>
-                          </View>
-                        )}
-                      </View>
-                      <Text style={{ fontSize: 12, color: '#66716B', marginTop: 2 }}>
-                        {addr.line1}, {addr.area}, {addr.city}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-              <Pressable
-                style={styles.btnSecondary}
-                onPress={() => {
-                  setAddressManagerModal(false);
-                  setAddressFormModal(true);
-                }}
-              >
-                <Text style={styles.btnSecondaryText}>+ Add New Delivery Address</Text>
-              </Pressable>
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
-
-      {/* Address Form Modal */}
-      <Modal visible={addressFormModal} animationType="slide" transparent>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalSheet}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalHeaderTitle}>Add Delivery Address</Text>
-              <Pressable onPress={() => setAddressFormModal(false)}>
-                <X size={20} color="#202824" />
-              </Pressable>
-            </View>
-            <ScrollView style={{ padding: 16 }}>
-              <View style={{ gap: 10 }}>
-                <View style={{ gap: 4 }}>
-                  <Text style={styles.fieldLabel}>Label (e.g. Home, Office, Parents)</Text>
-                  <TextInput style={styles.textInput} value={addrLabel} onChangeText={setAddrLabel} />
-                </View>
-                <View style={{ gap: 4 }}>
-                  <Text style={styles.fieldLabel}>Recipient Name</Text>
-                  <TextInput style={styles.textInput} value={addrReceiverName} onChangeText={setAddrReceiverName} />
-                </View>
-                <View style={{ gap: 4 }}>
-                  <Text style={styles.fieldLabel}>Recipient Phone</Text>
-                  <TextInput style={styles.textInput} value={addrReceiverPhone} onChangeText={setAddrReceiverPhone} keyboardType="phone-pad" />
-                </View>
-                <View style={{ gap: 4 }}>
-                  <Text style={styles.fieldLabel}>House / Flat / Street Details</Text>
-                  <TextInput style={styles.textInput} value={addrLine1} onChangeText={setAddrLine1} />
-                </View>
-                <View style={{ flexDirection: 'row', gap: 10 }}>
-                  <View style={{ flex: 1, gap: 4 }}>
-                    <Text style={styles.fieldLabel}>Area / Locality</Text>
-                    <TextInput style={styles.textInput} value={addrArea} onChangeText={setAddrArea} />
-                  </View>
-                  <View style={{ flex: 1, gap: 4 }}>
-                    <Text style={styles.fieldLabel}>City</Text>
-                    <TextInput style={styles.textInput} value={addrCity} onChangeText={setAddrCity} />
-                  </View>
-                </View>
-                <View style={{ gap: 4 }}>
-                  <Text style={styles.fieldLabel}>PIN Code</Text>
-                  <TextInput style={styles.textInput} value={addrPostalCode} onChangeText={setAddrPostalCode} keyboardType="numeric" />
-                </View>
-                <Pressable
-                  style={[styles.btnPrimarySolid, { marginTop: 10 }]}
-                  disabled={busy}
-                  onPress={handleSaveNewAddress}
-                >
-                  <Text style={styles.btnPrimarySolidText}>{busy ? 'Saving…' : 'Save Address'}</Text>
-                </Pressable>
-              </View>
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
-
-      {/* Avatar Picker Modal */}
-      <Modal
-        visible={avatarPickerModal}
-        animationType="slide"
-        transparent
-        onRequestClose={() => setAvatarPickerModal(false)}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={[styles.modalSheet, { maxHeight: '85%' }]}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalHeaderTitle}>Change Profile Photo</Text>
-              <Pressable
-                onPress={() => setAvatarPickerModal(false)}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              >
-                <X size={20} color="#202824" />
-              </Pressable>
-            </View>
-
-            <ScrollView style={{ padding: 16 }}>
-              {/* Device Upload Button */}
-              <Pressable
-                style={[styles.btnPrimarySolid, { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginBottom: 16 }]}
-                onPress={handlePickAvatarFromDevice}
-              >
-                <FileUp size={16} color="#FFFFFF" />
-                <Text style={styles.btnPrimarySolidText}>Upload from Device / Gallery</Text>
-              </Pressable>
-
-              <Text style={{ fontSize: 13, fontWeight: '700', color: '#202824', marginBottom: 12 }}>Or choose a preset avatar:</Text>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14, justifyContent: 'center', marginBottom: 16 }}>
-                {AVATAR_PRESETS.map((presetUri, idx) => (
-                  <Pressable
-                    key={idx}
-                    onPress={() => handleSelectAvatarPreset(presetUri)}
-                    style={{
-                      borderWidth: avatarUrl === presetUri ? 3 : 1.5,
-                      borderColor: avatarUrl === presetUri ? '#146C43' : '#D9E2DC',
-                      borderRadius: 30,
-                      padding: 2,
-                    }}
-                  >
-                    <Image source={{ uri: presetUri }} style={{ width: 56, height: 56, borderRadius: 28 }} />
-                  </Pressable>
-                ))}
-              </View>
-
-              {/* Reset to Initial Option */}
-              <Pressable
-                style={[styles.btnSecondary, { alignItems: 'center', justifyContent: 'center', marginTop: 4 }]}
-                onPress={handleRemoveAvatar}
-              >
-                <Text style={styles.btnSecondaryText}>Remove Photo (Use Name Initial)</Text>
-              </Pressable>
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
-
-      {/* Address Onboarding Modal (After Registration / Location Asking Flow) */}
-      <Modal visible={showAddressOnboarding} animationType="slide" transparent>
-        <View style={styles.modalOverlay}>
-          <View style={[styles.modalSheet, { maxHeight: '92%' }]}>
-            <View style={{ alignItems: 'center', padding: 18, borderBottomWidth: 1, borderBottomColor: '#D9E2DC' }}>
-              <View style={{ width: 50, height: 50, borderRadius: 25, backgroundColor: '#EBF5EE', alignItems: 'center', justifyContent: 'center', marginBottom: 8 }}>
-                <MapPin size={24} color="#146C43" />
-              </View>
-              <Text style={{ fontSize: 18, fontWeight: '900', color: '#104D35' }}>Set Delivery Address</Text>
-              <Text style={{ fontSize: 12.5, color: '#66716B', textAlign: 'center', marginTop: 4, paddingHorizontal: 10 }}>
-                Add where you'd like your medicines delivered so we can connect you with licensed local pharmacies.
-              </Text>
-            </View>
-
-            <ScrollView style={{ padding: 16 }}>
-              {/* Option 1: Use My Location (GPS Auto-Detection) */}
-              <Pressable
-                style={styles.btnUseLocation}
-                disabled={locationDetecting}
-                onPress={detectMobileLocation}
-              >
-                <Navigation size={18} color="#146C43" />
-                <Text style={styles.btnUseLocationText}>
-                  {locationDetecting ? 'Detecting GPS Location…' : 'Use My Current Location'}
-                </Text>
-              </Pressable>
-
-              {locationStatus ? (
-                <View style={styles.locationBanner}>
-                  <CheckCircle2 size={16} color="#166534" />
-                  <Text style={styles.locationBannerText}>{locationStatus}</Text>
-                </View>
-              ) : null}
-
-              {/* Option 2: Written Column / Manual Address Fields */}
-              <View style={{ gap: 10 }}>
-                <View style={{ gap: 4 }}>
-                  <Text style={styles.fieldLabel}>Address Label</Text>
-                  <TextInput
-                    style={styles.textInput}
-                    placeholder="e.g. Home, Office, Clinic"
-                    value={addrLabel}
-                    onChangeText={setAddrLabel}
-                  />
-                </View>
-
-                <View style={{ gap: 4 }}>
-                  <Text style={styles.fieldLabel}>House / Flat / Street Name *</Text>
-                  <TextInput
-                    style={styles.textInput}
-                    placeholder="e.g. Flat 4B, Emerald Residency"
-                    value={addrLine1}
-                    onChangeText={setAddrLine1}
-                  />
-                </View>
-
-                <View style={{ gap: 4 }}>
-                  <Text style={styles.fieldLabel}>Locality / Area *</Text>
-                  <TextInput
-                    style={styles.textInput}
-                    placeholder="e.g. Adyar"
-                    value={addrArea}
-                    onChangeText={setAddrArea}
-                  />
-                  {/* Quick Area Pills */}
-                  <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexDirection: 'row', marginTop: 6 }}>
-                    <View style={{ flexDirection: 'row', gap: 6, paddingVertical: 2 }}>
-                      {['Adyar', 'Besant Nagar', 'Mylapore', 'T. Nagar', 'Anna Nagar', 'Velachery', 'Guindy'].map((areaName) => (
+                  <View style={{ gap: 6, marginBottom: 10 }}>
+                    <Text style={styles.fieldLabel}>Category</Text>
+                    <View style={styles.categoryDropdownRow}>
+                      {['Estimate Clarification', 'Prescription Help', 'Order Tracking', 'Payment Issue'].map((cat) => (
                         <Pressable
-                          key={areaName}
-                          style={[
-                            styles.areaQuickPill,
-                            addrArea.toLowerCase() === areaName.toLowerCase() && styles.areaQuickPillActive,
-                          ]}
-                          onPress={() => setAddrArea(areaName)}
+                          key={cat}
+                          style={[styles.categoryDropdownChip, supportCategory === cat && styles.categoryDropdownChipActive]}
+                          onPress={() => setSupportCategory(cat)}
                         >
-                          <Text
-                            style={[
-                              styles.areaQuickPillText,
-                              addrArea.toLowerCase() === areaName.toLowerCase() && styles.areaQuickPillTextActive,
-                            ]}
-                          >
-                            {areaName}
+                          <Text style={[styles.categoryDropdownChipText, supportCategory === cat && styles.categoryDropdownChipTextActive]}>
+                            {cat}
                           </Text>
                         </Pressable>
                       ))}
                     </View>
-                  </ScrollView>
-                </View>
-
-                <View style={{ gap: 4 }}>
-                  <Text style={styles.fieldLabel}>Street Name / Landmark (Optional)</Text>
-                  <TextInput
-                    style={styles.textInput}
-                    placeholder="e.g. Near Apollo Pharmacy, 1st Cross Rd"
-                    value={addrLandmark}
-                    onChangeText={setAddrLandmark}
-                  />
-                </View>
-
-                <View style={{ flexDirection: 'row', gap: 10 }}>
-                  <View style={{ flex: 1, gap: 4 }}>
-                    <Text style={styles.fieldLabel}>City</Text>
-                    <TextInput style={styles.textInput} value={addrCity} onChangeText={setAddrCity} />
                   </View>
-                  <View style={{ flex: 1, gap: 4 }}>
-                    <Text style={styles.fieldLabel}>PIN Code</Text>
+
+                  <View style={{ gap: 6, marginBottom: 12 }}>
+                    <Text style={styles.fieldLabel}>Message Details</Text>
                     <TextInput
-                      style={styles.textInput}
-                      value={addrPostalCode}
-                      onChangeText={setAddrPostalCode}
-                      keyboardType="numeric"
+                      style={styles.textInputArea}
+                      multiline
+                      numberOfLines={4}
+                      placeholder="Please describe your question or order concern in detail…"
+                      placeholderTextColor="#8F9A94"
+                      value={supportMessage}
+                      onChangeText={setSupportMessage}
                     />
                   </View>
+
+                  <Pressable style={styles.btnPrimarySolid} disabled={busy} onPress={submitSupportTicket}>
+                    <Text style={styles.btnPrimarySolidText}>{busy ? 'Sending Inquiry…' : 'Send Message to Support'}</Text>
+                  </Pressable>
                 </View>
 
-                <View style={{ flexDirection: 'row', gap: 10 }}>
-                  <View style={{ flex: 1, gap: 4 }}>
-                    <Text style={styles.fieldLabel}>Receiver Name</Text>
-                    <TextInput style={styles.textInput} value={addrReceiverName} onChangeText={setAddrReceiverName} />
+                {/* FAQs */}
+                <View style={styles.whiteCard}>
+                  <Text style={{ fontSize: 15, fontWeight: '800', color: '#202824', marginBottom: 10 }}>Frequently Asked Questions</Text>
+                  <View style={{ gap: 8 }}>
+                    <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#202824' }}>Why does my request show "Under Pharmacy Review"?</Text>
+                    <Text style={{ fontSize: 11.5, color: '#66716B' }}>Licensed pharmacists inspect prescription validity and batch stock before generating an itemized binding estimate.</Text>
+                    <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#202824', marginTop: 4 }}>Can I reject or substitute a suggested alternative?</Text>
+                    <Text style={{ fontSize: 11.5, color: '#66716B' }}>Yes! You have full independent control to approve or decline every proposed substitute directly on the Estimate Review screen.</Text>
+                    <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#202824', marginTop: 4 }}>When do I pay for my medicines?</Text>
+                    <Text style={{ fontSize: 11.5, color: '#66716B' }}>You only pay after you review and accept the pharmacy estimate. No charges are made when submitting requests.</Text>
                   </View>
-                  <View style={{ flex: 1, gap: 4 }}>
-                    <Text style={styles.fieldLabel}>Receiver Mobile</Text>
-                    <TextInput
-                      style={styles.textInput}
-                      value={addrReceiverPhone}
-                      onChangeText={setAddrReceiverPhone}
-                      keyboardType="phone-pad"
-                    />
+                </View>
+              </View>
+            </View>
+          )}
+
+          {/* =========================================================================
+            VIEW 15: CUSTOMER PROFILE & SETTINGS (EXACT MATCH TO IMAGE 5 REFERENCE)
+            ========================================================================= */}
+          {activeNav === 'profile' && (
+            <View>
+              <ScreenGradientHeader
+                title="Customer Profile & Settings"
+                subtitle="Manage your personal information, contact credentials, and account security."
+                horizontalPad={horizontalPad}
+                compact={isCompactScreen}
+                maxContentWidth={maxContentWidth}
+              />
+              <View
+                style={[
+                  styles.screenBodyContainer,
+                  { paddingHorizontal: horizontalPad, gap: 16 },
+                  maxContentWidth ? { maxWidth: maxContentWidth } : null,
+                ]}
+              >
+
+                {/* Profile Card */}
+                <View style={styles.whiteCard}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: 18 }}>
+                    <Pressable
+                      style={styles.profileAvatarLargeContainer}
+                      onPress={() => setAvatarPickerModal(true)}
+                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                      accessibilityLabel="Change Profile Photo"
+                    >
+                      {avatarUrl ? (
+                        <Image source={{ uri: resolveAvatarUrl(avatarUrl) }} style={styles.profileAvatarLargeImg} />
+                      ) : (
+                        <View style={styles.profileAvatarLarge}>
+                          <Text style={styles.profileAvatarLargeText}>{name ? name.charAt(0).toUpperCase() : (email ? email.charAt(0).toUpperCase() : 'U')}</Text>
+                        </View>
+                      )}
+                      <View style={styles.avatarEditBadge}>
+                        <Camera size={11} color="#FFFFFF" />
+                      </View>
+                    </Pressable>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.profileNameTitle}>{name || (email ? email.split('@')[0] : 'Patient')}</Text>
+                      <Text style={styles.profileRoleSubtitle}>Verified Medigo Patient Account</Text>
+                      <Pressable
+                        style={styles.btnChangeAvatarPill}
+                        onPress={() => setAvatarPickerModal(true)}
+                      >
+                        <Text style={styles.btnChangeAvatarPillText}>Change Photo</Text>
+                      </Pressable>
+                    </View>
+                  </View>
+
+                  <View style={{ gap: 12 }}>
+                    <View style={{ gap: 6 }}>
+                      <Text style={styles.fieldLabel}>Full Name</Text>
+                      <TextInput
+                        style={styles.textInput}
+                        value={name}
+                        onChangeText={setName}
+                      />
+                    </View>
+
+                    <View style={{ gap: 6 }}>
+                      <Text style={styles.fieldLabel}>Registered Phone</Text>
+                      <TextInput
+                        style={styles.textInput}
+                        value={phone}
+                        onChangeText={setPhone}
+                        keyboardType="phone-pad"
+                      />
+                    </View>
+
+                    <View style={{ gap: 6 }}>
+                      <Text style={styles.fieldLabel}>Email Address</Text>
+                      <TextInput
+                        style={[styles.textInput, { backgroundColor: '#F5F7F6', color: '#66716B' }]}
+                        editable={false}
+                        value={email}
+                      />
+                    </View>
+
+                    <Pressable
+                      style={styles.btnSaveProfile}
+                      onPress={handleSaveProfileChanges}
+                    >
+                      <Text style={styles.btnSaveProfileText}>Save Profile Changes</Text>
+                    </Pressable>
                   </View>
                 </View>
 
+                {/* 2. SAVED DELIVERY ADDRESSES SECTION (Exact match to Customer Web) */}
+                <View style={styles.whiteCard}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 14 }}>
+                    <View style={{ flex: 1, paddingRight: 8 }}>
+                      <Text style={{ fontSize: 16, fontWeight: '800', color: '#202824', marginBottom: 3 }}>Saved Delivery Addresses</Text>
+                      <Text style={{ fontSize: 12, color: '#66716B', lineHeight: 16 }}>
+                        Manage destination locations for medicine order delivery and express pharmacy zone checking.
+                      </Text>
+                    </View>
+                    <Pressable
+                      style={styles.btnSmallAdd}
+                      onPress={() => setAddressFormModal(true)}
+                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    >
+                      <Plus size={14} color="#146C43" />
+                      <Text style={styles.btnSmallAddText}>+ Add New</Text>
+                    </Pressable>
+                  </View>
+
+                  {savedAddresses.length === 0 ? (
+                    <View style={{ padding: 20, backgroundColor: '#F9FBF9', borderRadius: 12, borderWidth: 1, borderColor: '#D9E2DC', borderStyle: 'dashed', alignItems: 'center' }}>
+                      <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: '#EBF5EE', alignItems: 'center', justifyContent: 'center', marginBottom: 10 }}>
+                        <MapPin size={22} color="#146C43" />
+                      </View>
+                      <Text style={{ fontSize: 14, fontWeight: '700', color: '#202824', marginBottom: 4 }}>No Addresses Saved</Text>
+                      <Text style={{ fontSize: 12, color: '#66716B', textAlign: 'center', marginBottom: 12 }}>
+                        Add your delivery address to enable express doorstep delivery from verified local pharmacies.
+                      </Text>
+                      <Pressable
+                        style={styles.btnPrimarySolid}
+                        onPress={() => setAddressFormModal(true)}
+                      >
+                        <Text style={styles.btnPrimarySolidText}>+ Add Delivery Address</Text>
+                      </Pressable>
+                    </View>
+                  ) : (
+                    <View style={{ gap: 12 }}>
+                      {savedAddresses.map((addr) => {
+                        const isCurrent = selectedAddress?.id === addr.id;
+                        return (
+                          <View
+                            key={addr.id}
+                            style={[
+                              styles.addressCardInner,
+                              isCurrent && { borderColor: '#146C43', borderWidth: 2 }
+                            ]}
+                          >
+                            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                                <MapPin size={15} color="#146C43" />
+                                <Text style={styles.addressLineName}>{addr.label}</Text>
+                              </View>
+                              {addr.isDefault && (
+                                <View style={styles.defaultBadge}>
+                                  <Text style={styles.defaultBadgeText}>Default Address</Text>
+                                </View>
+                              )}
+                            </View>
+                            <Text style={styles.metaLineText}>Recipient: {addr.receiverName || name} ({addr.receiverPhone || phone})</Text>
+                            <Text style={styles.metaLineText}>{addr.line1}, {addr.area}, {addr.city} {addr.postalCode}</Text>
+
+                            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: '#F0F2F1' }}>
+                              <View style={{ flexDirection: 'row', gap: 8 }}>
+                                {!isCurrent ? (
+                                  <Pressable
+                                    style={styles.btnSmallSecondary}
+                                    onPress={() => {
+                                      setSelectedAddress(addr);
+                                      setSuccessNotice(`Active delivery address switched to "${addr.label}" (${addr.area}).`);
+                                    }}
+                                  >
+                                    <Text style={styles.btnSmallSecondaryText}>Set Active</Text>
+                                  </Pressable>
+                                ) : (
+                                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                                    <Check size={13} color="#146C43" />
+                                    <Text style={{ fontSize: 11.5, fontWeight: '800', color: '#146C43' }}>Active</Text>
+                                  </View>
+                                )}
+
+                                {!addr.isDefault && (
+                                  <Pressable
+                                    style={styles.btnSmallSecondary}
+                                    onPress={() => handleSetDefaultAddress(addr)}
+                                  >
+                                    <Text style={styles.btnSmallSecondaryText}>Set Default</Text>
+                                  </Pressable>
+                                )}
+                              </View>
+
+                              <Pressable
+                                style={{ padding: 6 }}
+                                onPress={() => handleDeleteAddress(addr.id)}
+                                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                              >
+                                <Trash2 size={16} color="#DC2626" />
+                              </Pressable>
+                            </View>
+                          </View>
+                        );
+                      })}
+                    </View>
+                  )}
+                </View>
+
+                {/* 3. Sign Out Card */}
+                <View style={styles.signOutCardRow}>
+                  <View>
+                    <Text style={styles.signOutCardTitle}>Sign Out of Account</Text>
+                    <Text style={styles.signOutCardSub}>Sign out on this device.</Text>
+                  </View>
+                  <Pressable
+                    style={styles.btnSignOutOutline}
+                    onPress={confirmSignOut}
+                  >
+                    <Text style={styles.btnSignOutOutlineText}>Sign Out</Text>
+                  </Pressable>
+                </View>
+              </View>
+            </View>
+          )}
+        </ScrollView>
+
+        {/* =========================================================================
+          4. FLOATING PILL BOTTOM NAVIGATION BAR (Stays floating while scrolling)
+          ========================================================================= */}
+        <View pointerEvents="box-none" style={styles.bottomNavFloatWrap}>
+          <View style={[styles.bottomNav, isCompactScreen && { paddingHorizontal: 6 }]}>
+            {[
+              { nav: 'dashboard' as NavItem, label: 'Home', image: navIconHome },
+              { nav: 'pharmacies' as NavItem, label: 'Pharmacy', image: navIconPharmacy },
+              { nav: 'upload-rx' as NavItem, label: 'Upload Rx', image: navIconUpload },
+              { nav: 'requests' as NavItem, label: 'Requests', image: navIconRequests, badge: quotationReadyCount },
+              { nav: 'orders' as NavItem, label: 'Orders', image: navIconOrders },
+            ].map((tab) => {
+              if (tab.nav === 'upload-rx') {
+                const isUploadActive = activeNav === 'upload-rx';
+                return (
+                  <Pressable
+                    key={tab.nav}
+                    style={styles.bottomNavUploadBtn}
+                    onPress={() => setActiveNav('upload-rx')}
+                    accessibilityLabel="Upload prescription"
+                    accessibilityRole="button"
+                  >
+                    <View style={[styles.bottomNavUploadImgWrap, isUploadActive && styles.bottomNavUploadImgWrapActive]}>
+                      <Image
+                        source={tab.image}
+                        style={styles.bottomNavUploadImg}
+                        resizeMode="contain"
+                      />
+                    </View>
+                    <Text
+                      numberOfLines={1}
+                      style={[
+                        styles.bottomNavUploadLabel,
+                        isCompactScreen && { fontSize: 9.5 },
+                        isUploadActive && styles.bottomNavLabelActive,
+                      ]}
+                    >
+                      {tab.label}
+                    </Text>
+                  </Pressable>
+                );
+              }
+              const isActive =
+                activeNav === tab.nav ||
+                (tab.nav === 'requests' && activeNav === 'estimate-review') ||
+                (tab.nav === 'orders' && activeNav === 'order-tracking');
+              return (
                 <Pressable
-                  style={[styles.btnPrimarySolid, { marginTop: 12, marginBottom: 24 }]}
-                  disabled={busy}
-                  onPress={handleSaveOnboardingAddress}
+                  key={tab.nav}
+                  style={styles.bottomNavBtn}
+                  onPress={() => setActiveNav(tab.nav)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: isActive }}
                 >
-                  <Text style={styles.btnPrimarySolidText}>
-                    {busy ? 'Saving Address…' : 'Save Address & Continue to Dashboard →'}
+                  <View style={styles.bottomNavIconSlot}>
+                    <Image
+                      source={tab.image}
+                      style={[
+                        styles.bottomNavIconImg,
+                        isCompactScreen && { width: 24, height: 24 },
+                        isActive ? styles.bottomNavIconImgActive : styles.bottomNavIconImgInactive,
+                      ]}
+                      resizeMode="contain"
+                    />
+                    {tab.badge && tab.badge > 0 ? (
+                      <View style={styles.bottomNavBadge}>
+                        <Text style={styles.bottomNavBadgeText}>{tab.badge > 9 ? '9+' : tab.badge}</Text>
+                      </View>
+                    ) : null}
+                  </View>
+                  <Text
+                    numberOfLines={1}
+                    style={[
+                      styles.bottomNavLabel,
+                      isCompactScreen && { fontSize: 9.5 },
+                      isActive && styles.bottomNavLabelActive,
+                    ]}
+                  >
+                    {tab.label}
                   </Text>
                 </Pressable>
-              </View>
-            </ScrollView>
+              );
+            })}
           </View>
         </View>
-      </Modal>
 
-      {/* Logout Confirmation Modal */}
-      <Modal visible={logoutConfirmModal} animationType="fade" transparent>
-        <View style={styles.modalOverlayCenter}>
-          <View style={styles.confirmBox}>
-            <Text style={styles.confirmTitle}>Sign Out Confirmation</Text>
-            <Text style={styles.confirmDesc}>Are you sure you want to sign out of your Medigo patient account?</Text>
-            <View style={{ flexDirection: 'row', gap: 10, marginTop: 16 }}>
-              <Pressable style={[styles.btnSecondary, { flex: 1 }]} onPress={() => setLogoutConfirmModal(false)}>
-                <Text style={styles.btnSecondaryText}>Cancel</Text>
-              </Pressable>
-              <Pressable
-                style={[styles.btnDanger, { flex: 1 }]}
-                onPress={() => void handleSignOut()}
-              >
-                <Text style={styles.btnDangerText}>Confirm Sign Out</Text>
-              </Pressable>
+        {/* =========================================================================
+          MODALS
+          ========================================================================= */}
+
+        {/* Prescription Document Preview Modal */}
+        <Modal visible={prescriptionPreviewModal} animationType="slide" transparent>
+          <View style={styles.modalOverlay}>
+            <View style={[styles.modalSheet, { maxHeight: '90%' }]}>
+              <View style={styles.modalHeader}>
+                <View>
+                  <Text style={styles.modalHeaderTitle}>Prescription Document Preview</Text>
+                  <Text style={{ fontSize: 11.5, color: '#6B7280' }}>
+                    Document check prior to pharmacy transmission
+                  </Text>
+                </View>
+                <Pressable onPress={() => setPrescriptionPreviewModal(false)}>
+                  <X size={20} color="#202824" />
+                </Pressable>
+              </View>
+              <ScrollView style={{ padding: 16 }}>
+                {prescriptionFile && (
+                  <View style={{ gap: 14, alignItems: 'center' }}>
+                    {prescriptionFile.mimeType.startsWith('image/') ? (
+                      <Image
+                        source={{ uri: prescriptionFile.uri }}
+                        style={{ width: '100%', height: 320, borderRadius: 10, backgroundColor: '#F3F4F6' }}
+                        resizeMode="contain"
+                      />
+                    ) : (
+                      <View
+                        style={{
+                          width: '100%',
+                          padding: 30,
+                          backgroundColor: '#F9FAFB',
+                          borderRadius: 10,
+                          borderWidth: 1,
+                          borderColor: '#E5E7EB',
+                          alignItems: 'center',
+                          gap: 12,
+                        }}
+                      >
+                        <FileText size={48} color="#146C43" />
+                        <Text style={{ fontSize: 14, fontWeight: '700', color: '#1F2937', textAlign: 'center' }}>
+                          {prescriptionFile.name}
+                        </Text>
+                        <Text style={{ fontSize: 12, color: '#6B7280' }}>
+                          Format: {prescriptionFile.mimeType} · {((prescriptionFile.size || 0) / 1024).toFixed(1)} KB
+                        </Text>
+                        <Text style={{ fontSize: 11.5, color: '#4B5563', textAlign: 'center', lineHeight: 16 }}>
+                          Original PDF documents are securely forwarded directly to your chosen licensed pharmacy for manual pharmacist verification.
+                        </Text>
+                      </View>
+                    )}
+
+                    <View style={{ width: '100%', padding: 12, backgroundColor: '#F0FDF4', borderRadius: 8, borderWidth: 1, borderColor: '#BBF7D0', gap: 6 }}>
+                      <Text style={{ fontSize: 12, fontWeight: '800', color: '#166534' }}>Document Checklist for Acceptance:</Text>
+                      {[
+                        'Issued by a qualified, registered medical practitioner',
+                        "Shows doctor's clinic/hospital header and registration number",
+                        'Patient name and issue date are legible',
+                        'Issued within the statutory 3-month validity period',
+                      ].map((item) => <View key={item} style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                        <Check size={13} color="#166534" />
+                        <Text style={{ fontSize: 11.5, color: '#166534' }}>{item}</Text>
+                      </View>)}
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 4 }}>
+                        <X size={13} color="#B91C1C" />
+                        <Text style={{ fontSize: 11.5, color: '#B91C1C', fontWeight: '700' }}>
+                          Note: Ordinary handwritten notes, personal lists, or shopping slips will be rejected by pharmacy staff.
+                        </Text>
+                      </View>
+                    </View>
+
+                    <Pressable
+                      style={[styles.btnPrimarySolid, { width: '100%' }]}
+                      onPress={() => setPrescriptionPreviewModal(false)}
+                    >
+                      <Text style={styles.btnPrimarySolidText}>Close Preview</Text>
+                    </Pressable>
+                  </View>
+                )}
+              </ScrollView>
             </View>
           </View>
-        </View>
-      </Modal>
-      </SafeAreaView>
+        </Modal>
+
+        {/* Address Switcher Modal */}
+        <Modal visible={addressManagerModal} animationType="slide" transparent>
+          <View style={styles.modalOverlay}>
+            <View style={styles.modalSheet}>
+              <View style={styles.modalHeader}>
+                <Text style={styles.modalHeaderTitle}>Select Delivery Destination</Text>
+                <Pressable onPress={() => setAddressManagerModal(false)}>
+                  <X size={20} color="#202824" />
+                </Pressable>
+              </View>
+              <ScrollView style={{ padding: 16 }}>
+                <View style={{ gap: 10, marginBottom: 16 }}>
+                  {savedAddresses.map((addr) => {
+                    const isCur = selectedAddress?.id === addr.id;
+                    return (
+                      <Pressable
+                        key={addr.id}
+                        style={[styles.addressPickCard, isCur && styles.addressPickCardActive]}
+                        onPress={() => {
+                          setSelectedAddress(addr);
+                          setAddressManagerModal(false);
+                          setSuccessNotice(`Active address set to "${addr.label}" (${addr.area}).`);
+                        }}
+                      >
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                          <Text style={{ fontSize: 14, fontWeight: '800', color: '#202824' }}>{addr.label}</Text>
+                          {isCur && (
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                              <Check size={12} color="#146C43" />
+                              <Text style={{ fontSize: 12, fontWeight: '800', color: '#146C43' }}>Active</Text>
+                            </View>
+                          )}
+                        </View>
+                        <Text style={{ fontSize: 12, color: '#66716B', marginTop: 2 }}>
+                          {addr.line1}, {addr.area}, {addr.city}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+                <Pressable
+                  style={styles.btnSecondary}
+                  onPress={() => {
+                    setAddressManagerModal(false);
+                    setAddressFormModal(true);
+                  }}
+                >
+                  <Text style={styles.btnSecondaryText}>+ Add New Delivery Address</Text>
+                </Pressable>
+              </ScrollView>
+            </View>
+          </View>
+        </Modal>
+
+        {/* Address Form Modal */}
+        <Modal visible={addressFormModal} animationType="slide" transparent>
+          <View style={styles.modalOverlay}>
+            <View style={styles.modalSheet}>
+              <View style={styles.modalHeader}>
+                <Text style={styles.modalHeaderTitle}>Add Delivery Address</Text>
+                <Pressable onPress={() => setAddressFormModal(false)}>
+                  <X size={20} color="#202824" />
+                </Pressable>
+              </View>
+              <ScrollView style={{ padding: 16 }}>
+                <View style={{ gap: 10 }}>
+                  <View style={{ gap: 4 }}>
+                    <Text style={styles.fieldLabel}>Label (e.g. Home, Office, Parents)</Text>
+                    <TextInput style={styles.textInput} value={addrLabel} onChangeText={setAddrLabel} />
+                  </View>
+                  <View style={{ gap: 4 }}>
+                    <Text style={styles.fieldLabel}>Recipient Name</Text>
+                    <TextInput style={styles.textInput} value={addrReceiverName} onChangeText={setAddrReceiverName} />
+                  </View>
+                  <View style={{ gap: 4 }}>
+                    <Text style={styles.fieldLabel}>Recipient Phone</Text>
+                    <TextInput style={styles.textInput} value={addrReceiverPhone} onChangeText={setAddrReceiverPhone} keyboardType="phone-pad" />
+                  </View>
+                  <View style={{ gap: 4 }}>
+                    <Text style={styles.fieldLabel}>House / Flat / Street Details</Text>
+                    <TextInput style={styles.textInput} value={addrLine1} onChangeText={setAddrLine1} />
+                  </View>
+                  <View style={{ flexDirection: 'row', gap: 10 }}>
+                    <View style={{ flex: 1, gap: 4 }}>
+                      <Text style={styles.fieldLabel}>Area / Locality</Text>
+                      <TextInput style={styles.textInput} value={addrArea} onChangeText={setAddrArea} />
+                    </View>
+                    <View style={{ flex: 1, gap: 4 }}>
+                      <Text style={styles.fieldLabel}>City</Text>
+                      <TextInput style={styles.textInput} value={addrCity} onChangeText={setAddrCity} />
+                    </View>
+                  </View>
+                  <View style={{ gap: 4 }}>
+                    <Text style={styles.fieldLabel}>PIN Code</Text>
+                    <TextInput style={styles.textInput} value={addrPostalCode} onChangeText={setAddrPostalCode} keyboardType="numeric" />
+                  </View>
+                  <Pressable
+                    style={[styles.btnPrimarySolid, { marginTop: 10 }]}
+                    disabled={busy}
+                    onPress={handleSaveNewAddress}
+                  >
+                    <Text style={styles.btnPrimarySolidText}>{busy ? 'Saving…' : 'Save Address'}</Text>
+                  </Pressable>
+                </View>
+              </ScrollView>
+            </View>
+          </View>
+        </Modal>
+
+        {/* Avatar Picker Modal */}
+        <Modal
+          visible={avatarPickerModal}
+          animationType="slide"
+          transparent
+          onRequestClose={() => setAvatarPickerModal(false)}
+        >
+          <View style={styles.modalOverlay}>
+            <View style={[styles.modalSheet, { maxHeight: '85%' }]}>
+              <View style={styles.modalHeader}>
+                <Text style={styles.modalHeaderTitle}>Change Profile Photo</Text>
+                <Pressable
+                  onPress={() => setAvatarPickerModal(false)}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                  <X size={20} color="#202824" />
+                </Pressable>
+              </View>
+
+              <ScrollView style={{ padding: 16 }}>
+                {/* Device Upload Button */}
+                <Pressable
+                  style={[styles.btnPrimarySolid, { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginBottom: 16 }]}
+                  onPress={handlePickAvatarFromDevice}
+                >
+                  <FileUp size={16} color="#FFFFFF" />
+                  <Text style={styles.btnPrimarySolidText}>Upload from Device / Gallery</Text>
+                </Pressable>
+
+                <Text style={{ fontSize: 13, fontWeight: '700', color: '#202824', marginBottom: 12 }}>Or choose a preset avatar:</Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14, justifyContent: 'center', marginBottom: 16 }}>
+                  {AVATAR_PRESETS.map((presetUri, idx) => (
+                    <Pressable
+                      key={idx}
+                      onPress={() => handleSelectAvatarPreset(presetUri)}
+                      style={{
+                        borderWidth: avatarUrl === presetUri ? 3 : 1.5,
+                        borderColor: avatarUrl === presetUri ? '#146C43' : '#D9E2DC',
+                        borderRadius: 30,
+                        padding: 2,
+                      }}
+                    >
+                      <Image source={{ uri: presetUri }} style={{ width: 56, height: 56, borderRadius: 28 }} />
+                    </Pressable>
+                  ))}
+                </View>
+
+                {/* Reset to Initial Option */}
+                <Pressable
+                  style={[styles.btnSecondary, { alignItems: 'center', justifyContent: 'center', marginTop: 4 }]}
+                  onPress={handleRemoveAvatar}
+                >
+                  <Text style={styles.btnSecondaryText}>Remove Photo (Use Name Initial)</Text>
+                </Pressable>
+              </ScrollView>
+            </View>
+          </View>
+        </Modal>
+
+        {/* Address Onboarding Modal (After Registration / Location Asking Flow) */}
+        <Modal visible={showAddressOnboarding} animationType="slide" transparent>
+          <View style={styles.modalOverlay}>
+            <View style={[styles.modalSheet, { maxHeight: '92%' }]}>
+              <View style={{ alignItems: 'center', padding: 18, borderBottomWidth: 1, borderBottomColor: '#D9E2DC' }}>
+                <View style={{ width: 50, height: 50, borderRadius: 25, backgroundColor: '#EBF5EE', alignItems: 'center', justifyContent: 'center', marginBottom: 8 }}>
+                  <MapPin size={24} color="#146C43" />
+                </View>
+                <Text style={{ fontSize: 18, fontWeight: '900', color: '#104D35' }}>Set Delivery Address</Text>
+                <Text style={{ fontSize: 12.5, color: '#66716B', textAlign: 'center', marginTop: 4, paddingHorizontal: 10 }}>
+                  Add where you'd like your medicines delivered so we can connect you with licensed local pharmacies.
+                </Text>
+              </View>
+
+              <ScrollView style={{ padding: 16 }}>
+                {/* Option 1: Use My Location (GPS Auto-Detection) */}
+                <Pressable
+                  style={styles.btnUseLocation}
+                  disabled={locationDetecting}
+                  onPress={detectMobileLocation}
+                >
+                  <Navigation size={18} color="#146C43" />
+                  <Text style={styles.btnUseLocationText}>
+                    {locationDetecting ? 'Detecting GPS Location…' : 'Use My Current Location'}
+                  </Text>
+                </Pressable>
+
+                {locationStatus ? (
+                  <View style={styles.locationBanner}>
+                    <CheckCircle2 size={16} color="#166534" />
+                    <Text style={styles.locationBannerText}>{locationStatus}</Text>
+                  </View>
+                ) : null}
+
+                {/* Option 2: Written Column / Manual Address Fields */}
+                <View style={{ gap: 10 }}>
+                  <View style={{ gap: 4 }}>
+                    <Text style={styles.fieldLabel}>Address Label</Text>
+                    <TextInput
+                      style={styles.textInput}
+                      placeholder="e.g. Home, Office, Clinic"
+                      value={addrLabel}
+                      onChangeText={setAddrLabel}
+                    />
+                  </View>
+
+                  <View style={{ gap: 4 }}>
+                    <Text style={styles.fieldLabel}>House / Flat / Street Name *</Text>
+                    <TextInput
+                      style={styles.textInput}
+                      placeholder="e.g. Flat 4B, Emerald Residency"
+                      value={addrLine1}
+                      onChangeText={setAddrLine1}
+                    />
+                  </View>
+
+                  <View style={{ gap: 4 }}>
+                    <Text style={styles.fieldLabel}>Locality / Area *</Text>
+                    <TextInput
+                      style={styles.textInput}
+                      placeholder="e.g. Adyar"
+                      value={addrArea}
+                      onChangeText={setAddrArea}
+                    />
+                    {/* Quick Area Pills */}
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexDirection: 'row', marginTop: 6 }}>
+                      <View style={{ flexDirection: 'row', gap: 6, paddingVertical: 2 }}>
+                        {['Adyar', 'Besant Nagar', 'Mylapore', 'T. Nagar', 'Anna Nagar', 'Velachery', 'Guindy'].map((areaName) => (
+                          <Pressable
+                            key={areaName}
+                            style={[
+                              styles.areaQuickPill,
+                              addrArea.toLowerCase() === areaName.toLowerCase() && styles.areaQuickPillActive,
+                            ]}
+                            onPress={() => setAddrArea(areaName)}
+                          >
+                            <Text
+                              style={[
+                                styles.areaQuickPillText,
+                                addrArea.toLowerCase() === areaName.toLowerCase() && styles.areaQuickPillTextActive,
+                              ]}
+                            >
+                              {areaName}
+                            </Text>
+                          </Pressable>
+                        ))}
+                      </View>
+                    </ScrollView>
+                  </View>
+
+                  <View style={{ gap: 4 }}>
+                    <Text style={styles.fieldLabel}>Street Name / Landmark (Optional)</Text>
+                    <TextInput
+                      style={styles.textInput}
+                      placeholder="e.g. Near Apollo Pharmacy, 1st Cross Rd"
+                      value={addrLandmark}
+                      onChangeText={setAddrLandmark}
+                    />
+                  </View>
+
+                  <View style={{ flexDirection: 'row', gap: 10 }}>
+                    <View style={{ flex: 1, gap: 4 }}>
+                      <Text style={styles.fieldLabel}>City</Text>
+                      <TextInput style={styles.textInput} value={addrCity} onChangeText={setAddrCity} />
+                    </View>
+                    <View style={{ flex: 1, gap: 4 }}>
+                      <Text style={styles.fieldLabel}>PIN Code</Text>
+                      <TextInput
+                        style={styles.textInput}
+                        value={addrPostalCode}
+                        onChangeText={setAddrPostalCode}
+                        keyboardType="numeric"
+                      />
+                    </View>
+                  </View>
+
+                  <View style={{ flexDirection: 'row', gap: 10 }}>
+                    <View style={{ flex: 1, gap: 4 }}>
+                      <Text style={styles.fieldLabel}>Receiver Name</Text>
+                      <TextInput style={styles.textInput} value={addrReceiverName} onChangeText={setAddrReceiverName} />
+                    </View>
+                    <View style={{ flex: 1, gap: 4 }}>
+                      <Text style={styles.fieldLabel}>Receiver Mobile</Text>
+                      <TextInput
+                        style={styles.textInput}
+                        value={addrReceiverPhone}
+                        onChangeText={setAddrReceiverPhone}
+                        keyboardType="phone-pad"
+                      />
+                    </View>
+                  </View>
+
+                  <Pressable
+                    style={[styles.btnPrimarySolid, { marginTop: 12, marginBottom: 24 }]}
+                    disabled={busy}
+                    onPress={handleSaveOnboardingAddress}
+                  >
+                    <Text style={styles.btnPrimarySolidText}>
+                      {busy ? 'Saving Address…' : 'Save Address & Continue to Dashboard →'}
+                    </Text>
+                  </Pressable>
+                </View>
+              </ScrollView>
+            </View>
+          </View>
+        </Modal>
+
+        {/* Logout Confirmation Modal */}
+        <Modal visible={logoutConfirmModal} animationType="fade" transparent>
+          <View style={styles.modalOverlayCenter}>
+            <View style={styles.confirmBox}>
+              <Text style={styles.confirmTitle}>Sign Out Confirmation</Text>
+              <Text style={styles.confirmDesc}>Are you sure you want to sign out of your Medigo patient account?</Text>
+              <View style={{ flexDirection: 'row', gap: 10, marginTop: 16 }}>
+                <Pressable style={[styles.btnSecondary, { flex: 1 }]} onPress={() => setLogoutConfirmModal(false)}>
+                  <Text style={styles.btnSecondaryText}>Cancel</Text>
+                </Pressable>
+                <Pressable
+                  style={[styles.btnDanger, { flex: 1 }]}
+                  onPress={() => void handleSignOut()}
+                >
+                  <Text style={styles.btnDangerText}>Confirm Sign Out</Text>
+                </Pressable>
+              </View>
+            </View>
+          </View>
+        </Modal>
+      </View>
     </View>
   );
 }
@@ -5429,6 +5885,10 @@ function SplashScreen({ onFinish }: { onFinish: () => void }) {
   const splashOpacity = useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
+    const fallbackTimer = setTimeout(() => {
+      onFinish();
+    }, 2200);
+
     Animated.sequence([
       Animated.timing(scooterX, {
         toValue: 0,
@@ -5442,6 +5902,8 @@ function SplashScreen({ onFinish }: { onFinish: () => void }) {
         useNativeDriver: true,
       }),
     ]).start(() => onFinish());
+
+    return () => clearTimeout(fallbackTimer);
   }, []);
 
   return (
@@ -5471,6 +5933,7 @@ function AuthScreen({ onLoginSuccess }: { onLoginSuccess: (token: string, user: 
   const isCompactScreen = windowWidth < 365;
   const horizontalPad = windowWidth >= 640 ? 28 : isCompactScreen ? 14 : 20;
   const headerTopPad = Math.max(18, Math.min(34, Math.round(windowHeight * 0.03)));
+  const [authStep, setAuthStep] = useState<'welcome' | 'form'>('welcome');
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -5688,345 +6151,410 @@ function AuthScreen({ onLoginSuccess }: { onLoginSuccess: (token: string, user: 
     }
   }
 
-  return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.authContainer}>
-      <ScrollView
-        contentContainerStyle={styles.authScroll}
-        showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
-      >
-        {/* Top Green-to-White Gradient Header Banner with Medigo Logo & White Text */}
+  if (authStep === 'welcome') {
+    return (
+      <View style={styles.welcomeRoot}>
+        <StatusBar barStyle="dark-content" />
+        {/* Top Pastel Mint Brand & 3D Pharmacy/Rider Illustration */}
         <View
           style={[
-            styles.authGradientHeader,
-            {
-              paddingTop:
-                (Platform.OS === 'android' ? StatusBar.currentHeight || 28 : 0) + headerTopPad,
-              paddingHorizontal: horizontalPad,
-            },
+            styles.welcomeTopSection,
+            { paddingTop: (Platform.OS === 'android' ? StatusBar.currentHeight || 28 : 20) + 22 },
           ]}
         >
-          <View
-            pointerEvents="none"
-            style={{
-              position: 'absolute',
-              top: -320,
-              left: 0,
-              right: 0,
-              height: 322,
-              backgroundColor: '#20C75A',
-            }}
-          />
-          <SmoothGradientBackdrop bands={AUTH_GRADIENT_BANDS} baseColor="#FFFFFF" />
-          <View style={styles.authLogoBadge}>
-            <Image source={mascotLogo} style={styles.authLogo} resizeMode="contain" />
+          <View style={styles.welcomeLogoCircle}>
+            <Image source={mascotLogo} style={styles.welcomeLogoImg} resizeMode="contain" />
           </View>
-          <Text style={[styles.authBrandTitle, isCompactScreen && { fontSize: 22 }]}>MEDIGO</Text>
-          <Text style={styles.authBrandSub}>Medicine Delivery &amp; Prescription Care</Text>
+          <Text style={styles.welcomeBrandTitle}>MEDIGO</Text>
+          <Text style={styles.welcomeBrandSub}>Fast &amp; Safe Medicine Delivery</Text>
+
+          <View style={styles.welcomeSceneWrap}>
+            <Image
+              source={welcomeSceneImg}
+              style={styles.welcomeSceneImg}
+              resizeMode="contain"
+            />
+          </View>
         </View>
 
-        <View style={{ paddingHorizontal: horizontalPad, paddingBottom: 28, backgroundColor: '#FFFFFF' }}>
-          <View style={[styles.authCenterCard, isCompactScreen && { padding: 16 }]}>
+        {/* Bottom Curved White Sheet matching reference Image 2 */}
+        <View style={styles.welcomeBottomSheet}>
+          <Text style={styles.welcomeHeading}>WELCOME</Text>
+          <Text style={styles.welcomeSubtitle}>
+            Get your medicines delivered to your doorstep{'\n'}Fast, reliable, and convenient
+          </Text>
 
-          <View style={styles.authToggleRow}>
+          <View style={styles.welcomeBtnStack}>
             <Pressable
-              style={[styles.authToggleBtn, mode === 'login' && styles.authToggleBtnActive]}
+              style={styles.welcomeBtnBlack}
               onPress={() => {
                 setMode('login');
                 setError('');
                 setNotice('');
-                setPassword('');
-                setConfirmPassword('');
+                setAuthStep('form');
               }}
+              accessibilityRole="button"
+              accessibilityLabel="Login"
             >
-              <Text style={[styles.authToggleText, mode === 'login' && styles.authToggleTextActive]}>Sign In</Text>
+              <Text style={styles.welcomeBtnBlackText}>Login</Text>
             </Pressable>
+
             <Pressable
-              style={[styles.authToggleBtn, mode === 'register' && styles.authToggleBtnActive]}
+              style={styles.welcomeBtnOutline}
               onPress={() => {
                 setMode('register');
                 setError('');
                 setNotice('');
-                setEmail('');
-                setPassword('');
-                setConfirmPassword('');
+                setAuthStep('form');
               }}
+              accessibilityRole="button"
+              accessibilityLabel="Sign Up"
             >
-              <Text style={[styles.authToggleText, mode === 'register' && styles.authToggleTextActive]}>Create Account</Text>
+              <Text style={styles.welcomeBtnOutlineText}>Sign Up</Text>
             </Pressable>
           </View>
+        </View>
+      </View>
+    );
+  }
 
-          {error ? <Text style={styles.errorText}>{error}</Text> : null}
-          {notice ? (
-            <View style={{ backgroundColor: '#E8F5ED', padding: 10, borderRadius: 8, borderWidth: 1, borderColor: '#A7F3D0' }}>
-              <Text style={{ fontSize: 12, color: '#146C43', fontWeight: '700' }}>{notice}</Text>
+  return (
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.welcomeRoot}>
+      <StatusBar barStyle="dark-content" />
+      <ScrollView
+        contentContainerStyle={styles.authScrollMint}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+      >
+        {/* Top Pastel Mint Header matching Welcome screen */}
+        <View
+          style={[
+            styles.authMintHeader,
+            {
+              paddingTop: (Platform.OS === 'android' ? StatusBar.currentHeight || 28 : 16) + 12,
+              paddingHorizontal: horizontalPad,
+            },
+          ]}
+        >
+          <Pressable
+            style={styles.authBackPill}
+            onPress={() => {
+              setError('');
+              setNotice('');
+              setAuthStep('welcome');
+            }}
+          >
+            <Text style={styles.authBackPillText}>← Back</Text>
+          </Pressable>
+          <View style={styles.welcomeLogoCircleSm}>
+            <Image source={mascotLogo} style={styles.welcomeLogoImgSm} resizeMode="contain" />
+          </View>
+          <Text style={[styles.welcomeBrandTitle, { fontSize: 26, marginTop: 10 }]}>MEDIGO</Text>
+          <Text style={styles.welcomeBrandSub}>Fast &amp; Safe Medicine Delivery</Text>
+        </View>
+
+        <View style={[styles.authCurvedSheet, { paddingHorizontal: horizontalPad }]}>
+          <View style={[styles.authCenterCard, isCompactScreen && { padding: 14 }]}>
+
+            <View style={styles.authToggleRow}>
+              <Pressable
+                style={[styles.authToggleBtn, mode === 'login' && styles.authToggleBtnActive]}
+                onPress={() => {
+                  setMode('login');
+                  setError('');
+                  setNotice('');
+                  setPassword('');
+                  setConfirmPassword('');
+                }}
+              >
+                <Text style={[styles.authToggleText, mode === 'login' && styles.authToggleTextActive]}>Login</Text>
+              </Pressable>
+              <Pressable
+                style={[styles.authToggleBtn, mode === 'register' && styles.authToggleBtnActive]}
+                onPress={() => {
+                  setMode('register');
+                  setError('');
+                  setNotice('');
+                  setEmail('');
+                  setPassword('');
+                  setConfirmPassword('');
+                }}
+              >
+                <Text style={[styles.authToggleText, mode === 'register' && styles.authToggleTextActive]}>Sign Up</Text>
+              </Pressable>
             </View>
-          ) : null}
 
-          {mode === 'register' ? (
-            <View style={{ gap: 10 }}>
-              {/* Personal Details Section Banner matching reference photo */}
-              <View style={styles.authRegBanner}>
-                <View style={styles.authRegBadge}>
-                  <Text style={styles.authRegBadgeText}>01</Text>
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.authRegBannerTitle}>Personal details</Text>
-                  <Text style={styles.authRegBannerSub}>Your name and contact information</Text>
-                </View>
+            {error ? <Text style={styles.errorText}>{error}</Text> : null}
+            {notice ? (
+              <View style={{ backgroundColor: '#E8F5ED', padding: 10, borderRadius: 8, borderWidth: 1, borderColor: '#A7F3D0' }}>
+                <Text style={{ fontSize: 12, color: '#146C43', fontWeight: '700' }}>{notice}</Text>
               </View>
+            ) : null}
 
-              <View style={{ gap: 4 }}>
-                <Text style={styles.fieldLabel}>Full name *</Text>
-                <TextInput
-                  style={styles.textInput}
-                  placeholder="Your full name"
-                  value={name}
-                  onChangeText={setName}
-                />
-                {name && registrationErrors.name ? (
-                  <Text style={{ fontSize: 10.5, color: '#DC2626' }}>{registrationErrors.name}</Text>
-                ) : null}
-              </View>
-
-              <View style={{ gap: 4 }}>
-                <Text style={styles.fieldLabel}>Mobile number *</Text>
-                <TextInput
-                  style={styles.textInput}
-                  keyboardType="phone-pad"
-                  placeholder="+91..."
-                  value={phoneInput}
-                  onChangeText={setPhoneInput}
-                />
-                {phoneInput && registrationErrors.phone ? (
-                  <Text style={{ fontSize: 10.5, color: '#DC2626' }}>{registrationErrors.phone}</Text>
-                ) : null}
-              </View>
-
-              <View style={{ gap: 4 }}>
-                <Text style={styles.fieldLabel}>Email address *</Text>
-                <TextInput
-                  style={styles.textInput}
-                  autoCapitalize="none"
-                  keyboardType="email-address"
-                  placeholder="you@example.com"
-                  value={email}
-                  onChangeText={(val) => {
-                    setEmail(val);
-                    setEmailVerificationToken('');
-                    setRegistrationEmailSent('');
-                    setRegistrationOtp('');
-                  }}
-                />
-                {email && registrationErrors.email ? (
-                  <Text style={{ fontSize: 10.5, color: '#DC2626' }}>{registrationErrors.email}</Text>
-                ) : null}
-                <Text style={styles.authHintText}>
-                  Use an inbox you can access. Local-only addresses such as @medigo.local cannot receive verification codes.
-                </Text>
-              </View>
-
-              {/* Dedicated Email Verification Section */}
-              {emailVerificationToken ? (
-                <View style={styles.authVerifyCardVerified}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                    <CheckCircle2 size={16} color="#146C43" />
-                    <Text style={{ fontSize: 13, fontWeight: '800', color: '#146C43' }}>Email Verified</Text>
+            {mode === 'register' ? (
+              <View style={{ gap: 10 }}>
+                {/* Personal Details Section Banner matching reference photo */}
+                <View style={styles.authRegBanner}>
+                  <View style={styles.authRegBadge}>
+                    <Text style={styles.authRegBadgeText}>01</Text>
                   </View>
-                  <Text style={{ fontSize: 11, color: '#374151', marginTop: 2 }}>{normalizedEmail}</Text>
-                  <Text style={{ fontSize: 10.5, color: '#64748B', marginTop: 1 }}>
-                    Email confirmed. Set your password and complete registration.
-                  </Text>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.authRegBannerTitle}>Personal details</Text>
+                    <Text style={styles.authRegBannerSub}>Your name and contact information</Text>
+                  </View>
                 </View>
-              ) : (
-                <View style={styles.authVerifyCard}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                      <Mail size={15} color="#155E42" />
-                      <Text style={styles.authVerifyTitle}>Email Verification Code *</Text>
-                    </View>
-                    {registrationEmailSent ? (
-                      <View style={styles.authVerifySentBadge}>
-                        <Text style={styles.authVerifySentBadgeText}>Code sent</Text>
-                      </View>
-                    ) : null}
-                  </View>
 
-                  <Text style={styles.authVerifyDesc}>
-                    Click &ldquo;Send code&rdquo; to receive a 6-digit OTP in your inbox, then enter it below.
-                  </Text>
-
-                  <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-                    <Pressable
-                      style={[styles.authBtnSecondary, (sendingCode || busy || !!registrationErrors.email || !email.trim()) && { opacity: 0.5 }]}
-                      disabled={sendingCode || busy || !!registrationErrors.email || !email.trim()}
-                      onPress={() => void sendRegistrationCode()}
-                    >
-                      <Text style={styles.authBtnSecondaryText}>
-                        {sendingCode ? 'Sending code…' : registrationEmailSent ? 'Resend verification code' : 'Send verification code'}
-                      </Text>
-                    </Pressable>
-
-                    {!showOtpSection && !registrationEmailSent ? (
-                      <Pressable onPress={() => setShowOtpSection(true)} style={{ paddingVertical: 6 }}>
-                        <Text style={styles.authToggleCodeText}>Already have code? Enter</Text>
-                      </Pressable>
-                    ) : null}
-                  </View>
-
-                  {(showOtpSection || registrationEmailSent) ? (
-                    <View style={styles.authOtpInputWrap}>
-                      <Text style={styles.fieldLabel}>Enter 6-digit code *</Text>
-                      <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-                        <TextInput
-                          style={[styles.textInput, styles.authOtpInput, { flex: 1 }]}
-                          keyboardType="number-pad"
-                          maxLength={6}
-                          placeholder="123456"
-                          value={registrationOtp}
-                          onChangeText={(v) => setRegistrationOtp(v.replace(/\D/g, '').slice(0, 6))}
-                        />
-                        <Pressable
-                          style={[styles.authBtnVerify, (verifyingCode || busy || registrationOtp.trim().length !== 6) && { opacity: 0.5 }]}
-                          disabled={verifyingCode || busy || registrationOtp.trim().length !== 6}
-                          onPress={() => void verifyRegistrationCode()}
-                        >
-                          <Text style={styles.authBtnVerifyText}>
-                            {verifyingCode ? 'Verifying…' : 'Verify Code'}
-                          </Text>
-                        </Pressable>
-                      </View>
-                      <Text style={styles.authHintText}>
-                        Check your inbox (and spam/junk folder). Code expires in 5 minutes.
-                      </Text>
-                    </View>
+                <View style={{ gap: 4 }}>
+                  <Text style={styles.fieldLabel}>Full name *</Text>
+                  <TextInput
+                    style={styles.textInput}
+                    placeholder="Your full name"
+                    value={name}
+                    onChangeText={setName}
+                  />
+                  {name && registrationErrors.name ? (
+                    <Text style={{ fontSize: 10.5, color: '#DC2626' }}>{registrationErrors.name}</Text>
                   ) : null}
                 </View>
-              )}
 
-              <View style={{ gap: 4 }}>
-                <Text style={styles.fieldLabel}>Password *</Text>
-                <View style={{ position: 'relative', justifyContent: 'center' }}>
+                <View style={{ gap: 4 }}>
+                  <Text style={styles.fieldLabel}>Mobile number *</Text>
                   <TextInput
-                    style={[styles.textInput, { paddingRight: 44 }]}
-                    secureTextEntry={!showPassword}
-                    placeholder="At least 8 characters"
-                    value={password}
-                    onChangeText={setPassword}
+                    style={styles.textInput}
+                    keyboardType="phone-pad"
+                    placeholder="+91..."
+                    value={phoneInput}
+                    onChangeText={setPhoneInput}
                   />
-                  <Pressable
-                    style={{ position: 'absolute', right: 12, padding: 4 }}
-                    onPress={() => setShowPassword(!showPassword)}
-                  >
-                    {showPassword ? <EyeOff size={18} color="#8F9A94" /> : <Eye size={18} color="#8F9A94" />}
-                  </Pressable>
+                  {phoneInput && registrationErrors.phone ? (
+                    <Text style={{ fontSize: 10.5, color: '#DC2626' }}>{registrationErrors.phone}</Text>
+                  ) : null}
                 </View>
-                {password && registrationErrors.password ? (
-                  <Text style={{ fontSize: 10.5, color: '#DC2626' }}>{registrationErrors.password}</Text>
-                ) : (
-                  <Text style={styles.authHintText}>Use at least 8 characters.</Text>
-                )}
-              </View>
 
-              <View style={{ gap: 4 }}>
-                <Text style={styles.fieldLabel}>Confirm password *</Text>
-                <View style={{ position: 'relative', justifyContent: 'center' }}>
+                <View style={{ gap: 4 }}>
+                  <Text style={styles.fieldLabel}>Email address *</Text>
                   <TextInput
-                    style={[styles.textInput, { paddingRight: 44 }]}
-                    secureTextEntry={!showConfirmPassword}
-                    placeholder="Re-enter your password"
-                    value={confirmPassword}
-                    onChangeText={setConfirmPassword}
+                    style={styles.textInput}
+                    autoCapitalize="none"
+                    keyboardType="email-address"
+                    placeholder="you@example.com"
+                    value={email}
+                    onChangeText={(val) => {
+                      setEmail(val);
+                      setEmailVerificationToken('');
+                      setRegistrationEmailSent('');
+                      setRegistrationOtp('');
+                    }}
                   />
-                  <Pressable
-                    style={{ position: 'absolute', right: 12, padding: 4 }}
-                    onPress={() => setShowConfirmPassword(!showConfirmPassword)}
-                  >
-                    {showConfirmPassword ? <EyeOff size={18} color="#8F9A94" /> : <Eye size={18} color="#8F9A94" />}
-                  </Pressable>
+                  {email && registrationErrors.email ? (
+                    <Text style={{ fontSize: 10.5, color: '#DC2626' }}>{registrationErrors.email}</Text>
+                  ) : null}
+                  <Text style={styles.authHintText}>
+                    Use an inbox you can access. Local-only addresses such as @medigo.local cannot receive verification codes.
+                  </Text>
                 </View>
-                {confirmPassword && registrationErrors.confirmPassword ? (
-                  <Text style={{ fontSize: 10.5, color: '#DC2626' }}>{registrationErrors.confirmPassword}</Text>
+
+                {/* Dedicated Email Verification Section */}
+                {emailVerificationToken ? (
+                  <View style={styles.authVerifyCardVerified}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <CheckCircle2 size={16} color="#146C43" />
+                      <Text style={{ fontSize: 13, fontWeight: '800', color: '#146C43' }}>Email Verified</Text>
+                    </View>
+                    <Text style={{ fontSize: 11, color: '#374151', marginTop: 2 }}>{normalizedEmail}</Text>
+                    <Text style={{ fontSize: 10.5, color: '#64748B', marginTop: 1 }}>
+                      Email confirmed. Set your password and complete registration.
+                    </Text>
+                  </View>
                 ) : (
-                  <Text style={styles.authHintText}>Re-enter your password to confirm.</Text>
+                  <View style={styles.authVerifyCard}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                        <Mail size={15} color="#155E42" />
+                        <Text style={styles.authVerifyTitle}>Email Verification Code *</Text>
+                      </View>
+                      {registrationEmailSent ? (
+                        <View style={styles.authVerifySentBadge}>
+                          <Text style={styles.authVerifySentBadgeText}>Code sent</Text>
+                        </View>
+                      ) : null}
+                    </View>
+
+                    <Text style={styles.authVerifyDesc}>
+                      Click &ldquo;Send code&rdquo; to receive a 6-digit OTP in your inbox, then enter it below.
+                    </Text>
+
+                    <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                      <Pressable
+                        style={[styles.authBtnSecondary, (sendingCode || busy || !!registrationErrors.email || !email.trim()) && { opacity: 0.5 }]}
+                        disabled={sendingCode || busy || !!registrationErrors.email || !email.trim()}
+                        onPress={() => void sendRegistrationCode()}
+                      >
+                        <Text style={styles.authBtnSecondaryText}>
+                          {sendingCode ? 'Sending code…' : registrationEmailSent ? 'Resend verification code' : 'Send verification code'}
+                        </Text>
+                      </Pressable>
+
+                      {!showOtpSection && !registrationEmailSent ? (
+                        <Pressable onPress={() => setShowOtpSection(true)} style={{ paddingVertical: 6 }}>
+                          <Text style={styles.authToggleCodeText}>Already have code? Enter</Text>
+                        </Pressable>
+                      ) : null}
+                    </View>
+
+                    {(showOtpSection || registrationEmailSent) ? (
+                      <View style={styles.authOtpInputWrap}>
+                        <Text style={styles.fieldLabel}>Enter 6-digit code *</Text>
+                        <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+                          <TextInput
+                            style={[styles.textInput, styles.authOtpInput, { flex: 1 }]}
+                            keyboardType="number-pad"
+                            maxLength={6}
+                            placeholder="123456"
+                            value={registrationOtp}
+                            onChangeText={(v) => setRegistrationOtp(v.replace(/\D/g, '').slice(0, 6))}
+                          />
+                          <Pressable
+                            style={[styles.authBtnVerify, (verifyingCode || busy || registrationOtp.trim().length !== 6) && { opacity: 0.5 }]}
+                            disabled={verifyingCode || busy || registrationOtp.trim().length !== 6}
+                            onPress={() => void verifyRegistrationCode()}
+                          >
+                            <Text style={styles.authBtnVerifyText}>
+                              {verifyingCode ? 'Verifying…' : 'Verify Code'}
+                            </Text>
+                          </Pressable>
+                        </View>
+                        <Text style={styles.authHintText}>
+                          Check your inbox (and spam/junk folder). Code expires in 5 minutes.
+                        </Text>
+                      </View>
+                    ) : null}
+                  </View>
                 )}
+
+                <View style={{ gap: 4 }}>
+                  <Text style={styles.fieldLabel}>Password *</Text>
+                  <View style={{ position: 'relative', justifyContent: 'center' }}>
+                    <TextInput
+                      style={[styles.textInput, { paddingRight: 44 }]}
+                      secureTextEntry={!showPassword}
+                      placeholder="At least 8 characters"
+                      value={password}
+                      onChangeText={setPassword}
+                    />
+                    <Pressable
+                      style={{ position: 'absolute', right: 12, padding: 4 }}
+                      onPress={() => setShowPassword(!showPassword)}
+                    >
+                      {showPassword ? <EyeOff size={18} color="#8F9A94" /> : <Eye size={18} color="#8F9A94" />}
+                    </Pressable>
+                  </View>
+                  {password && registrationErrors.password ? (
+                    <Text style={{ fontSize: 10.5, color: '#DC2626' }}>{registrationErrors.password}</Text>
+                  ) : (
+                    <Text style={styles.authHintText}>Use at least 8 characters.</Text>
+                  )}
+                </View>
+
+                <View style={{ gap: 4 }}>
+                  <Text style={styles.fieldLabel}>Confirm password *</Text>
+                  <View style={{ position: 'relative', justifyContent: 'center' }}>
+                    <TextInput
+                      style={[styles.textInput, { paddingRight: 44 }]}
+                      secureTextEntry={!showConfirmPassword}
+                      placeholder="Re-enter your password"
+                      value={confirmPassword}
+                      onChangeText={setConfirmPassword}
+                    />
+                    <Pressable
+                      style={{ position: 'absolute', right: 12, padding: 4 }}
+                      onPress={() => setShowConfirmPassword(!showConfirmPassword)}
+                    >
+                      {showConfirmPassword ? <EyeOff size={18} color="#8F9A94" /> : <Eye size={18} color="#8F9A94" />}
+                    </Pressable>
+                  </View>
+                  {confirmPassword && registrationErrors.confirmPassword ? (
+                    <Text style={{ fontSize: 10.5, color: '#DC2626' }}>{registrationErrors.confirmPassword}</Text>
+                  ) : (
+                    <Text style={styles.authHintText}>Re-enter your password to confirm.</Text>
+                  )}
+                </View>
+
+                {!emailVerificationToken ? (
+                  <Text style={styles.authHintText}>
+                    Verify your email to create your account. You can complete your address and delivery details after signing in.
+                  </Text>
+                ) : null}
+
+                <Pressable
+                  style={[styles.btnPrimarySolid, { marginTop: 6 }, (!personalDetailsValid || busy) && { opacity: 0.6 }]}
+                  disabled={busy || !personalDetailsValid}
+                  onPress={handleAuth}
+                >
+                  <Text style={styles.btnPrimarySolidText}>
+                    {busy ? 'Creating account…' : 'SUBMIT REGISTRATION'}
+                  </Text>
+                </Pressable>
               </View>
+            ) : (
+              <View style={{ gap: 10 }}>
+                <View style={{ gap: 4 }}>
+                  <Text style={styles.fieldLabel}>Email Address</Text>
+                  <TextInput
+                    style={styles.textInput}
+                    autoCapitalize="none"
+                    keyboardType="email-address"
+                    placeholder="you@example.com"
+                    value={email}
+                    onChangeText={setEmail}
+                  />
+                </View>
 
-              {!emailVerificationToken ? (
-                <Text style={styles.authHintText}>
-                  Verify your email to create your account. You can complete your address and delivery details after signing in.
-                </Text>
-              ) : null}
+                <View style={{ gap: 4 }}>
+                  <Text style={styles.fieldLabel}>Password</Text>
+                  <View style={{ position: 'relative', justifyContent: 'center' }}>
+                    <TextInput
+                      style={[styles.textInput, { paddingRight: 44 }]}
+                      secureTextEntry={!showPassword}
+                      placeholder="••••••••"
+                      value={password}
+                      onChangeText={setPassword}
+                    />
+                    <Pressable
+                      style={{ position: 'absolute', right: 12, padding: 4 }}
+                      onPress={() => setShowPassword(!showPassword)}
+                    >
+                      {showPassword ? <EyeOff size={18} color="#8F9A94" /> : <Eye size={18} color="#8F9A94" />}
+                    </Pressable>
+                  </View>
+                </View>
 
+                <Pressable style={[styles.welcomeBtnBlack, { marginTop: 8 }]} disabled={busy} onPress={handleAuth}>
+                  <Text style={styles.welcomeBtnBlackText}>
+                    {busy ? 'Signing in…' : 'Login'}
+                  </Text>
+                </Pressable>
+              </View>
+            )}
+
+            <View style={{ marginTop: 14, alignItems: 'center' }}>
               <Pressable
-                style={[styles.btnPrimarySolid, { marginTop: 6 }, (!personalDetailsValid || busy) && { opacity: 0.6 }]}
-                disabled={busy || !personalDetailsValid}
-                onPress={handleAuth}
+                onPress={() => {
+                  setMode(mode === 'login' ? 'register' : 'login');
+                  setError('');
+                  setNotice('');
+                  setPassword('');
+                  setConfirmPassword('');
+                }}
               >
-                <Text style={styles.btnPrimarySolidText}>
-                  {busy ? 'Creating account…' : 'SUBMIT REGISTRATION'}
+                <Text style={{ fontSize: 13, color: '#66716B' }}>
+                  {mode === 'login' ? "Don't have an account? " : 'Already have an account? '}
+                  <Text style={{ fontWeight: '700', color: '#146C43', textDecorationLine: 'underline' }}>
+                    {mode === 'login' ? 'Create one now' : 'Sign In here'}
+                  </Text>
                 </Text>
               </Pressable>
             </View>
-          ) : (
-            <View style={{ gap: 10 }}>
-              <View style={{ gap: 4 }}>
-                <Text style={styles.fieldLabel}>Email Address</Text>
-                <TextInput
-                  style={styles.textInput}
-                  autoCapitalize="none"
-                  keyboardType="email-address"
-                  placeholder="you@example.com"
-                  value={email}
-                  onChangeText={setEmail}
-                />
-              </View>
-
-              <View style={{ gap: 4 }}>
-                <Text style={styles.fieldLabel}>Password</Text>
-                <View style={{ position: 'relative', justifyContent: 'center' }}>
-                  <TextInput
-                    style={[styles.textInput, { paddingRight: 44 }]}
-                    secureTextEntry={!showPassword}
-                    placeholder="••••••••"
-                    value={password}
-                    onChangeText={setPassword}
-                  />
-                  <Pressable
-                    style={{ position: 'absolute', right: 12, padding: 4 }}
-                    onPress={() => setShowPassword(!showPassword)}
-                  >
-                    {showPassword ? <EyeOff size={18} color="#8F9A94" /> : <Eye size={18} color="#8F9A94" />}
-                  </Pressable>
-                </View>
-              </View>
-
-              <Pressable style={[styles.btnPrimarySolid, { marginTop: 4 }]} disabled={busy} onPress={handleAuth}>
-                <Text style={styles.btnPrimarySolidText}>
-                  {busy ? 'Signing in…' : 'Sign In to Medigo'}
-                </Text>
-              </Pressable>
-            </View>
-          )}
-
-          <View style={{ marginTop: 14, alignItems: 'center' }}>
-            <Pressable
-              onPress={() => {
-                setMode(mode === 'login' ? 'register' : 'login');
-                setError('');
-                setNotice('');
-                setPassword('');
-                setConfirmPassword('');
-              }}
-            >
-              <Text style={{ fontSize: 13, color: '#66716B' }}>
-                {mode === 'login' ? "Don't have an account? " : 'Already have an account? '}
-                <Text style={{ fontWeight: '700', color: '#146C43', textDecorationLine: 'underline' }}>
-                  {mode === 'login' ? 'Create one now' : 'Sign In here'}
-                </Text>
-              </Text>
-            </Pressable>
-          </View>
           </View>
         </View>
       </ScrollView>
@@ -6041,22 +6569,20 @@ function AuthScreen({ onLoginSuccess }: { onLoginSuccess: (token: string, user: 
 const styles = StyleSheet.create({
   appRoot: {
     flex: 1,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#F6F8FA',
   },
   safeArea: {
     flex: 1,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#F6F8FA',
   },
   contentBody: {
     paddingTop: 0,
-    paddingBottom: 112,
+    paddingBottom: 124,
     backgroundColor: '#F6F8FA',
     flexGrow: 1,
   },
   topGradientWrapper: {
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
-    borderBottomColor: '#E8ECE9',
+    backgroundColor: '#F6F8FA',
     paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 28) : 0,
   },
   dashboardHeroGradientWrap: {
@@ -6164,11 +6690,11 @@ const styles = StyleSheet.create({
 
   // TopBar
   topBar: {
-    minHeight: 62,
-    backgroundColor: '#FFFFFF',
+    minHeight: 60,
+    backgroundColor: '#F6F8FA',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    justifyContent: 'space-between',
     paddingVertical: 8,
   },
   menuSquircleBtn: {
@@ -6176,16 +6702,21 @@ const styles = StyleSheet.create({
     height: 44,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.42)',
-    backgroundColor: 'rgba(255, 255, 255, 0.22)',
+    borderColor: '#E2E8F0',
+    backgroundColor: '#FFFFFF',
     justifyContent: 'center',
     alignItems: 'center',
-    gap: 4,
+    gap: 4.5,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.06,
+    shadowRadius: 3,
+    elevation: 2,
   },
   menuBar: {
     width: 18,
-    height: 2.2,
-    backgroundColor: '#FFFFFF',
+    height: 2.4,
+    backgroundColor: '#1E293B',
     borderRadius: 2,
   },
   navSearchBtn: {
@@ -6195,31 +6726,38 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   navAvatarBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 44,
+    height: 44,
+    borderRadius: 14,
     overflow: 'hidden',
-    backgroundColor: '#EAF4ED',
+    backgroundColor: '#F8FAFC',
     borderWidth: 1,
-    borderColor: '#D5E4D9',
+    borderColor: '#E2E8F0',
+    justifyContent: 'center',
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.06,
+    shadowRadius: 3,
+    elevation: 2,
   },
   navAvatarImg: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 44,
+    height: 44,
+    borderRadius: 14,
   },
   navAvatarInitialBox: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: '#EAF4ED',
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    backgroundColor: '#E6F4EA',
     alignItems: 'center',
     justifyContent: 'center',
   },
   navAvatarInitialText: {
-    color: '#146C43',
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: '800',
+    color: '#146C43',
   },
   profileAvatarLargeContainer: {
     position: 'relative',
@@ -6283,6 +6821,7 @@ const styles = StyleSheet.create({
   dashboardBrandRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   dashboardBrand: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   dashboardBrandIcon: { width: 42, height: 42, borderRadius: 13, backgroundColor: '#146C43', alignItems: 'center', justifyContent: 'center' },
+  dashboardBrandLogo: { width: 46, height: 46 },
   dashboardBrandName: { fontSize: 18, fontWeight: '900', letterSpacing: 1.1, color: '#17251D' },
   dashboardBrandSubtitle: { fontSize: 8, fontWeight: '700', letterSpacing: 0.6, color: '#66716B', marginTop: 2 },
   dashboardVerifiedBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 9, paddingVertical: 6, borderRadius: 14, backgroundColor: '#EAF4ED' },
@@ -6950,28 +7489,76 @@ const styles = StyleSheet.create({
   errorNoticeText: { color: '#991B1B', fontSize: 12, fontWeight: '700', flex: 1 },
   errorText: { color: '#C53030', fontSize: 12, fontWeight: '700' },
 
-  // Bottom Navigation Bar
-  bottomNav: {
+  // Floating Pill Bottom Navigation Bar
+  bottomNavFloatWrap: {
     position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    height: 74,
-    backgroundColor: '#FFFFFF',
-    borderTopWidth: 1,
-    borderTopColor: '#E8ECE9',
-    flexDirection: 'row',
-    justifyContent: 'space-between',
+    bottom: 24,
+    left: 16,
+    right: 16,
     alignItems: 'center',
-    paddingHorizontal: 6,
+    zIndex: 50,
   },
-  bottomNavBtn: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 5, paddingHorizontal: 2, gap: 4 },
-  bottomNavLabel: { fontSize: 10, color: '#66716B', fontWeight: '600' },
-  bottomNavLabelActive: { color: '#146C43', fontWeight: '800' },
+  bottomNav: {
+    width: '100%',
+    maxWidth: 460,
+    height: 68,
+    borderRadius: 34,
+    backgroundColor: 'rgba(255, 255, 255, 0.97)',
+    borderWidth: 1,
+    borderColor: 'rgba(226, 232, 240, 0.92)',
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+    alignItems: 'center',
+    paddingHorizontal: 10,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.14,
+    shadowRadius: 20,
+    elevation: 14,
+  },
+  bottomNavBtn: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 6, paddingHorizontal: 2, gap: 3 },
+  bottomNavIconSlot: { position: 'relative', alignItems: 'center', justifyContent: 'center' },
+  bottomNavIconImg: { width: 26, height: 26 },
+  bottomNavIconImgActive: { transform: [{ scale: 1.1 }], opacity: 1 },
+  bottomNavIconImgInactive: { opacity: 0.82 },
+  bottomNavBadge: {
+    position: 'absolute',
+    top: -4,
+    right: -7,
+    minWidth: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: '#EF4444',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 3,
+    borderWidth: 1.5,
+    borderColor: '#FFFFFF',
+  },
+  bottomNavBadgeText: { color: '#FFFFFF', fontSize: 9, fontWeight: '900' },
+  bottomNavLabel: { fontSize: 10, color: '#64748B', fontWeight: '600' },
+  bottomNavLabelActive: { color: '#0F172A', fontWeight: '800' },
   bottomNavUploadBtn: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2 },
+  bottomNavUploadImgWrap: {
+    width: 46,
+    height: 46,
+    marginTop: -14,
+    borderRadius: 23,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#00C49A',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.35,
+    shadowRadius: 8,
+    elevation: 6,
+  },
+  bottomNavUploadImgWrapActive: {
+    transform: [{ scale: 1.07 }],
+  },
+  bottomNavUploadImg: { width: 46, height: 46 },
   bottomNavUploadCircle: { width: 48, height: 48, marginTop: -25, borderRadius: 24, backgroundColor: '#146C43', borderWidth: 4, borderColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', shadowColor: '#146C43', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.2, shadowRadius: 5, elevation: 5 },
   bottomNavUploadCircleActive: { backgroundColor: '#0E5434' },
-  bottomNavUploadLabel: { fontSize: 9, color: '#66716B', fontWeight: '700' },
+  bottomNavUploadLabel: { fontSize: 10, color: '#64748B', fontWeight: '700' },
 
   // Modals
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' },
@@ -7337,5 +7924,397 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 12.5,
     fontWeight: '800',
+  },
+
+  // =========================================================================
+  // NEW HOME PAGE 3-CARD HERO DESIGN (Matching Image 1 Reference)
+  // =========================================================================
+  homeCardLeftCol: {
+    flex: 1,
+    justifyContent: 'center',
+    gap: 12,
+    zIndex: 2,
+  },
+  homeBlueCard: {
+    backgroundColor: '#0284C7',
+    borderRadius: 22,
+    paddingVertical: 20,
+    paddingHorizontal: 20,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    overflow: 'hidden',
+    minHeight: 146,
+    shadowColor: '#0369A1',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.22,
+    shadowRadius: 16,
+    elevation: 6,
+  },
+  homeBlueCardAccent: {
+    position: 'absolute',
+    right: -32,
+    top: -42,
+    width: 190,
+    height: 190,
+    borderRadius: 95,
+    backgroundColor: 'rgba(56, 189, 248, 0.45)',
+  },
+  homeBlueCardAccent2: {
+    position: 'absolute',
+    right: 36,
+    bottom: -60,
+    width: 150,
+    height: 150,
+    borderRadius: 75,
+    backgroundColor: 'rgba(125, 211, 252, 0.28)',
+  },
+  homeBlueCardTitle: {
+    fontSize: 24,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    lineHeight: 30,
+    letterSpacing: -0.4,
+  },
+  homeBlueCardPill: {
+    alignSelf: 'flex-start',
+    backgroundColor: 'rgba(255, 255, 255, 0.22)',
+    borderRadius: 20,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.35)',
+  },
+  homeBlueCardPillText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  homeBlueCardImg: {
+    width: 122,
+    height: 122,
+    zIndex: 2,
+  },
+
+  homeLavenderCard: {
+    backgroundColor: '#E9DFFF',
+    borderRadius: 22,
+    paddingVertical: 18,
+    paddingHorizontal: 20,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    overflow: 'hidden',
+    minHeight: 142,
+    shadowColor: '#5B21B6',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.1,
+    shadowRadius: 12,
+    elevation: 3,
+  },
+  homeLavenderAccent: {
+    position: 'absolute',
+    right: -25,
+    bottom: -40,
+    width: 160,
+    height: 160,
+    borderRadius: 80,
+    backgroundColor: 'rgba(196, 181, 253, 0.45)',
+  },
+  homeLavenderTitle: {
+    fontSize: 22,
+    fontWeight: '800',
+    color: '#1E1B4B',
+    lineHeight: 28,
+    letterSpacing: -0.3,
+  },
+  homePurpleUploadBtn: {
+    alignSelf: 'flex-start',
+    backgroundColor: '#5B21B6',
+    borderRadius: 22,
+    paddingHorizontal: 22,
+    paddingVertical: 9,
+    shadowColor: '#4C1D95',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 6,
+    elevation: 4,
+  },
+  homePurpleUploadBtnText: {
+    color: '#FFFFFF',
+    fontSize: 13.5,
+    fontWeight: '800',
+  },
+  homeLavenderImg: {
+    width: 108,
+    height: 108,
+    zIndex: 2,
+  },
+
+  homeMintCard: {
+    backgroundColor: '#C9F2E9',
+    borderRadius: 22,
+    paddingVertical: 16,
+    paddingHorizontal: 18,
+    overflow: 'hidden',
+    shadowColor: '#0F766E',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.12,
+    shadowRadius: 14,
+    elevation: 4,
+  },
+  homeMintAccent: {
+    position: 'absolute',
+    right: -30,
+    top: -30,
+    width: 170,
+    height: 170,
+    borderRadius: 85,
+    backgroundColor: 'rgba(255, 255, 255, 0.35)',
+  },
+  homeMintTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    zIndex: 2,
+  },
+  homeMintRiderWrap: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  homeMintRiderImg: {
+    width: 100,
+    height: 100,
+  },
+  homeMintInfoCol: {
+    flex: 1,
+    gap: 5,
+  },
+  homeMintTitle: {
+    fontSize: 17,
+    fontWeight: '900',
+    color: '#0F172A',
+    letterSpacing: -0.2,
+  },
+  homeMintStatusLine: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: '#1E293B',
+  },
+  homeMintEtaPill: {
+    alignSelf: 'flex-start',
+    backgroundColor: '#22A06B',
+    borderRadius: 14,
+    paddingHorizontal: 11,
+    paddingVertical: 4,
+    marginVertical: 2,
+  },
+  homeMintEtaPillText: {
+    color: '#FFFFFF',
+    fontSize: 11.5,
+    fontWeight: '800',
+  },
+  homeMintRouteText: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: '#334155',
+  },
+  homeMintFooterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 10,
+    zIndex: 2,
+  },
+  homeMintViewStatusLink: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#334155',
+    textDecorationLine: 'underline',
+  },
+  homeMintTrackBtn: {
+    backgroundColor: '#0E8A5F',
+    borderRadius: 22,
+    paddingHorizontal: 20,
+    paddingVertical: 9,
+    shadowColor: '#065F46',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.22,
+    shadowRadius: 6,
+    elevation: 4,
+  },
+  homeMintTrackBtnText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '800',
+  },
+
+  // =========================================================================
+  // NEW WELCOME & LOGIN PAGE DESIGN (Matching Image 2 Reference)
+  // =========================================================================
+  welcomeRoot: {
+    flex: 1,
+    backgroundColor: '#DCF0E5',
+  },
+  welcomeTopSection: {
+    flex: 1.15,
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#DCF0E5',
+    paddingHorizontal: 16,
+  },
+  welcomeLogoCircle: {
+    width: 92,
+    height: 92,
+    borderRadius: 46,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.12,
+    shadowRadius: 16,
+    elevation: 8,
+  },
+  welcomeLogoImg: {
+    width: 68,
+    height: 68,
+  },
+  welcomeLogoCircleSm: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.1,
+    shadowRadius: 12,
+    elevation: 6,
+  },
+  welcomeLogoImgSm: {
+    width: 52,
+    height: 52,
+  },
+  welcomeBrandTitle: {
+    fontSize: 32,
+    fontWeight: '900',
+    color: '#0B0F0D',
+    letterSpacing: 1.2,
+    marginTop: 14,
+  },
+  welcomeBrandSub: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#26382E',
+    marginTop: 2,
+  },
+  welcomeSceneWrap: {
+    width: '100%',
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    marginTop: 8,
+  },
+  welcomeSceneImg: {
+    width: '100%',
+    height: 235,
+  },
+  welcomeBottomSheet: {
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 40,
+    borderTopRightRadius: 40,
+    paddingTop: 32,
+    paddingBottom: 38,
+    paddingHorizontal: 28,
+    alignItems: 'center',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: -4 },
+    shadowOpacity: 0.06,
+    shadowRadius: 14,
+    elevation: 10,
+  },
+  welcomeHeading: {
+    fontSize: 30,
+    fontWeight: '900',
+    color: '#0B0F0D',
+    letterSpacing: 0.8,
+  },
+  welcomeSubtitle: {
+    fontSize: 14,
+    color: '#374151',
+    textAlign: 'center',
+    lineHeight: 21,
+    marginTop: 10,
+    marginBottom: 26,
+  },
+  welcomeBtnStack: {
+    width: '100%',
+    maxWidth: 320,
+    gap: 14,
+  },
+  welcomeBtnBlack: {
+    width: '100%',
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: '#0B0F0D',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.18,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  welcomeBtnBlackText: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: '800',
+  },
+  welcomeBtnOutline: {
+    width: '100%',
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1.8,
+    borderColor: '#0B0F0D',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  welcomeBtnOutlineText: {
+    color: '#0B0F0D',
+    fontSize: 16,
+    fontWeight: '800',
+  },
+  authScrollMint: {
+    flexGrow: 1,
+    backgroundColor: '#DCF0E5',
+  },
+  authMintHeader: {
+    alignItems: 'center',
+    paddingBottom: 22,
+    backgroundColor: '#DCF0E5',
+  },
+  authBackPill: {
+    alignSelf: 'flex-start',
+    backgroundColor: 'rgba(255, 255, 255, 0.85)',
+    borderRadius: 18,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    marginBottom: 6,
+  },
+  authBackPillText: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  authCurvedSheet: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 36,
+    borderTopRightRadius: 36,
+    paddingTop: 22,
+    paddingBottom: 34,
   },
 });
