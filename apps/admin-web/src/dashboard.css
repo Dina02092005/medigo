@@ -1595,6 +1595,47 @@
 .admin-status-label{margin-bottom:8px;color:#566b5f;font-size:11px}
 .admin-status-label strong{color:#263a30;font-size:12px}
 .admin-status-track{height:7px;background:#edf2ee}
+.admin-insights-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;margin-bottom:19px;align-items:stretch}
+.admin-insights-grid>.admin-status-panel,.admin-insights-grid>.admin-medicine-panel{min-width:0;margin:0;padding:21px;border:1px solid #e2eae4;border-radius:15px;background:#fff;box-shadow:0 5px 16px #1c392809}
+.admin-insights-grid .admin-status-list{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 18px}
+.admin-medicine-panel>header{margin-bottom:16px}
+.admin-medicine-panel h2{margin:0;color:#263a30;font-size:16px;letter-spacing:-.2px}
+.admin-medicine-panel header p{margin:4px 0 0;color:#89968e;font-size:12px}
+.admin-medicine-filters{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.2fr);gap:9px;margin-bottom:14px;align-items:end}
+.admin-medicine-filters label{display:grid;min-width:0;gap:5px;color:#687a70;font-size:10px;font-weight:700}
+.admin-medicine-filters input{width:100%;min-width:0;height:36px;padding:0 9px;border:1px solid #dce7df;border-radius:8px;background:#fbfdfb;color:#30463a;font:inherit;font-size:11px}
+.admin-medicine-filters .admin-medicine-area{grid-column:auto}
+.admin-area-picker{display:grid;min-width:0;gap:5px;color:#687a70;font-size:10px;font-weight:700}
+.admin-area-picker details{position:relative;min-width:0}
+.admin-area-picker summary{display:flex;min-height:36px;align-items:center;overflow:hidden;padding:0 10px;border:1px solid #dce7df;border-radius:8px;background:#fbfdfb;color:#30463a;cursor:pointer;font-size:11px;font-weight:600;list-style:none;text-overflow:ellipsis;white-space:nowrap}
+.admin-area-picker summary::-webkit-details-marker{display:none}
+.admin-area-picker summary::after{margin-left:auto;color:#687a70;content:"▾"}
+.admin-area-options{position:absolute;z-index:20;top:calc(100% + 5px);right:0;left:0;max-height:230px;overflow:auto;padding:5px;border:1px solid #dce7df;border-radius:9px;background:#fff;box-shadow:0 8px 24px #1c39281c}
+.admin-area-options label{display:flex!important;grid-template-columns:none!important;align-items:flex-start;gap:8px!important;padding:8px;border-radius:6px;cursor:pointer}
+.admin-area-options label:hover{background:#f1f7f3}
+.admin-area-options input{flex:none;width:14px;height:14px;min-height:0;margin:1px 0 0;accent-color:#26775a}
+.admin-area-options label span{display:grid;gap:3px;color:#30463a;font-size:11px}
+.admin-area-options label small{color:#89968e;font-size:9px;font-weight:500}
+.admin-area-options>p{margin:8px;color:#89968e;font-size:11px}
+.admin-medicine-list{display:grid;max-height:220px;gap:0;overflow-y:auto;margin:0;padding:0 5px 0 0;list-style:none;scrollbar-width:thin;scrollbar-color:#b8c9be transparent}
+.admin-medicine-list li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid #edf1ee}
+.admin-medicine-pagination{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:9px;color:#89968e;font-size:10px}
+.admin-medicine-pagination>div{display:flex;align-items:center;gap:8px}
+.admin-medicine-pagination button{padding:5px 8px;border:1px solid #dce7df;border-radius:6px;background:#fbfdfb;color:#30463a;font:inherit;cursor:pointer}
+.admin-medicine-pagination button:disabled{opacity:.45;cursor:default}
+.admin-medicine-list li>span{display:grid;min-width:0;gap:3px}.admin-medicine-list li strong{overflow:hidden;color:#30463a;font-size:12px;text-overflow:ellipsis;white-space:nowrap}.admin-medicine-list li small{color:#89968e;font-size:10px;font-weight:500}.admin-medicine-list li>b{flex:none;color:#26775a;font-size:15px}.admin-medicine-list li>b small{font-size:10px}
+.admin-mobile-navigation.admin-dark .admin-insights-grid>.admin-status-panel,.admin-mobile-navigation.admin-dark .admin-insights-grid>.admin-medicine-panel{border-color:#303030;background:#1e1e1e}
+.admin-mobile-navigation.admin-dark .admin-medicine-panel h2,.admin-mobile-navigation.admin-dark .admin-medicine-list li strong{color:#f5f5f5}
+.admin-mobile-navigation.admin-dark .admin-medicine-panel header p,.admin-mobile-navigation.admin-dark .admin-medicine-list li small{color:#a6a6a6}
+.admin-mobile-navigation.admin-dark .admin-medicine-filters label{color:#b8b8b8}
+.admin-mobile-navigation.admin-dark .admin-medicine-filters input{border-color:#383838;background:#292929;color:#f5f5f5}
+.admin-mobile-navigation.admin-dark .admin-area-picker summary{border-color:#383838;background:#292929;color:#f5f5f5}
+.admin-mobile-navigation.admin-dark .admin-area-options{border-color:#383838;background:#1e1e1e}
+.admin-mobile-navigation.admin-dark .admin-area-options label:hover{background:#292929}
+.admin-mobile-navigation.admin-dark .admin-area-options label span{color:#f5f5f5}
+.admin-mobile-navigation.admin-dark .admin-medicine-list li{border-color:#303030}
+.admin-mobile-navigation.admin-dark .admin-medicine-pagination button{border-color:#383838;background:#292929;color:#f5f5f5}
+@media(max-width:900px){.admin-insights-grid{grid-template-columns:1fr}.admin-insights-grid .admin-status-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .admin-operations{margin-bottom:19px}
 .admin-operations>header{margin-bottom:15px}
 .admin-operation-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
@@ -1607,7 +1648,7 @@
 .admin-dashboard-content>.panel{padding:21px;border-radius:15px;box-shadow:0 5px 16px #1c392809}
 .admin-dashboard-content>.panel>h2{font-size:16px}
 @media(max-width:900px){.admin-metric{min-height:136px}.admin-operation-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:620px){.admin-dashboard-content{padding-top:20px}.admin-dashboard-content>h1{font-size:25px}.admin-dashboard-content>.page-subtitle{margin-bottom:17px;font-size:12px}.admin-metric{min-height:125px;padding:14px}.admin-metric>strong{font-size:26px}.admin-status-panel,.admin-operations,.admin-dashboard-content>.panel{padding:15px}.admin-status-list,.admin-operation-grid{grid-template-columns:1fr}.admin-operation-card{padding:13px}}
+@media(max-width:620px){.admin-dashboard-content{padding-top:20px}.admin-dashboard-content>h1{font-size:25px}.admin-dashboard-content>.page-subtitle{margin-bottom:17px;font-size:12px}.admin-metric{min-height:125px;padding:14px}.admin-metric>strong{font-size:26px}.admin-status-panel,.admin-operations,.admin-dashboard-content>.panel{padding:15px}.admin-insights-grid>.admin-status-panel,.admin-insights-grid>.admin-medicine-panel{padding:15px}.admin-status-list,.admin-operation-grid,.admin-insights-grid .admin-status-list{grid-template-columns:1fr}.admin-operation-card{padding:13px}}
 .order-toolbar{align-items:flex-end;gap:12px;margin-top:14px}
 .order-toolbar>.admin-input{width:min(520px,100%);min-height:46px;border-color:#dce7df;border-radius:11px;background:#fbfdfb;transition:border-color .16s ease,box-shadow .16s ease,background-color .16s ease}
 .order-toolbar>.admin-input:focus,.order-status-control>.admin-input:focus{border-color:#5b9a7b;outline:none;background:#fff;box-shadow:0 0 0 3px #5b9a7b1c}

@@ -4270,7 +4270,34 @@ export class AppController {
   ]);
   return {prescriptionRequests,pharmacyQuotations,deliveryAssignments};
  }
- @Get('admin/metrics') @Roles('ADMIN') async metrics(@Query('from') from?:string,@Query('to') to?:string){const now=new Date(),indiaNow=new Date(now.getTime()+330*60_000),today=new Date(indiaNow);today.setUTCHours(0,0,0,0);const fallbackFrom=new Date(today);fallbackFrom.setUTCDate(fallbackFrom.getUTCDate()-29);const fromDate=from?new Date(`${from}T00:00:00+05:30`):new Date(fallbackFrom.getTime()-330*60_000),toDate=to?new Date(`${to}T23:59:59.999+05:30`):now;if(Number.isNaN(fromDate.getTime())||Number.isNaN(toDate.getTime())||fromDate>toDate)throw new BadRequestException('Invalid date range');const range={createdAt:{gte:fromDate,lte:toDate}},[total,awaiting,inDelivery,delivered,statusCounts,daily]=await Promise.all([this.db.order.count({where:range}),this.db.order.count({where:{...range,status:{in:['NEW','NEEDS_DETAILS','ASSIGNED','REVIEWING','ESTIMATED','PRESCRIPTION_SUBMITTED','ADMIN_REVIEW','PHARMACY_ASSIGNED','AWAITING_PHARMACY_QUOTATION','QUOTATION_RECEIVED','ADMIN_APPROVED_QUOTATION','AWAITING_CUSTOMER_APPROVAL']}}}),this.db.order.count({where:{...range,status:{in:['IN_DELIVERY','PICKED_UP','OUT_FOR_DELIVERY']}}}),this.db.order.count({where:{...range,status:'DELIVERED'}}),this.db.order.groupBy({by:['status'],where:range,_count:{_all:true}}),this.db.$queryRaw<Array<{day:string;count:number}>>`SELECT TO_CHAR(DATE("createdAt"), 'YYYY-MM-DD') AS day, COUNT(*)::int AS count FROM "Order" WHERE "createdAt" >= ${fromDate} AND "createdAt" <= ${toDate} GROUP BY DATE("createdAt") ORDER BY DATE("createdAt")`]);return {ordersToday:await this.db.order.count({where:{createdAt:{gte:new Date(today.getTime()-330*60_000),lte:now}}}),total,awaiting,inDelivery,delivered,statusCounts:statusCounts.map(x=>({status:x.status,count:x._count._all})),daily}}
+
+ @Get('admin/metrics') @Roles('ADMIN') async metrics(@Query('from') from?:string,@Query('to') to?:string){
+  const now=new Date(),indiaNow=new Date(now.getTime()+330*60_000),today=new Date(indiaNow);today.setUTCHours(0,0,0,0);const fallbackFrom=new Date(today);fallbackFrom.setUTCDate(fallbackFrom.getUTCDate()-29);
+  const fromDate=from?new Date(`${from}T00:00:00+05:30`):new Date(fallbackFrom.getTime()-330*60_000),toDate=to?new Date(`${to}T23:59:59.999+05:30`):now;
+  if(Number.isNaN(fromDate.getTime())||Number.isNaN(toDate.getTime())||fromDate>toDate)throw new BadRequestException('Invalid date range');
+  const range={createdAt:{gte:fromDate,lte:toDate}};
+  const [total,awaiting,inDelivery,delivered,statusCounts,daily]=await Promise.all([
+   this.db.order.count({where:range}),
+   this.db.order.count({where:{...range,status:{in:['NEW','NEEDS_DETAILS','ASSIGNED','REVIEWING','ESTIMATED','PRESCRIPTION_SUBMITTED','ADMIN_REVIEW','PHARMACY_ASSIGNED','AWAITING_PHARMACY_QUOTATION','QUOTATION_RECEIVED','ADMIN_APPROVED_QUOTATION','AWAITING_CUSTOMER_APPROVAL']}}}),
+   this.db.order.count({where:{...range,status:{in:['IN_DELIVERY','PICKED_UP','OUT_FOR_DELIVERY']}}}),
+   this.db.order.count({where:{...range,status:'DELIVERED'}}),
+   this.db.order.groupBy({by:['status'],where:range,_count:{_all:true}}),
+   this.db.$queryRaw<Array<{day:string;count:number}>>`SELECT TO_CHAR(DATE("createdAt"), 'YYYY-MM-DD') AS day, COUNT(*)::int AS count FROM "Order" WHERE "createdAt" >= ${fromDate} AND "createdAt" <= ${toDate} GROUP BY DATE("createdAt") ORDER BY DATE("createdAt")`
+  ]);
+  return {ordersToday:await this.db.order.count({where:{createdAt:{gte:new Date(today.getTime()-330*60_000),lte:now}}}),total,awaiting,inDelivery,delivered,statusCounts:statusCounts.map(x=>({status:x.status,count:x._count._all})),daily};
+ }
+ @Get('admin/top-medicines') @Roles('ADMIN') async adminTopMedicines(@Query('from') from?:string,@Query('to') to?:string,@Query('area') area?:string|string[]){
+  const now=new Date(),indiaNow=new Date(now.getTime()+330*60_000),today=new Date(indiaNow);today.setUTCHours(0,0,0,0);const fallbackFrom=new Date(today);fallbackFrom.setUTCDate(fallbackFrom.getUTCDate()-29);
+  const fromDate=from?new Date(`${from}T00:00:00+05:30`):new Date(fallbackFrom.getTime()-330*60_000),toDate=to?new Date(`${to}T23:59:59.999+05:30`):now;
+  if(Number.isNaN(fromDate.getTime())||Number.isNaN(toDate.getTime())||fromDate>toDate)throw new BadRequestException('Invalid date range');
+  const selectedAreaIds=(Array.isArray(area)?area:[area]).filter((id):id is string=>Boolean(id?.trim())).map(id=>id.trim());
+  const selectedAreas=selectedAreaIds.length?await this.db.serviceArea.findMany({where:{id:{in:selectedAreaIds}},select:{postalCode:true}}):[];
+  const postalCodes=[...new Set(selectedAreas.map(item=>item.postalCode))];
+  const orders=await this.db.order.findMany({where:{status:'DELIVERED',createdAt:{gte:fromDate,lte:toDate},...(selectedAreaIds.length?{address:{is:{postalCode:{in:postalCodes}}}}:{})},select:{items:{select:{description:true,quantity:true}}}});
+  const totals=new Map<string,{name:string;units:number;orders:number}>();
+  for(const order of orders)for(const item of order.items){const name=item.description.trim();if(!name)continue;const row=totals.get(name.toLocaleLowerCase())||{name,units:0,orders:0};row.units+=item.quantity;row.orders++;totals.set(name.toLocaleLowerCase(),row)}
+  return [...totals.values()].sort((a,b)=>b.units-a.units||a.name.localeCompare(b.name));
+ }
  @Post('admin/orders/:id/assign-delivery') @Roles('ADMIN') async assignDeliveryPartner(@Param('id') id:string,@Body() dto:AssignDeliveryDto,@Req() req:any){
   const assignment=await this.db.$transaction(async tx=>{
    await tx.$queryRaw`SELECT "id" FROM "Order" WHERE "id" = ${id} FOR UPDATE`;
