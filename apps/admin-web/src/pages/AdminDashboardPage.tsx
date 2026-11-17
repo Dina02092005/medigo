@@ -1,7 +1,7 @@
 ﻿import { useEffect, useState } from 'react';
 import { InlineIcon } from '../components/InlineIcon';
 import { formatOrderStatus } from '../services/order-statuses';
-import { OrdersPanel, type AdminOrderFilters, type AdminOrderListItem } from './AdminOrdersPage';
+import { OrdersPanel, type AdminOrderListItem } from './AdminOrdersPage';
 
 export type AdminDashboardMetrics = {
   ordersToday: number;
@@ -73,21 +73,21 @@ function AdminOverview({
     { label: 'Delivered', value: metrics?.delivered, detail: 'Completed orders', tone: 'neutral', icon: 'check' as const, status: 'DELIVERED', range: monthRange },
   ];
   const workspaces = [
-    { label: 'Pharmacies', value: pharmacies, detail: 'In the MediGo network', page: 'Pharmacies', action: 'Manage pharmacies' },
-    { label: 'Delivery partners', value: deliveryPartners, detail: 'Available partner records', page: 'Delivery partners', action: 'Manage delivery' },
+    { label: 'Pharmacies', value: pharmacies, detail: 'In the MediGo network', page: 'Pharmacy table', action: 'View pharmacy table' },
+    { label: 'Delivery partners', value: deliveryPartners, detail: 'Available partner records', page: 'Delivery partner table', action: 'View partner table' },
   ];
   const statuses = [...(metrics?.statusCounts || [])].sort((a, b) => b.count - a.count);
   return <>
     <div className="admin-metrics" aria-label="Order summary">
       {orderMetrics.map((item) => <button type="button" className={'admin-metric ' + item.tone} key={item.label} onClick={() => openOrders(item.status, item.range)} aria-label={`View ${item.value ?? 0} ${item.label.toLowerCase()} orders`}>
         <div><span>{item.label}</span><span className="admin-metric-icon"><InlineIcon name={item.icon} size={18} /></span></div>
-        <strong>{item.value ?? 'â€”'}</strong>
+        <strong>{item.value ?? '\u2014'}</strong>
         <small>{item.detail}</small>
       </button>)}
     </div>
     <div className="admin-insights-grid">
     <section className="admin-status-panel" aria-label="Order status breakdown">
-      <header><div><h2>Order status</h2><p>Breakdown for the last 30 days</p></div><span>{metrics?.total ?? 'â€”'} orders</span></header>
+      <header><div><h2>Order status</h2><p>Breakdown for the last 30 days</p></div><span>{metrics?.total ?? '\u2014'} orders</span></header>
       {statuses.length ? <div className="admin-status-list">{statuses.map((item) => {
         const percentage = metrics?.total ? Math.round(item.count / metrics.total * 100) : 0;
         return <button type="button" className="admin-status-row" key={item.status} onClick={() => openOrders(`EXACT:${item.status}`, monthRange)} aria-label={`View ${item.count} ${formatOrderStatus(item.status)} orders`}>
@@ -107,9 +107,9 @@ function AdminOverview({
             <summary title={selectedAreaNames.join(', ') || 'All areas'}>{selectedAreaNames.length ? selectedAreaNames.join(', ') : 'All areas'}</summary>
             <div className="admin-area-options">
               <label><input type="checkbox" checked={selectedAreaIds.length === 0} onChange={() => setSelectedAreaIds([])} /> All areas</label>
-              {serviceAreas.map((serviceArea) => <label key={serviceArea.id} title={`${serviceArea.city} Â· ${serviceArea.locality} Â· ${serviceArea.postalCode}`}>
+              {serviceAreas.map((serviceArea) => <label key={serviceArea.id} title={`${serviceArea.city} \u00b7 ${serviceArea.locality} \u00b7 ${serviceArea.postalCode}`}>
                 <input type="checkbox" checked={selectedAreaIds.includes(serviceArea.id)} onChange={(event) => setSelectedAreaIds((current) => event.target.checked ? [...current, serviceArea.id] : current.filter((id) => id !== serviceArea.id))} />
-                <span>{serviceArea.name} <small>{serviceArea.locality}, {serviceArea.city} Â· {serviceArea.postalCode}</small></span>
+                <span>{serviceArea.name} <small>{serviceArea.locality}, {serviceArea.city} &middot; {serviceArea.postalCode}</small></span>
               </label>)}
               {!serviceAreas.length && <p>No registered areas found.</p>}
             </div>
@@ -123,12 +123,12 @@ function AdminOverview({
     </section>
     </div>
     <section className="admin-operations" aria-label="Operational areas">
-      <header><div><h2>Operations</h2><p>Keep the care network and incoming requests moving.</p></div></header>
+      <header><div><h2>Operations</h2></div></header>
       <div className="admin-operation-grid">
         {workspaces.map((item) => <button className="admin-operation-card" key={item.page} onClick={() => navigate(item.page)}>
           <span className="admin-operation-count">{item.value}</span>
           <span className="admin-operation-copy"><strong>{item.label}</strong><small>{item.detail}</small></span>
-          <span className="admin-operation-action">{item.action}<b aria-hidden="true">â†’</b></span>
+          <span className="admin-operation-action">{item.action}<b aria-hidden="true">&rarr;</b></span>
         </button>)}
       </div>
     </section>
@@ -145,9 +145,6 @@ export default function AdminDashboardPage({
   serviceAreas,
   orders,
   total,
-  page,
-  filters,
-  onFiltersChange,
   openOrder,
 }: {
   metrics?: AdminDashboardMetrics;
@@ -159,14 +156,20 @@ export default function AdminDashboardPage({
   serviceAreas: AdminServiceArea[];
   orders: AdminOrderListItem[];
   total: number;
-  page: number;
-  filters: AdminOrderFilters;
-  onFiltersChange: (filters: Partial<AdminOrderFilters>) => void;
   openOrder: (id: string) => void;
 }) {
   return <>
     <AdminOverview metrics={metrics} pharmacies={pharmacies} deliveryPartners={deliveryPartners} navigate={navigate} openOrders={openOrders} loadTopMedicines={loadTopMedicines} serviceAreas={serviceAreas} />
-    <OrdersPanel orders={orders} openOrder={openOrder} total={total} page={page} filters={filters} onFiltersChange={onFiltersChange} />
+    <OrdersPanel
+      orders={orders.slice(0, 5)}
+      openOrder={openOrder}
+      total={total}
+      page={1}
+      title="Recent orders"
+      showFilters={false}
+      showResultCount={false}
+      headerAction={{ label: 'View all orders', onClick: () => navigate('Order list') }}
+    />
     <button className="quiet" onClick={() => navigate('Reports')}>View reports</button>
   </>;
 }
