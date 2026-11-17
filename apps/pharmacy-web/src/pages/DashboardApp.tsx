@@ -1579,6 +1579,89 @@ function escapeCsvCell(value: unknown) {
   return str;
 }
 
+function getFilterDotColor(value: PharmacyWorkflowFilter): string {
+  switch (value) {
+    case 'ALL':
+      return '#059669';
+    case 'NEW_REQUESTS':
+      return '#2563EB';
+    case 'REVIEWING':
+      return '#D97706';
+    case 'VERIFICATION_REQUIRED':
+      return '#F59E0B';
+    case 'ESTIMATE_SENT':
+      return '#7C3AED';
+    case 'AWAITING_CUSTOMER_APPROVAL':
+      return '#D97706';
+    case 'PREPARING_MEDICINES':
+      return '#0284C7';
+    case 'READY_FOR_PICKUP':
+      return '#059669';
+    case 'COMPLETED':
+      return '#10B981';
+    case 'REJECTED_CANCELLED':
+      return '#DC2626';
+    default:
+      return '#64748B';
+  }
+}
+
+function getEmptyStateTitle(filter: PharmacyWorkflowFilter, hasActiveFilters: boolean): string {
+  if (hasActiveFilters && filter === 'ALL') {
+    return 'No orders matching current search or dates';
+  }
+  switch (filter) {
+    case 'NEW_REQUESTS':
+      return 'No orders awaiting quote';
+    case 'REVIEWING':
+      return 'No orders currently under review';
+    case 'VERIFICATION_REQUIRED':
+      return 'No prescriptions requiring verification';
+    case 'ESTIMATE_SENT':
+      return 'No price estimates pending customer action';
+    case 'AWAITING_CUSTOMER_APPROVAL':
+      return 'No orders awaiting customer approval';
+    case 'PREPARING_MEDICINES':
+      return 'No medicines currently in preparation';
+    case 'READY_FOR_PICKUP':
+      return 'No packages ready for pickup';
+    case 'COMPLETED':
+      return 'No completed orders in this view';
+    case 'REJECTED_CANCELLED':
+      return 'No rejected or cancelled requests';
+    default:
+      return 'No prescription requests found';
+  }
+}
+
+function getEmptyStateDescription(filter: PharmacyWorkflowFilter, hasActiveFilters: boolean): string {
+  if (hasActiveFilters) {
+    return 'Try clearing your search query or date filter to see all available requests in this status.';
+  }
+  switch (filter) {
+    case 'NEW_REQUESTS':
+      return 'Newly assigned digital orders from customers will appear here automatically for review and quotation.';
+    case 'REVIEWING':
+      return 'Orders currently being checked for medicine availability and prescription validation will show up here.';
+    case 'VERIFICATION_REQUIRED':
+      return 'Prescriptions flagged for dosage clarification or doctor inquiry will be listed here.';
+    case 'ESTIMATE_SENT':
+      return 'Submitted quotations awaiting customer response or payment will be tracked in this section.';
+    case 'AWAITING_CUSTOMER_APPROVAL':
+      return 'Prescriptions where pricing was submitted and are awaiting patient confirmation.';
+    case 'PREPARING_MEDICINES':
+      return 'Orders with confirmed payment ready for dispensing and packaging will appear here.';
+    case 'READY_FOR_PICKUP':
+      return 'Packaged medications awaiting courier assignment and dispatch will appear here.';
+    case 'COMPLETED':
+      return 'Successfully delivered customer prescription orders will be archived here.';
+    case 'REJECTED_CANCELLED':
+      return 'Orders rejected by pharmacy or cancelled by customer/admin are logged here.';
+    default:
+      return 'New prescription requests assigned to your pharmacy branch will appear here in real time.';
+  }
+}
+
 function PharmacyOrdersPage({
   orders,
   total,
@@ -1607,6 +1690,32 @@ function PharmacyOrdersPage({
   onError?: (message: string) => void;
 }) {
   const [searchInput, setSearchInput] = useState(filters.query || '');
+  const activeFilterMeta = useMemo(() => {
+    return PHARMACY_WORKFLOW_FILTERS.find((opt) => opt.value === filters.filter) || PHARMACY_WORKFLOW_FILTERS[0];
+  }, [filters.filter]);
+  const [isStatusDropdownOpen, setIsStatusDropdownOpen] = useState(false);
+  const statusDropdownRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (statusDropdownRef.current && !statusDropdownRef.current.contains(event.target as Node)) {
+        setIsStatusDropdownOpen(false);
+      }
+    }
+    if (isStatusDropdownOpen) {
+      document.addEventListener('mousedown', handleClickOutside);
+      return () => document.removeEventListener('mousedown', handleClickOutside);
+    }
+  }, [isStatusDropdownOpen]);
+
+  function handleStatusDropdownKeyDown(e: React.KeyboardEvent<HTMLButtonElement>) {
+    if (e.key === 'Escape') {
+      setIsStatusDropdownOpen(false);
+    } else if (e.key === 'ArrowDown' || e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      setIsStatusDropdownOpen(true);
+    }
+  }
   const [showManualModal, setShowManualModal] = useState(() => {
     if (typeof window !== 'undefined') {
       const h = window.location.hash.toLowerCase();
@@ -1759,21 +1868,103 @@ function PharmacyOrdersPage({
             />
           </div>
 
-          <div className="pharmacy-status-filter-field">
-            <label htmlFor="pharmacy-order-status-filter">Status</label>
-            <select
+          <div className="pharmacy-status-filter-field" ref={statusDropdownRef}>
+            <label id="pharmacy-order-status-label">Status</label>
+            <button
               id="pharmacy-order-status-filter"
-              className="pharmacy-status-filter-select"
-              aria-label="Filter orders by status"
-              value={filters.filter}
-              onChange={(e) => onFiltersChange({ filter: e.target.value as PharmacyWorkflowFilter, page: 1 })}
+              type="button"
+              className={`pharmacy-custom-dropdown-trigger ${isStatusDropdownOpen ? 'is-open' : ''}`}
+              aria-haspopup="listbox"
+              aria-expanded={isStatusDropdownOpen}
+              aria-labelledby="pharmacy-order-status-label pharmacy-order-status-filter"
+              onClick={() => setIsStatusDropdownOpen((prev) => !prev)}
+              onKeyDown={handleStatusDropdownKeyDown}
             >
-              {PHARMACY_WORKFLOW_FILTERS.map((opt) => (
-                <option key={opt.value} value={opt.value} title={opt.description}>
-                  {opt.label} ({workflowCounts?.[opt.value] ?? 0})
-                </option>
-              ))}
-            </select>
+              <div className="pharmacy-custom-dropdown-selected">
+                <span
+                  className="pharmacy-dropdown-dot"
+                  style={{ backgroundColor: getFilterDotColor(activeFilterMeta.value) }}
+                  aria-hidden="true"
+                />
+                <span className="pharmacy-dropdown-selected-label">{activeFilterMeta.label}</span>
+                <span className="pharmacy-dropdown-selected-count">
+                  ({workflowCounts?.[activeFilterMeta.value] ?? 0})
+                </span>
+              </div>
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                width="15"
+                height="15"
+                className={`pharmacy-dropdown-chevron ${isStatusDropdownOpen ? 'is-open' : ''}`}
+                aria-hidden="true"
+              >
+                <polyline points="6 9 12 15 18 9" />
+              </svg>
+            </button>
+
+            {isStatusDropdownOpen && (
+              <div
+                className="pharmacy-custom-dropdown-menu"
+                role="listbox"
+                aria-labelledby="pharmacy-order-status-label"
+              >
+                <div className="pharmacy-custom-dropdown-menu-inner">
+                  {PHARMACY_WORKFLOW_FILTERS.map((opt) => {
+                    const isSelected = filters.filter === opt.value;
+                    const count = workflowCounts?.[opt.value] ?? 0;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        role="option"
+                        aria-selected={isSelected}
+                        className={`pharmacy-custom-dropdown-item ${isSelected ? 'is-selected' : ''}`}
+                        onClick={() => {
+                          onFiltersChange({ filter: opt.value, page: 1 });
+                          setIsStatusDropdownOpen(false);
+                        }}
+                        title={opt.description}
+                      >
+                        <div className="pharmacy-custom-dropdown-item-left">
+                          <span
+                            className="pharmacy-dropdown-dot"
+                            style={{ backgroundColor: getFilterDotColor(opt.value) }}
+                            aria-hidden="true"
+                          />
+                          <span className="pharmacy-dropdown-item-label">{opt.label}</span>
+                        </div>
+                        <div className="pharmacy-custom-dropdown-item-right">
+                          <span className={`pharmacy-dropdown-count ${count > 0 && !isSelected ? 'has-count' : ''}`}>
+                            {count}
+                          </span>
+                          {isSelected && (
+                            <svg
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="2.5"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              width="14"
+                              height="14"
+                              className="pharmacy-dropdown-check"
+                              aria-hidden="true"
+                            >
+                              <polyline points="20 6 9 17 4 12" />
+                            </svg>
+                          )}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="pharmacy-date-pickers-wrap">
@@ -1805,30 +1996,46 @@ function PharmacyOrdersPage({
       </div>
 
       <div className="pharmacy-table-card">
+        <div className="pharmacy-table-header-strip">
+          <div className="pharmacy-table-header-info">
+            <div className="pharmacy-table-header-title-row">
+              <h2 className="pharmacy-table-header-title">{activeFilterMeta.label}</h2>
+              <span className="pharmacy-table-count-badge">
+                {total} {total === 1 ? 'request' : 'requests'}
+              </span>
+            </div>
+            <p className="pharmacy-table-header-desc">{activeFilterMeta.description}</p>
+          </div>
+        </div>
+
         {filters.filter === 'REJECTED_CANCELLED' && (
           <div className="pharmacy-filter-breakdown-bar" role="status">
             <span>Rejected and Cancelled requests are tracked separately internally and grouped in this filter.</span>
             <div className="pharmacy-filter-breakdown-pills">
               <span className="pharmacy-status-pill red">
+                <span className="pharmacy-status-dot" aria-hidden="true" />
                 Rejected: {workflowCounts?.breakdown?.rejected ?? 0}
               </span>
               <span className="pharmacy-status-pill slate">
+                <span className="pharmacy-status-dot" aria-hidden="true" />
                 Cancelled: {workflowCounts?.breakdown?.cancelled ?? 0}
               </span>
             </div>
           </div>
         )}
-        <table className="pharmacy-table-v2">
-          <thead>
-            <tr>
-              <th>ORDER ID &amp; PATIENT</th>
-              <th>MEDICATIONS</th>
-              <th>STATUS</th>
-              <th>AGE / DURATION</th>
-              <th>DATE</th>
-              <th style={{ textAlign: 'right', minWidth: '190px' }}>ACTIONS</th>
-            </tr>
-          </thead>
+
+        <div className="pharmacy-table-responsive-wrapper">
+          <table className="pharmacy-table-v2">
+            <thead>
+              <tr>
+                <th>ORDER ID &amp; PATIENT</th>
+                <th>MEDICATIONS</th>
+                <th>STATUS</th>
+                <th>DURATION</th>
+                <th>DATE</th>
+                <th style={{ textAlign: 'right', minWidth: '190px' }}>ACTIONS</th>
+              </tr>
+            </thead>
           <tbody>
             {orders.length > 0 ? (
               orders.map((order) => {
@@ -1865,19 +2072,41 @@ function PharmacyOrdersPage({
                 return (
                   <tr key={order.id} onClick={() => openOrder(order.id)} style={{ cursor: 'pointer' }}>
                     <td>
-                      <div className="pharmacy-order-id-main">{order.publicId}</div>
-                      <div className="pharmacy-patient-name">{customerName}</div>
+                      <div className="pharmacy-order-id-main">
+                        <span className="pharmacy-order-id-hash">#</span>{order.publicId}
+                      </div>
+                      <div className="pharmacy-patient-row">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="12" height="12" aria-hidden="true" style={{ opacity: 0.55, flexShrink: 0 }}>
+                          <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                          <circle cx="12" cy="7" r="4" />
+                        </svg>
+                        <span className="pharmacy-patient-name">{customerName}</span>
+                      </div>
                     </td>
                     <td>
-                      <span className="pharmacy-medication-text">{medicationText}</span>
+                      {order.files && order.files.length > 0 && actualItems.length === 0 ? (
+                        <div className="pharmacy-prescription-tag">
+                          <span className="pharmacy-rx-tag-icon">Rx</span>
+                          <span className="pharmacy-medication-text">Prescription attached · Awaiting review</span>
+                        </div>
+                      ) : (
+                        <span className="pharmacy-medication-text">{medicationText}</span>
+                      )}
                     </td>
                     <td>
                       <span className={`pharmacy-status-pill ${badge.className}`}>
-                        {badge.label}
+                        <span className="pharmacy-status-dot" aria-hidden="true" />
+                        <span>{badge.label}</span>
                       </span>
                     </td>
                     <td>
-                      <span className="pharmacy-duration-text">{ageText}</span>
+                      <span className="pharmacy-duration-badge">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="12" height="12" aria-hidden="true" style={{ opacity: 0.65, flexShrink: 0 }}>
+                          <circle cx="12" cy="12" r="10" />
+                          <polyline points="12 6 12 12 16 14" />
+                        </svg>
+                        <span>{ageText}</span>
+                      </span>
                     </td>
                     <td>
                       <span className="pharmacy-date-text">{dateText}</span>
@@ -1895,7 +2124,7 @@ function PharmacyOrdersPage({
                             }}
                             title="Open the order and prepare its itemized quotation"
                           >
-                            Create Quote
+                            Quote
                           </button>
                         )}
 
@@ -1961,7 +2190,6 @@ function PharmacyOrdersPage({
                               <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
                               <circle cx="12" cy="12" r="3" />
                             </svg>
-                            <span>Rx</span>
                           </button>
                         )}
 
@@ -1979,13 +2207,47 @@ function PharmacyOrdersPage({
               })
             ) : (
               <tr>
-                <td colSpan={6} style={{ textAlign: 'center', padding: '32px', color: '#64748B' }}>
-                  {busy ? 'Loading assigned orders...' : 'No matching prescription orders found.'}
+                <td colSpan={6} style={{ padding: '56px 24px', textAlign: 'center' }}>
+                  <div className="pharmacy-empty-state-card">
+                    <div className="pharmacy-empty-icon-wrap">
+                      {busy ? (
+                        <div className="pharmacy-spinner-icon" aria-hidden="true" />
+                      ) : (
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" width="30" height="30" aria-hidden="true" style={{ color: '#059669' }}>
+                          <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+                          <rect x="8" y="2" width="8" height="4" rx="1" ry="1" />
+                          <path d="M9 14l2 2 4-4" />
+                        </svg>
+                      )}
+                    </div>
+                    <h3 className="pharmacy-empty-state-title">
+                      {busy
+                        ? 'Loading prescription requests...'
+                        : getEmptyStateTitle(filters.filter, Boolean(filters.query || filters.from || filters.to))}
+                    </h3>
+                    <p className="pharmacy-empty-state-desc">
+                      {busy
+                        ? 'Fetching updated orders from pharmacy queue...'
+                        : getEmptyStateDescription(filters.filter, Boolean(filters.query || filters.from || filters.to))}
+                    </p>
+                    {!busy && (filters.filter !== 'ALL' || filters.query || filters.from || filters.to) && (
+                      <div className="pharmacy-empty-state-actions">
+                        <button
+                          type="button"
+                          className="pharmacy-empty-reset-btn"
+                          onClick={() => onFiltersChange({ filter: 'ALL', query: '', from: '', to: '', page: 1 })}
+                        >
+                          View All Requests
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 </td>
               </tr>
             )}
           </tbody>
         </table>
+      </div>
         {total > 0 && (
           <div className="pharmacy-pagination-bar">
             <span>Showing {(page - 1) * 25 + 1}–{Math.min(page * 25, total)} of {total}</span>
