@@ -2440,7 +2440,7 @@ export default function App() {
                 </Pressable>
               </View>
 
-              <ScrollView style={{ flex: 1, paddingVertical: 8 }}>
+              <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.drawerMenuContent}>
                 {[
                   { nav: 'dashboard' as NavItem, label: 'Dashboard', icon: <House size={18} color={activeNav === 'dashboard' ? '#146C43' : '#66716B'} /> },
                   { nav: 'pharmacies' as NavItem, label: 'Partner Shops', icon: <Building2 size={18} color={activeNav === 'pharmacies' ? '#146C43' : '#66716B'} /> },
@@ -7177,11 +7177,12 @@ const styles = StyleSheet.create({
   // Drawer
   drawerOverlay: { flex: 1, flexDirection: 'row' },
   drawerBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)' },
-  drawerSheet: { width: 280, backgroundColor: '#FFFFFF', height: '100%', borderRightWidth: 1, borderRightColor: '#D9E2DC' },
+  drawerSheet: { width: 280, backgroundColor: '#FFFFFF', height: '100%', borderRightWidth: 1, borderRightColor: '#D9E2DC', paddingTop: 16 },
   drawerHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 16, borderBottomWidth: 1, borderBottomColor: '#D9E2DC' },
   drawerBrandTitle: { fontSize: 16, fontWeight: '900', color: '#146C43', letterSpacing: 1 },
   drawerBrandSub: { fontSize: 11, color: '#66716B' },
   drawerCloseBtn: { padding: 4 },
+  drawerMenuContent: { paddingVertical: 8 },
   drawerItem: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, paddingHorizontal: 16, gap: 12 },
   drawerItemActive: { backgroundColor: '#EBF5EE', borderLeftWidth: 3, borderLeftColor: '#146C43' },
   drawerItemIcon: { width: 22, alignItems: 'center' },
