@@ -179,6 +179,26 @@ export default function CustomerPortal() {
   });
   const activeNav = routeState.nav;
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+  const [topbarHidden, setTopbarHidden] = useState(false);
+  const lastScrollTopRef = useRef(0);
+
+  useEffect(() => {
+    setTopbarHidden(false);
+    lastScrollTopRef.current = 0;
+  }, [activeNav]);
+
+  const handleContentScroll = (e: React.UIEvent<HTMLElement>) => {
+    const currentScrollTop = e.currentTarget.scrollTop;
+    const diff = currentScrollTop - lastScrollTopRef.current;
+    if (currentScrollTop <= 15) {
+      setTopbarHidden(false);
+    } else if (diff > 8 && currentScrollTop > 60) {
+      setTopbarHidden(true);
+    } else if (diff < -8) {
+      setTopbarHidden(false);
+    }
+    lastScrollTopRef.current = currentScrollTop;
+  };
 
   // Track navigation history stack so Back can accurately return to the previous page
   const navHistoryRef = useRef<Array<{ nav: NavItem; param?: string }>>([]);
@@ -2613,7 +2633,7 @@ export default function CustomerPortal() {
       {/* 2. RIGHT COLUMN: TOPBAR + SCROLLABLE VIEW CONTAINER */}
       <div className="medigo-main-viewport">
         {/* Top Header Bar */}
-        <header className="medigo-topbar">
+        <header className={`medigo-topbar ${topbarHidden ? 'topbar-hidden' : ''}`}>
           <div className="topbar-left">
             <button
               type="button"
@@ -2778,7 +2798,7 @@ export default function CustomerPortal() {
         )}
 
         {/* 3. DEDICATED SCROLLABLE CONTENT BODY */}
-        <main className="medigo-content-body">
+        <main className="medigo-content-body" onScroll={handleContentScroll}>
           {/* VIEW 1: DASHBOARD */}
           {activeNav === 'dashboard' && (
             <Dashboard
