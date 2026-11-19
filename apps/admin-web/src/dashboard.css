@@ -656,6 +656,43 @@
   box-shadow: 0 4px 18px rgba(18, 43, 27, 0.06);
 }
 
+/* The settlement dialog keeps a light surface even when the admin page is dark. */
+#root .admin-mobile-navigation.admin-dark .content .financial-settlement-modal {
+  color-scheme: light;
+  border-color: #e2ebe5;
+  background: #fff;
+  color: #30463a;
+}
+#root .admin-mobile-navigation.admin-dark .content .financial-settlement-modal :is(h2, p, small, label, strong) {
+  color: inherit;
+}
+#root .admin-mobile-navigation.admin-dark .content .financial-settlement-modal-heading h2 { color: #243c30; }
+#root .admin-mobile-navigation.admin-dark .content .financial-settlement-modal-heading .financial-overview-eyebrow { color: #398064; }
+#root .admin-mobile-navigation.admin-dark .content .financial-settlement-modal-heading p:not(.financial-overview-eyebrow),
+#root .admin-mobile-navigation.admin-dark .content .financial-settlement-modal-help { color: #718078; }
+#root .admin-mobile-navigation.admin-dark .content .financial-settlement-modal-summary { background: #f8fbf8; }
+#root .admin-mobile-navigation.admin-dark .content .financial-settlement-modal-summary small { color: #78877d; }
+#root .admin-mobile-navigation.admin-dark .content .financial-settlement-modal-summary strong { color: #2e493a; }
+#root .admin-mobile-navigation.admin-dark .content .financial-settlement-modal-form > label { color: #53665b; }
+#root .admin-mobile-navigation.admin-dark .content .financial-settlement-modal-form .admin-input {
+  border: 1px solid #dce6df !important;
+  background: #fff !important;
+  color: #30463a !important;
+  color-scheme: light !important;
+}
+#root .admin-mobile-navigation.admin-dark .content .financial-settlement-modal-form .admin-input::placeholder { color: #a4afa8 !important; }
+#root .admin-mobile-navigation.admin-dark .content .financial-settlement-modal-actions button:not(.primary),
+#root .admin-mobile-navigation.admin-dark .content .financial-settlement-modal-heading button {
+  border: 1px solid #dce6df !important;
+  background: #f7f9f7 !important;
+  color: #365548 !important;
+}
+#root .admin-mobile-navigation.admin-dark .content .financial-settlement-modal-actions button.primary {
+  border: 1px solid #26735c !important;
+  background: #26735c !important;
+  color: #fff !important;
+}
+
 .admin-live-delivery-map-frame {
   position: relative;
   z-index: 0;
@@ -1785,8 +1822,12 @@
 }
 
 .financial-workspace{display:grid;gap:14px;min-width:0}
-.financial-back-link{justify-self:start;display:inline-flex;align-items:center;gap:7px;min-height:40px;padding:7px 10px;border:1px solid transparent;border-radius:8px;background:transparent;color:#26735c;font-size:13px;font-weight:650}
-.financial-back-link:hover{border-color:#dbe9df;background:#f1f7f3;color:#195945}
+.financial-icon-back{display:grid;width:40px;height:40px;flex:none;place-items:center;padding:0;border:1px solid #dce7df;border-radius:9px;background:#fff;color:#286448;cursor:pointer;transition:background .15s ease,border-color .15s ease}
+.financial-icon-back span{font-size:23px;line-height:1}
+.financial-page-title-row{display:flex;align-items:center;gap:12px;min-width:0}
+.financial-page-title-row>.admin-page-title{flex:1;min-width:0}
+.financial-icon-back:hover{border-color:#b9d6c3;background:#f1f7f3}
+.financial-icon-back:focus-visible{outline:3px solid #9bc9ae;outline-offset:2px}
 .financial-section-tabs{display:flex;gap:6px;max-width:100%;padding:5px;overflow-x:auto;border:1px solid #e2eae4;border-radius:12px;background:#f4f8f5;scrollbar-width:thin}
 .financial-section-tabs button{flex:none;min-height:38px;padding:8px 12px;border-color:transparent;background:transparent;color:#607268;font-size:11px;white-space:nowrap}
 .financial-section-tabs button.active{border-color:#d7e7db;background:#fff;color:#1d644e;box-shadow:0 2px 6px #1d39220a}
@@ -1804,10 +1845,27 @@
 .financial-table th{padding:10px;text-align:left;background:#f8faf8;color:#738278;font-size:9px;letter-spacing:.45px;text-transform:uppercase}
 .financial-table td{max-width:240px;padding:11px 10px;border-bottom:1px solid #edf1ee;color:#3f5348;font-size:11px;vertical-align:top;overflow-wrap:anywhere}
 .financial-table tbody tr:last-child td{border-bottom:0}
-.financial-settlement-fields,.financial-payout-actions{display:grid;min-width:150px;gap:6px}
-.financial-settlement-fields input,.financial-settlement-fields select,.financial-payout-actions input,.financial-payout-create input,.financial-payout-create select{width:100%;min-width:0;min-height:36px;padding:7px 9px;border:1px solid #dce6df;border-radius:7px;background:#fff;color:#30463a;font-size:11px}
-.financial-settlement-fields label{display:grid;min-width:0;gap:4px;color:#66776c;font-size:9px;font-weight:700}
-.financial-settlement-fields button,.financial-payout-actions button{min-height:34px;padding:6px 9px;font-size:10px}
+.financial-settle-button{min-width:88px;min-height:36px;padding:7px 14px}
+.financial-settlement-modal-backdrop{position:fixed;inset:0;z-index:10000;display:grid;place-items:center;padding:20px;background:#10231bb3;backdrop-filter:blur(3px);animation:registration-dialog-fade .16s ease-out}
+.financial-settlement-modal{display:grid;gap:16px;width:min(100%,520px);max-height:calc(100vh - 40px);overflow:auto;padding:24px;border:1px solid #e2ebe5;border-radius:16px;background:#fff;box-shadow:0 24px 70px #081b1240;animation:registration-dialog-pop .18s ease-out}
+.financial-settlement-modal-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.financial-settlement-modal-heading .financial-overview-eyebrow{margin:0 0 5px}
+.financial-settlement-modal-heading h2{margin:0 0 5px;color:#243c30;font-size:20px}
+.financial-settlement-modal-heading p:not(.financial-overview-eyebrow){margin:0;color:#75847b;font-size:11px}
+.financial-settlement-modal-summary{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:13px;border:1px solid #e4ece6;border-radius:10px;background:#f8fbf8}
+.financial-settlement-modal-summary>span{display:grid;gap:5px;min-width:0}
+.financial-settlement-modal-summary small{color:#78877d;font-size:10px}
+.financial-settlement-modal-summary strong{color:#2e493a;font-size:13px;overflow-wrap:anywhere}
+.financial-settlement-modal-help{margin:-7px 0 0;color:#718078;font-size:11px;line-height:1.5}
+.financial-settlement-modal-form{display:grid;gap:12px}
+.financial-settlement-modal-form>label{display:grid;gap:6px;color:#53665b;font-size:11px;font-weight:700}
+.financial-settlement-modal-form .admin-input{width:100%;min-width:0;min-height:40px;padding:8px 10px;border:1px solid #dce6df;border-radius:8px;background:#fff;color:#30463a;font:inherit;font-size:12px}
+.financial-settlement-modal-form textarea.admin-input{min-height:82px;resize:vertical}
+.financial-settlement-modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:3px}
+.financial-settlement-modal-actions button{min-height:40px}
+.financial-payout-actions{display:grid;min-width:180px;gap:6px}
+.financial-payout-actions input,.financial-payout-create input,.financial-payout-create select{width:100%;min-width:0;min-height:36px;padding:7px 9px;border:1px solid #dce6df;border-radius:7px;background:#fff;color:#30463a;font-size:11px}
+.financial-payout-actions button{min-height:34px;padding:6px 9px;font-size:10px}
 .financial-payout-create{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(180px,1fr) auto;align-items:end;gap:10px;margin-bottom:10px;padding:14px;border:1px solid #e4ece6;border-radius:11px;background:#f8fbf8}
 .financial-payout-create label{display:grid;min-width:0;gap:5px;color:#66776c;font-size:10px;font-weight:700}
 .financial-payout-create button{min-height:36px;padding:7px 12px;font-size:11px}
@@ -1828,6 +1886,55 @@
 .financial-ledger-table{min-width:760px}
 .financial-ledger-table td:first-child{min-width:145px}
 .financial-ledger-table td:nth-child(3){min-width:130px}
+
+.financial-overview{display:grid;gap:16px;min-width:0}
+.financial-overview-detail-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;padding:18px 20px;border:1px solid #e3ebe5;border-radius:14px;background:linear-gradient(120deg,#f7fbf8,#fff)}
+.financial-overview-detail-heading h2{margin:3px 0 5px;color:#203a2d;font-size:21px}
+.financial-overview-detail-heading p:not(.financial-overview-eyebrow){margin:0;color:#718078;font-size:12px;line-height:1.5}
+.financial-overview-detail-heading>.financial-overview-period{width:220px}
+.financial-overview-eyebrow{color:#398064!important;font-size:9px!important;font-weight:800;letter-spacing:.12em}
+.financial-overview-period{display:grid;flex:none;gap:5px;color:#66776c;font-size:10px;font-weight:700}
+.financial-overview-period select{min-width:160px;min-height:40px;padding:7px 10px;border:1px solid #dce6df;border-radius:8px;background:#fff;color:#30463a;font-size:12px}
+.financial-overview-errors{display:grid;gap:3px;padding:11px 13px;border:1px solid #f0dfbc;border-radius:9px;background:#fffaf0;color:#785b20;font-size:11px;line-height:1.5}
+.financial-overview-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.financial-overview-metric{display:grid;align-content:start;gap:10px;min-width:0;padding:15px;border:1px solid #e3ebe5;border-radius:13px;background:#fff;box-shadow:0 5px 16px #183a260a}
+.financial-overview-metric-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:34px}
+.financial-overview-metric-heading>span{color:#68796f;font-size:11px;font-weight:650;line-height:1.4}
+.financial-overview-metric-heading>i{display:grid;width:34px;height:34px;flex:none;place-items:center;border-radius:50%;background:#e9f5ed;color:#24854d;font-style:normal}
+.financial-overview-metric>strong{color:#243c30;font-size:22px;letter-spacing:-.025em;line-height:1.15;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.financial-overview-metric>small{color:#829087;font-size:10px;line-height:1.45}
+.financial-overview-metric.orange .financial-overview-metric-heading>i{background:#fff2df;color:#d77a00}
+.financial-overview-metric.blue .financial-overview-metric-heading>i{background:#e9f1ff;color:#3569c8}
+.financial-overview-metric.red .financial-overview-metric-heading>i,.financial-overview-metric.rose .financial-overview-metric-heading>i{background:#fff0ef;color:#cf4242}
+.financial-overview-metric.amber .financial-overview-metric-heading>i{background:#fff4df;color:#c38309}
+.financial-overview-metric.cyan .financial-overview-metric-heading>i{background:#e6f7fb;color:#1686a1}
+.financial-overview-note{margin:0 2px;color:#809087;font-size:10px;line-height:1.5}
+.financial-overview-recent-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;scroll-margin-top:18px}
+.financial-overview-activity{min-width:0;padding:18px}
+.financial-overview-panel-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin:0 0 10px;padding-bottom:12px;border-bottom:1px solid #edf1ee}
+.financial-overview-panel-heading h3{margin:0;color:#263c30;font-size:14px}
+.financial-overview-panel-heading p{margin:4px 0 0;color:#7b8980;font-size:10px;line-height:1.45}
+.financial-overview-panel-count{display:grid;min-width:28px;height:28px;place-items:center;padding:0 7px;border:1px solid #e0ebe2;border-radius:8px;background:#f4f8f5;color:#3d6e51;font-size:10px;font-weight:750}
+.financial-overview-activity-list{display:grid}
+.financial-overview-activity-row{display:grid;grid-template-columns:36px minmax(0,1fr) auto;align-items:center;gap:10px;padding:11px 2px;border-bottom:1px solid #edf1ee}
+.financial-overview-activity-row:last-child{border-bottom:0}
+.financial-overview-activity-icon{display:grid;width:34px;height:34px;place-items:center;border-radius:50%;background:#e9f5ed;color:#27824c}
+.financial-overview-activity-icon.pharmacy_settlement{background:#fff2df;color:#d77a00}
+.financial-overview-activity-icon.delivery_payout{background:#e9f1ff;color:#3569c8}
+.financial-overview-activity-icon.refund{background:#fff0ef;color:#cf4242}
+.financial-overview-activity-copy{display:grid;gap:3px;min-width:0}
+.financial-overview-activity-copy strong{overflow:hidden;color:#304538;font-size:11px;text-overflow:ellipsis;white-space:nowrap}
+.financial-overview-activity-copy small,.financial-overview-activity-copy time{overflow:hidden;color:#829087;font-size:9px;text-overflow:ellipsis;white-space:nowrap}
+.financial-overview-activity-value{display:grid;justify-items:end;gap:5px;min-width:74px}
+.financial-overview-activity-value>strong{color:#2e4638;font-size:11px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.financial-overview-activity-status{padding:4px 7px;border-radius:99px;background:#fff4df;color:#956a11;font-size:8px;font-weight:750;text-transform:capitalize;white-space:nowrap}
+.financial-overview-activity-status.paid{background:#e8f5eb;color:#28734a}
+.financial-overview-activity-status.failed{background:#fff0ef;color:#b44d48}
+.financial-overview-empty{margin:0;padding:26px 12px;color:#87948b;font-size:11px;text-align:center}
+.financial-overview-workflow-context{color:#3f7657!important;font-weight:700}
+.financial-workflow-cards{margin-top:0}
+@media(max-width:1050px){.financial-overview-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.financial-overview-recent-grid{grid-template-columns:1fr}}
+@media(max-width:620px){.financial-overview-detail-heading{align-items:stretch;flex-direction:column;padding:15px}.financial-overview-detail-heading .financial-overview-period{width:100%}.financial-overview-period select{width:100%}.financial-overview-activity{padding:14px}.financial-overview-activity-row{grid-template-columns:34px minmax(0,1fr) auto;gap:7px}.financial-overview-activity-value{min-width:66px}}
 @media(max-width:760px){
   .financial-section-tabs{margin:0 -1px;padding:4px}
   .financial-section-tabs button{min-height:36px;padding:7px 10px;font-size:10px}
@@ -1852,8 +1959,8 @@
   .financial-table tbody td::before{content:attr(data-label);color:#829087;font-size:11px;font-weight:700;letter-spacing:.4px;text-transform:uppercase}
   .financial-table tbody td:first-child{grid-column:1/-1;background:#f8fbf8}
   .financial-table tbody td:last-child:nth-child(odd){grid-column:1/-1}
-  .financial-settlement-fields,.financial-payout-actions{min-width:0}
-  .financial-payout-actions button,.financial-settlement-fields button{min-height:38px}
+  .financial-payout-actions{min-width:0}
+  .financial-payout-actions button{min-height:38px}
   .financial-table tbody tr:last-child td{border-bottom:1px solid #edf1ee}
   .financial-table tbody tr:last-child td:last-child{border-bottom:0}
 }
@@ -2346,6 +2453,17 @@
   .admin-operation-grid{grid-template-columns:1fr}
   .admin-dashboard-content>.panel{padding:16px 13px}
 }
+.financial-pharmacy-detail-metrics{gap:12px;margin-bottom:14px}
+.financial-pharmacy-detail-metrics .admin-metric{min-height:0;padding:15px 18px}
+.financial-pharmacy-detail-metrics .admin-metric>strong{margin-top:9px;font-size:29px}
+.financial-pharmacy-detail-metrics .admin-metric>small{margin-top:5px}
+.financial-pharmacy-filter-panel{margin-bottom:14px!important;padding:14px}
+.financial-pharmacy-detail-filters{grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;margin-bottom:0}
+.financial-pharmacy-detail-filters .financial-ledger-search{grid-column:span 2}
+.financial-pharmacy-detail-tabs{display:flex;gap:8px;margin:0 0 12px}
+@media(max-width:900px){.financial-pharmacy-detail-metrics{gap:10px;margin-bottom:12px}.financial-pharmacy-detail-filters{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){.financial-pharmacy-detail-filters .financial-ledger-search{grid-column:1/-1}}
+@media(max-width:620px){.financial-pharmacy-detail-metrics .admin-metric{padding:12px}.financial-pharmacy-detail-metrics .admin-metric>strong{font-size:25px}.financial-pharmacy-filter-panel{padding:12px}}
 @media(max-width:620px){
   .admin-medicine-panel>header{margin-bottom:14px}
   .admin-medicine-panel h2{font-size:17px}
@@ -3527,16 +3645,15 @@
   color: #ffffff !important;
 }
 
-#root .admin-mobile-navigation.admin-dark .content .financial-back-link {
-  border-color: transparent !important;
-  background: transparent !important;
-  color: #a8d7b8 !important;
+#root .admin-mobile-navigation.admin-dark .content .financial-icon-back {
+  border-color:#333 !important;
+  background:#151515 !important;
+  color:#a8d7b8 !important;
 }
-
-#root .admin-mobile-navigation.admin-dark .content .financial-back-link:hover {
-  border-color: #383838 !important;
-  background: #202820 !important;
-  color: #d3efdc !important;
+#root .admin-mobile-navigation.admin-dark .content .financial-icon-back:hover {
+  border-color:#4a4a4a !important;
+  background:#202820 !important;
+  color:#d3efdc !important;
 }
 
 /* 15. High-Contrast Status Pills */
