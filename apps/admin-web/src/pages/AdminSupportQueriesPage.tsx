@@ -97,7 +97,7 @@ export default function AdminSupportQueriesPage({ request, apiUrl }: { request: 
   async function openPartnerSupportAttachment(ticket: DeliverySupportTicket, attachment: NonNullable<DeliverySupportTicket['attachments']>[number]) {
     const preview = window.open('about:blank', '_blank');
     try {
-      const token = localStorage.getItem('medigo-token') || sessionStorage.getItem('medigo-token');
+      const token = localStorage.getItem('medigo-admin-token') || sessionStorage.getItem('medigo-admin-token') || localStorage.getItem('medigo-token') || sessionStorage.getItem('medigo-token');
       const response = await fetch(
         `${apiUrl}/admin/delivery-support/${encodeURIComponent(ticket.id)}/attachments/${encodeURIComponent(attachment.id)}`,
         { headers: token ? { authorization: `Bearer ${token}` } : {} },

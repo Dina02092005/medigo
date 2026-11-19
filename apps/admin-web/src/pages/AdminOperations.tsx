@@ -746,7 +746,7 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
   async function openPartnerDocument(partnerId: string, documentType: 'identity' | 'pan' | 'driving-license') {
     const preview = window.open('about:blank', '_blank');
     try {
-      const token = localStorage.getItem('medigo-token') || sessionStorage.getItem('medigo-token');
+      const token = localStorage.getItem('medigo-admin-token') || sessionStorage.getItem('medigo-admin-token') || localStorage.getItem('medigo-token') || sessionStorage.getItem('medigo-token');
       const response = await fetch(`${apiUrl}/admin/delivery-partners/${encodeURIComponent(partnerId)}/documents/${documentType}`, { headers: token ? { authorization: `Bearer ${token}` } : {} });
       if (!response.ok) throw new Error('Could not open uploaded document.');
       const url = URL.createObjectURL(await response.blob());
@@ -1737,7 +1737,7 @@ function PrescriptionManagement({
 
   async function downloadPrescription(orderId: string, fileId: string, filename: string) {
     try {
-      const token = localStorage.getItem('medigo-token') || sessionStorage.getItem('medigo-token');
+      const token = localStorage.getItem('medigo-admin-token') || sessionStorage.getItem('medigo-admin-token') || localStorage.getItem('medigo-token') || sessionStorage.getItem('medigo-token');
       const response = await fetch(`${apiUrl}/orders/${orderId}/prescriptions/${fileId}`, {
         headers: token ? { authorization: `Bearer ${token}` } : {},
       });
