@@ -28,6 +28,9 @@ type Order = {
   requiresTemperatureControl?: boolean;
   packageIntegrityConfirmed?: boolean;
   handoverTemperature?: number | null;
+  deliveryCharge?: number | null;
+  deliveryFee?: number | null;
+  deliveryDistanceKm?: number | null;
 };
 type VehicleType = 'CYCLE' | 'E_BIKE' | 'TWO_WHEELER';
 type IdentityDocumentType = 'AADHAAR' | 'VOTER_ID' | 'PASSPORT';
@@ -78,7 +81,7 @@ const supportCategories = [
 ];
 type PayoutRecord = { id: string; payoutReference: string; amount: number; currency: string; status: string; settlementReference?: string | null; paidAt?: string | null; createdAt: string };
 type DisputeRecord = { id: string; reason: string; description: string; status: string; resolutionNotes?: string | null; earningId?: string | null; payoutId?: string | null; createdAt: string; resolvedAt?: string | null };
-type EarningsRecord = { id: string; orderReference: string; amount: number; currency: string; status: string; payoutReference?: string | null; createdAt: string; settledAt?: string | null };
+type EarningsRecord = { id: string; orderId?: string; orderReference: string; amount: number; currency: string; status: string; note?: string | null; payoutReference?: string | null; payoutStatus?: string | null; settlementReference?: string | null; createdAt: string; settledAt?: string | null; orderDetails?: { pickupPharmacy?: string | null; deliveryCharge?: number | null } };
 type EarningsDateRange = 'THIS_MONTH' | 'LAST_30_DAYS' | 'ALL_AVAILABLE';
 type EarningsFilter = 'ALL' | 'PENDING' | 'SETTLED' | 'DISPUTED';
 type SupportStatusFilter = 'ALL' | 'OPEN' | 'IN_PROGRESS' | 'RESOLVED';
@@ -145,6 +148,7 @@ function DeliveryApp() {
   const cache = useQueryClient();
   const [splash, setSplash] = useState(true);
   const [token, setToken] = useState('');
+  const [nursingMode, setNursingMode] = useState(false);
   const [registrationSetup, setRegistrationSetup] = useState(false);
   const [registrationSubmitted, setRegistrationSubmitted] = useState(false);
   const [email, setEmail] = useState('');
@@ -189,6 +193,7 @@ function DeliveryApp() {
   const [failureReasonOrderId, setFailureReasonOrderId] = useState('');
   const [verificationOrderId, setVerificationOrderId] = useState('');
   const [verificationCodeInput, setVerificationCodeInput] = useState('');
+  const [resendingDeliveryCode, setResendingDeliveryCode] = useState(false);
 
   // Special handling handover state
   const [handoverOrderId, setHandoverOrderId] = useState('');
@@ -223,9 +228,10 @@ function DeliveryApp() {
       Animated.timing(introBounce, { toValue: 0, duration: 160, easing: Easing.in(Easing.quad), useNativeDriver: true }),
       Animated.timing(brandOpacity, { toValue: 1, duration: 250, useNativeDriver: true }),
     ]).start();
-    void Promise.all([SecureStore.getItemAsync('medigo-token'), SecureStore.getItemAsync('medigo-registration-setup')]).then(([stored, setup]) => {
+    void Promise.all([SecureStore.getItemAsync('medigo-token'), SecureStore.getItemAsync('medigo-registration-setup'), SecureStore.getItemAsync('medigo-account-role')]).then(([stored, setup, role]) => {
       if (stored) setToken(stored);
       setRegistrationSetup(!!stored && setup === 'true');
+      setNursingMode(!!stored && role === 'HOME_NURSE');
       setTimeout(() => {
         Animated.timing(splashOpacity, { toValue: 0, duration: 220, useNativeDriver: true }).start(() => setSplash(false));
       }, 1450);
@@ -323,9 +329,31 @@ function DeliveryApp() {
   });
 
   const orders = useMemo(() => ordersQuery.data || [], [ordersQuery.data]);
-  const availableOrders = useMemo(() => orders.filter((order) => ['APPROVED', 'PREPARING', 'READY'].includes(order.status) && order.deliveryAssignments?.[0]?.status === 'ASSIGNED'), [orders]);
-  const assignedOrders = useMemo(() => orders.filter((order) => !!order.deliveryAssignments?.length), [orders]);
-  const activeOrders = useMemo(() => assignedOrders.filter((order) => ['APPROVED', 'PREPARING', 'READY', 'IN_DELIVERY'].includes(order.status)), [assignedOrders]);
+  const availableOrders = useMemo(() => orders.filter((order) => {
+    const open = ['READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'READY'].includes(order.status);
+    const assignments = order.deliveryAssignments || [];
+    const accepted = assignments.some((assignment) => ['ACCEPTED', 'ARRIVED_AT_PHARMACY', 'PICKED_UP'].includes(assignment.status));
+    const directOffer = assignments.some((assignment) => assignment.status === 'ASSIGNED' && assignment.active !== false);
+    const ignored = !directOffer && assignments.some((assignment) => assignment.status === 'REJECTED');
+    const live = assignments.filter((assignment) => !['EXPIRED', 'TAKEN'].includes(assignment.status) && assignment.active !== false);
+    const unassigned = !live.length || live.every((assignment) => assignment.status === 'ASSIGNED');
+    return open && !accepted && !ignored && (directOffer || unassigned);
+  }), [orders]);
+  const assignedOrders = useMemo(() => orders.filter((order) => {
+    const assignments = order.deliveryAssignments || [];
+    const accepted = assignments.some((assignment) => ['ACCEPTED', 'ARRIVED_AT_PHARMACY', 'PICKED_UP'].includes(assignment.status));
+    const deliveryStage = ['DELIVERY_ACCEPTED', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'IN_DELIVERY', 'DELIVERED', 'FAILED_DELIVERY'].includes(order.status);
+    const directOffer = assignments.some((assignment) => assignment.status === 'ASSIGNED' && assignment.active !== false);
+    const ignored = !directOffer && !accepted && assignments.some((assignment) => assignment.status === 'REJECTED');
+    return accepted || (deliveryStage && !ignored) || ignored;
+  }), [orders]);
+  const activeOrders = useMemo(() => assignedOrders.filter((order) => {
+    const assignments = order.deliveryAssignments || [];
+    const live = assignments.some((assignment) => assignment.active !== false && ['ASSIGNED', 'ACCEPTED', 'ARRIVED_AT_PHARMACY', 'PICKED_UP'].includes(assignment.status));
+    const ignored = !live && assignments.some((assignment) => assignment.status === 'REJECTED');
+    return !ignored && ['READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'READY', 'DELIVERY_ACCEPTED', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'IN_DELIVERY'].includes(order.status);
+  }), [assignedOrders]);
+  const activeDeliveryOrder = assignedOrders.find((order) => ['PICKED_UP', 'OUT_FOR_DELIVERY', 'IN_DELIVERY'].includes(order.status));
   const currentFilterOrders = useMemo(() => tab === 'history'
     ? assignedOrders.filter((order) => {
       const assignments = order.deliveryAssignments || [];
@@ -335,10 +363,18 @@ function DeliveryApp() {
       const matchesStatus = historyStatus === 'ALL' || (historyStatus === 'IGNORED' ? ignored : order.status === historyStatus && !ignored);
       return isHistoryEntry
         && text(order.publicId, '').toLowerCase().includes(historyQuery.trim().toLowerCase())
-        && (!historyDate || order.updatedAt?.slice(0, 10) === historyDate)
+        && (!historyDate || order.updatedAt?.slice(0, 10) === historyDate || order.deliveryAssignments?.[0]?.assignedAt?.slice(0, 10) === historyDate)
         && matchesStatus;
     })
-    : assignedOrders.filter((order) => filter === 'ALL' || order.status === filter),
+    : assignedOrders.filter((order) => {
+      const assignments = order.deliveryAssignments || [];
+      const live = assignments.some((assignment) => assignment.active !== false && ['ASSIGNED', 'ACCEPTED', 'ARRIVED_AT_PHARMACY', 'PICKED_UP'].includes(assignment.status));
+      const ignored = !live && assignments.some((assignment) => assignment.status === 'REJECTED');
+      if (ignored) return false;
+      return filter === 'ALL'
+        || (filter === 'READY' && ['READY', 'READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'DELIVERY_ACCEPTED'].includes(order.status))
+        || (filter === 'IN_DELIVERY' && ['PICKED_UP', 'OUT_FOR_DELIVERY', 'IN_DELIVERY'].includes(order.status));
+    }),
   [assignedOrders, tab, filter, historyQuery, historyDate, historyStatus]);
   const filteredEarningsRecords = useMemo(() => {
     const records = earningsQuery.data?.records || [];
@@ -485,8 +521,20 @@ function DeliveryApp() {
         return;
       }
       const response = await api<Session>('/auth/login', '', { method: 'POST', body: JSON.stringify({ email: email.trim().toLowerCase(), password }) });
-      if (response.user.role !== 'DELIVERY') throw new Error('Use your approved delivery partner account to sign in.');
+      if (response.user.role === 'HOME_NURSE') {
+        await SecureStore.setItemAsync('medigo-token', response.accessToken);
+        await SecureStore.setItemAsync('medigo-account-role', 'HOME_NURSE');
+        await SecureStore.deleteItemAsync('medigo-registration-setup');
+        setNursingMode(true);
+        setRegistrationSetup(false);
+        setToken(response.accessToken);
+        setPassword('');
+        return;
+      }
+      if (response.user.role !== 'DELIVERY') throw new Error('Use an approved delivery partner or home nurse account to sign in.');
       await SecureStore.setItemAsync('medigo-token', response.accessToken);
+      await SecureStore.setItemAsync('medigo-account-role', 'DELIVERY');
+      setNursingMode(false);
       if (response.user.registrationRequired) {
         await SecureStore.setItemAsync('medigo-registration-setup', 'true');
         setRegistrationSetup(true);
@@ -586,7 +634,7 @@ function DeliveryApp() {
   async function stopTracking() { if (await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK)) await Location.stopLocationUpdatesAsync(LOCATION_TASK); await SecureStore.deleteItemAsync('pending-location-updates'); await SecureStore.deleteItemAsync('active-delivery-id'); setTrackingOrderId(''); }
   async function signOut() {
     try { if (token) await api('/auth/logout', token, { method: 'POST', body: '{}' }); } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not record sign out'); }
-    finally { await stopTracking(); await SecureStore.deleteItemAsync('medigo-token'); await SecureStore.deleteItemAsync('medigo-registration-setup'); setToken(''); setRegistrationSetup(false); setPassword(''); setConfirmPassword(''); setSelectedProfilePhoto(null); setTab('home'); setSelectedOrderId(''); cache.clear(); }
+    finally { await stopTracking(); await SecureStore.deleteItemAsync('medigo-token'); await SecureStore.deleteItemAsync('medigo-registration-setup'); await SecureStore.deleteItemAsync('medigo-account-role'); setToken(''); setNursingMode(false); setRegistrationSetup(false); setPassword(''); setConfirmPassword(''); setSelectedProfilePhoto(null); setTab('home'); setSelectedOrderId(''); cache.clear(); }
   }
   async function markDeliveryNotificationRead(item: DeliveryNotification) {
     if (item.readAt) return;
@@ -695,6 +743,12 @@ function DeliveryApp() {
       `Payout batch: ${record.payoutReference || 'Pending settlement batch'}`,
       `Credited: ${dateTime(record.createdAt)}`,
       `Settled: ${record.settledAt ? dateTime(record.settledAt) : 'Not settled'}`,
+      `Pickup pharmacy: ${record.orderDetails?.pickupPharmacy || 'Not recorded'}`,
+      `Drop-off distance: Not recorded in the ledger`,
+      `Delivery charge: ${record.orderDetails?.deliveryCharge != null ? `${record.currency} ${record.orderDetails.deliveryCharge.toFixed(2)}` : 'Not itemized separately'}`,
+      `Tip / bonus: Not itemized in the ledger`,
+      ...(record.settlementReference ? [`Settlement reference: ${record.settlementReference}`] : []),
+      ...(record.note ? [`Ledger note: ${record.note}`] : []),
       `Record ID: ${record.id}`,
     ].join('\n'), [{ text: 'Close' }]);
   }
@@ -772,12 +826,23 @@ function DeliveryApp() {
         body: JSON.stringify({ packageIntegrityConfirmed: true, temperature }),
       }),
     onSuccess: async () => {
-      setNotice('Package handover recorded. Delivery is now in progress.');
+      setNotice('Package handover recorded. Start delivery when you’re ready to leave.');
       setError('');
       setHandoverOrderId('');
       await cache.invalidateQueries({ queryKey: ['delivery-orders', token] });
     },
     onError: (cause) => setError(cause instanceof Error ? cause.message : 'Could not confirm package handover.')
+  });
+
+  const startDeliveryMutation = useMutation({
+    mutationFn: (order: Order) => api(`/delivery/orders/${order.id}/out-for-delivery`, token, { method: 'POST', body: '{}' }),
+    onSuccess: async (_result, order) => {
+      setNotice(`${order.publicId} is out for delivery.`);
+      setError('');
+      await cache.invalidateQueries({ queryKey: ['delivery-orders', token] });
+      void startTracking(order);
+    },
+    onError: (cause) => setError(cause instanceof Error ? cause.message : 'Could not start delivery.'),
   });
 
   const assignmentMutation = useMutation({ mutationFn: ({ order, decision }: { order: Order; decision: 'accept' | 'reject' }) => api(`/delivery/orders/${order.id}/${decision}`, token, { method: 'POST', body: '{}' }), onSuccess: async (_data, variables) => { setNotice(variables.decision === 'accept' ? `${variables.order.publicId} accepted. We’ll notify you when the pharmacy has it ready for pickup.` : `${variables.order.publicId} declined.`); setError(''); await cache.invalidateQueries({ queryKey: ['delivery-orders', token] }); }, onError: (cause) => setError(cause instanceof Error ? cause.message : 'This assignment could not be updated.') });
@@ -830,7 +895,8 @@ function DeliveryApp() {
     if (decision === 'reject') { Alert.alert('Decline assignment', `Decline ${order.publicId}? Dispatch can assign it to another available partner.`, [{ text: 'Keep assignment', style: 'cancel' }, { text: 'Decline', style: 'destructive', onPress: () => assignmentMutation.mutate({ order, decision }) }]); return; }
     assignmentMutation.mutate({ order, decision });
   }
-  async function updateStatus(order: Order, status: 'IN_DELIVERY' | 'DELIVERED' | 'FAILED_DELIVERY') {
+  async function updateStatus(order: Order, status: 'IN_DELIVERY' | 'OUT_FOR_DELIVERY' | 'DELIVERED' | 'FAILED_DELIVERY') {
+    if (status === 'OUT_FOR_DELIVERY') { startDeliveryMutation.mutate(order); return; }
     if (status === 'IN_DELIVERY') { arrivalMutation.mutate(order); return; }
     if (status === 'DELIVERED') { setVerificationOrderId(order.id); setVerificationCodeInput(''); return; }
     if (status === 'FAILED_DELIVERY') {
@@ -849,6 +915,19 @@ function DeliveryApp() {
     setError('');
     try { const foreground = await Location.requestForegroundPermissionsAsync(); if (foreground.status !== 'granted') throw new Error('Allow location while using the app to share an active delivery location.'); const background = await Location.requestBackgroundPermissionsAsync(); if (background.status !== 'granted') throw new Error('Allow background location to share your location while the app is minimized.'); if (Platform.OS === 'android' && Number(Platform.Version) >= 33) { const permission = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS); if (permission !== PermissionsAndroid.RESULTS.GRANTED) throw new Error('Allow notifications so Android can show the active location service.'); } await SecureStore.setItemAsync('active-delivery-id', order.id); if (await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK)) await Location.stopLocationUpdatesAsync(LOCATION_TASK); await Location.startLocationUpdatesAsync(LOCATION_TASK, { accuracy: Location.Accuracy.Balanced, timeInterval: locationIntervalMs, distanceInterval: locationDistanceMeters, pausesUpdatesAutomatically: true, foregroundService: { notificationTitle: 'MediGo delivery active', notificationBody: `Sharing location for ${order.publicId}`, killServiceOnDestroy: true } }); setTrackingOrderId(order.id); setLocationStatus(`Sharing location for ${order.publicId}`); setNotice(''); }
     catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not start location tracking'); }
+  }
+  async function resendCustomerDeliveryCode(order: Order) {
+    if (resendingDeliveryCode) return;
+    setResendingDeliveryCode(true);
+    setError('');
+    try {
+      await api(`/delivery/orders/${order.id}/delivery-code`, token, { method: 'POST', body: '{}' });
+      Alert.alert('Code sent', 'A new delivery code was sent to the customer.');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not resend the delivery code.');
+    } finally {
+      setResendingDeliveryCode(false);
+    }
   }
   function openMaps(address: string) { if (!address.trim()) { setError('This location is unavailable.'); return; } void Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`).catch(() => setError('Could not open a maps app on this device.')); }
   const selected = orders.find((order) => order.id === selectedOrderId) || null;
@@ -1018,8 +1097,10 @@ function DeliveryApp() {
     </View>
   ) : null;
 
+  if (nursingMode && token) return <NurseWorkspace token={token} onSignOut={() => void signOut()} />;
+
   const pickupCount = assignedOrders.filter((order) => order.status === 'READY').length;
-  const activeCount = orders.filter((order) => order.status === 'IN_DELIVERY').length;
+  const activeCount = orders.filter((order) => ['DELIVERY_ACCEPTED', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'IN_DELIVERY'].includes(order.status)).length;
   const completedToday = orders.filter((order) => order.status === 'DELIVERED' && order.updatedAt && new Date(order.updatedAt).toDateString() === new Date().toDateString()).length;
   const issueCount = orders.filter((order) => order.status === 'FAILED_DELIVERY').length;
 
@@ -1134,10 +1215,10 @@ function DeliveryApp() {
               <View style={styles.card}>
                 <View style={styles.sectionHead}><View><Text style={styles.eyebrow}>NEW OFFERS</Text><Text style={styles.sectionTitle}>Delivery offers to accept</Text></View><Text style={styles.offerCount}>{availableOrders.length} available</Text></View>
                 {!profile?.available && <Text style={styles.hint}>Go online to accept a delivery offer.</Text>}
-                {ordersQuery.isLoading && !orders.length ? <View style={styles.loadingInline}><ActivityIndicator color={C.green} /><Text style={styles.body}>Checking for delivery offers…</Text></View> : availableOrders.length ? availableOrders.slice(0, 2).map((order) => <OrderCard key={order.id} order={order} tracking={trackingOrderId === order.id} onMaps={openMaps} onStatus={updateStatus} onPickup={(order) => { setHandoverOrderId(order.id); setHandoverIntegrityChecked(false); setHandoverTempInput(''); }} onDecision={decideAssignment} onTrack={startTracking} onDetails={() => setSelectedOrderId(order.id)} busy={statusMutation.isPending || assignmentMutation.isPending || arrivalMutation.isPending || pickupMutation.isPending || !profile?.available} />) : <View style={styles.offerEmpty}><Text style={styles.cardTitle}>No new offers right now</Text><Text style={styles.body}>We’ll show new delivery offers here as soon as they’re available.</Text></View>}
+                {ordersQuery.isLoading && !orders.length ? <View style={styles.loadingInline}><ActivityIndicator color={C.green} /><Text style={styles.body}>Checking for delivery offers…</Text></View> : availableOrders.length ? availableOrders.slice(0, 2).map((order) => <OrderCard key={order.id} order={order} tracking={trackingOrderId === order.id} onMaps={openMaps} onStatus={updateStatus} onPickup={(order) => { setHandoverOrderId(order.id); setHandoverIntegrityChecked(false); setHandoverTempInput(''); }} onDecision={decideAssignment} onTrack={startTracking} onDetails={() => setSelectedOrderId(order.id)} hasActiveDelivery={!!activeDeliveryOrder && activeDeliveryOrder.id !== order.id} activeDeliveryPublicId={activeDeliveryOrder?.publicId} busy={statusMutation.isPending || assignmentMutation.isPending || arrivalMutation.isPending || pickupMutation.isPending || !profile?.available} />) : <View style={styles.offerEmpty}><Text style={styles.cardTitle}>No new offers right now</Text><Text style={styles.body}>We’ll show new delivery offers here as soon as they’re available.</Text></View>}
               </View>
               <View style={styles.sectionHead}><Text style={styles.sectionTitle}>Active assignments</Text><Pressable accessibilityRole="button" onPress={() => setTab('deliveries')}><Text style={styles.link}>See all ({assignedOrders.length})</Text></Pressable></View>
-              {ordersQuery.isLoading && !orders.length ? <View style={styles.empty}><ActivityIndicator color={C.green} /><Text style={styles.body}>Loading assignments…</Text></View> : activeOrders.length ? activeOrders.slice(0, 2).map((order) => <OrderCard key={order.id} order={order} tracking={trackingOrderId === order.id} onMaps={openMaps} onStatus={updateStatus} onPickup={(order) => { setHandoverOrderId(order.id); setHandoverIntegrityChecked(false); setHandoverTempInput(''); }} onDecision={decideAssignment} onTrack={startTracking} onDetails={() => setSelectedOrderId(order.id)} busy={statusMutation.isPending || assignmentMutation.isPending || arrivalMutation.isPending || pickupMutation.isPending} />) : <Empty title="No active deliveries" copy="New assignments will appear here when available." onRetry={() => void ordersQuery.refetch()} />}
+              {ordersQuery.isLoading && !orders.length ? <View style={styles.empty}><ActivityIndicator color={C.green} /><Text style={styles.body}>Loading assignments…</Text></View> : activeOrders.length ? activeOrders.slice(0, 2).map((order) => <OrderCard key={order.id} order={order} tracking={trackingOrderId === order.id} onMaps={openMaps} onStatus={updateStatus} onPickup={(order) => { setHandoverOrderId(order.id); setHandoverIntegrityChecked(false); setHandoverTempInput(''); }} onDecision={decideAssignment} onTrack={startTracking} onDetails={() => setSelectedOrderId(order.id)} hasActiveDelivery={!!activeDeliveryOrder && activeDeliveryOrder.id !== order.id} activeDeliveryPublicId={activeDeliveryOrder?.publicId} busy={statusMutation.isPending || assignmentMutation.isPending || arrivalMutation.isPending || pickupMutation.isPending} />) : <Empty title="No active deliveries" copy="New assignments will appear here when available." onRetry={() => void ordersQuery.refetch()} />}
             </>}
             {tab === 'deliveries' && <>
               <View style={styles.headingRow}>
@@ -1151,20 +1232,20 @@ function DeliveryApp() {
                   : availableOrders.length
                     ? <>
                       {!profile?.available && <Text style={styles.hint}>Go online to accept an available delivery.</Text>}
-                      {availableOrders.map((order) => <OrderCard key={order.id} order={order} tracking={trackingOrderId === order.id} onMaps={openMaps} onStatus={updateStatus} onPickup={(order) => { setHandoverOrderId(order.id); setHandoverIntegrityChecked(false); setHandoverTempInput(''); }} onDecision={decideAssignment} onTrack={startTracking} onDetails={() => setSelectedOrderId(order.id)} busy={statusMutation.isPending || assignmentMutation.isPending || arrivalMutation.isPending || pickupMutation.isPending || !profile?.available} />)}
+                      {availableOrders.map((order) => <OrderCard key={order.id} order={order} tracking={trackingOrderId === order.id} onMaps={openMaps} onStatus={updateStatus} onPickup={(order) => { setHandoverOrderId(order.id); setHandoverIntegrityChecked(false); setHandoverTempInput(''); }} onDecision={decideAssignment} onTrack={startTracking} onDetails={() => setSelectedOrderId(order.id)} hasActiveDelivery={!!activeDeliveryOrder && activeDeliveryOrder.id !== order.id} activeDeliveryPublicId={activeDeliveryOrder?.publicId} busy={statusMutation.isPending || assignmentMutation.isPending || arrivalMutation.isPending || pickupMutation.isPending || !profile?.available} />)}
                     </>
                     : <Text style={styles.body}>Ready orders will appear here until another delivery partner accepts them.</Text>}
               </View>
               <View style={styles.filterRow}>{(['ALL', 'READY', 'IN_DELIVERY'] as Filter[]).map((item) => <Pressable key={item} style={filter === item ? styles.filterActive : styles.filter} onPress={() => setFilter(item)}><Text style={filter === item ? styles.filterTextActive : styles.filterText}>{item === 'ALL' ? 'All' : item === 'READY' ? 'Ready' : 'In progress'}</Text></Pressable>)}</View>
               {currentFilterOrders.length
-                ? currentFilterOrders.map((order) => <OrderCard key={order.id} order={order} tracking={trackingOrderId === order.id} onMaps={openMaps} onStatus={updateStatus} onPickup={(order) => { setHandoverOrderId(order.id); setHandoverIntegrityChecked(false); setHandoverTempInput(''); }} onDecision={decideAssignment} onTrack={startTracking} onDetails={() => setSelectedOrderId(order.id)} busy={statusMutation.isPending || assignmentMutation.isPending || arrivalMutation.isPending || pickupMutation.isPending} />)
+                ? currentFilterOrders.map((order) => <OrderCard key={order.id} order={order} tracking={trackingOrderId === order.id} onMaps={openMaps} onStatus={updateStatus} onPickup={(order) => { setHandoverOrderId(order.id); setHandoverIntegrityChecked(false); setHandoverTempInput(''); }} onDecision={decideAssignment} onTrack={startTracking} onDetails={() => setSelectedOrderId(order.id)} hasActiveDelivery={!!activeDeliveryOrder && activeDeliveryOrder.id !== order.id} activeDeliveryPublicId={activeDeliveryOrder?.publicId} busy={statusMutation.isPending || assignmentMutation.isPending || arrivalMutation.isPending || pickupMutation.isPending} />)
                 : <Empty title="No assignments in this view" copy="Orders you accept will appear here with their pickup and delivery details." onRetry={() => void ordersQuery.refetch()} />}
             </>}
             {tab === 'history' && <><Text style={styles.eyebrow}>PAST WORK</Text><Text style={styles.title}>Delivery history</Text><Text style={[styles.subtitle, styles.bottomGap]}>Completed, declined, and reported deliveries.</Text><TextInput value={historyQuery} onChangeText={setHistoryQuery} placeholder="Search delivery ID" style={styles.input} accessibilityLabel="Search by delivery ID" /><TextInput value={historyDate} onChangeText={setHistoryDate} placeholder="Date · YYYY-MM-DD" style={styles.input} accessibilityLabel="Filter history by date" /><View style={styles.filterRow}>{(['ALL', 'DELIVERED', 'FAILED_DELIVERY', 'CANCELLED', 'IGNORED'] as const).map((item) => <Pressable key={item} style={historyStatus === item ? styles.filterActive : styles.filter} onPress={() => setHistoryStatus(item)}><Text style={historyStatus === item ? styles.filterTextActive : styles.filterText}>{item === 'ALL' ? 'All' : item === 'FAILED_DELIVERY' ? 'Failed' : item === 'DELIVERED' ? 'Delivery completed' : item === 'CANCELLED' ? 'Cancelled' : 'Ignored'}</Text></Pressable>)}</View>{currentFilterOrders.length ? currentFilterOrders.map((order) => {
               const assignments = order.deliveryAssignments || [];
               const hasLiveAssignment = assignments.some((assignment) => assignment.active !== false && ['ASSIGNED', 'ACCEPTED', 'ARRIVED_AT_PHARMACY', 'PICKED_UP'].includes(assignment.status));
               const ignored = !hasLiveAssignment && assignments.some((assignment) => assignment.status === 'REJECTED');
-              return <OrderCard key={order.id} order={order} tracking={trackingOrderId === order.id} onMaps={openMaps} onStatus={updateStatus} onPickup={(order) => { setHandoverOrderId(order.id); setHandoverIntegrityChecked(false); setHandoverTempInput(''); }} onDecision={decideAssignment} onTrack={startTracking} onDetails={() => setSelectedOrderId(order.id)} busy={statusMutation.isPending} history ignored={ignored} />;
+              return <OrderCard key={order.id} order={order} tracking={trackingOrderId === order.id} onMaps={openMaps} onStatus={updateStatus} onPickup={(order) => { setHandoverOrderId(order.id); setHandoverIntegrityChecked(false); setHandoverTempInput(''); }} onDecision={decideAssignment} onTrack={startTracking} onDetails={() => setSelectedOrderId(order.id)} hasActiveDelivery={!!activeDeliveryOrder && activeDeliveryOrder.id !== order.id} activeDeliveryPublicId={activeDeliveryOrder?.publicId} busy={statusMutation.isPending} history ignored={ignored} />;
             }) : <Empty title="No deliveries match these filters" copy="Try another search, date, or status." onRetry={() => void ordersQuery.refetch()} />}</>}
             {tab === 'earnings' && <>
               <View style={styles.headingRow}>
@@ -1642,10 +1723,10 @@ function DeliveryApp() {
                   <Text style={styles.trackingActiveText}>Location sharing is active for this delivery.</Text>
                 </View>}
 
-                {['APPROVED', 'PREPARING', 'READY'].includes(selected.status) && selected.deliveryAssignments?.[0]?.status === 'ASSIGNED' && (
+                {['APPROVED', 'PREPARING', 'READY', 'READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'DELIVERY_ACCEPTED'].includes(selected.status) && (selected.deliveryAssignments?.[0]?.status === 'ASSIGNED' || !selected.deliveryAssignments?.length) && (
                   <>
-                    <Primary title="Accept delivery" busy={assignmentMutation.isPending} onPress={() => decideAssignment(selected, 'accept')} />
-                    <Pressable style={styles.secondary} onPress={() => decideAssignment(selected, 'reject')}>
+                    <Primary title={activeDeliveryOrder && activeDeliveryOrder.id !== selected.id ? `Complete ${activeDeliveryOrder.publicId} first` : 'Accept delivery'} busy={assignmentMutation.isPending} disabled={!!activeDeliveryOrder && activeDeliveryOrder.id !== selected.id} onPress={() => decideAssignment(selected, 'accept')} />
+                    <Pressable disabled={assignmentMutation.isPending} style={styles.secondary} onPress={() => decideAssignment(selected, 'reject')}>
                       <Text style={styles.secondaryText}>Decline assignment</Text>
                     </Pressable>
                   </>
@@ -1653,11 +1734,11 @@ function DeliveryApp() {
                 {['APPROVED', 'PREPARING'].includes(selected.status) && selected.deliveryAssignments?.[0]?.status === 'ACCEPTED' && (
                   <Text style={styles.hint}>You accepted this delivery. The pharmacy is preparing the order; pickup actions will be available when it is ready.</Text>
                 )}
-                {selected.status === 'READY' && selected.deliveryAssignments?.[0]?.status === 'ACCEPTED' && (
+                {['READY', 'READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'DELIVERY_ACCEPTED'].includes(selected.status) && selected.deliveryAssignments?.[0]?.status === 'ACCEPTED' && (
                   <Primary title="Confirm arrival at pharmacy" busy={arrivalMutation.isPending} onPress={() => arrivalMutation.mutate(selected)} />
                 )}
 
-                {selected.status === 'READY' && selected.deliveryAssignments?.[0]?.status === 'ARRIVED_AT_PHARMACY' && (
+                {['READY', 'READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'DELIVERY_ACCEPTED'].includes(selected.status) && selected.deliveryAssignments?.[0]?.status === 'ARRIVED_AT_PHARMACY' && (
                   <Primary
                     title="Inspect & confirm package handover"
                     busy={pickupMutation.isPending}
@@ -1667,6 +1748,9 @@ function DeliveryApp() {
                       setHandoverTempInput('');
                     }}
                   />
+                )}
+                {selected.status === 'PICKED_UP' && (
+                  <Primary title="Start delivery" busy={startDeliveryMutation.isPending} onPress={() => startDeliveryMutation.mutate(selected)} />
                 )}
 
                 {/* Handover Inspection Box */}
@@ -1708,7 +1792,7 @@ function DeliveryApp() {
                     ) : null}
 
                     <Primary
-                      title="Confirm handover & start delivery"
+                      title="Confirm handover"
                       busy={pickupMutation.isPending}
                       onPress={() => {
                         if (!handoverIntegrityChecked) {
@@ -1733,11 +1817,12 @@ function DeliveryApp() {
                   </View>
                 )}
 
-                {selected.status === 'IN_DELIVERY' && (
+                {['OUT_FOR_DELIVERY', 'IN_DELIVERY'].includes(selected.status) && (
                   <>
                     <Pressable style={[styles.secondary, trackingOrderId === selected.id && styles.trackingActiveButton]} disabled={trackingOrderId === selected.id} onPress={() => startTracking(selected)}>
                       <Text style={[styles.secondaryText, trackingOrderId === selected.id && styles.trackingActiveText]}>{trackingOrderId === selected.id ? 'Location sharing active' : 'Share location for this delivery'}</Text>
                     </Pressable>
+                    {trackingOrderId === selected.id && <Pressable style={styles.secondary} onPress={() => void stopTracking()}><Text style={styles.secondaryText}>Stop location sharing</Text></Pressable>}
                     <Primary title="Enter delivery code" busy={statusMutation.isPending} onPress={() => updateStatus(selected, 'DELIVERED')} />
                     <Pressable style={styles.secondary} onPress={() => updateStatus(selected, 'FAILED_DELIVERY')}>
                       <Text style={styles.secondaryText}>Report delivery issue</Text>
@@ -1747,6 +1832,7 @@ function DeliveryApp() {
                       <View>
                         <Text style={styles.fieldLabel}>Ask the customer for their six-digit delivery code</Text>
                         <TextInput value={verificationCodeInput} onChangeText={setVerificationCodeInput} keyboardType="number-pad" maxLength={6} accessibilityLabel="Customer delivery code" placeholder="6-digit code" style={styles.input} />
+                        <Pressable accessibilityRole="button" disabled={resendingDeliveryCode || statusMutation.isPending} style={[styles.secondary, (resendingDeliveryCode || statusMutation.isPending) && styles.disabled]} onPress={() => void resendCustomerDeliveryCode(selected)}><Text style={styles.secondaryText}>{resendingDeliveryCode ? 'Sending code…' : 'Resend code to customer'}</Text></Pressable>
                         <Primary title="Verify code and complete" busy={statusMutation.isPending} onPress={() => { if (!/^\d{6}$/.test(verificationCodeInput)) { setError('Enter the six-digit customer delivery code.'); return; } statusMutation.mutate({ order: selected, status: 'DELIVERED', verificationCode: verificationCodeInput }); }} />
                         <Pressable style={styles.secondary} onPress={() => setVerificationOrderId('')}><Text style={styles.secondaryText}>Cancel</Text></Pressable>
                       </View>
@@ -1793,6 +1879,69 @@ function DeliveryApp() {
     </KeyboardAvoidingView></SafeAreaView>;
 }
 
+type NursingVisit = {
+  id: string;
+  serviceType: string;
+  scheduledAt: string;
+  durationMinutes: number;
+  status: 'REQUESTED' | 'CONFIRMED' | 'ASSIGNED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
+  customerNotes?: string | null;
+  addressSnapshot?: { line1?: string; area?: string; city?: string; postalCode?: string };
+  customer: { name?: string | null; phone: string };
+};
+type NurseProfile = { id: string; name: string; phone: string; email?: string; specialties: string[]; serviceAreas: string[] };
+
+function NurseWorkspace({ token, onSignOut }: { token: string; onSignOut: () => void }) {
+  const cache = useQueryClient();
+  const [section, setSection] = useState<'visits' | 'history'>('visits');
+  const [notice, setNotice] = useState('');
+  const profileQuery = useQuery({ queryKey: ['nursing-profile', token], queryFn: () => api<NurseProfile>('/nursing/profile', token), refetchInterval: 15_000 });
+  const visitsQuery = useQuery({ queryKey: ['nursing-bookings', token], queryFn: () => api<NursingVisit[]>('/nursing/bookings', token), refetchInterval: 15_000 });
+  const updateVisitMutation = useMutation({
+    mutationFn: ({ visit, status }: { visit: NursingVisit; status: 'IN_PROGRESS' | 'COMPLETED' }) => api(`/nursing/bookings/${visit.id}/status`, token, { method: 'PATCH', body: JSON.stringify({ status }) }),
+    onSuccess: async (_result, variables) => {
+      setNotice(variables.status === 'IN_PROGRESS' ? 'Visit started.' : 'Visit completed.');
+      await cache.invalidateQueries({ queryKey: ['nursing-bookings', token] });
+    },
+  });
+  const visits = visitsQuery.data || [];
+  const activeVisits = visits.filter((visit) => !['COMPLETED', 'CANCELLED'].includes(visit.status));
+  const history = visits.filter((visit) => ['COMPLETED', 'CANCELLED'].includes(visit.status));
+  const visibleVisits = section === 'visits' ? activeVisits : history;
+  const address = (visit: NursingVisit) => [visit.addressSnapshot?.line1, visit.addressSnapshot?.area, visit.addressSnapshot?.city, visit.addressSnapshot?.postalCode].filter(Boolean).join(', ');
+  return <SafeAreaView style={styles.safe}>
+    <StatusBar barStyle="dark-content" />
+    <View style={styles.topbar}>
+      <View style={styles.brandSmall}><View style={styles.logoTile}><Image source={mascot} style={styles.topLogo} resizeMode="contain" /></View><View><Text style={styles.brandSmallText}>MEDIGO</Text><Text style={styles.brandSmallSub}>HOME NURSING</Text></View></View>
+      <Pressable accessibilityRole="button" onPress={onSignOut} style={styles.secondary}><Text style={styles.secondaryText}>Sign out</Text></Pressable>
+    </View>
+    <ScrollView contentContainerStyle={styles.content}>
+      <View style={styles.dashboardHero}><Text style={styles.eyebrow}>NURSING WORKSPACE</Text><Text style={styles.title}>Your care visits</Text><Text style={styles.subtitle}>Assigned visits and patient details.</Text></View>
+      {visitsQuery.error ? <Text style={styles.error} accessibilityRole="alert">{visitsQuery.error instanceof Error ? visitsQuery.error.message : 'Could not load your visits.'}</Text> : null}
+      {updateVisitMutation.error ? <Text style={styles.error} accessibilityRole="alert">{updateVisitMutation.error instanceof Error ? updateVisitMutation.error.message : 'Could not update visit.'}</Text> : null}
+      {notice ? <Text style={styles.success} accessibilityLiveRegion="polite">{notice}</Text> : null}
+      <View style={styles.card}>
+        <Text style={styles.sectionTitle}>Your service areas</Text>
+        <Info label="Specialties" value={profileQuery.data?.specialties.join(' · ') || 'Nursing care'} />
+        <Info label="Service areas" value={profileQuery.data?.serviceAreas.join(' · ') || 'Assigned areas'} />
+        <Info label="Active visits" value={String(activeVisits.length)} />
+      </View>
+      <View style={styles.headingRow}><Text style={styles.sectionTitle}>{section === 'visits' ? 'Assigned visits' : 'Visit history'}</Text><Pressable accessibilityRole="button" accessibilityLabel="Refresh visits" onPress={() => { void profileQuery.refetch(); void visitsQuery.refetch(); }} style={styles.refresh}><Text style={styles.link}>↻</Text></Pressable></View>
+      {visitsQuery.isLoading ? <View style={styles.empty}><ActivityIndicator color={C.green} /><Text style={styles.body}>Loading visits…</Text></View> : visibleVisits.length ? visibleVisits.map((visit) => <View key={visit.id} style={styles.card}>
+        <View style={styles.cardTop}><Text style={styles.cardTitle}>{visit.serviceType.replaceAll('_', ' ')}</Text><Text style={styles.status}>{visit.status.replaceAll('_', ' ')}</Text></View>
+        <Text style={styles.body}>{new Date(visit.scheduledAt).toLocaleString()} · {visit.durationMinutes} min</Text>
+        <View style={styles.route}><View style={styles.routeDot}><Text style={styles.routeNumber}>1</Text></View><View style={styles.routeInfo}><Text style={styles.cardTitle}>{visit.customer.name || 'Customer'}</Text><Pressable accessibilityRole="button" onPress={() => void Linking.openURL(`tel:${visit.customer.phone}`)}><Text style={styles.link}>Call · {visit.customer.phone}</Text></Pressable><Text style={styles.body}>{address(visit) || 'Address unavailable'}</Text><Pressable accessibilityRole="button" onPress={() => { const value = address(visit); if (value) void Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(value)}`); }}><Text style={styles.link}>Open directions ↗</Text></Pressable></View></View>
+        {visit.customerNotes ? <Text style={styles.warning}>{visit.customerNotes}</Text> : null}
+        {section === 'visits' && visit.status === 'ASSIGNED' ? <Primary title="Start visit" busy={updateVisitMutation.isPending} onPress={() => updateVisitMutation.mutate({ visit, status: 'IN_PROGRESS' })} /> : null}
+        {section === 'visits' && visit.status === 'IN_PROGRESS' ? <Primary title="Complete visit" busy={updateVisitMutation.isPending} onPress={() => updateVisitMutation.mutate({ visit, status: 'COMPLETED' })} /> : null}
+      </View>) : <Empty title={section === 'visits' ? 'No active visits' : 'No visit history'} copy={section === 'visits' ? 'Assigned visits will appear here.' : 'Completed and cancelled visits will appear here.'} onRetry={() => void visitsQuery.refetch()} />}
+    </ScrollView>
+    <View style={[styles.bottomNav, styles.bottomNavAccessible, styles.nurseBottomNav]}>
+      {(['visits', 'history'] as const).map((item) => <Pressable key={item} accessibilityRole="button" accessibilityState={{ selected: section === item }} style={styles.navButton} onPress={() => setSection(item)}><Text style={[styles.navIcon, section === item && styles.navActive]}>{item === 'visits' ? '▣' : '◷'}</Text><Text style={[styles.navLabel, section === item && styles.navActive]}>{item === 'visits' ? 'Visits' : 'History'}</Text></Pressable>)}
+    </View>
+  </SafeAreaView>;
+}
+
 const C = { green: '#176447', dark: '#0f4430', soft: '#e8f5ed', ink: '#182c28', muted: '#78877f', border: '#e5ece7', bg: '#f5f8f5' };
 function MobileIcon({ name, size = 16, color = C.green }: { name: 'bell' | 'check' | 'lock' | 'thermometer'; size?: number; color?: string }) {
   if (name === 'check') return <View style={{ width: size * 0.55, height: size * 0.3, borderLeftWidth: 2, borderBottomWidth: 2, borderColor: color, transform: [{ rotate: '-45deg' }], marginTop: -size * 0.08 }} />;
@@ -1835,12 +1984,13 @@ function OrderInfo({ order, onMaps, detailed = false }: { order: Order; onMaps: 
   </>;
 }
 
-function OrderCard({ order, onMaps, onStatus, onPickup, onDecision, onTrack, onDetails, busy, history = false, ignored = false, tracking = false }: { order: Order; onMaps: (address: string) => void; onStatus: (order: Order, status: 'IN_DELIVERY' | 'DELIVERED' | 'FAILED_DELIVERY') => void; onPickup: (order: Order) => void; onDecision: (order: Order, decision: 'accept' | 'reject') => void; onTrack: (order: Order) => void; onDetails: () => void; busy: boolean; history?: boolean; ignored?: boolean; tracking?: boolean }) {
+function OrderCard({ order, onMaps, onStatus, onPickup, onDecision, onTrack, onDetails, busy, history = false, ignored = false, tracking = false, hasActiveDelivery = false, activeDeliveryPublicId }: { order: Order; onMaps: (address: string) => void; onStatus: (order: Order, status: 'IN_DELIVERY' | 'OUT_FOR_DELIVERY' | 'DELIVERED' | 'FAILED_DELIVERY') => void; onPickup: (order: Order) => void; onDecision: (order: Order, decision: 'accept' | 'reject') => void; onTrack: (order: Order) => void; onDetails: () => void; busy: boolean; history?: boolean; ignored?: boolean; tracking?: boolean; hasActiveDelivery?: boolean; activeDeliveryPublicId?: string }) {
   const pickup = order.pharmacyAssignments?.[0]?.pharmacy;
   const dropoff = [order.address?.line1, order.address?.area, order.address?.city].filter(Boolean).join(', ');
   const pickupAddress = [pickup?.name, pickup?.addressLine1, pickup?.area, pickup?.city, pickup?.state, pickup?.postalCode].filter(Boolean).join(', ');
   const hasAssignment = !!order.deliveryAssignments?.length;
-  const assignmentStatus = order.deliveryAssignments?.[0]?.status || 'UNASSIGNED';
+  const assignmentStatus = order.deliveryAssignments?.find((assignment) => assignment.active !== false && assignment.status !== 'EXPIRED' && assignment.status !== 'REJECTED')?.status || order.deliveryAssignments?.[0]?.status || 'UNASSIGNED';
+  const openPoolRequest = ['READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'READY'].includes(order.status) && assignmentStatus !== 'ACCEPTED';
   return <View style={styles.card}>
     <View style={styles.cardTop}>
       <View>
@@ -1852,30 +2002,47 @@ function OrderCard({ order, onMaps, onStatus, onPickup, onDecision, onTrack, onD
         <Text style={styles.status}>{ignored ? 'Ignored' : label(order.status)}</Text>
       </View>
     </View>
+    <View style={styles.orderMetaRow}>
+      <View style={styles.orderMetaCell}><Text style={styles.orderMetaLabel}>PHARMACY</Text><Text numberOfLines={1} style={styles.orderMetaValue}>{pickup?.name || 'Partner pharmacy'}</Text></View>
+      <View style={styles.orderMetaCell}><Text style={styles.orderMetaLabel}>FEE</Text><Text style={styles.orderMetaValue}>₹{order.deliveryCharge ?? order.deliveryFee ?? 40}</Text></View>
+      <View style={styles.orderMetaCell}><Text style={styles.orderMetaLabel}>DISTANCE</Text><Text style={styles.orderMetaValue}>{order.deliveryDistanceKm != null ? `${order.deliveryDistanceKm} km` : '—'}</Text></View>
+    </View>
     {order.handlingInstructions ? (
       <Text style={styles.warning}>Handling: {order.handlingInstructions}</Text>
     ) : null}
     <Text style={styles.body}>{ignored ? 'Offer declined' : assignmentStatus === 'ASSIGNED' ? 'Offer received' : hasAssignment ? 'Accepted' : 'Available'} {dateTime(order.deliveryAssignments?.[0]?.assignedAt || order.createdAt)}</Text>
     <OrderInfo order={order} onMaps={onMaps} />
+    {!history && hasAssignment && !['FAILED_DELIVERY', 'CANCELLED'].includes(order.status) && <View style={styles.progressRow} accessibilityLabel="Delivery progress">
+      {(['Assigned', 'Picked up', 'Out for delivery', 'Delivered'] as const).map((step, index) => {
+        const currentStep = ['OUT_FOR_DELIVERY', 'IN_DELIVERY'].includes(order.status) ? 2 : order.status === 'PICKED_UP' ? 1 : order.status === 'DELIVERED' ? 3 : 0;
+        return <View key={step} style={styles.progressStep} accessibilityState={{ selected: index === currentStep }}>
+          <View style={[styles.progressDot, index <= currentStep && styles.progressDotActive]} />
+          <Text numberOfLines={1} style={[styles.progressLabel, index <= currentStep && styles.progressLabelActive]}>{step}</Text>
+        </View>;
+      })}
+    </View>}
     <View style={styles.buttonRow}>
       {(hasAssignment || order.status !== 'READY') && <Pressable style={styles.secondary} onPress={onDetails}>
         <Text style={styles.secondaryText}>{history ? 'View summary' : 'View details'}</Text>
       </Pressable>}
-      {!history && ['APPROVED', 'PREPARING', 'READY'].includes(order.status) && assignmentStatus === 'ASSIGNED' && (
+      {!history && openPoolRequest && (
         <>
-          <Primary title="Accept delivery" busy={busy} onPress={() => onDecision(order, 'accept')} />
+          <Primary title={hasActiveDelivery ? `Complete ${activeDeliveryPublicId || 'active delivery'} first` : 'Accept delivery'} busy={busy} disabled={hasActiveDelivery} onPress={() => onDecision(order, 'accept')} />
           <Pressable disabled={busy} style={styles.secondary} onPress={() => onDecision(order, 'reject')}>
             <Text style={styles.secondaryText}>Decline</Text>
           </Pressable>
         </>
       )}
-      {!history && order.status === 'READY' && assignmentStatus === 'ACCEPTED' && (
+      {!history && ['READY', 'READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'DELIVERY_ACCEPTED'].includes(order.status) && assignmentStatus === 'ACCEPTED' && (
         <Primary title="Confirm arrival at pharmacy" busy={busy} onPress={() => onStatus(order, 'IN_DELIVERY')} />
       )}
-      {!history && order.status === 'READY' && assignmentStatus === 'ARRIVED_AT_PHARMACY' && (
+      {!history && ['READY', 'READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'DELIVERY_ACCEPTED'].includes(order.status) && assignmentStatus === 'ARRIVED_AT_PHARMACY' && (
         <Primary title="Inspect & confirm handover" busy={busy} onPress={() => onPickup(order)} />
       )}
-      {!history && order.status === 'IN_DELIVERY' && (
+      {!history && order.status === 'PICKED_UP' && (
+        <Primary title="Start delivery" busy={busy} onPress={() => onStatus(order, 'OUT_FOR_DELIVERY')} />
+      )}
+      {!history && ['OUT_FOR_DELIVERY', 'IN_DELIVERY'].includes(order.status) && (
         <>
           <Pressable style={[styles.secondary, tracking && styles.trackingActiveButton]} disabled={tracking} onPress={() => onTrack(order)}>
             <Text style={[styles.secondaryText, tracking && styles.trackingActiveText]}>{tracking ? 'Location sharing active' : 'Share location'}</Text>
@@ -1890,7 +2057,7 @@ function OrderCard({ order, onMaps, onStatus, onPickup, onDecision, onTrack, onD
 const styles = StyleSheet.create({
   safe: { flex: 1, paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 0, backgroundColor: '#fff' }, app: { flex: 1, backgroundColor: C.bg }, splash: { flex: 1, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center', padding: 24 }, splashImage: { width: 190, height: 150 }, splashLoader: { position: 'absolute', bottom: 48, alignItems: 'center', gap: 8 }, brand: { marginTop: 11, color: C.green, fontSize: 31, fontWeight: '900', letterSpacing: 3 }, tagline: { marginTop: 4, color: '#5e7569', fontSize: 13, fontWeight: '600' },
   auth: { flex: 1, paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 0, backgroundColor: C.bg }, keyboardContainer: { flex: 1 }, authContent: { width: '100%', maxWidth: 480, alignSelf: 'center', flexGrow: 1, justifyContent: 'flex-start', paddingHorizontal: 24, paddingTop: 30, paddingBottom: 36, gap: 12 }, authLogo: { alignSelf: 'center', width: 92, height: 82, marginBottom: 5 }, eyebrow: { color: C.green, fontSize: 9, fontWeight: '800', letterSpacing: 1.35 }, authEyebrow: { alignSelf: 'stretch', textAlign: 'center' }, authTitle: { color: C.ink, textAlign: 'center', fontSize: 26, fontWeight: '800' }, authSubtitle: { marginTop: -7, marginBottom: 10, color: C.muted, textAlign: 'center', fontSize: 12 }, fieldLabel: { color: '#52675b', fontSize: 11, fontWeight: '700' }, input: { minHeight: 46, paddingHorizontal: 12, borderWidth: 1, borderColor: '#dce6df', borderRadius: 8, backgroundColor: '#fff', color: C.ink }, authFoot: { marginTop: 4, color: '#8b978f', textAlign: 'center', fontSize: 10 }, authSwitch: { alignItems: 'center', gap: 7, marginTop: 4 }, authSwitchPrompt: { color: C.muted, fontSize: 10 }, authSwitchButton: { minHeight: 40, justifyContent: 'center', paddingHorizontal: 18, borderWidth: 1, borderColor: C.green, borderRadius: 8, backgroundColor: C.soft }, authSwitchAction: { color: C.green, fontSize: 11, fontWeight: '800' },
-  topbar: { height: 58, paddingHorizontal: 17, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#fff', borderBottomWidth: StyleSheet.hairlineWidth, borderColor: C.border }, brandSmall: { flexDirection: 'row', alignItems: 'center', gap: 9 }, logoTile: { width: 39, height: 39, borderRadius: 10, backgroundColor: C.soft, alignItems: 'center', justifyContent: 'center' }, topLogo: { width: 40, height: 40 }, brandSmallText: { color: C.ink, fontSize: 16, fontWeight: '900', letterSpacing: .1 }, brandSmallSub: { marginTop: 2, color: '#829188', fontSize: 7, fontWeight: '800', letterSpacing: 1.15 }, topActions: { flexDirection: 'row', alignItems: 'center', gap: 10 }, notificationBell: { position: 'relative', width: 36, height: 36, borderRadius: 18, backgroundColor: '#fff', borderWidth: 1, borderColor: '#dce6df', alignItems: 'center', justifyContent: 'center' }, notificationBellActive: { backgroundColor: C.soft, borderColor: C.green }, bellIcon: { fontSize: 16, color: '#607168' }, bellIconActive: { color: C.green }, notificationDot: { position: 'absolute', top: -3, right: -3, minWidth: 16, height: 16, borderRadius: 8, backgroundColor: '#e74c3c', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3 }, notificationDotText: { color: '#fff', fontSize: 8, fontWeight: '800', lineHeight: 10 }, avatar: { width: 36, height: 36, borderRadius: 20, backgroundColor: C.soft, borderWidth: 1, borderColor: '#d9ebdf', alignItems: 'center', justifyContent: 'center' }, avatarActive: { backgroundColor: C.green, borderColor: C.green }, avatarText: { color: C.green, fontWeight: '800', fontSize: 13 }, avatarTextActive: { color: '#fff' }, content: { paddingHorizontal: 16, paddingTop: 13, paddingBottom: 25, gap: 13 }, headingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, earningsHeading: { flex: 1, gap: 2 }, title: { marginTop: 4, color: C.ink, fontSize: 24, fontWeight: '800' }, subtitle: { marginTop: 4, color: C.muted, fontSize: 11, lineHeight: 17 }, refresh: { width: 38, height: 38, borderRadius: 9, backgroundColor: '#fff', borderWidth: 1, borderColor: C.border, alignItems: 'center', justifyContent: 'center' }, link: { color: C.green, fontSize: 11, fontWeight: '700' },
+  topbar: { height: 58, paddingHorizontal: 17, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#fff', borderBottomWidth: StyleSheet.hairlineWidth, borderColor: C.border }, brandSmall: { flexDirection: 'row', alignItems: 'center', gap: 9 }, logoTile: { width: 39, height: 39, borderRadius: 10, backgroundColor: C.soft, alignItems: 'center', justifyContent: 'center' }, topLogo: { width: 40, height: 40 }, brandSmallText: { color: C.ink, fontSize: 16, fontWeight: '900', letterSpacing: .1 }, brandSmallSub: { marginTop: 2, color: '#829188', fontSize: 7, fontWeight: '800', letterSpacing: 1.15 }, topActions: { flexDirection: 'row', alignItems: 'center', gap: 10 }, notificationBell: { position: 'relative', width: 36, height: 36, borderRadius: 18, backgroundColor: '#fff', borderWidth: 1, borderColor: '#dce6df', alignItems: 'center', justifyContent: 'center' }, notificationBellActive: { backgroundColor: C.soft, borderColor: C.green }, bellIcon: { fontSize: 16, color: '#607168' }, bellIconActive: { color: C.green }, notificationDot: { position: 'absolute', top: -3, right: -3, minWidth: 16, height: 16, borderRadius: 8, backgroundColor: '#e74c3c', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3 }, notificationDotText: { color: '#fff', fontSize: 8, fontWeight: '800', lineHeight: 10 }, avatar: { width: 36, height: 36, borderRadius: 20, backgroundColor: C.soft, borderWidth: 1, borderColor: '#d9ebdf', alignItems: 'center', justifyContent: 'center' }, avatarActive: { backgroundColor: C.green, borderColor: C.green }, avatarText: { color: C.green, fontWeight: '800', fontSize: 13 }, avatarTextActive: { color: '#fff' }, content: { paddingHorizontal: 16, paddingTop: 13, paddingBottom: 110, gap: 13 }, headingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, earningsHeading: { flex: 1, gap: 2 }, title: { marginTop: 4, color: C.ink, fontSize: 24, fontWeight: '800' }, subtitle: { marginTop: 4, color: C.muted, fontSize: 11, lineHeight: 17 }, refresh: { width: 38, height: 38, borderRadius: 9, backgroundColor: '#fff', borderWidth: 1, borderColor: C.border, alignItems: 'center', justifyContent: 'center' }, link: { color: C.green, fontSize: 11, fontWeight: '700' },
   offlineBadge: { minHeight: 30, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 8, borderRadius: 15, backgroundColor: '#fbefee' },
   offlineDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: '#c16b5b' },
   offlineBadgeText: { color: '#9c4944', fontSize: 10, fontWeight: '700' },
@@ -1927,6 +2094,8 @@ const styles = StyleSheet.create({
   supportDetails: { minHeight: 92, textAlignVertical: 'top', paddingTop: 12 },
   supportTicket: { gap: 10, padding: 14, borderWidth: 1, borderColor: C.border, borderRadius: 10, backgroundColor: '#fff' },
   supportTicketHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  orderMetaRow: { flexDirection: 'row', gap: 8, paddingVertical: 8, borderTopWidth: 1, borderBottomWidth: 1, borderColor: '#edf1ee' }, orderMetaCell: { flex: 1, gap: 3 }, orderMetaLabel: { color: '#94a199', fontSize: 8, fontWeight: '800', letterSpacing: .6 }, orderMetaValue: { color: C.ink, fontSize: 11, fontWeight: '700' },
+  progressRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 6 }, progressStep: { flex: 1, alignItems: 'center', gap: 4 }, progressDot: { width: 8, height: 8, borderRadius: 4, borderWidth: 1, borderColor: '#cbd5ce', backgroundColor: '#fff' }, progressDotActive: { borderColor: C.green, backgroundColor: C.green }, progressLabel: { color: C.muted, fontSize: 8, textAlign: 'center' }, progressLabelActive: { color: C.green, fontWeight: '700' },
   supportStatus: { paddingHorizontal: 9, paddingVertical: 5, borderRadius: 15, backgroundColor: '#fff5d8', color: '#72591d', fontSize: 9, fontWeight: '700' },
   supportStatusResolved: { backgroundColor: C.soft, color: C.green },
   supportResponse: { gap: 4, padding: 10, borderRadius: 8, backgroundColor: '#f7faf8' },
@@ -1936,7 +2105,8 @@ const styles = StyleSheet.create({
   dashboardHero: { gap: 8, padding: 15, borderWidth: 1, borderColor: '#dcebe1', borderRadius: 13, backgroundColor: '#f4faf5' },
   headerActionAccessible: { width: 44, height: 44 },
   refreshAccessible: { width: 44, height: 44 },
-  bottomNavAccessible: { minHeight: 64, paddingTop: 7, paddingBottom: 6 },
+  bottomNavAccessible: { height: 68, minHeight: 68, paddingHorizontal: 10, paddingTop: 6, paddingBottom: 5, borderWidth: 1, borderColor: 'rgba(226, 232, 240, 0.92)', borderRadius: 34, backgroundColor: 'rgba(255,255,255,0.97)', shadowColor: '#0f172a', shadowOffset: { width: 0, height: 10 }, shadowOpacity: 0.14, shadowRadius: 20, elevation: 14, position: 'absolute', left: 16, right: 16, bottom: 20 },
+  nurseBottomNav: { left: undefined, right: undefined, width: 220, alignSelf: 'center' },
   navButtonAccessible: { minHeight: 48, justifyContent: 'center', gap: 3 },
   navIconAccessible: { fontSize: 20 },
   navLabelAccessible: { fontSize: 9 },

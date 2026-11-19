@@ -222,15 +222,41 @@ function orderDateFiltersFromLocation(application: Role) {
   return { from: params.get('from') || '', to: params.get('to') || '' };
 }
 
-function storedAuthItem(key: 'medigo-token' | 'medigo-user') {
-  return localStorage.getItem(key) ?? sessionStorage.getItem(key);
+const ADMIN_TOKEN_KEY = 'medigo-admin-token';
+const ADMIN_USER_KEY = 'medigo-admin-user';
+
+function storedAuthItem(key: 'medigo-token' | 'medigo-user' | typeof ADMIN_TOKEN_KEY | typeof ADMIN_USER_KEY) {
+  const specificKey = key === 'medigo-token' || key === ADMIN_TOKEN_KEY ? ADMIN_TOKEN_KEY : ADMIN_USER_KEY;
+  const val = localStorage.getItem(specificKey) ?? sessionStorage.getItem(specificKey);
+  if (val) return val;
+  // Fallback to legacy key only if user role is ADMIN
+  const legacyUser = localStorage.getItem('medigo-user') ?? sessionStorage.getItem('medigo-user');
+  if (legacyUser) {
+    try {
+      const parsed = JSON.parse(legacyUser);
+      if (parsed.role === 'ADMIN') {
+        if (specificKey === ADMIN_USER_KEY) return legacyUser;
+        return localStorage.getItem('medigo-token') ?? sessionStorage.getItem('medigo-token');
+      }
+    } catch {}
+  }
+  return null;
 }
 
 function clearStoredAuth() {
-  localStorage.removeItem('medigo-token');
-  localStorage.removeItem('medigo-user');
-  sessionStorage.removeItem('medigo-token');
-  sessionStorage.removeItem('medigo-user');
+  localStorage.removeItem(ADMIN_TOKEN_KEY);
+  localStorage.removeItem(ADMIN_USER_KEY);
+  sessionStorage.removeItem(ADMIN_TOKEN_KEY);
+  sessionStorage.removeItem(ADMIN_USER_KEY);
+  try {
+    const legacyUser = localStorage.getItem('medigo-user') ?? sessionStorage.getItem('medigo-user');
+    if (legacyUser && JSON.parse(legacyUser).role === 'ADMIN') {
+      localStorage.removeItem('medigo-token');
+      localStorage.removeItem('medigo-user');
+      sessionStorage.removeItem('medigo-token');
+      sessionStorage.removeItem('medigo-user');
+    }
+  } catch {}
 }
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
@@ -768,8 +794,8 @@ function DashboardApp({ application }: { application: Role }) {
       if (result.user.role !== application) throw new Error(`Sign in with a ${application.toLowerCase()} account`);
       clearStoredAuth();
       const storage = application === 'ADMIN' && !rememberMe ? sessionStorage : localStorage;
-      storage.setItem('medigo-token', result.accessToken);
-      storage.setItem('medigo-user', JSON.stringify(result.user));
+      storage.setItem(ADMIN_TOKEN_KEY, result.accessToken);
+      storage.setItem(ADMIN_USER_KEY, JSON.stringify(result.user));
       setSession(result);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Sign in failed');
