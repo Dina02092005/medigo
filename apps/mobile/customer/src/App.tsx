@@ -77,8 +77,8 @@ const mascotLogo = require('../assets/medigo-mascot.png');
 const navIconHome = require('../assets/icons/nav-home.png');
 const navIconPharmacy = require('../assets/icons/nav-pharmacy.png');
 const navIconUpload = require('../assets/icons/nav-upload.png');
-const navIconRequests = require('../assets/icons/nav-requests.png');
 const navIconOrders = require('../assets/icons/nav-orders.png');
+const navIconProfile = require('../assets/icons/nav-profile.png');
 const homePills3D = require('../assets/home-pills-3d.png');
 const homeRx3D = require('../assets/home-rx-3d.png');
 const homeRider3D = require('../assets/home-rider-3d.png');
@@ -1263,6 +1263,58 @@ export default function App() {
   });
   const [activeNav, setActiveNav] = useState<NavItem>('dashboard');
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+  const [editProfileModal, setEditProfileModal] = useState(false);
+  const [dismissedMenuBanner, setDismissedMenuBanner] = useState(false);
+
+  // Top Navbar Hide/Show On Scroll Animation
+  const navTranslateY = useRef(new Animated.Value(0)).current;
+  const lastScrollY = useRef(0);
+  const isNavHidden = useRef(false);
+
+  useEffect(() => {
+    isNavHidden.current = false;
+    navTranslateY.setValue(0);
+    lastScrollY.current = 0;
+  }, [activeNav]);
+
+  const handleScroll = (event: any) => {
+    const currentScrollY = event.nativeEvent.contentOffset.y;
+    const diff = currentScrollY - lastScrollY.current;
+
+    // At the top of the page, the navbar should be fully visible
+    if (currentScrollY <= 15) {
+      if (isNavHidden.current) {
+        isNavHidden.current = false;
+        Animated.timing(navTranslateY, {
+          toValue: 0,
+          duration: 220,
+          useNativeDriver: true,
+        }).start();
+      }
+      lastScrollY.current = Math.max(0, currentScrollY);
+      return;
+    }
+
+    // When the user scrolls down, the navbar should smoothly disappear upward
+    if (diff > 8 && currentScrollY > 60 && !isNavHidden.current) {
+      isNavHidden.current = true;
+      Animated.timing(navTranslateY, {
+        toValue: -110,
+        duration: 240,
+        useNativeDriver: true,
+      }).start();
+    } else if (diff < -8 && isNavHidden.current) {
+      // When the user scrolls back up, the navbar should smoothly reappear
+      isNavHidden.current = false;
+      Animated.timing(navTranslateY, {
+        toValue: 0,
+        duration: 240,
+        useNativeDriver: true,
+      }).start();
+    }
+
+    lastScrollY.current = currentScrollY;
+  };
 
   useEffect(() => {
     if (activeNav === 'medicines') {
@@ -2285,14 +2337,38 @@ export default function App() {
   const unreadNotifCount = notifications.filter((n) => !n.readAt).length;
   const quotationReadyCount = orders.filter((o) => isQuotationReady(o)).length;
   const pendingActionCount = orders.filter((o) => isQuotationReady(o) || needsCustomerPayment(o) || o.clarificationRequired).length;
-  const liveDeliveryOrder =
-    orders.find((o) => ['IN_DELIVERY', 'OUT_FOR_DELIVERY', 'PICKED_UP'].includes(o.status)) ||
-    orders.find((o) => ['READY', 'READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'DELIVERY_ACCEPTED'].includes(o.status)) ||
-    orders.find((o) => ['PREPARING', 'CONFIRMED', 'PAYMENT_SUCCESSFUL'].includes(o.status));
+  const liveDeliveryOrder = useMemo(() => {
+    const isActivePaidOrder = (o: Order) => {
+      const st = (o.status || '').toUpperCase().trim();
+      if (['DELIVERED', 'COMPLETED', 'CANCELLED', 'CUSTOMER_REJECTED', 'ADMIN_REJECTED', 'PHARMACY_UNAVAILABLE', 'UNAVAILABLE'].includes(st)) {
+        return false;
+      }
+      return isPaymentConfirmed(o);
+    };
+    const activePaid = orders.filter(isActivePaidOrder);
+    return (
+      activePaid.find((o) => ['IN_DELIVERY', 'OUT_FOR_DELIVERY', 'PICKED_UP'].includes((o.status || '').toUpperCase())) ||
+      activePaid.find((o) => ['READY', 'READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'DELIVERY_ACCEPTED'].includes((o.status || '').toUpperCase())) ||
+      activePaid[0]
+    );
+  }, [orders]);
   const estimateReadyOrder = orders.find((o) => isQuotationReady(o));
   const clarificationOrder = orders.find((o) => o.clarificationRequired);
-  const deliveryProgressIndex = liveDeliveryOrder
-    ? ({ APPROVED: 0, PREPARING: 1, READY: 2, IN_DELIVERY: 3, DELIVERED: 4 }[liveDeliveryOrder.status] ?? 0)
+  const deliveryProgressStep = liveDeliveryOrder
+    ? ({
+        CONFIRMED: 2,
+        PAYMENT_SUCCESSFUL: 2,
+        APPROVED: 2,
+        PREPARING: 2,
+        WAITING_FOR_DELIVERY_PARTNER: 2,
+        DELIVERY_ACCEPTED: 3,
+        READY: 3,
+        READY_FOR_PICKUP: 3,
+        PICKED_UP: 4,
+        IN_DELIVERY: 4,
+        OUT_FOR_DELIVERY: 4,
+        DELIVERED: 5,
+      }[(liveDeliveryOrder.status || '').toUpperCase()] ?? 2)
     : 0;
 
   if (splashVisible) {
@@ -2321,62 +2397,7 @@ export default function App() {
       <View style={styles.safeArea}>
         <StatusBar barStyle="dark-content" />
 
-        {/* =========================================================================
-            1. TOPBAR
-            ========================================================================= */}
-        <View style={styles.topGradientWrapper}>
-          <View style={[styles.topBar, { paddingHorizontal: horizontalPad }]}>
-            {/* Left: 2-bar Squircle Menu Button (matches design) */}
-            <Pressable
-              style={styles.menuSquircleBtn}
-              onPress={() => setMobileDrawerOpen(true)}
-              accessibilityLabel="Open navigation menu"
-              accessibilityRole="button"
-            >
-              <View style={styles.menuBar} />
-              <View style={styles.menuBar} />
-            </Pressable>
-
-            {/* Right: Notifications & Squircle Avatar (NO SEARCH BAR) */}
-            <View style={styles.topBarActions}>
-              <Pressable
-                style={styles.topBarIconBtn}
-                onPress={() => setActiveNav('notifications')}
-                accessibilityLabel={`Notifications${unreadNotifCount ? `, ${unreadNotifCount} unread` : ''}`}
-                accessibilityRole="button"
-              >
-                <Bell size={19} color="#26332C" />
-                {unreadNotifCount > 0 ? (
-                  <View style={styles.notificationBadge}>
-                    <Text style={styles.notificationBadgeText}>
-                      {unreadNotifCount > 99 ? '99+' : unreadNotifCount}
-                    </Text>
-                  </View>
-                ) : null}
-              </Pressable>
-
-              <Pressable
-                style={styles.navAvatarBtn}
-                onPress={() => setActiveNav('profile')}
-                accessibilityLabel="Customer Profile"
-                accessibilityRole="button"
-              >
-                {avatarUrl ? (
-                  <Image
-                    source={{ uri: resolveAvatarUrl(avatarUrl) }}
-                    style={styles.navAvatarImg}
-                  />
-                ) : (
-                  <View style={styles.navAvatarInitialBox}>
-                    <Text style={styles.navAvatarInitialText}>
-                      {name ? name.charAt(0).toUpperCase() : (email ? email.charAt(0).toUpperCase() : 'U')}
-                    </Text>
-                  </View>
-                )}
-              </Pressable>
-            </View>
-          </View>
-        </View>
+        {/* Top bar floats over ScrollView below (see Floating TopBar after ScrollView) */}
 
         {/* Global Floating Notices (overlay cleanly without breaking top green fade) */}
         {(successNotice || errorNotice) ? (
@@ -2412,57 +2433,184 @@ export default function App() {
         ) : null}
 
         {/* =========================================================================
-          2. SLIDE-OUT NAVIGATION DRAWER (11 exact items matching customer-web sidebar)
+          2. TOP-LEFT MENU SHEET (Clean Rounded Sheet matching Reference Image 4)
           ========================================================================= */}
         <Modal
           visible={mobileDrawerOpen}
-          animationType="fade"
+          animationType="slide"
           transparent
           onRequestClose={() => setMobileDrawerOpen(false)}
         >
-          <View style={styles.drawerOverlay}>
-            {/* Drawer Sheet on the LEFT */}
-            <View style={styles.drawerSheet}>
-              <View style={styles.drawerHeader}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                  <Image source={mascotLogo} style={{ width: 34, height: 34 }} resizeMode="contain" />
-                  <View>
-                    <Text style={styles.drawerBrandTitle}>MEDIGO</Text>
-                    <Text style={styles.drawerBrandSub}>Healthcare & Pharmacy</Text>
-                  </View>
-                </View>
+          <View style={styles.menuSheetOverlay}>
+            <Pressable
+              style={styles.menuSheetBackdropTop}
+              onPress={() => setMobileDrawerOpen(false)}
+              accessibilityLabel="Close Menu"
+            />
+            <View style={styles.menuSheetContainer}>
+              {/* Top Row: Close (×) & Help (?) */}
+              <View style={styles.menuSheetTopBar}>
                 <Pressable
-                  style={styles.drawerCloseBtn}
+                  style={styles.menuSheetIconCircle}
                   hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                   onPress={() => setMobileDrawerOpen(false)}
+                  accessibilityLabel="Close menu"
                 >
-                  <X size={20} color="#202824" />
+                  <X size={20} color="#475569" />
+                </Pressable>
+                <Pressable
+                  style={styles.menuSheetHelpBtn}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                  onPress={() => {
+                    setMobileDrawerOpen(false);
+                    setActiveNav('support');
+                  }}
+                  accessibilityLabel="Help and Support"
+                >
+                  <Text style={styles.menuSheetHelpText}>?</Text>
                 </Pressable>
               </View>
 
-              <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.drawerMenuContent}>
-                {[
-                  { nav: 'dashboard' as NavItem, label: 'Dashboard', icon: <House size={18} color={activeNav === 'dashboard' ? '#146C43' : '#66716B'} /> },
-                  { nav: 'pharmacies' as NavItem, label: 'Partner Shops', icon: <Building2 size={18} color={activeNav === 'pharmacies' ? '#146C43' : '#66716B'} /> },
-                  { nav: 'upload-rx' as NavItem, label: 'Upload Prescription', icon: <FileUp size={18} color={activeNav === 'upload-rx' ? '#146C43' : '#66716B'} /> },
-                  { nav: 'requests' as NavItem, label: 'Medicine Requests', icon: <ClipboardList size={18} color={activeNav === 'requests' || activeNav === 'estimate-review' ? '#146C43' : '#66716B'} />, badge: pendingActionCount },
-                  { nav: 'orders' as NavItem, label: 'Order History', icon: <Package size={18} color={activeNav === 'orders' || activeNav === 'order-tracking' ? '#146C43' : '#66716B'} /> },
-                  { nav: 'addresses' as NavItem, label: 'Delivery Addresses', icon: <MapPin size={18} color={activeNav === 'addresses' ? '#146C43' : '#66716B'} /> },
-                  { nav: 'payments' as NavItem, label: 'Payments & Receipts', icon: <Receipt size={18} color={activeNav === 'payments' ? '#146C43' : '#66716B'} /> },
-                  { nav: 'support' as NavItem, label: 'Help & Support', icon: <MessageCircle size={18} color={activeNav === 'support' ? '#146C43' : '#66716B'} /> },
-                ].map((item) => {
-                  const isItemActive = activeNav === item.nav || (item.nav === 'requests' && activeNav === 'estimate-review') || (item.nav === 'orders' && activeNav === 'order-tracking');
-                  return (
+              <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 28 }}>
+                {/* Bold Heading */}
+                <Text style={styles.menuSheetHeading}>Menu</Text>
+
+                {/* User Greeting Row -> Opens Profile */}
+                <Pressable
+                  style={styles.menuSheetUserRow}
+                  onPress={() => {
+                    setMobileDrawerOpen(false);
+                    setActiveNav('profile');
+                  }}
+                >
+                  <View style={styles.menuSheetAvatarWrap}>
+                    {avatarUrl ? (
+                      <Image source={{ uri: resolveAvatarUrl(avatarUrl) }} style={styles.menuSheetAvatarImg} />
+                    ) : (
+                      <Text style={styles.menuSheetAvatarInitial}>
+                        {name ? name.charAt(0).toUpperCase() : (email ? email.charAt(0).toUpperCase() : 'U')}
+                      </Text>
+                    )}
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text numberOfLines={1} style={styles.menuSheetUserHi}>
+                      Hi, {(name || (email ? email.split('@')[0] : 'Patient')).split(' ')[0]}
+                    </Text>
+                    <Text style={styles.menuSheetUserSub}>View your profile</Text>
+                  </View>
+                  <ChevronRight size={18} color="#64748B" />
+                </Pressable>
+
+                {/* Featured Dark-Green Medigo Card */}
+                {!dismissedMenuBanner ? (
+                  <View style={styles.menuSheetPromoCard}>
+                    <View style={styles.menuSheetPromoArc1} pointerEvents="none" />
+                    <View style={styles.menuSheetPromoArc2} pointerEvents="none" />
+                    <Image
+                      source={mascotLogo}
+                      style={styles.menuSheetPromoWatermark}
+                      resizeMode="contain"
+                    />
                     <Pressable
-                      key={item.nav}
-                      style={[styles.drawerItem, isItemActive && styles.drawerItemActive]}
+                      style={styles.menuSheetPromoDismiss}
+                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                      onPress={() => setDismissedMenuBanner(true)}
+                    >
+                      <X size={15} color="rgba(255,255,255,0.75)" />
+                    </Pressable>
+                    <Text style={styles.menuSheetPromoTitle}>Medigo Care</Text>
+                    <Text style={styles.menuSheetPromoSub}>Verified pharmacists &amp; doorstep delivery!</Text>
+                    <Pressable
+                      style={styles.menuSheetPromoBtn}
                       onPress={() => {
-                        setActiveNav(item.nav);
                         setMobileDrawerOpen(false);
+                        setActiveNav('upload-rx');
                       }}
                     >
-                      <View style={styles.drawerItemIcon}>{item.icon}</View>
-                      <Text style={[styles.drawerItemLabel, isItemActive && styles.drawerItemLabelActive]}>
+                      <Text style={styles.menuSheetPromoBtnText}>Upload Rx</Text>
+                    </Pressable>
+                  </View>
+                ) : null}
+
+                {/* Medigo Navigation Rows */}
+                <View style={styles.menuSheetList}>
+                  {[
+                    {
+                      key: 'addresses',
+                      label: 'Delivery addresses',
+                      icon: <MapPin size={19} color="#1E293B" />,
+                      onPress: () => {
+                        setMobileDrawerOpen(false);
+                        setActiveNav('addresses');
+                      },
+                    },
+                    {
+                      key: 'orders',
+                      label: 'My orders',
+                      icon: <Package size={19} color="#1E293B" />,
+                      onPress: () => {
+                        setMobileDrawerOpen(false);
+                        setActiveNav('orders');
+                      },
+                    },
+                    {
+                      key: 'requests',
+                      label: 'Prescription requests',
+                      icon: <ClipboardList size={19} color="#1E293B" />,
+                      badge: pendingActionCount,
+                      onPress: () => {
+                        setMobileDrawerOpen(false);
+                        setActiveNav('requests');
+                      },
+                    },
+                    {
+                      key: 'pharmacies',
+                      label: 'Partner pharmacies',
+                      icon: <Building2 size={19} color="#1E293B" />,
+                      onPress: () => {
+                        setMobileDrawerOpen(false);
+                        setActiveNav('pharmacies');
+                      },
+                    },
+                    {
+                      key: 'payments',
+                      label: 'Payments & receipts',
+                      icon: <Receipt size={19} color="#1E293B" />,
+                      onPress: () => {
+                        setMobileDrawerOpen(false);
+                        setActiveNav('payments');
+                      },
+                    },
+                    {
+                      key: 'support',
+                      label: 'Help & support',
+                      icon: <MessageCircle size={19} color="#1E293B" />,
+                      onPress: () => {
+                        setMobileDrawerOpen(false);
+                        setActiveNav('support');
+                      },
+                    },
+                    {
+                      key: 'signout',
+                      label: 'Sign out',
+                      icon: <LogOut size={19} color="#DC2626" />,
+                      danger: true,
+                      onPress: () => {
+                        setMobileDrawerOpen(false);
+                        confirmSignOut();
+                      },
+                    },
+                  ].map((item, idx, arr) => (
+                    <Pressable
+                      key={item.key}
+                      style={[
+                        styles.menuSheetRow,
+                        idx < arr.length - 1 && styles.menuSheetRowBorder,
+                      ]}
+                      onPress={item.onPress}
+                    >
+                      <View style={styles.menuSheetRowIcon}>{item.icon}</View>
+                      <Text style={[styles.menuSheetRowLabel, item.danger && { color: '#DC2626' }]}>
                         {item.label}
                       </Text>
                       {item.badge ? (
@@ -2470,35 +2618,12 @@ export default function App() {
                           <Text style={styles.drawerItemBadgeText}>{item.badge}</Text>
                         </View>
                       ) : null}
+                      <ChevronRight size={17} color="#94A3B8" />
                     </Pressable>
-                  );
-                })}
+                  ))}
+                </View>
               </ScrollView>
-
-              <View style={styles.drawerFooter}>
-                <View style={styles.drawerUserAvatar}>
-                  {avatarUrl ? (
-                    <Image source={{ uri: resolveAvatarUrl(avatarUrl) }} style={{ width: 34, height: 34, borderRadius: 17 }} />
-                  ) : (
-                    <Text style={styles.drawerUserAvatarText}>{name ? name.charAt(0).toUpperCase() : (email ? email.charAt(0).toUpperCase() : 'U')}</Text>
-                  )}
-                </View>
-                <View style={{ flex: 1, marginLeft: 10 }}>
-                  <Text style={styles.drawerUserName}>{name || (email ? email.split('@')[0] : 'Patient')}</Text>
-                  <Text style={styles.drawerUserRole}>{email || 'Verified Patient'}</Text>
-                </View>
-                <Pressable style={styles.drawerSignOutBtn} onPress={confirmSignOut}>
-                  <LogOut size={16} color="#C53030" />
-                </Pressable>
-              </View>
             </View>
-
-            {/* Backdrop on the RIGHT */}
-            <Pressable
-              style={styles.drawerBackdrop}
-              onPress={() => setMobileDrawerOpen(false)}
-              accessibilityLabel="Close Drawer"
-            />
           </View>
         </Modal>
 
@@ -2509,6 +2634,8 @@ export default function App() {
           contentContainerStyle={styles.contentBody}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
+          onScroll={handleScroll}
+          scrollEventThrottle={16}
         >
           {/* =========================================================================
             VIEW 1: DASHBOARD (Smooth Green Gradient Header fading cleanly to White)
@@ -2550,12 +2677,9 @@ export default function App() {
                     <View style={styles.homeBlueCardAccent} pointerEvents="none" />
                     <View style={styles.homeBlueCardAccent2} pointerEvents="none" />
                     <View style={styles.homeCardLeftCol}>
-                      <Text style={[styles.homeBlueCardTitle, isCompactScreen && { fontSize: 21, lineHeight: 27 }]}>
+                      <Text style={[styles.homeBlueCardTitle, isCompactScreen && { fontSize: 22, lineHeight: 28 }]}>
                         Medicine{'\n'}at your home
                       </Text>
-                      <View style={styles.homeBlueCardPill}>
-                        <Text style={styles.homeBlueCardPillText}>Partner Pharmacy →</Text>
-                      </View>
                     </View>
                     <Image
                       source={homePills3D}
@@ -2587,92 +2711,97 @@ export default function App() {
                     />
                   </Pressable>
 
-                  {/* Card 3: Soft Mint "Live Tracking" Card */}
+                  {/* Card 3: Live Medicine Delivery Card (Shown only after ordering & paying) */}
                   {liveDeliveryOrder ? (
-                    <View style={styles.homeMintCard}>
-                      <View style={styles.homeMintAccent} pointerEvents="none" />
-                      <View style={styles.homeMintTopRow}>
-                        <View style={styles.homeMintRiderWrap}>
+                    <View style={styles.liveDelivCard}>
+                      {/* Organic layered mint wave accents */}
+                      <View style={styles.liveDelivArcRight} pointerEvents="none" />
+                      <View style={styles.liveDelivWaveBottom} pointerEvents="none" />
+
+                      <View style={styles.liveDelivTopRow}>
+                        {/* Left: 3D Green Scooter Rider */}
+                        <View style={styles.liveDelivRiderCol}>
                           <Image
                             source={homeRider3D}
-                            style={[styles.homeMintRiderImg, isCompactScreen && { width: 88, height: 88 }]}
+                            style={[styles.liveDelivRiderImg, isCompactScreen && { width: 84, height: 84 }]}
                             resizeMode="contain"
                           />
                         </View>
-                        <View style={styles.homeMintInfoCol}>
-                          <Text style={styles.homeMintTitle}>Live Tracking</Text>
-                          <Text numberOfLines={1} style={styles.homeMintStatusLine}>
-                            {['IN_DELIVERY', 'OUT_FOR_DELIVERY', 'PICKED_UP'].includes(liveDeliveryOrder.status)
-                              ? 'Out for delivery!'
-                              : formatRequiredStatus(liveDeliveryOrder.status, liveDeliveryOrder.prescriptionVerificationStatus, liveDeliveryOrder.paymentStatus).label}{' '}
-                            · <Text style={{ fontWeight: '800' }}>{liveDeliveryOrder.publicId}</Text>
-                          </Text>
-                          <View style={styles.homeMintEtaPill}>
-                            <Text style={styles.homeMintEtaPillText}>
-                              {['IN_DELIVERY', 'OUT_FOR_DELIVERY', 'PICKED_UP'].includes(liveDeliveryOrder.status)
-                                ? 'Arriving in 12 mins'
-                                : liveDeliveryOrder.deliveryAssignments?.[0]?.partner
-                                ? `Rider: ${liveDeliveryOrder.deliveryAssignments[0].partner.name}`
-                                : 'Preparing your medicines'}
-                            </Text>
+
+                        {/* Right: Truck Badge + Title + Order ID + Status Pill + Route + 5-Segment Bar */}
+                        <View style={styles.liveDelivInfoCol}>
+                          <View style={styles.liveDelivHeaderRow}>
+                            <View style={styles.liveDelivTruckBadge}>
+                              <Truck size={17} color="#FFFFFF" />
+                            </View>
+                            <View style={{ flex: 1 }}>
+                              <Text numberOfLines={1} style={styles.liveDelivTitle}>
+                                Live Medicine Delivery
+                              </Text>
+                              <Text numberOfLines={1} style={styles.liveDelivOrderId}>
+                                {liveDeliveryOrder.publicId}
+                              </Text>
+                            </View>
                           </View>
-                          <Text numberOfLines={1} style={styles.homeMintRouteText}>
-                            {liveDeliveryOrder.pharmacyAssignments?.[0]?.pharmacy?.name || 'Apollo Pharmacy'} to{' '}
-                            {liveDeliveryOrder.address?.area || selectedAddress?.area || 'your location'}
-                          </Text>
+
+                          <View style={styles.liveDelivStatusRow}>
+                            <View style={{ flex: 1 }}>
+                              <Text numberOfLines={2} style={styles.liveDelivRoute}>
+                                Partner Pharmacy: {liveDeliveryOrder.pharmacyAssignments?.[0]?.pharmacy?.name || 'Apollo Pharmacy'} - Destined to {liveDeliveryOrder.address?.area || selectedAddress?.area || 'your location'}
+                              </Text>
+                            </View>
+                            <View style={styles.liveDelivStatusPill}>
+                              <Text numberOfLines={2} style={styles.liveDelivStatusPillText}>
+                                {['IN_DELIVERY', 'OUT_FOR_DELIVERY', 'PICKED_UP'].includes((liveDeliveryOrder.status || '').toUpperCase())
+                                  ? 'OUT FOR\nDELIVERY'
+                                  : liveDeliveryOrder.deliveryAssignments?.[0]?.partner
+                                  ? 'PARTNER\nASSIGNED'
+                                  : 'FINDING A\nDELIVERY PARTNER'}
+                              </Text>
+                            </View>
+                          </View>
+
+                          {/* 5-Segment Progress Bar */}
+                          <View style={styles.liveDelivProgressTrack}>
+                            {[1, 2, 3, 4, 5].map((seg) => (
+                              <View
+                                key={seg}
+                                style={[
+                                  styles.liveDelivProgressSeg,
+                                  seg <= deliveryProgressStep
+                                    ? styles.liveDelivProgressSegActive
+                                    : styles.liveDelivProgressSegPending,
+                                ]}
+                              />
+                            ))}
+                          </View>
                         </View>
                       </View>
-                      <View style={styles.homeMintFooterRow}>
+
+                      {/* Bottom Row: Phone Status & View Live Tracking Button */}
+                      <View style={styles.liveDelivFooterRow}>
+                        <View style={styles.liveDelivFooterLeft}>
+                          <Phone size={15} color="#0F172A" />
+                          <Text numberOfLines={1} style={styles.liveDelivFooterStatus}>
+                            {['IN_DELIVERY', 'OUT_FOR_DELIVERY', 'PICKED_UP'].includes((liveDeliveryOrder.status || '').toUpperCase())
+                              ? 'Out for Delivery'
+                              : liveDeliveryOrder.deliveryAssignments?.[0]?.partner
+                              ? `Rider: ${liveDeliveryOrder.deliveryAssignments[0].partner.name}`
+                              : 'Finding a Delivery Partner'}
+                          </Text>
+                        </View>
                         <Pressable
+                          style={styles.liveDelivTrackBtn}
                           onPress={() => {
                             setActiveTrackingOrder(liveDeliveryOrder);
                             setActiveNav('order-tracking');
                           }}
                         >
-                          <Text style={styles.homeMintViewStatusLink}>View status</Text>
-                        </Pressable>
-                        <Pressable
-                          style={styles.homeMintTrackBtn}
-                          onPress={() => {
-                            setActiveTrackingOrder(liveDeliveryOrder);
-                            setActiveNav('order-tracking');
-                          }}
-                        >
-                          <Text style={styles.homeMintTrackBtnText}>Track →</Text>
+                          <Text style={styles.liveDelivTrackBtnText}>View Live Tracking →</Text>
                         </Pressable>
                       </View>
                     </View>
-                  ) : (
-                    <Pressable
-                      style={styles.homeMintCard}
-                      onPress={() => setActiveNav('orders')}
-                    >
-                      <View style={styles.homeMintAccent} pointerEvents="none" />
-                      <View style={styles.homeMintTopRow}>
-                        <View style={styles.homeMintRiderWrap}>
-                          <Image
-                            source={homeRider3D}
-                            style={[styles.homeMintRiderImg, isCompactScreen && { width: 88, height: 88 }]}
-                            resizeMode="contain"
-                          />
-                        </View>
-                        <View style={styles.homeMintInfoCol}>
-                          <Text style={styles.homeMintTitle}>Fast Delivery</Text>
-                          <Text style={styles.homeMintStatusLine}>Real-time order tracking</Text>
-                          <View style={styles.homeMintEtaPill}>
-                            <Text style={styles.homeMintEtaPillText}>Verified Pharmacies</Text>
-                          </View>
-                          <Text style={styles.homeMintRouteText}>Track deliveries live to your doorstep</Text>
-                        </View>
-                      </View>
-                      <View style={styles.homeMintFooterRow}>
-                        <Text style={styles.homeMintViewStatusLink}>Order history</Text>
-                        <View style={styles.homeMintTrackBtn}>
-                          <Text style={styles.homeMintTrackBtnText}>Orders →</Text>
-                        </View>
-                      </View>
-                    </Pressable>
-                  )}
+                  ) : null}
                 </View>
               </View>
 
@@ -2746,35 +2875,6 @@ export default function App() {
                   : null}
 
 
-
-                {/* Our Partner Medical Shops - Informational Only */}
-                <View style={styles.whiteCard}>
-                  <View style={styles.cardHeaderRow}>
-                    <Text style={styles.cardHeaderTitle}>Our Partner Medical Shops</Text>
-                    <Pressable onPress={() => setActiveNav('pharmacies')}>
-                      <Text style={styles.linkText}>View All Partners →</Text>
-                    </Pressable>
-                  </View>
-                  <Text style={{ fontSize: 12, color: '#64748b', marginBottom: 12 }}>
-                    Displaying our verified pharmacy business partners. Central Admin handles prescription review, assignment, and pricing.
-                  </Text>
-                  <View style={{ gap: 10 }}>
-                    {pharmacies.slice(0, 3).map((pharm) => (
-                      <View key={pharm.id} style={{ padding: 12, borderRadius: 8, borderWidth: 1, borderColor: '#e2e8f0', backgroundColor: '#f8fafc', flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                        <View style={{ width: 40, height: 40, borderRadius: 8, backgroundColor: '#e2e8f0', alignItems: 'center', justifyContent: 'center' }}>
-                          <Building2 size={22} color="#166534" />
-                        </View>
-                        <View style={{ flex: 1 }}>
-                          <Text style={{ fontSize: 14, fontWeight: '700', color: '#0f172a' }}>{pharm.name}</Text>
-                          <Text style={{ fontSize: 12, color: '#64748b' }}>Location: {pharm.area || 'Chennai'}, Tamil Nadu</Text>
-                        </View>
-                        <View style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: '#dcfce7' }}>
-                          <Text style={{ fontSize: 11, fontWeight: '700', color: '#166534' }}>Partner Shop</Text>
-                        </View>
-                      </View>
-                    ))}
-                  </View>
-                </View>
 
                 {/* Recent Orders Overview */}
                 <View style={styles.whiteCard}>
@@ -2880,8 +2980,8 @@ export default function App() {
           {activeNav === 'pharmacies' && (
             <View>
               <ScreenGradientHeader
-                title="Our Partner Medical Shops"
-                subtitle="Our network of verified licensed partner pharmacies across Chennai. Informational directory only — Central Admin reviews prescriptions, assigns fulfillment pharmacies, and configures customer pricing."
+                title="Partner Pharmacies"
+                subtitle=""
                 horizontalPad={horizontalPad}
                 compact={isCompactScreen}
                 maxContentWidth={maxContentWidth}
@@ -2889,40 +2989,35 @@ export default function App() {
               <View
                 style={[
                   styles.screenBodyContainer,
-                  { paddingHorizontal: horizontalPad },
+                  { paddingHorizontal: horizontalPad, gap: 10 },
                   maxContentWidth ? { maxWidth: maxContentWidth } : null,
                 ]}
               >
 
-                {/* Location context card */}
-                <View style={styles.locationContextCard}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 }}>
-                    <View style={styles.locationIconBox}>
-                      <MapPin size={22} color="#166534" />
+                {/* Compact Location Strip */}
+                <View style={[styles.locationContextCard, { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 8, paddingHorizontal: 11 }]}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+                    <View style={[styles.locationIconBox, { width: 30, height: 30, alignItems: 'center', justifyContent: 'center', padding: 0 }]}>
+                      <MapPin size={15} color="#166534" />
                     </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.deliveringToTitle}>
-                        Delivering to: {selectedAddress ? `${selectedAddress.label} · ${selectedAddress.line1}, ${selectedAddress.area}, ${selectedAddress.city}` : 'Home · 12, Gandhi Street, Adyar, Chennai'}
-                      </Text>
-                      <Text style={styles.deliveringToSub}>
-                        Partner medical shops in <Text style={{ fontWeight: '800' }}>{selectedAddress?.area || 'Adyar'}</Text> and surrounding localities provide standard and express courier dispatch.
-                      </Text>
-                    </View>
+                    <Text numberOfLines={1} style={[styles.deliveringToTitle, { flex: 1, fontSize: 13 }]}>
+                      {selectedAddress ? `${selectedAddress.label} · ${selectedAddress.area}, ${selectedAddress.city}` : 'Home · Adyar, Chennai'}
+                    </Text>
                   </View>
                   <Pressable
-                    style={styles.btnChangeLocation}
+                    style={[styles.btnChangeLocation, { marginTop: 0, paddingVertical: 5, paddingHorizontal: 10 }]}
                     onPress={() => setAddressManagerModal(true)}
                   >
-                    <Text style={styles.btnChangeLocationText}>Change Location</Text>
+                    <Text style={styles.btnChangeLocationText}>Change</Text>
                   </Pressable>
                 </View>
 
                 {/* Search Input */}
                 <View style={styles.searchBar}>
-                  <Search size={16} color="#66716B" />
+                  <Search size={15} color="#66716B" />
                   <TextInput
-                    style={styles.searchInput}
-                    placeholder="Search partner shop by name or locality…"
+                    style={[styles.searchInput, { paddingVertical: 0 }]}
+                    placeholder="Search pharmacies…"
                     placeholderTextColor="#8F9A94"
                     value={pharmacySearchQuery}
                     onChangeText={setPharmacySearchQuery}
@@ -2930,16 +3025,16 @@ export default function App() {
                 </View>
 
                 {/* Area Filter Pills */}
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 2 }}>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 7, paddingVertical: 1 }}>
                   {uniqueAreas.map((area) => {
                     const isActive = pharmacyAreaFilter === area;
                     return (
                       <Pressable
                         key={area}
-                        style={[styles.areaFilterPill, isActive && styles.areaFilterPillActive]}
+                        style={[styles.areaFilterPill, { paddingVertical: 6, paddingHorizontal: 12 }, isActive && styles.areaFilterPillActive]}
                         onPress={() => setPharmacyAreaFilter(area)}
                       >
-                        <Text style={[styles.areaFilterPillText, isActive && styles.areaFilterPillTextActive]}>
+                        <Text style={[styles.areaFilterPillText, { fontSize: 12 }, isActive && styles.areaFilterPillTextActive]}>
                           {area === 'All' ? 'All Areas' : area}
                         </Text>
                       </Pressable>
@@ -2947,60 +3042,47 @@ export default function App() {
                   })}
                 </ScrollView>
 
-                {/* Partner Pharmacy Informational Cards */}
-                <View style={{ gap: 16 }}>
+                {/* Compact Partner Pharmacy Cards */}
+                <View style={{ gap: 10 }}>
                   {filteredPharmacies.map((pharm) => {
                     const isExpress = selectedAddress && selectedAddress.area.toLowerCase() === pharm.area.toLowerCase();
 
                     return (
-                      <View key={pharm.id} style={styles.pharmacyCardModern}>
-                        <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
-                          <View style={styles.pharmacyIconBox}>
-                            <Building2 size={24} color="#146C43" />
+                      <View key={pharm.id} style={[styles.pharmacyCardModern, { padding: 13, gap: 8 }]}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                          <View style={[styles.pharmacyIconBox, { width: 40, height: 40, borderRadius: 11, alignItems: 'center', justifyContent: 'center', padding: 0 }]}>
+                            <Building2 size={20} color="#146C43" />
                           </View>
                           <View style={{ flex: 1 }}>
-                            <Text style={styles.pharmacyCardName}>{pharm.name}</Text>
-                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 3, flexWrap: 'wrap' }}>
-                              <View style={styles.verifiedLicenseBadge}>
-                                <ShieldCheck size={12} color="#047857" />
-                                <Text style={styles.verifiedLicenseBadgeText}>
-                                  Verified License · {pharm.licenseRef || 'DL-TN/2024/091'}
-                                </Text>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                              <Text numberOfLines={1} style={[styles.pharmacyCardName, { fontSize: 15, flex: 1 }]}>{pharm.name}</Text>
+                              <Text style={[styles.pharmacyDistanceText, { fontSize: 11.5 }]}>{pharm.distance || '1.2 km'}</Text>
+                            </View>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 2 }}>
+                              <View style={[styles.verifiedLicenseBadge, { paddingVertical: 2, paddingHorizontal: 6 }]}>
+                                <ShieldCheck size={11} color="#047857" />
+                                <Text style={[styles.verifiedLicenseBadgeText, { fontSize: 10.5 }]}>Verified</Text>
                               </View>
-                              <Text style={styles.pharmacyDistanceText}>{pharm.distance || '1.2 km away'}</Text>
+                              <Text numberOfLines={1} style={{ fontSize: 11.5, color: '#66716B', flex: 1 }}>
+                                {pharm.area}, Chennai
+                              </Text>
                             </View>
                           </View>
                         </View>
 
-                        {/* Metadata details box */}
-                        <View style={styles.pharmacyMetaBox}>
-                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                            <MapPin size={13} color="#146C43" />
-                            <Text style={styles.pharmacyMetaLineText}>
-                              <Text style={{ fontWeight: '700' }}>Address / Location:</Text> {pharm.area}, Chennai, Tamil Nadu
+                        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 7, borderTopWidth: 1, borderTopColor: '#F1F5F9' }}>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                            <Clock size={12} color="#66716B" />
+                            <Text style={{ fontSize: 11.5, color: '#526059', fontWeight: '500' }}>
+                              {pharm.operatingHours || '8:00 AM – 11:00 PM'}
                             </Text>
                           </View>
-                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                            <Clock size={13} color="#66716B" />
-                            <Text style={styles.pharmacyMetaLineText}>
-                              <Text style={{ fontWeight: '700' }}>Hours:</Text> {pharm.operatingHours || '8:00 AM – 11:00 PM'}
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                            <Truck size={12} color={isExpress ? '#15803d' : '#66716B'} />
+                            <Text style={{ fontSize: 11.5, color: isExpress ? '#15803d' : '#526059', fontWeight: isExpress ? '700' : '600' }}>
+                              {isExpress ? 'Express 30m' : 'Standard'}
                             </Text>
                           </View>
-                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                            <Truck size={13} color={isExpress ? '#15803d' : '#66716B'} />
-                            <Text style={[styles.pharmacyMetaLineText, { color: isExpress ? '#15803d' : '#66716B', fontWeight: isExpress ? '700' : '500' }]}>
-                              {isExpress ? 'Express 30-min Delivery to your address' : 'Standard Delivery'}
-                            </Text>
-                          </View>
-                        </View>
-
-                        {/* Informational Partner Footer - No selection / ordering actions */}
-                        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8, paddingTop: 10, borderTopWidth: 1, borderTopColor: '#f1f5f9' }}>
-                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                            <ShieldCheck size={14} color="#166534" />
-                            <Text style={{ fontSize: 12, fontWeight: '700', color: '#166534' }}>Registered Network Partner</Text>
-                          </View>
-                          <Text style={{ fontSize: 11.5, color: '#64748b' }}>Informational Partner Only</Text>
                         </View>
                       </View>
                     );
@@ -3013,13 +3095,13 @@ export default function App() {
 
 
           {/* =========================================================================
-            VIEW 4: UPLOAD PRESCRIPTION
+            VIEW 4: UPLOAD PRESCRIPTION (Compact & Streamlined)
             ========================================================================= */}
           {activeNav === 'upload-rx' && (
             <View>
               <ScreenGradientHeader
-                title="Upload Doctor's Prescription"
-                subtitle="Attach a clear digital scan, photo, or PDF prescription for licensed pharmacist verification."
+                title="Upload Prescription"
+                subtitle="Attach a clear photo or PDF for pharmacist verification."
                 horizontalPad={horizontalPad}
                 compact={isCompactScreen}
                 maxContentWidth={maxContentWidth}
@@ -3027,59 +3109,47 @@ export default function App() {
               <View
                 style={[
                   styles.screenBodyContainer,
-                  { paddingHorizontal: horizontalPad },
+                  { paddingHorizontal: horizontalPad, gap: 11 },
                   maxContentWidth ? { maxWidth: maxContentWidth } : null,
                 ]}
               >
 
-                {/* Delivery Address & Location Selection */}
-                <View style={styles.whiteCard}>
-                  <View style={styles.cardHeaderRow}>
-                    <Text style={styles.reviewSectionTag}>1. DELIVERY ADDRESS &amp; LOCATION</Text>
-                    <Pressable onPress={() => setAddressManagerModal(true)}>
-                      <Text style={styles.linkText}>Change Location</Text>
-                    </Pressable>
-                  </View>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                    <View style={[styles.pharmacyIconBoxSelected, { backgroundColor: '#EBF5EE' }]}>
-                      <MapPin size={20} color="#146C43" />
+                {/* Compact Delivery Address Strip */}
+                <View style={[styles.whiteCard, { paddingVertical: 11, paddingHorizontal: 13 }]}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                    <View style={[styles.pharmacyIconBoxSelected, { width: 34, height: 34, backgroundColor: '#EBF5EE', alignItems: 'center', justifyContent: 'center', padding: 0 }]}>
+                      <MapPin size={17} color="#146C43" />
                     </View>
                     <View style={{ flex: 1 }}>
-                      <Text style={styles.addressLineName}>
+                      <Text numberOfLines={1} style={styles.addressLineName}>
                         {(selectedAddress || savedAddresses[0] || DEFAULT_ADDRESSES[0])?.label || 'Home'} · {(selectedAddress || savedAddresses[0] || DEFAULT_ADDRESSES[0])?.receiverName || name || 'Patient'}
                       </Text>
-                      <Text style={styles.metaLineText}>
-                        {(selectedAddress || savedAddresses[0] || DEFAULT_ADDRESSES[0])?.line1}, {(selectedAddress || savedAddresses[0] || DEFAULT_ADDRESSES[0])?.area}, {(selectedAddress || savedAddresses[0] || DEFAULT_ADDRESSES[0])?.city} {(selectedAddress || savedAddresses[0] || DEFAULT_ADDRESSES[0])?.postalCode}
+                      <Text numberOfLines={1} style={styles.metaLineText}>
+                        {(selectedAddress || savedAddresses[0] || DEFAULT_ADDRESSES[0])?.line1}, {(selectedAddress || savedAddresses[0] || DEFAULT_ADDRESSES[0])?.area}, {(selectedAddress || savedAddresses[0] || DEFAULT_ADDRESSES[0])?.city}
                       </Text>
-                      <Text style={styles.metaLineText}>Phone: {(selectedAddress || savedAddresses[0] || DEFAULT_ADDRESSES[0])?.receiverPhone || phone || '9876543210'}</Text>
                     </View>
+                    <Pressable onPress={() => setAddressManagerModal(true)}>
+                      <Text style={styles.linkText}>Change</Text>
+                    </Pressable>
                   </View>
                 </View>
 
-                {/* Regulatory Acceptance Notice - Requirement 2 */}
-                <View style={[styles.prescriptionNoticeBox, { backgroundColor: '#FEF3C7', borderColor: '#F59E0B' }]}>
-                  <AlertTriangle size={18} color="#B45309" />
-                  <Text style={[styles.prescriptionNoticeText, { color: '#92400E', fontWeight: '600' }]}>
-                    Please upload a valid medical prescription issued by a qualified healthcare professional. Ordinary handwritten papers, personal notes, and unrelated documents are not accepted.
+                {/* Single Compact Verification Tip */}
+                <View style={[styles.prescriptionNoticeBox, { paddingVertical: 8, paddingHorizontal: 11, gap: 8 }]}>
+                  <ShieldCheck size={15} color="#166534" />
+                  <Text style={[styles.prescriptionNoticeText, { fontSize: 11.5, lineHeight: 16 }]}>
+                    Valid doctor prescription only · Verified manually by a licensed pharmacist.
                   </Text>
                 </View>
 
-                {/* Verification Notice */}
-                <View style={styles.prescriptionNoticeBox}>
-                  <ShieldCheck size={18} color="#166534" />
-                  <Text style={styles.prescriptionNoticeText}>
-                    <Text style={{ fontWeight: '800' }}>Manual Pharmacist Verification:</Text> No automated AI or OCR extracts details. The original document is transmitted directly to your selected pharmacy for manual verification of medicines, strengths, and statutory compliance.
-                  </Text>
-                </View>
-
-                {/* Dropzone */}
-                <Pressable style={styles.prescriptionDropzone} onPress={handlePrescriptionPick}>
-                  <FileUp size={44} color="#146C43" />
-                  <Text style={styles.dropzoneTitle}>Tap to select doctor prescription</Text>
-                  <Text style={styles.dropzoneSubtitle}>Supports PDF, JPG, PNG or WebP files (up to 10 MB)</Text>
-                  <View style={styles.btnSelectFileFileUp}>
-                    <FileUp size={15} color="#FFFFFF" />
-                    <Text style={styles.btnSelectFileFileUpText}>Select File from Device</Text>
+                {/* Compact Upload Dropzone */}
+                <Pressable style={[styles.prescriptionDropzone, { paddingVertical: 18, paddingHorizontal: 14, gap: 6 }]} onPress={handlePrescriptionPick}>
+                  <FileUp size={32} color="#146C43" />
+                  <Text style={[styles.dropzoneTitle, { fontSize: 14.5 }]}>Tap to select prescription</Text>
+                  <Text style={styles.dropzoneSubtitle}>PDF, JPG, PNG or WebP (max 10 MB)</Text>
+                  <View style={[styles.btnSelectFileFileUp, { marginTop: 4, paddingVertical: 8, paddingHorizontal: 16 }]}>
+                    <FileUp size={14} color="#FFFFFF" />
+                    <Text style={styles.btnSelectFileFileUpText}>Choose File</Text>
                   </View>
                 </Pressable>
 
@@ -3092,23 +3162,23 @@ export default function App() {
                 {/* Attachment Preview Card */}
                 {prescriptionFile && (
                   <View style={styles.attachmentPreviewCard}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
                       <View style={styles.attachmentIconBox}>
-                        <FileText size={24} color="#146C43" />
+                        <FileText size={20} color="#146C43" />
                       </View>
                       <View style={{ flex: 1 }}>
                         <Text style={styles.attachmentFileName} numberOfLines={1}>{prescriptionFile.name}</Text>
                         <Text style={styles.attachmentFileSize}>
-                          {((prescriptionFile.size || 0) / 1024).toFixed(1)} KB · Ready for Manual Pharmacist Review
+                          {((prescriptionFile.size || 0) / 1024).toFixed(1)} KB · Ready for review
                         </Text>
                       </View>
                     </View>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                       <Pressable onPress={() => setPrescriptionPreviewModal(true)}>
-                        <Text style={{ color: '#146C43', fontWeight: '800', fontSize: 13 }}>Preview</Text>
+                        <Text style={{ color: '#146C43', fontWeight: '800', fontSize: 12.5 }}>Preview</Text>
                       </Pressable>
                       <Pressable onPress={handlePrescriptionPick}>
-                        <Text style={{ color: '#146C43', fontWeight: '800', fontSize: 13 }}>Replace</Text>
+                        <Text style={{ color: '#146C43', fontWeight: '800', fontSize: 12.5 }}>Replace</Text>
                       </Pressable>
                       <Pressable onPress={removePrescription}>
                         <Text style={styles.removeFileLink}>Remove</Text>
@@ -3117,33 +3187,26 @@ export default function App() {
                   </View>
                 )}
 
-                {/* Preferred Medical Shop & Special Instructions Section */}
-                <View style={styles.whiteCard}>
-                  <Text style={styles.reviewSectionTag}>2. PREFERRED MEDICAL SHOP &amp; SPECIAL INSTRUCTIONS (OPTIONAL)</Text>
-                  <Text style={{ fontSize: 11.5, color: '#66716B', marginVertical: 4 }}>
-                    Do you have a preferred medical shop or any special instructions?
-                  </Text>
-                  <View style={{ gap: 6, marginTop: 6 }}>
-                    <Text style={styles.fieldLabel}>Preferred Medical Shop (Optional)</Text>
+                {/* Compact Optional Pharmacy & Notes */}
+                <View style={[styles.whiteCard, { paddingVertical: 12, paddingHorizontal: 14, gap: 10 }]}>
+                  <View style={{ gap: 4 }}>
+                    <Text style={styles.fieldLabel}>Preferred Pharmacy (Optional)</Text>
                     <TextInput
-                      style={styles.textInput}
-                      placeholder="Enter your preferred medical shop name..."
+                      style={[styles.textInput, { paddingVertical: 8 }]}
+                      placeholder="e.g. Apollo Pharmacy"
                       placeholderTextColor="#8F9A94"
                       value={preferredMedicalShop}
                       onChangeText={setPreferredMedicalShop}
                     />
-                    <Text style={{ fontSize: 11.5, color: '#6B7280' }}>
-                      Example: ABC Medicals.
-                    </Text>
                   </View>
 
-                  <View style={{ gap: 6, marginTop: 10 }}>
-                    <Text style={styles.fieldLabel}>Special Dispensing Notes (Optional)</Text>
+                  <View style={{ gap: 4 }}>
+                    <Text style={styles.fieldLabel}>Dispensing Notes (Optional)</Text>
                     <TextInput
-                      style={styles.textInputArea}
+                      style={[styles.textInputArea, { minHeight: 56 }]}
                       multiline
-                      numberOfLines={3}
-                      placeholder="e.g. Please deliver for 30 days; call me if specific brand is out of stock…"
+                      numberOfLines={2}
+                      placeholder="e.g. 30-day supply or brand preference…"
                       placeholderTextColor="#8F9A94"
                       value={prescriptionNotes}
                       onChangeText={setPrescriptionNotes}
@@ -3151,7 +3214,7 @@ export default function App() {
                   </View>
                 </View>
 
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12, marginTop: 10 }}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12, marginTop: 4 }}>
                   <Pressable style={[styles.btnSecondary, { flex: 1 }]} onPress={() => setActiveNav('dashboard')}>
                     <Text style={styles.btnSecondaryText}>Cancel</Text>
                   </Pressable>
@@ -3700,12 +3763,12 @@ export default function App() {
                 topSlot={
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                     <Pressable onPress={() => setActiveNav('requests')}>
-                      <Text style={styles.headerLinkWhite}>My Requests</Text>
+                      <Text style={styles.headerLinkDark}>My Requests</Text>
                     </Pressable>
-                    <Text style={styles.headerCrumbSep}>/</Text>
-                    <Text style={styles.headerCrumbSep}>{activeEstimateOrder.publicId}</Text>
-                    <Text style={styles.headerCrumbSep}>/</Text>
-                    <Text style={styles.headerCrumbCurrent}>Estimate Review</Text>
+                    <Text style={styles.headerCrumbSepDark}>/</Text>
+                    <Text style={styles.headerCrumbSepDark}>{activeEstimateOrder.publicId}</Text>
+                    <Text style={styles.headerCrumbSepDark}>/</Text>
+                    <Text style={styles.headerCrumbCurrentDark}>Estimate Review</Text>
                   </View>
                 }
                 badgeSlot={
@@ -4090,18 +4153,6 @@ export default function App() {
                 <View>
                   <View style={styles.screenGradientHeaderWrap}>
                     <View
-                      pointerEvents="none"
-                      style={{
-                        position: 'absolute',
-                        top: -320,
-                        left: 0,
-                        right: 0,
-                        height: 322,
-                        backgroundColor: '#2DCE6A',
-                      }}
-                    />
-                    <SmoothGradientBackdrop bands={SUBPAGE_GRADIENT_BANDS} baseColor="#FFFFFF" />
-                    <View
                       style={[
                         { paddingHorizontal: horizontalPad, width: '100%', alignSelf: 'center', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 },
                         maxContentWidth ? { maxWidth: maxContentWidth } : null,
@@ -4111,12 +4162,12 @@ export default function App() {
                         style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}
                         onPress={() => setActiveNav('orders')}
                       >
-                        <Text style={styles.headerLinkWhite}>← My Orders</Text>
-                        <Text style={styles.headerCrumbSep}>/</Text>
-                        <Text style={styles.headerCrumbCurrent}>{activeTrackingOrder.publicId}</Text>
+                        <Text style={styles.headerLinkDark}>← My Orders</Text>
+                        <Text style={styles.headerCrumbSepDark}>/</Text>
+                        <Text style={styles.headerCrumbCurrentDark}>{activeTrackingOrder.publicId}</Text>
                       </Pressable>
-                      <View style={styles.headerGlassBadge}>
-                        <Text style={styles.headerGlassBadgeText}>{activeTrackingOrder.status.replaceAll('_', ' ')}</Text>
+                      <View style={styles.headerStatusBadgeDark}>
+                        <Text style={styles.headerStatusBadgeDarkText}>{activeTrackingOrder.status.replaceAll('_', ' ')}</Text>
                       </View>
                     </View>
                   </View>
@@ -5151,217 +5202,300 @@ export default function App() {
           )}
 
           {/* =========================================================================
-            VIEW 15: CUSTOMER PROFILE & SETTINGS (EXACT MATCH TO IMAGE 5 REFERENCE)
+            VIEW 15: CUSTOMER PROFILE (Modern Centered Card + Grouped Pill Rows)
             ========================================================================= */}
           {activeNav === 'profile' && (
-            <View>
-              <ScreenGradientHeader
-                title="Customer Profile & Settings"
-                subtitle="Manage your personal information, contact credentials, and account security."
-                horizontalPad={horizontalPad}
-                compact={isCompactScreen}
-                maxContentWidth={maxContentWidth}
-              />
-              <View
-                style={[
-                  styles.screenBodyContainer,
-                  { paddingHorizontal: horizontalPad, gap: 16 },
-                  maxContentWidth ? { maxWidth: maxContentWidth } : null,
-                ]}
-              >
+            <View
+              style={[
+                styles.profileScreenWrap,
+                { paddingHorizontal: horizontalPad },
+                maxContentWidth ? { maxWidth: maxContentWidth, alignSelf: 'center', width: '100%' } : null,
+              ]}
+            >
+              {/* Top Back Button + Bold "Profile" Title */}
+              <View style={styles.profileTopHeader}>
+                <Pressable
+                  style={styles.profileBackCircle}
+                  onPress={() => setActiveNav('dashboard')}
+                  accessibilityLabel="Back to Home"
+                >
+                  <Text style={styles.profileBackArrow}>←</Text>
+                </Pressable>
+                <Text style={styles.profilePageTitle}>Profile</Text>
+              </View>
 
-                {/* Profile Card */}
-                <View style={styles.whiteCard}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: 18 }}>
-                    <Pressable
-                      style={styles.profileAvatarLargeContainer}
-                      onPress={() => setAvatarPickerModal(true)}
-                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                      accessibilityLabel="Change Profile Photo"
-                    >
-                      {avatarUrl ? (
-                        <Image source={{ uri: resolveAvatarUrl(avatarUrl) }} style={styles.profileAvatarLargeImg} />
-                      ) : (
-                        <View style={styles.profileAvatarLarge}>
-                          <Text style={styles.profileAvatarLargeText}>{name ? name.charAt(0).toUpperCase() : (email ? email.charAt(0).toUpperCase() : 'U')}</Text>
-                        </View>
-                      )}
-                      <View style={styles.avatarEditBadge}>
-                        <Camera size={11} color="#FFFFFF" />
-                      </View>
-                    </Pressable>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.profileNameTitle}>{name || (email ? email.split('@')[0] : 'Patient')}</Text>
-                      <Text style={styles.profileRoleSubtitle}>Verified Medigo Patient Account</Text>
-                      <Pressable
-                        style={styles.btnChangeAvatarPill}
-                        onPress={() => setAvatarPickerModal(true)}
-                      >
-                        <Text style={styles.btnChangeAvatarPillText}>Change Photo</Text>
-                      </Pressable>
-                    </View>
-                  </View>
-
-                  <View style={{ gap: 12 }}>
-                    <View style={{ gap: 6 }}>
-                      <Text style={styles.fieldLabel}>Full Name</Text>
-                      <TextInput
-                        style={styles.textInput}
-                        value={name}
-                        onChangeText={setName}
-                      />
-                    </View>
-
-                    <View style={{ gap: 6 }}>
-                      <Text style={styles.fieldLabel}>Registered Phone</Text>
-                      <TextInput
-                        style={styles.textInput}
-                        value={phone}
-                        onChangeText={setPhone}
-                        keyboardType="phone-pad"
-                      />
-                    </View>
-
-                    <View style={{ gap: 6 }}>
-                      <Text style={styles.fieldLabel}>Email Address</Text>
-                      <TextInput
-                        style={[styles.textInput, { backgroundColor: '#F5F7F6', color: '#66716B' }]}
-                        editable={false}
-                        value={email}
-                      />
-                    </View>
-
-                    <Pressable
-                      style={styles.btnSaveProfile}
-                      onPress={handleSaveProfileChanges}
-                    >
-                      <Text style={styles.btnSaveProfileText}>Save Profile Changes</Text>
-                    </Pressable>
-                  </View>
-                </View>
-
-                {/* 2. SAVED DELIVERY ADDRESSES SECTION (Exact match to Customer Web) */}
-                <View style={styles.whiteCard}>
-                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 14 }}>
-                    <View style={{ flex: 1, paddingRight: 8 }}>
-                      <Text style={{ fontSize: 16, fontWeight: '800', color: '#202824', marginBottom: 3 }}>Saved Delivery Addresses</Text>
-                      <Text style={{ fontSize: 12, color: '#66716B', lineHeight: 16 }}>
-                        Manage destination locations for medicine order delivery and express pharmacy zone checking.
-                      </Text>
-                    </View>
-                    <Pressable
-                      style={styles.btnSmallAdd}
-                      onPress={() => setAddressFormModal(true)}
-                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                    >
-                      <Plus size={14} color="#146C43" />
-                      <Text style={styles.btnSmallAddText}>+ Add New</Text>
-                    </Pressable>
-                  </View>
-
-                  {savedAddresses.length === 0 ? (
-                    <View style={{ padding: 20, backgroundColor: '#F9FBF9', borderRadius: 12, borderWidth: 1, borderColor: '#D9E2DC', borderStyle: 'dashed', alignItems: 'center' }}>
-                      <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: '#EBF5EE', alignItems: 'center', justifyContent: 'center', marginBottom: 10 }}>
-                        <MapPin size={22} color="#146C43" />
-                      </View>
-                      <Text style={{ fontSize: 14, fontWeight: '700', color: '#202824', marginBottom: 4 }}>No Addresses Saved</Text>
-                      <Text style={{ fontSize: 12, color: '#66716B', textAlign: 'center', marginBottom: 12 }}>
-                        Add your delivery address to enable express doorstep delivery from verified local pharmacies.
-                      </Text>
-                      <Pressable
-                        style={styles.btnPrimarySolid}
-                        onPress={() => setAddressFormModal(true)}
-                      >
-                        <Text style={styles.btnPrimarySolidText}>+ Add Delivery Address</Text>
-                      </Pressable>
-                    </View>
+              {/* Centered Profile Hero Card */}
+              <View style={styles.profileHeroCard}>
+                <Pressable
+                  style={styles.profileHeroAvatarWrap}
+                  onPress={() => setAvatarPickerModal(true)}
+                  accessibilityLabel="Change Profile Photo"
+                >
+                  {avatarUrl ? (
+                    <Image source={{ uri: resolveAvatarUrl(avatarUrl) }} style={styles.profileHeroAvatarImg} />
                   ) : (
-                    <View style={{ gap: 12 }}>
-                      {savedAddresses.map((addr) => {
-                        const isCurrent = selectedAddress?.id === addr.id;
-                        return (
-                          <View
-                            key={addr.id}
-                            style={[
-                              styles.addressCardInner,
-                              isCurrent && { borderColor: '#146C43', borderWidth: 2 }
-                            ]}
-                          >
-                            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                                <MapPin size={15} color="#146C43" />
-                                <Text style={styles.addressLineName}>{addr.label}</Text>
-                              </View>
-                              {addr.isDefault && (
-                                <View style={styles.defaultBadge}>
-                                  <Text style={styles.defaultBadgeText}>Default Address</Text>
-                                </View>
-                              )}
-                            </View>
-                            <Text style={styles.metaLineText}>Recipient: {addr.receiverName || name} ({addr.receiverPhone || phone})</Text>
-                            <Text style={styles.metaLineText}>{addr.line1}, {addr.area}, {addr.city} {addr.postalCode}</Text>
-
-                            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: '#F0F2F1' }}>
-                              <View style={{ flexDirection: 'row', gap: 8 }}>
-                                {!isCurrent ? (
-                                  <Pressable
-                                    style={styles.btnSmallSecondary}
-                                    onPress={() => {
-                                      setSelectedAddress(addr);
-                                      setSuccessNotice(`Active delivery address switched to "${addr.label}" (${addr.area}).`);
-                                    }}
-                                  >
-                                    <Text style={styles.btnSmallSecondaryText}>Set Active</Text>
-                                  </Pressable>
-                                ) : (
-                                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                                    <Check size={13} color="#146C43" />
-                                    <Text style={{ fontSize: 11.5, fontWeight: '800', color: '#146C43' }}>Active</Text>
-                                  </View>
-                                )}
-
-                                {!addr.isDefault && (
-                                  <Pressable
-                                    style={styles.btnSmallSecondary}
-                                    onPress={() => handleSetDefaultAddress(addr)}
-                                  >
-                                    <Text style={styles.btnSmallSecondaryText}>Set Default</Text>
-                                  </Pressable>
-                                )}
-                              </View>
-
-                              <Pressable
-                                style={{ padding: 6 }}
-                                onPress={() => handleDeleteAddress(addr.id)}
-                                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                              >
-                                <Trash2 size={16} color="#DC2626" />
-                              </Pressable>
-                            </View>
-                          </View>
-                        );
-                      })}
+                    <View style={styles.profileHeroAvatarFallback}>
+                      <Text style={styles.profileHeroAvatarInitial}>
+                        {name ? name.charAt(0).toUpperCase() : (email ? email.charAt(0).toUpperCase() : 'U')}
+                      </Text>
                     </View>
                   )}
+                  <View style={styles.profileHeroCameraBadge}>
+                    <Camera size={11} color="#FFFFFF" />
+                  </View>
+                </Pressable>
+
+                <Text numberOfLines={1} style={styles.profileHeroName}>
+                  {name || (email ? email.split('@')[0] : 'Medigo Patient')}
+                </Text>
+                <Text numberOfLines={1} style={styles.profileHeroEmail}>
+                  {email || 'patient@medigo.app'}
+                </Text>
+
+                <View style={styles.profileHeroMetaRow}>
+                  <Text style={styles.profileHeroMetaText}>Medigo Patient</Text>
+                  <Text style={styles.profileHeroMetaDot}>·</Text>
+                  <MapPin size={12} color="#D97706" />
+                  <Text numberOfLines={1} style={styles.profileHeroMetaText}>
+                    {selectedAddress ? `${selectedAddress.area}, ${selectedAddress.city}` : 'Chennai, India'}
+                  </Text>
                 </View>
 
-                {/* 3. Sign Out Card */}
-                <View style={styles.signOutCardRow}>
-                  <View>
-                    <Text style={styles.signOutCardTitle}>Sign Out of Account</Text>
-                    <Text style={styles.signOutCardSub}>Sign out on this device.</Text>
-                  </View>
-                  <Pressable
-                    style={styles.btnSignOutOutline}
-                    onPress={confirmSignOut}
-                  >
-                    <Text style={styles.btnSignOutOutlineText}>Sign Out</Text>
-                  </Pressable>
-                </View>
+                <Pressable
+                  style={styles.profileEditPillBtn}
+                  onPress={() => setEditProfileModal(true)}
+                >
+                  <Settings size={14} color="#FFFFFF" />
+                  <Text style={styles.profileEditPillBtnText}>Edit Profile</Text>
+                </Pressable>
               </View>
+
+              {/* Group 1: Medigo Orders & Delivery */}
+              <View style={styles.profileGroupList}>
+                {[
+                  {
+                    key: 'addresses',
+                    label: 'Delivery Addresses',
+                    sub: selectedAddress ? `${selectedAddress.label} · ${selectedAddress.area}` : `${savedAddresses.length} saved`,
+                    icon: <MapPin size={18} color="#1E293B" />,
+                    onPress: () => setActiveNav('addresses'),
+                  },
+                  {
+                    key: 'orders',
+                    label: 'My Orders',
+                    sub: `${orders.length} total`,
+                    icon: <Package size={18} color="#1E293B" />,
+                    onPress: () => setActiveNav('orders'),
+                  },
+                  {
+                    key: 'requests',
+                    label: 'Prescription Requests',
+                    badge: pendingActionCount,
+                    icon: <ClipboardList size={18} color="#1E293B" />,
+                    onPress: () => setActiveNav('requests'),
+                  },
+                ].map((row) => (
+                  <Pressable
+                    key={row.key}
+                    style={styles.profilePillRow}
+                    onPress={row.onPress}
+                  >
+                    <View style={styles.profilePillIcon}>{row.icon}</View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.profilePillLabel}>{row.label}</Text>
+                      {row.sub ? <Text numberOfLines={1} style={styles.profilePillSub}>{row.sub}</Text> : null}
+                    </View>
+                    {row.badge ? (
+                      <View style={styles.drawerItemBadge}>
+                        <Text style={styles.drawerItemBadgeText}>{row.badge}</Text>
+                      </View>
+                    ) : null}
+                    <ChevronRight size={17} color="#94A3B8" />
+                  </Pressable>
+                ))}
+              </View>
+
+              {/* Group 2: Billing, Support & Account */}
+              <View style={styles.profileGroupList}>
+                {[
+                  {
+                    key: 'payments',
+                    label: 'Payments & Receipts',
+                    icon: <Receipt size={18} color="#1E293B" />,
+                    onPress: () => setActiveNav('payments'),
+                  },
+                  {
+                    key: 'notifications',
+                    label: 'Notifications',
+                    badge: unreadNotifCount,
+                    icon: <Bell size={18} color="#1E293B" />,
+                    onPress: () => setActiveNav('notifications'),
+                  },
+                  {
+                    key: 'support',
+                    label: 'Help & Support',
+                    icon: <MessageCircle size={18} color="#1E293B" />,
+                    onPress: () => setActiveNav('support'),
+                  },
+                  {
+                    key: 'signout',
+                    label: 'Sign Out',
+                    danger: true,
+                    icon: <LogOut size={18} color="#DC2626" />,
+                    onPress: confirmSignOut,
+                  },
+                ].map((row) => (
+                  <Pressable
+                    key={row.key}
+                    style={styles.profilePillRow}
+                    onPress={row.onPress}
+                  >
+                    <View style={styles.profilePillIcon}>{row.icon}</View>
+                    <Text style={[styles.profilePillLabel, { flex: 1 }, row.danger && { color: '#DC2626' }]}>
+                      {row.label}
+                    </Text>
+                    {row.badge ? (
+                      <View style={styles.drawerItemBadge}>
+                        <Text style={styles.drawerItemBadgeText}>{row.badge}</Text>
+                      </View>
+                    ) : null}
+                    <ChevronRight size={17} color={row.danger ? '#FCA5A5' : '#94A3B8'} />
+                  </Pressable>
+                ))}
+              </View>
+
+              {/* Edit Profile Modal */}
+              <Modal
+                visible={editProfileModal}
+                animationType="slide"
+                transparent
+                onRequestClose={() => setEditProfileModal(false)}
+              >
+                <KeyboardAvoidingView
+                  style={styles.editProfileModalOverlay}
+                  behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+                >
+                  <View style={styles.editProfileModalCard}>
+                    <View style={styles.editProfileModalHeader}>
+                      <Text style={styles.editProfileModalTitle}>Edit Profile</Text>
+                      <Pressable onPress={() => setEditProfileModal(false)}>
+                        <X size={20} color="#475569" />
+                      </Pressable>
+                    </View>
+
+                    <View style={{ gap: 12 }}>
+                      <View style={{ alignItems: 'center', marginBottom: 4 }}>
+                        <Pressable
+                          style={styles.profileHeroAvatarWrap}
+                          onPress={() => {
+                            setEditProfileModal(false);
+                            setAvatarPickerModal(true);
+                          }}
+                        >
+                          {avatarUrl ? (
+                            <Image source={{ uri: resolveAvatarUrl(avatarUrl) }} style={styles.profileHeroAvatarImg} />
+                          ) : (
+                            <View style={styles.profileHeroAvatarFallback}>
+                              <Text style={styles.profileHeroAvatarInitial}>
+                                {name ? name.charAt(0).toUpperCase() : (email ? email.charAt(0).toUpperCase() : 'U')}
+                              </Text>
+                            </View>
+                          )}
+                          <View style={styles.profileHeroCameraBadge}>
+                            <Camera size={11} color="#FFFFFF" />
+                          </View>
+                        </Pressable>
+                        <Text style={{ fontSize: 11.5, color: '#146C43', fontWeight: '700', marginTop: 6 }}>
+                          Tap photo to change avatar
+                        </Text>
+                      </View>
+
+                      <View style={{ gap: 5 }}>
+                        <Text style={styles.fieldLabel}>Full Name</Text>
+                        <TextInput
+                          style={styles.textInput}
+                          value={name}
+                          onChangeText={setName}
+                          placeholder="Your full name"
+                        />
+                      </View>
+
+                      <View style={{ gap: 5 }}>
+                        <Text style={styles.fieldLabel}>Registered Phone</Text>
+                        <TextInput
+                          style={styles.textInput}
+                          value={phone}
+                          onChangeText={setPhone}
+                          keyboardType="phone-pad"
+                          placeholder="+91..."
+                        />
+                      </View>
+
+                      <View style={{ gap: 5 }}>
+                        <Text style={styles.fieldLabel}>Email Address</Text>
+                        <TextInput
+                          style={[styles.textInput, { backgroundColor: '#F5F7F6', color: '#66716B' }]}
+                          editable={false}
+                          value={email}
+                        />
+                      </View>
+
+                      <Pressable
+                        style={[styles.btnSaveProfile, { marginTop: 4 }]}
+                        onPress={async () => {
+                          await handleSaveProfileChanges();
+                          setEditProfileModal(false);
+                        }}
+                      >
+                        <Text style={styles.btnSaveProfileText}>Save Profile Changes</Text>
+                      </Pressable>
+                    </View>
+                  </View>
+                </KeyboardAvoidingView>
+              </Modal>
             </View>
           )}
         </ScrollView>
+
+        {/* =========================================================================
+          3B. FLOATING TOP ACTION BUTTONS (Smooth Disappear on Scroll Down, Reappear on Scroll Up)
+          ========================================================================= */}
+        <Animated.View
+          pointerEvents="box-none"
+          style={[styles.topGradientWrapper, { transform: [{ translateY: navTranslateY }] }]}
+        >
+          <View pointerEvents="box-none" style={[styles.topBar, { paddingHorizontal: horizontalPad }]}>
+            {/* Left: Floating 2-bar Squircle Menu Button */}
+            <Pressable
+              style={styles.menuSquircleBtn}
+              onPress={() => setMobileDrawerOpen(true)}
+              accessibilityLabel="Open navigation menu"
+              accessibilityRole="button"
+            >
+              <View style={styles.menuBar} />
+              <View style={styles.menuBar} />
+            </Pressable>
+
+            {/* Right: Floating Notifications Squircle Button */}
+            <View pointerEvents="box-none" style={styles.topBarActions}>
+              <Pressable
+                style={styles.topBarNotifSquircle}
+                onPress={() => setActiveNav('notifications')}
+                accessibilityLabel={`Notifications${unreadNotifCount ? `, ${unreadNotifCount} unread` : ''}`}
+                accessibilityRole="button"
+              >
+                <Bell size={20} color="#1E293B" />
+                {unreadNotifCount > 0 ? (
+                  <View style={styles.notificationBadgeCorner}>
+                    <Text style={styles.notificationBadgeText}>
+                      {unreadNotifCount > 99 ? '99+' : unreadNotifCount}
+                    </Text>
+                  </View>
+                ) : null}
+              </Pressable>
+            </View>
+          </View>
+        </Animated.View>
 
         {/* =========================================================================
           4. FLOATING PILL BOTTOM NAVIGATION BAR (Stays floating while scrolling)
@@ -5372,8 +5506,8 @@ export default function App() {
               { nav: 'dashboard' as NavItem, label: 'Home', image: navIconHome },
               { nav: 'pharmacies' as NavItem, label: 'Pharmacy', image: navIconPharmacy },
               { nav: 'upload-rx' as NavItem, label: 'Upload Rx', image: navIconUpload },
-              { nav: 'requests' as NavItem, label: 'Requests', image: navIconRequests, badge: quotationReadyCount },
-              { nav: 'orders' as NavItem, label: 'Orders', image: navIconOrders },
+              { nav: 'orders' as NavItem, label: 'Orders', image: navIconOrders, badge: quotationReadyCount },
+              { nav: 'profile' as NavItem, label: 'Profile', image: navIconProfile },
             ].map((tab) => {
               if (tab.nav === 'upload-rx') {
                 const isUploadActive = activeNav === 'upload-rx';
@@ -5407,8 +5541,7 @@ export default function App() {
               }
               const isActive =
                 activeNav === tab.nav ||
-                (tab.nav === 'requests' && activeNav === 'estimate-review') ||
-                (tab.nav === 'orders' && activeNav === 'order-tracking');
+                (tab.nav === 'orders' && (activeNav === 'order-tracking' || activeNav === 'requests' || activeNav === 'estimate-review'));
               return (
                 <Pressable
                   key={tab.nav}
@@ -6576,14 +6709,19 @@ const styles = StyleSheet.create({
     backgroundColor: '#F6F8FA',
   },
   contentBody: {
-    paddingTop: 0,
+    paddingTop: (Platform.OS === 'android' ? (StatusBar.currentHeight || 28) : 44) + 60,
     paddingBottom: 124,
     backgroundColor: '#F6F8FA',
     flexGrow: 1,
   },
   topGradientWrapper: {
-    backgroundColor: '#F6F8FA',
-    paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 28) : 0,
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 50,
+    backgroundColor: 'transparent',
+    paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 28) : 44,
   },
   dashboardHeroGradientWrap: {
     paddingTop: 12,
@@ -6660,15 +6798,41 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontWeight: '800',
   },
+  headerLinkDark: {
+    fontSize: 13,
+    color: '#146C43',
+    fontWeight: '800',
+  },
   headerCrumbSep: {
     fontSize: 13,
     color: 'rgba(255, 255, 255, 0.82)',
+    fontWeight: '600',
+  },
+  headerCrumbSepDark: {
+    fontSize: 13,
+    color: '#94A3B8',
     fontWeight: '600',
   },
   headerCrumbCurrent: {
     fontSize: 13,
     fontWeight: '800',
     color: '#FFFFFF',
+  },
+  headerCrumbCurrentDark: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  headerStatusBadgeDark: {
+    backgroundColor: '#E2E8F0',
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  headerStatusBadgeDarkText: {
+    color: '#0F172A',
+    fontSize: 10.5,
+    fontWeight: '800',
   },
   headerGlassBadge: {
     backgroundColor: 'rgba(255, 255, 255, 0.24)',
@@ -6688,10 +6852,10 @@ const styles = StyleSheet.create({
   pageHeading: { fontSize: 22, fontWeight: '900', color: '#202824', letterSpacing: -0.3, marginBottom: 4 },
   pageSubheading: { fontSize: 13, color: '#66716B', lineHeight: 18, marginBottom: 12 },
 
-  // TopBar
+  // TopBar (Transparent Floating Overlay)
   topBar: {
     minHeight: 60,
-    backgroundColor: '#F6F8FA',
+    backgroundColor: 'transparent',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -6700,18 +6864,18 @@ const styles = StyleSheet.create({
   menuSquircleBtn: {
     width: 44,
     height: 44,
-    borderRadius: 14,
+    borderRadius: 15,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
-    backgroundColor: '#FFFFFF',
+    borderColor: 'rgba(255, 255, 255, 0.85)',
+    backgroundColor: 'rgba(255, 255, 255, 0.94)',
     justifyContent: 'center',
     alignItems: 'center',
     gap: 4.5,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.06,
-    shadowRadius: 3,
-    elevation: 2,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.14,
+    shadowRadius: 12,
+    elevation: 7,
   },
   menuBar: {
     width: 18,
@@ -8317,5 +8481,585 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 36,
     paddingTop: 22,
     paddingBottom: 34,
+  },
+
+  // TopBar Notification Squircle (Floating translucent button at top-right)
+  topBarNotifSquircle: {
+    width: 44,
+    height: 44,
+    borderRadius: 15,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.85)',
+    backgroundColor: 'rgba(255, 255, 255, 0.94)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.14,
+    shadowRadius: 12,
+    elevation: 7,
+  },
+  notificationBadgeCorner: {
+    position: 'absolute',
+    top: -4,
+    right: -4,
+    minWidth: 18,
+    height: 18,
+    paddingHorizontal: 4,
+    borderRadius: 9,
+    backgroundColor: '#E5484D',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+    borderColor: '#FFFFFF',
+  },
+
+  // Top-Left Menu Sheet (Image 4 Style)
+  menuSheetOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(11, 22, 16, 0.55)',
+    justifyContent: 'flex-end',
+  },
+  menuSheetBackdropTop: {
+    height: 48,
+    width: '100%',
+  },
+  menuSheetContainer: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    paddingHorizontal: 20,
+    paddingTop: 14,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: -6 },
+    shadowOpacity: 0.14,
+    shadowRadius: 18,
+    elevation: 16,
+  },
+  menuSheetTopBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 14,
+  },
+  menuSheetIconCircle: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  menuSheetHelpBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    borderWidth: 1.6,
+    borderColor: '#64748B',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  menuSheetHelpText: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#475569',
+  },
+  menuSheetHeading: {
+    fontSize: 28,
+    fontWeight: '900',
+    color: '#0F172A',
+    letterSpacing: -0.5,
+    marginBottom: 16,
+  },
+  menuSheetUserRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    paddingVertical: 6,
+    marginBottom: 18,
+  },
+  menuSheetAvatarWrap: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: '#E6F4EA',
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+    borderColor: '#CDE6D6',
+  },
+  menuSheetAvatarImg: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+  },
+  menuSheetAvatarInitial: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: '#146C43',
+  },
+  menuSheetUserHi: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  menuSheetUserSub: {
+    fontSize: 13,
+    color: '#64748B',
+    marginTop: 2,
+  },
+  menuSheetPromoCard: {
+    backgroundColor: '#163D2B',
+    borderRadius: 20,
+    padding: 20,
+    marginBottom: 20,
+    overflow: 'hidden',
+    minHeight: 148,
+    justifyContent: 'space-between',
+  },
+  menuSheetPromoArc1: {
+    position: 'absolute',
+    right: -24,
+    top: -28,
+    width: 150,
+    height: 150,
+    borderRadius: 75,
+    borderWidth: 18,
+    borderColor: 'rgba(134, 239, 172, 0.14)',
+  },
+  menuSheetPromoArc2: {
+    position: 'absolute',
+    right: 36,
+    bottom: -44,
+    width: 120,
+    height: 120,
+    borderRadius: 60,
+    backgroundColor: 'rgba(74, 222, 128, 0.12)',
+  },
+  menuSheetPromoWatermark: {
+    position: 'absolute',
+    right: 14,
+    bottom: 10,
+    width: 82,
+    height: 82,
+    opacity: 0.9,
+  },
+  menuSheetPromoDismiss: {
+    position: 'absolute',
+    top: 12,
+    right: 12,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 4,
+  },
+  menuSheetPromoTitle: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    letterSpacing: -0.2,
+  },
+  menuSheetPromoSub: {
+    fontSize: 12.5,
+    color: 'rgba(220, 252, 231, 0.85)',
+    marginTop: 4,
+    marginBottom: 16,
+    maxWidth: '70%',
+  },
+  menuSheetPromoBtn: {
+    alignSelf: 'flex-start',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 22,
+    paddingHorizontal: 20,
+    paddingVertical: 9,
+  },
+  menuSheetPromoBtnText: {
+    fontSize: 13.5,
+    fontWeight: '800',
+    color: '#111827',
+  },
+  menuSheetList: {
+    backgroundColor: '#FFFFFF',
+  },
+  menuSheetRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 15,
+    gap: 14,
+  },
+  menuSheetRowBorder: {
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  menuSheetRowIcon: {
+    width: 26,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  menuSheetRowLabel: {
+    flex: 1,
+    fontSize: 15.5,
+    fontWeight: '600',
+    color: '#0F172A',
+  },
+
+  // Home Page Live Medicine Delivery Card (Image 2 Style)
+  liveDelivCard: {
+    backgroundColor: '#D6F5EB',
+    borderRadius: 22,
+    paddingVertical: 15,
+    paddingHorizontal: 14,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: '#BDEBD9',
+    shadowColor: '#0F766E',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.14,
+    shadowRadius: 14,
+    elevation: 4,
+  },
+  liveDelivArcRight: {
+    position: 'absolute',
+    right: -36,
+    top: -36,
+    width: 185,
+    height: 185,
+    borderRadius: 92,
+    backgroundColor: 'rgba(255, 255, 255, 0.36)',
+  },
+  liveDelivWaveBottom: {
+    position: 'absolute',
+    right: -20,
+    bottom: -48,
+    width: 210,
+    height: 92,
+    borderRadius: 46,
+    backgroundColor: 'rgba(56, 161, 121, 0.16)',
+  },
+  liveDelivTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    zIndex: 2,
+  },
+  liveDelivRiderCol: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  liveDelivRiderImg: {
+    width: 96,
+    height: 96,
+  },
+  liveDelivInfoCol: {
+    flex: 1,
+    gap: 7,
+  },
+  liveDelivHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  liveDelivTruckBadge: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: '#3B9E48',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: 'rgba(255,255,255,0.55)',
+  },
+  liveDelivTitle: {
+    fontSize: 15.5,
+    fontWeight: '900',
+    color: '#0B162C',
+    letterSpacing: -0.2,
+  },
+  liveDelivOrderId: {
+    fontSize: 13.5,
+    fontWeight: '900',
+    color: '#C79215',
+    marginTop: 1,
+  },
+  liveDelivStatusRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  liveDelivRoute: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#1E293B',
+    lineHeight: 15,
+  },
+  liveDelivStatusPill: {
+    backgroundColor: '#3D9C47',
+    borderRadius: 14,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    maxWidth: 106,
+  },
+  liveDelivStatusPillText: {
+    color: '#FFFFFF',
+    fontSize: 8.5,
+    fontWeight: '800',
+    textAlign: 'center',
+    lineHeight: 11,
+  },
+  liveDelivProgressTrack: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginTop: 2,
+  },
+  liveDelivProgressSeg: {
+    flex: 1,
+    height: 6,
+    borderRadius: 3,
+  },
+  liveDelivProgressSegActive: {
+    backgroundColor: '#5AF09A',
+  },
+  liveDelivProgressSegPending: {
+    backgroundColor: '#236B3B',
+  },
+  liveDelivFooterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    marginTop: 12,
+    zIndex: 2,
+  },
+  liveDelivFooterLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flex: 1,
+  },
+  liveDelivFooterStatus: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#0F172A',
+    flex: 1,
+  },
+  liveDelivTrackBtn: {
+    backgroundColor: '#3A9443',
+    borderRadius: 22,
+    paddingHorizontal: 16,
+    paddingVertical: 9,
+    shadowColor: '#166534',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.28,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  liveDelivTrackBtnText: {
+    color: '#FFFFFF',
+    fontSize: 12.5,
+    fontWeight: '800',
+  },
+
+  // Profile Screen (Image 1 Style)
+  profileScreenWrap: {
+    paddingTop: 6,
+    paddingBottom: 26,
+    gap: 14,
+  },
+  profileTopHeader: {
+    gap: 10,
+    marginBottom: 2,
+  },
+  profileBackCircle: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 3,
+    elevation: 1,
+  },
+  profileBackArrow: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#0F172A',
+    marginTop: -2,
+  },
+  profilePageTitle: {
+    fontSize: 24,
+    fontWeight: '900',
+    color: '#0F172A',
+    letterSpacing: -0.3,
+  },
+  profileHeroCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 22,
+    paddingVertical: 22,
+    paddingHorizontal: 18,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#EEF2F0',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.06,
+    shadowRadius: 12,
+    elevation: 3,
+  },
+  profileHeroAvatarWrap: {
+    position: 'relative',
+    width: 82,
+    height: 82,
+  },
+  profileHeroAvatarImg: {
+    width: 82,
+    height: 82,
+    borderRadius: 41,
+    backgroundColor: '#E2E8F0',
+  },
+  profileHeroAvatarFallback: {
+    width: 82,
+    height: 82,
+    borderRadius: 41,
+    backgroundColor: '#E6F4EA',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: '#C6E7D1',
+  },
+  profileHeroAvatarInitial: {
+    fontSize: 30,
+    fontWeight: '900',
+    color: '#146C43',
+  },
+  profileHeroCameraBadge: {
+    position: 'absolute',
+    right: 0,
+    bottom: 0,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: '#146C43',
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  profileHeroName: {
+    fontSize: 18.5,
+    fontWeight: '800',
+    color: '#0F172A',
+    marginTop: 12,
+  },
+  profileHeroEmail: {
+    fontSize: 12.5,
+    color: '#64748B',
+    marginTop: 3,
+  },
+  profileHeroMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    marginTop: 6,
+    flexWrap: 'wrap',
+  },
+  profileHeroMetaText: {
+    fontSize: 11.5,
+    color: '#64748B',
+    fontWeight: '500',
+  },
+  profileHeroMetaDot: {
+    fontSize: 12,
+    color: '#94A3B8',
+  },
+  profileEditPillBtn: {
+    marginTop: 16,
+    backgroundColor: '#F97316',
+    borderRadius: 24,
+    paddingHorizontal: 26,
+    paddingVertical: 11,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    shadowColor: '#EA580C',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  profileEditPillBtnText: {
+    color: '#FFFFFF',
+    fontSize: 13.5,
+    fontWeight: '800',
+  },
+  profileGroupList: {
+    gap: 8,
+  },
+  profilePillRow: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    paddingVertical: 14,
+    paddingHorizontal: 15,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    borderWidth: 1,
+    borderColor: '#EEF2F0',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.03,
+    shadowRadius: 4,
+    elevation: 1,
+  },
+  profilePillIcon: {
+    width: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  profilePillLabel: {
+    fontSize: 14.5,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  profilePillSub: {
+    fontSize: 11.5,
+    color: '#64748B',
+    marginTop: 1,
+  },
+  editProfileModalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+    justifyContent: 'center',
+    paddingHorizontal: 20,
+  },
+  editProfileModalCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 22,
+    padding: 20,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.16,
+    shadowRadius: 20,
+    elevation: 10,
+  },
+  editProfileModalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 14,
+  },
+  editProfileModalTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: '#0F172A',
   },
 });
