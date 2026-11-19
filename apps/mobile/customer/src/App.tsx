@@ -1,9 +1,10 @@
-import React, { useEffect, useState, useMemo, useRef } from 'react';
+import React, { useEffect, useState, useMemo, useRef, useCallback } from 'react';
 import {
   ActivityIndicator,
   Alert,
   Animated,
   Dimensions,
+  Easing,
   Image,
   KeyboardAvoidingView,
   Linking,
@@ -79,9 +80,18 @@ const navIconPharmacy = require('../assets/icons/nav-pharmacy.png');
 const navIconUpload = require('../assets/icons/nav-upload.png');
 const navIconOrders = require('../assets/icons/nav-orders.png');
 const navIconProfile = require('../assets/icons/nav-profile.png');
+const pharmacyShopIcon = require('../assets/icons/pharmacy-shop.png');
+const homeBanner1 = require('../assets/banner/banner-1.jpg');
+const homeBanner2 = require('../assets/banner/banner-2.jpg');
+const homeBanner3 = require('../assets/banner/banner-3.jpg');
+const homeBanner4 = require('../assets/banner/banner-4.jpg');
+const BANNER_PHOTOS = [homeBanner1, homeBanner2, homeBanner3, homeBanner4];
 const homePills3D = require('../assets/home-pills-3d.png');
 const homeRx3D = require('../assets/home-rx-3d.png');
 const homeRider3D = require('../assets/home-rider-3d.png');
+const cartoonRiderImg = require('../assets/cartoon-rider-transparent.png');
+const cartoonDeliveryGuyImg = require('../assets/cartoon-delivery-guy-transparent.png');
+const deliveryTruckExact = require('../assets/icons/delivery-truck-exact.png');
 const welcomeSceneImg = require('../assets/welcome-scene.png');
 
 // =========================================================================
@@ -1245,6 +1255,165 @@ const safeStorage = {
 // MAIN APP COMPONENT
 // =========================================================================
 
+interface HomeBannerCarouselProps {
+  onPress: () => void;
+  isCompactScreen: boolean;
+}
+
+function HomeBannerCarousel({ onPress, isCompactScreen }: HomeBannerCarouselProps) {
+  const [activeIdx, setActiveIdx] = useState(0);
+  const activeIdxRef = useRef(0);
+  activeIdxRef.current = activeIdx;
+
+  const opacities = useRef(
+    BANNER_PHOTOS.map((_, i) => new Animated.Value(i === 0 ? 1 : 0))
+  ).current;
+
+  const goToSlide = useCallback((nextIdx: number) => {
+    const currentIdx = activeIdxRef.current;
+    if (currentIdx === nextIdx) return;
+    activeIdxRef.current = nextIdx;
+
+    Animated.parallel([
+      Animated.timing(opacities[currentIdx], {
+        toValue: 0,
+        duration: 700,
+        easing: Easing.out(Easing.ease),
+        useNativeDriver: true,
+      }),
+      Animated.timing(opacities[nextIdx], {
+        toValue: 1,
+        duration: 700,
+        easing: Easing.out(Easing.ease),
+        useNativeDriver: true,
+      }),
+    ]).start();
+
+    setActiveIdx(nextIdx);
+  }, [opacities]);
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      goToSlide((activeIdxRef.current + 1) % BANNER_PHOTOS.length);
+    }, 4500);
+
+    return () => clearInterval(timer);
+  }, [activeIdx, goToSlide]);
+
+  const touchStartX = useRef(0);
+  const touchStartY = useRef(0);
+  const isSwiping = useRef(false);
+
+  const handleTouchStart = (e: any) => {
+    touchStartX.current = e.nativeEvent.pageX;
+    touchStartY.current = e.nativeEvent.pageY;
+    isSwiping.current = false;
+  };
+
+  const handleTouchMove = (e: any) => {
+    const dx = e.nativeEvent.pageX - touchStartX.current;
+    if (Math.abs(dx) > 12) {
+      isSwiping.current = true;
+    }
+  };
+
+  const handleTouchEnd = (e: any) => {
+    const dx = e.nativeEvent.pageX - touchStartX.current;
+    const dy = e.nativeEvent.pageY - touchStartY.current;
+    if (Math.abs(dx) > 30 && Math.abs(dx) > Math.abs(dy)) {
+      isSwiping.current = true;
+      setTimeout(() => {
+        isSwiping.current = false;
+      }, 350);
+      if (dx < 0) {
+        goToSlide((activeIdxRef.current + 1) % BANNER_PHOTOS.length);
+      } else {
+        goToSlide((activeIdxRef.current - 1 + BANNER_PHOTOS.length) % BANNER_PHOTOS.length);
+      }
+    } else {
+      setTimeout(() => {
+        isSwiping.current = false;
+      }, 100);
+    }
+  };
+
+  const handlePress = () => {
+    if (!isSwiping.current) {
+      onPress();
+    }
+  };
+
+  return (
+    <Pressable
+      style={[styles.homeBlueCard, { paddingVertical: 0, paddingHorizontal: 0 }]}
+      onPress={handlePress}
+      onTouchStart={handleTouchStart}
+      onTouchMove={handleTouchMove}
+      onTouchEnd={handleTouchEnd}
+      accessibilityRole="button"
+      accessibilityLabel="Browse Partner Pharmacies Carousel"
+    >
+      {BANNER_PHOTOS.map((imgSrc, i) => (
+        <Animated.Image
+          key={i}
+          source={imgSrc}
+          style={[
+            StyleSheet.absoluteFill,
+            {
+              opacity: opacities[i],
+            },
+          ]}
+          resizeMode="cover"
+        />
+      ))}
+
+      <View
+        style={[
+          StyleSheet.absoluteFill,
+          {
+            backgroundColor: 'rgba(15, 23, 42, 0.40)',
+          },
+        ]}
+        pointerEvents="none"
+      />
+
+      <View style={[styles.homeCardLeftCol, { zIndex: 2, paddingHorizontal: 20, paddingVertical: 20 }]} pointerEvents="none">
+        <Text
+          style={[
+            styles.homeBlueCardTitle,
+            isCompactScreen && { fontSize: 22, lineHeight: 28 },
+            {
+              color: '#FFFFFF',
+              textShadowColor: 'rgba(0, 0, 0, 0.75)',
+              textShadowOffset: { width: 0, height: 1.5 },
+              textShadowRadius: 6,
+            },
+          ]}
+        >
+          Medicine{'\n'}at your home
+        </Text>
+      </View>
+
+      <View style={styles.bannerDotsContainer} pointerEvents="box-none">
+        {BANNER_PHOTOS.map((_, dotIdx) => {
+          const isActive = activeIdx === dotIdx;
+          return (
+            <Pressable
+              key={dotIdx}
+              hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }}
+              style={[
+                styles.bannerDot,
+                isActive ? styles.bannerDotActive : styles.bannerDotInactive,
+              ]}
+              onPress={() => goToSlide(dotIdx)}
+            />
+          );
+        })}
+      </View>
+    </Pressable>
+  );
+}
+
 export default function App() {
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const isCompactScreen = windowWidth < 365;
@@ -1266,14 +1435,16 @@ export default function App() {
   const [editProfileModal, setEditProfileModal] = useState(false);
   const [dismissedMenuBanner, setDismissedMenuBanner] = useState(false);
 
-  // Top Navbar Hide/Show On Scroll Animation
+  // Top & Bottom Navigation Bar Hide/Show On Scroll Animation
   const navTranslateY = useRef(new Animated.Value(0)).current;
+  const bottomNavTranslateY = useRef(new Animated.Value(0)).current;
   const lastScrollY = useRef(0);
   const isNavHidden = useRef(false);
 
   useEffect(() => {
     isNavHidden.current = false;
     navTranslateY.setValue(0);
+    bottomNavTranslateY.setValue(0);
     lastScrollY.current = 0;
   }, [activeNav]);
 
@@ -1281,36 +1452,57 @@ export default function App() {
     const currentScrollY = event.nativeEvent.contentOffset.y;
     const diff = currentScrollY - lastScrollY.current;
 
-    // At the top of the page, the navbar should be fully visible
+    // At the top of the page, both navbars should be fully visible
     if (currentScrollY <= 15) {
       if (isNavHidden.current) {
         isNavHidden.current = false;
-        Animated.timing(navTranslateY, {
-          toValue: 0,
-          duration: 220,
-          useNativeDriver: true,
-        }).start();
+        Animated.parallel([
+          Animated.timing(navTranslateY, {
+            toValue: 0,
+            duration: 220,
+            useNativeDriver: true,
+          }),
+          Animated.timing(bottomNavTranslateY, {
+            toValue: 0,
+            duration: 220,
+            useNativeDriver: true,
+          }),
+        ]).start();
       }
       lastScrollY.current = Math.max(0, currentScrollY);
       return;
     }
 
-    // When the user scrolls down, the navbar should smoothly disappear upward
+    // When the user scrolls down, smoothly hide: top navbar slides up, bottom bar slides down
     if (diff > 8 && currentScrollY > 60 && !isNavHidden.current) {
       isNavHidden.current = true;
-      Animated.timing(navTranslateY, {
-        toValue: -110,
-        duration: 240,
-        useNativeDriver: true,
-      }).start();
+      Animated.parallel([
+        Animated.timing(navTranslateY, {
+          toValue: -110,
+          duration: 240,
+          useNativeDriver: true,
+        }),
+        Animated.timing(bottomNavTranslateY, {
+          toValue: 130,
+          duration: 240,
+          useNativeDriver: true,
+        }),
+      ]).start();
     } else if (diff < -8 && isNavHidden.current) {
-      // When the user scrolls back up, the navbar should smoothly reappear
+      // When the user scrolls back up, smoothly bring both back into view
       isNavHidden.current = false;
-      Animated.timing(navTranslateY, {
-        toValue: 0,
-        duration: 240,
-        useNativeDriver: true,
-      }).start();
+      Animated.parallel([
+        Animated.timing(navTranslateY, {
+          toValue: 0,
+          duration: 240,
+          useNativeDriver: true,
+        }),
+        Animated.timing(bottomNavTranslateY, {
+          toValue: 0,
+          duration: 240,
+          useNativeDriver: true,
+        }),
+      ]).start();
     }
 
     lastScrollY.current = currentScrollY;
@@ -2566,7 +2758,13 @@ export default function App() {
                     {
                       key: 'pharmacies',
                       label: 'Partner pharmacies',
-                      icon: <Building2 size={19} color="#1E293B" />,
+                      icon: (
+                        <Image
+                          source={pharmacyShopIcon}
+                          style={{ width: 22, height: 22 }}
+                          resizeMode="contain"
+                        />
+                      ),
                       onPress: () => {
                         setMobileDrawerOpen(false);
                         setActiveNav('pharmacies');
@@ -2667,26 +2865,11 @@ export default function App() {
                     </View>
                   </View>
 
-                  {/* Card 1: Vibrant Blue "Medicine at your home" Hero Card */}
-                  <Pressable
-                    style={styles.homeBlueCard}
+                  {/* Card 1: Automatic Photo Carousel in Large Banner Box */}
+                  <HomeBannerCarousel
                     onPress={() => setActiveNav('pharmacies')}
-                    accessibilityRole="button"
-                    accessibilityLabel="Browse Partner Pharmacies"
-                  >
-                    <View style={styles.homeBlueCardAccent} pointerEvents="none" />
-                    <View style={styles.homeBlueCardAccent2} pointerEvents="none" />
-                    <View style={styles.homeCardLeftCol}>
-                      <Text style={[styles.homeBlueCardTitle, isCompactScreen && { fontSize: 22, lineHeight: 28 }]}>
-                        Medicine{'\n'}at your home
-                      </Text>
-                    </View>
-                    <Image
-                      source={homePills3D}
-                      style={[styles.homeBlueCardImg, isCompactScreen && { width: 108, height: 108 }]}
-                      resizeMode="contain"
-                    />
-                  </Pressable>
+                    isCompactScreen={isCompactScreen}
+                  />
 
                   {/* Card 2: Soft Lavender "Upload your prescription" Card */}
                   <Pressable
@@ -2711,77 +2894,80 @@ export default function App() {
                     />
                   </Pressable>
 
-                  {/* Card 3: Live Medicine Delivery Card (Shown only after ordering & paying) */}
+                  {/* Card 3: Live Medicine Delivery Card (Exact Match to Image 4 Reference) */}
                   {liveDeliveryOrder ? (
                     <View style={styles.liveDelivCard}>
-                      {/* Organic layered mint wave accents */}
-                      <View style={styles.liveDelivArcRight} pointerEvents="none" />
-                      <View style={styles.liveDelivWaveBottom} pointerEvents="none" />
+                      {/* Organic light mint circle accent in bottom-right matching Image 4 */}
+                      <View style={styles.liveDelivCircleAccent} pointerEvents="none" />
 
                       <View style={styles.liveDelivTopRow}>
-                        {/* Left: 3D Green Scooter Rider */}
+                        {/* Left: Cartoon Delivery Guy on Scooter */}
                         <View style={styles.liveDelivRiderCol}>
                           <Image
-                            source={homeRider3D}
-                            style={[styles.liveDelivRiderImg, isCompactScreen && { width: 84, height: 84 }]}
+                            source={cartoonDeliveryGuyImg}
+                            style={[styles.liveDelivRiderImg, isCompactScreen && { width: 92, height: 92 }]}
                             resizeMode="contain"
                           />
                         </View>
 
-                        {/* Right: Truck Badge + Title + Order ID + Status Pill + Route + 5-Segment Bar */}
+                        {/* Right: Truck Badge + Title + Order ID + ETA Badge + Route + Solid Green Status Banner */}
                         <View style={styles.liveDelivInfoCol}>
                           <View style={styles.liveDelivHeaderRow}>
                             <View style={styles.liveDelivTruckBadge}>
-                              <Truck size={17} color="#FFFFFF" />
+                              <Image source={deliveryTruckExact} style={{ width: 22, height: 14 }} resizeMode="contain" />
                             </View>
-                            <View style={{ flex: 1 }}>
-                              <Text numberOfLines={1} style={styles.liveDelivTitle}>
-                                Live Medicine Delivery
-                              </Text>
-                              <Text numberOfLines={1} style={styles.liveDelivOrderId}>
-                                {liveDeliveryOrder.publicId}
-                              </Text>
+                            <Text numberOfLines={1} style={styles.liveDelivTitle}>
+                              Live Medicine Delivery
+                            </Text>
+                          </View>
+
+                          <View style={styles.liveDelivIdEtaRow}>
+                            <Text numberOfLines={1} style={styles.liveDelivOrderId}>
+                              {liveDeliveryOrder.publicId}
+                            </Text>
+                            <View style={styles.liveDelivEtaPill}>
+                              <Text style={styles.liveDelivEtaText}>ETA 24 mins</Text>
                             </View>
                           </View>
 
-                          <View style={styles.liveDelivStatusRow}>
-                            <View style={{ flex: 1 }}>
-                              <Text numberOfLines={2} style={styles.liveDelivRoute}>
-                                Partner Pharmacy: {liveDeliveryOrder.pharmacyAssignments?.[0]?.pharmacy?.name || 'Apollo Pharmacy'} - Destined to {liveDeliveryOrder.address?.area || selectedAddress?.area || 'your location'}
-                              </Text>
-                            </View>
-                            <View style={styles.liveDelivStatusPill}>
-                              <Text numberOfLines={2} style={styles.liveDelivStatusPillText}>
-                                {['IN_DELIVERY', 'OUT_FOR_DELIVERY', 'PICKED_UP'].includes((liveDeliveryOrder.status || '').toUpperCase())
-                                  ? 'OUT FOR\nDELIVERY'
-                                  : liveDeliveryOrder.deliveryAssignments?.[0]?.partner
-                                  ? 'PARTNER\nASSIGNED'
-                                  : 'FINDING A\nDELIVERY PARTNER'}
-                              </Text>
-                            </View>
-                          </View>
+                          <Text numberOfLines={2} style={styles.liveDelivRoute}>
+                            Partner Pharmacy: <Text style={{ fontWeight: '700', color: '#0F172A' }}>{liveDeliveryOrder.pharmacyAssignments?.[0]?.pharmacy?.name || 'Apollo Pharmacy'}</Text> · {liveDeliveryOrder.address?.area || selectedAddress?.area || 'Ward 52, Coimbatore'}
+                          </Text>
 
-                          {/* 5-Segment Progress Bar */}
-                          <View style={styles.liveDelivProgressTrack}>
-                            {[1, 2, 3, 4, 5].map((seg) => (
-                              <View
-                                key={seg}
-                                style={[
-                                  styles.liveDelivProgressSeg,
-                                  seg <= deliveryProgressStep
-                                    ? styles.liveDelivProgressSegActive
-                                    : styles.liveDelivProgressSegPending,
-                                ]}
-                              />
-                            ))}
+                          <View style={styles.liveDelivStatusPillSolid}>
+                            <Text numberOfLines={1} style={styles.liveDelivStatusPillSolidText}>
+                              {['IN_DELIVERY', 'OUT_FOR_DELIVERY', 'PICKED_UP'].includes((liveDeliveryOrder.status || '').toUpperCase())
+                                ? 'OUT FOR DELIVERY'
+                                : liveDeliveryOrder.deliveryAssignments?.[0]?.partner
+                                ? 'PARTNER ASSIGNED'
+                                : 'FINDING A DELIVERY PARTNER'}
+                            </Text>
                           </View>
                         </View>
                       </View>
 
-                      {/* Bottom Row: Phone Status & View Live Tracking Button */}
+                      {/* 5-Segment Progress Bar matching Image 4 */}
+                      <View style={styles.liveDelivProgressTrack}>
+                        {[1, 2, 3, 4, 5].map((seg) => (
+                          <View
+                            key={seg}
+                            style={[
+                              styles.liveDelivProgressSeg,
+                              seg <= deliveryProgressStep
+                                ? styles.liveDelivProgressSegActive
+                                : styles.liveDelivProgressSegPending,
+                            ]}
+                          />
+                        ))}
+                      </View>
+
+                      {/* Subtle Mint Divider */}
+                      <View style={styles.liveDelivDivider} />
+
+                      {/* Bottom Row: Status Text & View Live Tracking Button */}
                       <View style={styles.liveDelivFooterRow}>
                         <View style={styles.liveDelivFooterLeft}>
-                          <Phone size={15} color="#0F172A" />
+                          <Navigation size={13} color="#047857" />
                           <Text numberOfLines={1} style={styles.liveDelivFooterStatus}>
                             {['IN_DELIVERY', 'OUT_FOR_DELIVERY', 'PICKED_UP'].includes((liveDeliveryOrder.status || '').toUpperCase())
                               ? 'Out for Delivery'
@@ -2884,72 +3070,166 @@ export default function App() {
                       <Text style={styles.linkText}>View History →</Text>
                     </Pressable>
                   </View>
-                  <View style={{ gap: 8 }}>
-                    {orders.slice(0, 2).map((ord) => (
-                      <View key={ord.id} style={styles.recentOrderItem}>
-                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                          <Text style={styles.recentOrderPublicId}>{ord.publicId}</Text>
-                          {(() => {
-                            const statusInfo = formatRequiredStatus(ord.status, ord.prescriptionVerificationStatus, ord.paymentStatus);
-                            return (
-                              <View style={styles.statusBadge}>
-                                <Text style={styles.statusBadgeText}>{statusInfo.label.toUpperCase()}</Text>
+                  <View style={{ gap: 10 }}>
+                    {orders.slice(0, 2).map((ord) => {
+                      const isQuoteReady = isQuotationReady(ord);
+                      const needsPay = needsCustomerPayment(ord);
+                      const payableAmt = getOrderPayableTotal(ord);
+                      const totalQty = ord.items?.reduce((sum, it) => sum + (it.quantity || 1), 0) || ord.items?.length || 1;
+                      const pharmacyName = ord.pharmacyAssignments?.[0]?.pharmacy?.name || 'Apollo Pharmacy';
+                      const statusInfo = formatRequiredStatus(ord.status, ord.prescriptionVerificationStatus, ord.paymentStatus);
+
+                      return (
+                        <View
+                          key={ord.id}
+                          style={[
+                            styles.orderCardExact,
+                            isQuoteReady && styles.orderCardExactQuoteReady,
+                          ]}
+                        >
+                          <View style={styles.orderCardHeaderRow}>
+                            <Text style={styles.orderCardPublicId}>{ord.publicId}</Text>
+                            {isQuoteReady ? (
+                              <View style={styles.orderBadgeQuoteReady}>
+                                <Text style={styles.orderBadgeQuoteReadyText}>QUOTATION READY</Text>
                               </View>
-                            );
-                          })()}
-                        </View>
-                        <Text style={styles.recentOrderSub}>
-                          {ord.pharmacyAssignments?.[0]?.pharmacy?.name} · {formatOrderedDate(ord.createdAt)}
-                        </Text>
-                        <View style={{ flexDirection: 'row', gap: 6, marginTop: 4 }}>
-                          {isQuotationReady(ord) ? (
+                            ) : ord.status === 'DELIVERED' ? (
+                              <View style={styles.orderBadgeDelivered}>
+                                <Text style={styles.orderBadgeDeliveredText}>DELIVERED</Text>
+                              </View>
+                            ) : (
+                              <View
+                                style={[
+                                  styles.orderBadgeGeneric,
+                                  {
+                                    backgroundColor:
+                                      statusInfo.tone === 'rose'
+                                        ? '#FEE2E2'
+                                        : statusInfo.tone === 'amber'
+                                        ? '#FEF3C7'
+                                        : statusInfo.tone === 'emerald'
+                                        ? '#DCFCE7'
+                                        : '#F1F5F9',
+                                  },
+                                ]}
+                              >
+                                <Text
+                                  style={[
+                                    styles.orderBadgeGenericText,
+                                    {
+                                      color:
+                                        statusInfo.tone === 'rose'
+                                          ? '#991B1B'
+                                          : statusInfo.tone === 'amber'
+                                          ? '#92400E'
+                                          : statusInfo.tone === 'emerald'
+                                          ? '#166534'
+                                          : '#475569',
+                                    },
+                                  ]}
+                                >
+                                  {statusInfo.label.toUpperCase()}
+                                </Text>
+                              </View>
+                            )}
+                          </View>
+
+                          <Text style={styles.orderCardSub}>
+                            Pharmacy: <Text style={{ fontWeight: '700', color: '#1E293B' }}>{pharmacyName}</Text> · Ordered: {formatOrderedDate(ord.createdAt)}
+                          </Text>
+
+                          <View style={styles.orderCardItemsBox}>
+                            <Text numberOfLines={1} style={styles.orderCardItemsDesc}>
+                              {isQuoteReady
+                                ? `Pharmacist verified Rx · ${ord.items?.length || 3} medicines quoted`
+                                : ord.status === 'DELIVERED'
+                                ? `Delivered safely · Paid via ${ord.paymentMethod === 'ONLINE' ? 'UPI' : 'Cash'}`
+                                : ord.items?.length
+                                ? ord.items.map((it) => it.description).join(', ')
+                                : 'Prescription medicines quoted'}
+                            </Text>
+                            <View style={styles.orderCardQtyPill}>
+                              <Text style={styles.orderCardQtyText}>Qty: {totalQty}</Text>
+                            </View>
+                          </View>
+
+                          {isQuoteReady && (
                             <Pressable
-                              style={[styles.btnPrimarySolid, { flex: 1, paddingVertical: 6 }]}
+                              style={styles.btnOrderReviewQuote}
                               onPress={() => {
                                 setActiveEstimateOrder(ord);
                                 setActiveNav('estimate-review');
                               }}
                             >
-                              <Text style={[styles.btnPrimarySolidText, { fontSize: 11.5 }]}>
-                                Review Quotation{getOrderPayableTotal(ord) > 0 ? ` (₹${getOrderPayableTotal(ord).toFixed(2)})` : ''}
-                              </Text>
+                              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+                                <Sparkles size={16} color="#FFFFFF" />
+                                <Text style={styles.btnOrderReviewQuoteText}>
+                                  Review Quote &amp; Pay{payableAmt > 0 ? ` (₹${Math.round(payableAmt)})` : ''}
+                                </Text>
+                              </View>
+                              <ArrowRight size={16} color="#FFFFFF" />
                             </Pressable>
-                          ) : needsCustomerPayment(ord) ? (
+                          )}
+
+                          {!isQuoteReady && needsPay && (
                             <Pressable
-                              style={[styles.btnPrimarySolid, { flex: 1, paddingVertical: 6 }]}
+                              style={styles.btnOrderReviewQuote}
                               onPress={() => {
                                 setActiveCheckoutOrder(ord);
                                 setActiveNav('checkout');
                               }}
                             >
-                              <Text style={[styles.btnPrimarySolidText, { fontSize: 11.5 }]}>Proceed to Payment</Text>
+                              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+                                <CreditCard size={15} color="#FFFFFF" />
+                                <Text style={styles.btnOrderReviewQuoteText}>
+                                  Proceed to Payment{payableAmt > 0 ? ` (₹${Math.round(payableAmt)})` : ''}
+                                </Text>
+                              </View>
+                              <ArrowRight size={16} color="#FFFFFF" />
                             </Pressable>
-                          ) : ['IN_DELIVERY', 'OUT_FOR_DELIVERY', 'PICKED_UP', 'READY', 'READY_FOR_PICKUP', 'PREPARING', 'CONFIRMED'].includes(ord.status) ? (
+                          )}
+
+                          {!isQuoteReady && !needsPay && isOrderTrackable(ord) && (
                             <Pressable
-                              style={[styles.btnPrimarySolid, { flex: 1, paddingVertical: 6 }]}
+                              style={styles.btnOrderTrackDelivery}
                               onPress={() => {
                                 setActiveTrackingOrder(ord);
                                 setActiveNav('order-tracking');
                               }}
                             >
-                              <Truck size={12} color="#FFFFFF" />
-                              <Text style={[styles.btnPrimarySolidText, { fontSize: 11.5 }]}>Track</Text>
+                              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+                                <Image source={deliveryTruckExact} style={{ width: 18, height: 12 }} resizeMode="contain" />
+                                <Text style={styles.btnOrderTrackDeliveryText}>Track Delivery</Text>
+                              </View>
+                              <ArrowRight size={15} color="#FFFFFF" />
                             </Pressable>
-                          ) : (
+                          )}
+
+                          <View style={styles.orderCardSecondaryRow}>
                             <Pressable
-                              style={[styles.btnSecondary, { flex: 1, paddingVertical: 6 }]}
+                              style={styles.btnOrderSecondary}
                               onPress={() => {
                                 setActiveReceiptOrder(ord);
                                 setActiveNav('payments');
                               }}
                             >
-                              <Receipt size={12} color="#146C43" />
-                              <Text style={[styles.btnSecondaryText, { fontSize: 11.5, color: '#146C43' }]}>Receipt</Text>
+                              <Receipt size={14} color="#64748B" />
+                              <Text style={styles.btnOrderSecondaryText}>View Receipt</Text>
                             </Pressable>
-                          )}
+                            <Pressable
+                              style={styles.btnOrderSecondary}
+                              onPress={() => {
+                                setSuccessNotice(`Reordering items from ${ord.publicId}...`);
+                                setActiveNav('upload-rx');
+                              }}
+                            >
+                              <RotateCcw size={14} color="#0D9488" />
+                              <Text style={styles.btnOrderSecondaryText}>Reorder</Text>
+                            </Pressable>
+                          </View>
                         </View>
-                      </View>
-                    ))}
+                      );
+                    })}
                   </View>
                 </View>
 
@@ -3050,8 +3330,8 @@ export default function App() {
                     return (
                       <View key={pharm.id} style={[styles.pharmacyCardModern, { padding: 13, gap: 8 }]}>
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                          <View style={[styles.pharmacyIconBox, { width: 40, height: 40, borderRadius: 11, alignItems: 'center', justifyContent: 'center', padding: 0 }]}>
-                            <Building2 size={20} color="#146C43" />
+                          <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: '#E8F5EE', borderWidth: 1, borderColor: '#D1FAE5', alignItems: 'center', justifyContent: 'center' }}>
+                            <Image source={pharmacyShopIcon} style={{ width: 20, height: 20 }} resizeMode="contain" />
                           </View>
                           <View style={{ flex: 1 }}>
                             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
@@ -3078,7 +3358,7 @@ export default function App() {
                             </Text>
                           </View>
                           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                            <Truck size={12} color={isExpress ? '#15803d' : '#66716B'} />
+                            <Image source={deliveryTruckExact} style={{ width: 16, height: 10 }} resizeMode="contain" />
                             <Text style={{ fontSize: 11.5, color: isExpress ? '#15803d' : '#526059', fontWeight: isExpress ? '700' : '600' }}>
                               {isExpress ? 'Express 30m' : 'Standard'}
                             </Text>
@@ -3706,7 +3986,7 @@ export default function App() {
                                 setActiveNav('order-tracking');
                               }}
                             >
-                              <Truck size={15} color="#FFFFFF" />
+                              <Image source={deliveryTruckExact} style={{ width: 18, height: 12 }} resizeMode="contain" />
                               <Text style={styles.btnPrimarySolidText}>
                                 {reqOrd.status === 'DELIVERED' ? 'View Delivery Status' : 'Track Delivery'}
                               </Text>
@@ -4252,23 +4532,30 @@ export default function App() {
                         </View>
                       </View>
 
-                      <View>
-                        <Text style={{ fontSize: 28, fontWeight: '900', color: '#0F172A', letterSpacing: -0.4 }}>
-                          {!partner.name && activeTrackingOrder.status !== 'DELIVERED'
-                            ? 'Finding a Delivery Partner'
-                            : activeTrackingOrder.status === 'DELIVERED'
-                              ? 'Delivered'
-                              : ['IN_DELIVERY', 'OUT_FOR_DELIVERY', 'PICKED_UP'].includes(activeTrackingOrder.status)
-                                ? 'Order is on the way'
-                                : 'Order is being prepared'}
-                        </Text>
-                        <Text style={{ fontSize: 13.5, color: '#475569', marginTop: 6, lineHeight: 20 }}>
-                          {!partner.name && activeTrackingOrder.status !== 'DELIVERED'
-                            ? 'Your order is being prepared while we find a delivery partner.'
-                            : activeTrackingOrder.status === 'DELIVERED'
-                              ? 'Your medicine package was safely delivered to your doorstep.'
-                              : `We’ll show ${partner.name || 'your delivery partner'}’s latest GPS location and road-route ETA when updates are available.`}
-                        </Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={{ fontSize: 24, fontWeight: '900', color: '#0F172A', letterSpacing: -0.4 }}>
+                            {!partner.name && activeTrackingOrder.status !== 'DELIVERED'
+                              ? 'Finding a Delivery Partner'
+                              : activeTrackingOrder.status === 'DELIVERED'
+                                ? 'Delivered'
+                                : ['IN_DELIVERY', 'OUT_FOR_DELIVERY', 'PICKED_UP'].includes(activeTrackingOrder.status)
+                                  ? 'Order is on the way'
+                                  : 'Order is being prepared'}
+                          </Text>
+                          <Text style={{ fontSize: 13, color: '#475569', marginTop: 4, lineHeight: 18 }}>
+                            {!partner.name && activeTrackingOrder.status !== 'DELIVERED'
+                              ? 'Your order is being prepared while we find a delivery partner.'
+                              : activeTrackingOrder.status === 'DELIVERED'
+                                ? 'Your medicine package was safely delivered to your doorstep.'
+                                : `We’ll show ${partner.name || 'your delivery partner'}’s latest GPS location and road-route ETA.`}
+                          </Text>
+                        </View>
+                        <Image
+                          source={cartoonDeliveryGuyImg}
+                          style={{ width: 92, height: 92 }}
+                          resizeMode="contain"
+                        />
                       </View>
 
                       {/* 4-Step Blinkit / Swiggy Phase Line */}
@@ -4352,8 +4639,8 @@ export default function App() {
                   ========================================================================= */}
                     <View style={styles.whiteCard}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingBottom: 14, borderBottomWidth: 1, borderColor: '#E7EEEA' }}>
-                        <View style={styles.riderAvatar}>
-                          <Truck size={22} color="#146C43" />
+                        <View style={[styles.riderAvatar, { backgroundColor: '#ECFDF5', overflow: 'hidden' }]}>
+                          <Image source={cartoonDeliveryGuyImg} style={{ width: 48, height: 48 }} resizeMode="contain" />
                         </View>
                         <View style={{ flex: 1 }}>
                           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -4663,7 +4950,7 @@ export default function App() {
 
                         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                            <Building2 size={16} color="#146C43" />
+                            <Image source={pharmacyShopIcon} style={{ width: 18, height: 18 }} resizeMode="contain" />
                             <Text style={{ fontSize: 12.5, color: '#66716B' }}>
                               Pharmacy: <Text style={{ fontWeight: '700', color: '#202824' }}>{pharmacyName}</Text>
                             </Text>
@@ -4754,128 +5041,161 @@ export default function App() {
                       const isQuoteReady = isQuotationReady(ord);
                       const needsPay = needsCustomerPayment(ord);
                       const payableAmt = getOrderPayableTotal(ord);
+                      const totalQty = ord.items?.reduce((sum, it) => sum + (it.quantity || 1), 0) || ord.items?.length || 1;
+                      const pharmacyName = ord.pharmacyAssignments?.[0]?.pharmacy?.name || 'Apollo Pharmacy';
                       const statusInfo = formatRequiredStatus(ord.status, ord.prescriptionVerificationStatus, ord.paymentStatus);
-                      const toneColors: Record<string, { bg: string; text: string }> = {
-                        rose: { bg: '#FEE2E2', text: '#991B1B' },
-                        amber: { bg: '#FEF3C7', text: '#92400E' },
-                        emerald: { bg: '#DCFCE7', text: '#166534' },
-                        blue: { bg: '#DBEAFE', text: '#1E40AF' },
-                        purple: { bg: '#F3E8FF', text: '#6B21A8' },
-                        gray: { bg: '#F3F4F6', text: '#4B5563' },
-                      };
-                      const badgeColors = toneColors[statusInfo.tone] || toneColors.gray;
-                      const paymentLabel =
-                        ord.paymentMethod === 'ONLINE'
-                          ? 'ONLINE PAID'
-                          : ord.paymentMethod === 'COD' || ord.paymentStatus === 'COD_PENDING'
-                            ? 'CASH ON DELIVERY'
-                            : '';
 
                       return (
-                        <View key={ord.id} style={[styles.whiteCard, isQuoteReady && { borderColor: '#86EFAC', borderWidth: 1.5 }]}>
-                          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginBottom: 6 }}>
-                            <Text style={styles.requestCardPublicId}>{ord.publicId}</Text>
-                            <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
-                              <View style={[styles.statusBadgeCapsule, { backgroundColor: badgeColors.bg }]}>
-                                <Text style={[styles.statusBadgeCapsuleText, { color: badgeColors.text }]}>
+                        <View
+                          key={ord.id}
+                          style={[
+                            styles.orderCardExact,
+                            isQuoteReady && styles.orderCardExactQuoteReady,
+                          ]}
+                        >
+                          {/* Row 1: Header (Green Order ID + Pill Status Badge - Exact Image 3) */}
+                          <View style={styles.orderCardHeaderRow}>
+                            <Text style={styles.orderCardPublicId}>{ord.publicId}</Text>
+                            {isQuoteReady ? (
+                              <View style={styles.orderBadgeQuoteReady}>
+                                <Text style={styles.orderBadgeQuoteReadyText}>QUOTATION READY</Text>
+                              </View>
+                            ) : ord.status === 'DELIVERED' ? (
+                              <View style={styles.orderBadgeDelivered}>
+                                <Text style={styles.orderBadgeDeliveredText}>DELIVERED</Text>
+                              </View>
+                            ) : (
+                              <View
+                                style={[
+                                  styles.orderBadgeGeneric,
+                                  {
+                                    backgroundColor:
+                                      statusInfo.tone === 'rose'
+                                        ? '#FEE2E2'
+                                        : statusInfo.tone === 'amber'
+                                        ? '#FEF3C7'
+                                        : statusInfo.tone === 'emerald'
+                                        ? '#DCFCE7'
+                                        : '#F1F5F9',
+                                  },
+                                ]}
+                              >
+                                <Text
+                                  style={[
+                                    styles.orderBadgeGenericText,
+                                    {
+                                      color:
+                                        statusInfo.tone === 'rose'
+                                          ? '#991B1B'
+                                          : statusInfo.tone === 'amber'
+                                          ? '#92400E'
+                                          : statusInfo.tone === 'emerald'
+                                          ? '#166534'
+                                          : '#475569',
+                                    },
+                                  ]}
+                                >
                                   {statusInfo.label.toUpperCase()}
                                 </Text>
                               </View>
-                              {paymentLabel ? (
-                                <View style={styles.badgeCashOnDelivery}>
-                                  <Text style={styles.textCashOnDelivery}>{paymentLabel}</Text>
-                                </View>
-                              ) : null}
-                            </View>
+                            )}
                           </View>
-                          <Text style={styles.requestCardSub}>
-                            Pharmacy: <Text style={{ fontWeight: '700' }}>{ord.pharmacyAssignments?.[0]?.pharmacy?.name || 'Local Partner Pharmacy'}</Text> • Ordered: {formatOrderedDate(ord.createdAt)}
+
+                          {/* Row 2: Subtitle */}
+                          <Text style={styles.orderCardSub}>
+                            Pharmacy: <Text style={{ fontWeight: '700', color: '#1E293B' }}>{pharmacyName}</Text> · Ordered: {formatOrderedDate(ord.createdAt)}
                           </Text>
 
-                          {payableAmt > 0 && (isQuoteReady || needsPay) && (
-                            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#ECFDF5', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, marginTop: 6, borderWidth: 1, borderColor: '#A7F3D0' }}>
-                              <Text style={{ fontSize: 12, fontWeight: '700', color: '#065F46' }}>Estimated Payable</Text>
-                              <Text style={{ fontSize: 15, fontWeight: '900', color: '#047857' }}>₹{payableAmt.toFixed(2)}</Text>
+                          {/* Row 3: Items Box (Light soft background with summary & Qty pill - Exact Image 3) */}
+                          <View style={styles.orderCardItemsBox}>
+                            <Text numberOfLines={1} style={styles.orderCardItemsDesc}>
+                              {isQuoteReady
+                                ? `Pharmacist verified Rx · ${ord.items?.length || 3} medicines quoted`
+                                : ord.status === 'DELIVERED'
+                                ? `Delivered safely · Paid via ${ord.paymentMethod === 'ONLINE' ? 'UPI' : 'Cash'}`
+                                : ord.items?.length
+                                ? ord.items.map((it) => it.description).join(', ')
+                                : 'Prescription medicines quoted'}
+                            </Text>
+                            <View style={styles.orderCardQtyPill}>
+                              <Text style={styles.orderCardQtyText}>Qty: {totalQty}</Text>
                             </View>
-                          )}
-
-                          {/* Item list */}
-                          <View style={styles.requestItemsBox}>
-                            {ord.items?.map((it, idx) => (
-                              <View key={idx} style={styles.requestItemLine}>
-                                <Text style={styles.requestItemLineDesc}>{it.description}</Text>
-                                <Text style={styles.requestItemLineQty}>Qty: {it.quantity}</Text>
-                              </View>
-                            ))}
                           </View>
 
+                          {/* Row 4: Orange Action Button for Quotation Review & Payment (Exact Image 3) */}
                           {isQuoteReady && (
                             <Pressable
-                              style={[styles.btnPrimarySolid, { marginTop: 8 }]}
+                              style={styles.btnOrderReviewQuote}
                               onPress={() => {
                                 setActiveEstimateOrder(ord);
                                 setActiveNav('estimate-review');
                               }}
                             >
-                              <Text style={styles.btnPrimarySolidText}>
-                                Review Quotation &amp; Decide{payableAmt > 0 ? ` (₹${payableAmt.toFixed(2)})` : ''}
-                              </Text>
-                              <ArrowRight size={14} color="#FFFFFF" />
+                              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+                                <Sparkles size={16} color="#FFFFFF" />
+                                <Text style={styles.btnOrderReviewQuoteText}>
+                                  Review Quote &amp; Pay{payableAmt > 0 ? ` (₹${Math.round(payableAmt)})` : ''}
+                                </Text>
+                              </View>
+                              <ArrowRight size={16} color="#FFFFFF" />
                             </Pressable>
                           )}
 
                           {!isQuoteReady && needsPay && (
                             <Pressable
-                              style={[styles.btnPrimarySolid, { marginTop: 8 }]}
+                              style={styles.btnOrderReviewQuote}
                               onPress={() => {
                                 setActiveCheckoutOrder(ord);
                                 setActiveNav('checkout');
                               }}
                             >
-                              <Text style={styles.btnPrimarySolidText}>
-                                Proceed to Payment{payableAmt > 0 ? ` (₹${payableAmt.toFixed(2)})` : ''}
-                              </Text>
-                              <ArrowRight size={14} color="#FFFFFF" />
+                              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+                                <CreditCard size={15} color="#FFFFFF" />
+                                <Text style={styles.btnOrderReviewQuoteText}>
+                                  Proceed to Payment{payableAmt > 0 ? ` (₹${Math.round(payableAmt)})` : ''}
+                                </Text>
+                              </View>
+                              <ArrowRight size={16} color="#FFFFFF" />
                             </Pressable>
                           )}
 
                           {!isQuoteReady && !needsPay && isOrderTrackable(ord) && (
                             <Pressable
-                              style={[styles.btnPrimarySolid, { marginTop: 8 }]}
+                              style={styles.btnOrderTrackDelivery}
                               onPress={() => {
                                 setActiveTrackingOrder(ord);
                                 setActiveNav('order-tracking');
                               }}
                             >
-                              <Truck size={15} color="#FFFFFF" />
-                              <Text style={styles.btnPrimarySolidText}>
-                                {ord.status === 'DELIVERED' ? 'View Delivery Status' : 'Track Delivery'}
-                              </Text>
-                              <ArrowRight size={14} color="#FFFFFF" />
+                              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+                                <Image source={deliveryTruckExact} style={{ width: 18, height: 12 }} resizeMode="contain" />
+                                <Text style={styles.btnOrderTrackDeliveryText}>Track Delivery</Text>
+                              </View>
+                              <ArrowRight size={15} color="#FFFFFF" />
                             </Pressable>
                           )}
 
-                          {/* Actions */}
-                          <View style={{ flexDirection: 'row', gap: 10, marginTop: 8 }}>
+                          {/* Row 5: Secondary Actions (View Receipt | Reorder - Exact Image 3) */}
+                          <View style={styles.orderCardSecondaryRow}>
                             <Pressable
-                              style={styles.btnOrderActionOutline}
+                              style={styles.btnOrderSecondary}
                               onPress={() => {
                                 setActiveReceiptOrder(ord);
                                 setActiveNav('payments');
                               }}
                             >
-                              <Receipt size={14} color="#1e293b" />
-                              <Text style={styles.btnOrderActionOutlineText}>View Receipt</Text>
+                              <Receipt size={14} color="#64748B" />
+                              <Text style={styles.btnOrderSecondaryText}>View Receipt</Text>
                             </Pressable>
                             <Pressable
-                              style={styles.btnOrderActionOutline}
+                              style={styles.btnOrderSecondary}
                               onPress={() => {
                                 setSuccessNotice(`Reordering items from ${ord.publicId}...`);
                                 setActiveNav('upload-rx');
                               }}
                             >
-                              <RotateCcw size={14} color="#1e293b" />
-                              <Text style={styles.btnOrderActionOutlineText}>Reorder</Text>
+                              <RotateCcw size={14} color="#0D9488" />
+                              <Text style={styles.btnOrderSecondaryText}>Reorder</Text>
                             </Pressable>
                           </View>
                         </View>
@@ -5498,9 +5818,12 @@ export default function App() {
         </Animated.View>
 
         {/* =========================================================================
-          4. FLOATING PILL BOTTOM NAVIGATION BAR (Stays floating while scrolling)
+          4. FLOATING PILL BOTTOM NAVIGATION BAR (Smooth Disappear on Scroll Down, Reappear on Scroll Up)
           ========================================================================= */}
-        <View pointerEvents="box-none" style={styles.bottomNavFloatWrap}>
+        <Animated.View
+          pointerEvents="box-none"
+          style={[styles.bottomNavFloatWrap, { transform: [{ translateY: bottomNavTranslateY }] }]}
+        >
           <View style={[styles.bottomNav, isCompactScreen && { paddingHorizontal: 6 }]}>
             {[
               { nav: 'dashboard' as NavItem, label: 'Home', image: navIconHome },
@@ -5580,7 +5903,7 @@ export default function App() {
               );
             })}
           </View>
-        </View>
+        </Animated.View>
 
         {/* =========================================================================
           MODALS
@@ -8100,6 +8423,34 @@ const styles = StyleSheet.create({
     gap: 12,
     zIndex: 2,
   },
+  bannerDotsContainer: {
+    position: 'absolute',
+    bottom: 10,
+    left: 0,
+    right: 0,
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 6,
+    zIndex: 10,
+  },
+  bannerDot: {
+    height: 6,
+    borderRadius: 3,
+  },
+  bannerDotActive: {
+    width: 20,
+    backgroundColor: '#FFFFFF',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.4,
+    shadowRadius: 2,
+    elevation: 2,
+  },
+  bannerDotInactive: {
+    width: 6,
+    backgroundColor: 'rgba(255, 255, 255, 0.55)',
+  },
   homeBlueCard: {
     backgroundColor: '#0284C7',
     borderRadius: 22,
@@ -8706,43 +9057,34 @@ const styles = StyleSheet.create({
     color: '#0F172A',
   },
 
-  // Home Page Live Medicine Delivery Card (Image 2 Style)
+  // Home Page Live Medicine Delivery Card (Exact Match to Image 4)
   liveDelivCard: {
-    backgroundColor: '#D6F5EB',
-    borderRadius: 22,
-    paddingVertical: 15,
-    paddingHorizontal: 14,
+    backgroundColor: '#ECFDF5',
+    borderRadius: 24,
+    paddingVertical: 18,
+    paddingHorizontal: 16,
     overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: '#BDEBD9',
+    borderWidth: 1.5,
+    borderColor: '#A7F3D0',
     shadowColor: '#0F766E',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.14,
-    shadowRadius: 14,
-    elevation: 4,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 10,
+    elevation: 3,
   },
-  liveDelivArcRight: {
+  liveDelivCircleAccent: {
     position: 'absolute',
-    right: -36,
-    top: -36,
-    width: 185,
-    height: 185,
-    borderRadius: 92,
-    backgroundColor: 'rgba(255, 255, 255, 0.36)',
-  },
-  liveDelivWaveBottom: {
-    position: 'absolute',
-    right: -20,
-    bottom: -48,
-    width: 210,
-    height: 92,
-    borderRadius: 46,
-    backgroundColor: 'rgba(56, 161, 121, 0.16)',
+    right: -25,
+    bottom: -35,
+    width: 170,
+    height: 170,
+    borderRadius: 85,
+    backgroundColor: 'rgba(52, 211, 153, 0.22)',
   },
   liveDelivTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 12,
     zIndex: 2,
   },
   liveDelivRiderCol: {
@@ -8750,12 +9092,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   liveDelivRiderImg: {
-    width: 96,
-    height: 96,
+    width: 105,
+    height: 105,
   },
   liveDelivInfoCol: {
     flex: 1,
-    gap: 7,
+    gap: 4,
   },
   liveDelivHeaderRow: {
     flexDirection: 'row',
@@ -8763,57 +9105,72 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   liveDelivTruckBadge: {
-    width: 34,
-    height: 34,
+    width: 32,
+    height: 32,
     borderRadius: 10,
-    backgroundColor: '#3B9E48',
+    backgroundColor: '#047857',
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 2,
-    borderColor: 'rgba(255,255,255,0.55)',
   },
   liveDelivTitle: {
-    fontSize: 15.5,
+    fontSize: 16.5,
     fontWeight: '900',
-    color: '#0B162C',
+    color: '#0F172A',
+    flex: 1,
     letterSpacing: -0.2,
   },
-  liveDelivOrderId: {
-    fontSize: 13.5,
-    fontWeight: '900',
-    color: '#C79215',
-    marginTop: 1,
-  },
-  liveDelivStatusRow: {
+  liveDelivIdEtaRow: {
     flexDirection: 'row',
+    justifyContent: 'space-between',
     alignItems: 'center',
-    gap: 6,
+    marginTop: 2,
+  },
+  liveDelivOrderId: {
+    fontSize: 15,
+    fontWeight: '900',
+    color: '#D97706',
+  },
+  liveDelivEtaPill: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#6EE7B7',
+    borderRadius: 14,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+  },
+  liveDelivEtaText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#047857',
   },
   liveDelivRoute: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: '#1E293B',
-    lineHeight: 15,
+    fontSize: 12,
+    color: '#475569',
+    lineHeight: 16,
+    marginTop: 2,
   },
-  liveDelivStatusPill: {
-    backgroundColor: '#3D9C47',
-    borderRadius: 14,
-    paddingHorizontal: 9,
-    paddingVertical: 5,
-    maxWidth: 106,
+  liveDelivStatusPillSolid: {
+    backgroundColor: '#047857',
+    borderRadius: 20,
+    paddingVertical: 7,
+    paddingHorizontal: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 5,
   },
-  liveDelivStatusPillText: {
+  liveDelivStatusPillSolidText: {
     color: '#FFFFFF',
-    fontSize: 8.5,
-    fontWeight: '800',
+    fontSize: 11.5,
+    fontWeight: '900',
+    letterSpacing: 0.6,
     textAlign: 'center',
-    lineHeight: 11,
   },
   liveDelivProgressTrack: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    marginTop: 2,
+    gap: 6,
+    marginTop: 12,
+    zIndex: 2,
   },
   liveDelivProgressSeg: {
     flex: 1,
@@ -8821,17 +9178,22 @@ const styles = StyleSheet.create({
     borderRadius: 3,
   },
   liveDelivProgressSegActive: {
-    backgroundColor: '#5AF09A',
+    backgroundColor: '#10B981',
   },
   liveDelivProgressSegPending: {
-    backgroundColor: '#236B3B',
+    backgroundColor: '#475569',
+  },
+  liveDelivDivider: {
+    height: 1,
+    backgroundColor: 'rgba(167, 243, 208, 0.7)',
+    marginVertical: 12,
+    zIndex: 2,
   },
   liveDelivFooterRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
-    marginTop: 12,
     zIndex: 2,
   },
   liveDelivFooterLeft: {
@@ -8841,26 +9203,181 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   liveDelivFooterStatus: {
-    fontSize: 12,
+    fontSize: 12.5,
     fontWeight: '700',
-    color: '#0F172A',
+    color: '#1E293B',
     flex: 1,
   },
   liveDelivTrackBtn: {
-    backgroundColor: '#3A9443',
-    borderRadius: 22,
+    backgroundColor: '#047857',
+    borderRadius: 20,
     paddingHorizontal: 16,
-    paddingVertical: 9,
+    paddingVertical: 8,
     shadowColor: '#166534',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.28,
-    shadowRadius: 8,
-    elevation: 4,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.22,
+    shadowRadius: 6,
+    elevation: 3,
   },
   liveDelivTrackBtnText: {
     color: '#FFFFFF',
     fontSize: 12.5,
     fontWeight: '800',
+  },
+
+  // Order Card Design (Exact Match to Image 3)
+  orderCardExact: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    padding: 16,
+    borderWidth: 1.5,
+    borderColor: '#E2E8F0',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 6,
+    elevation: 2,
+    gap: 10,
+  },
+  orderCardExactQuoteReady: {
+    borderColor: '#FACC15',
+    borderWidth: 1.5,
+  },
+  orderCardHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  orderCardPublicId: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#064E3B',
+  },
+  orderBadgeQuoteReady: {
+    backgroundColor: '#FEF9C3',
+    borderWidth: 1,
+    borderColor: '#FDE047',
+    borderRadius: 14,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  orderBadgeQuoteReadyText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#854D0E',
+  },
+  orderBadgeDelivered: {
+    backgroundColor: '#D1FAE5',
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+    borderRadius: 14,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  orderBadgeDeliveredText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#065F46',
+  },
+  orderBadgeGeneric: {
+    borderRadius: 14,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  orderBadgeGenericText: {
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  orderCardSub: {
+    fontSize: 13,
+    color: '#64748B',
+  },
+  orderCardItemsBox: {
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  orderCardItemsDesc: {
+    fontSize: 13,
+    fontWeight: '500',
+    color: '#334155',
+    flex: 1,
+  },
+  orderCardQtyPill: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  orderCardQtyText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  btnOrderReviewQuote: {
+    backgroundColor: '#EA580C',
+    borderRadius: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    shadowColor: '#EA580C',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    elevation: 3,
+  },
+  btnOrderReviewQuoteText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  btnOrderTrackDelivery: {
+    backgroundColor: '#047857',
+    borderRadius: 12,
+    paddingVertical: 11,
+    paddingHorizontal: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  btnOrderTrackDeliveryText: {
+    color: '#FFFFFF',
+    fontSize: 13.5,
+    fontWeight: '800',
+  },
+  orderCardSecondaryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginTop: 2,
+  },
+  btnOrderSecondary: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 10,
+    paddingVertical: 10,
+  },
+  btnOrderSecondaryText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#1E293B',
   },
 
   // Profile Screen (Image 1 Style)

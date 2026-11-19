@@ -85,6 +85,8 @@ import { Notifications } from './Notifications';
 import { Help } from './Help';
 import { Profile } from './Profile';
 import { PrescriptionSuccess } from './PrescriptionSuccess';
+import pharmacyShopIcon from '../assets/pharmacy-shop.png';
+import deliveryTruckExact from '../assets/delivery-truck-exact.png';
 
 const apiUrl = import.meta.env.VITE_API_URL || '/api';
 const tokenKey = 'medigo_customer_token';
@@ -2076,8 +2078,8 @@ export default function CustomerPortal() {
               </div>
 
               <div className="auth-trust-badge">
-                <div className="auth-trust-badge-icon" aria-hidden="true">
-                  <Truck size={20} strokeWidth={2.2} />
+                <div className="auth-trust-badge-icon" aria-hidden="true" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <img src={deliveryTruckExact} alt="Quick Delivery" style={{ width: 22, height: 14, objectFit: 'contain' }} />
                 </div>
                 <div className="auth-trust-badge-text">
                   <span className="badge-lead">Quick &amp; Reliable</span>
@@ -3506,7 +3508,7 @@ export default function CustomerPortal() {
       )}
 
       {/* Bottom Navigation for Mobile View */}
-      <nav className="medigo-bottom-nav">
+      <nav className={`medigo-bottom-nav ${topbarHidden ? 'bottom-nav-hidden' : ''}`}>
         <button
           type="button"
           className={`bottom-nav-item ${activeNav === 'dashboard' ? 'active' : ''}`}
@@ -3520,7 +3522,7 @@ export default function CustomerPortal() {
           className={`bottom-nav-item ${activeNav === 'pharmacies' ? 'active' : ''}`}
           onClick={() => setActiveNav('pharmacies')}
         >
-          <Building2 size={20} />
+          <img src={pharmacyShopIcon} alt="Partner Shops" style={{ width: 20, height: 20, objectFit: 'contain' }} />
           <span>Partner Shops</span>
         </button>
         <button
