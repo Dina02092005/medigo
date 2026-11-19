@@ -1127,7 +1127,16 @@ function DashboardApp({ application }: { application: Role }) {
         {!(application === 'ADMIN' && !selected && ['Prescription Requests', 'Pharmacy Quotations', 'Support queries'].includes(page)) && <>
           {['Customers', 'Pharmacies', 'Delivery partners'].includes(page) && <p className="eyebrow">MASTERS</p>}
           {page === 'Add medicine' && <p className="eyebrow">MEDICINES</p>}
-          <h1 className={application === 'ADMIN' ? 'admin-page-title' : undefined}>{selected ? 'Order ' + selected.publicId : page === 'Add medicine' ? 'Add Medicine' : page === 'Prescription Requests' ? 'Requests' : page === 'Pharmacy Quotations' ? 'Quotations' : page}</h1>
+          {application === 'ADMIN' && page === 'Pharmacy Settlements' ? (
+            <div className="financial-page-title-row">
+              <button type="button" className="financial-icon-back" aria-label="Back to Financials" onClick={() => navigateToPage('Financials')}>
+                <span aria-hidden="true">←</span>
+              </button>
+              <h1 className="admin-page-title">Pharmacy Settlements</h1>
+            </div>
+          ) : (
+            <h1 className={application === 'ADMIN' ? 'admin-page-title' : undefined}>{selected ? 'Order ' + selected.publicId : page === 'Add medicine' ? 'Add Medicine' : page === 'Prescription Requests' ? 'Requests' : page === 'Pharmacy Quotations' ? 'Quotations' : page}</h1>
+          )}
         </>}
         {error && <p className="error" role="alert">{error}</p>}
         {notice && <p className="success" role="status">{notice}</p>}
@@ -1144,7 +1153,7 @@ function DashboardApp({ application }: { application: Role }) {
           : application === 'ADMIN' && ['Manage pharmacy access', 'Manage delivery access'].includes(page) ? <PartnerAccessRequests role={page === 'Manage pharmacy access' ? 'PHARMACY' : 'DELIVERY'} registrations={registrations} onReview={reviewRegistration} onVerifyDocuments={verifyRegistrationDocuments} onOpenDocument={openRegistrationDocument} />
           : application === 'ADMIN' && page === 'Dashboard' ? <AdminDashboardPage metrics={metrics} pharmacies={pharmacies.length} deliveryPartners={partners.length} navigate={navigateToPage} openOrders={openOrdersFromOverview} loadTopMedicines={loadTopMedicines} serviceAreas={serviceAreas} orders={orders} total={orderFilters.total} openOrder={openOrder} />
           : application === 'ADMIN' && page === 'Orders' ? <AdminOrdersPage navigate={navigateToPage} counts={adminWorkflowCounts} />
-          : application === 'ADMIN' && page === 'Financials' ? <AdminFinancialsPage navigate={navigateToPage} />
+          : application === 'ADMIN' && page === 'Financials' ? <AdminFinancialsPage request={request} navigate={navigateToPage} />
           : application === 'ADMIN' && page === 'Masters' ? <AdminMastersPage navigate={navigateToPage} />
           : application === 'ADMIN' && page === 'Support queries' ? <AdminSupportQueriesPage key={`${page}-${window.location.search}`} request={request} apiUrl={apiUrl} />
           : application === 'ADMIN' && page === 'Reports' ? <AdminReportsPage request={request} />

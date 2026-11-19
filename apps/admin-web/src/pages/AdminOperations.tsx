@@ -175,7 +175,7 @@ export default function AdminOperations({
     );
   }
   if (['Transactions', 'Pharmacy Settlements', 'Delivery Settlements', 'Refunds', 'Refunds & Cancellations'].includes(page)) {
-    return <FinancialManagement request={request} openOrder={openOrder} navigate={navigate} view={page === 'Refunds & Cancellations' ? 'Refunds' : page} />;
+    return <FinancialManagement request={request} openOrder={openOrder} view={page === 'Refunds & Cancellations' ? 'Refunds' : page} />;
   }
   if (page === 'Service Areas') return <ServiceAreaManagement request={request} />;
   if (page === 'Notification history') return <NotificationHistory request={request} openNotification={openNotification} />;
@@ -2096,14 +2096,12 @@ function PrescriptionManagement({
   </section>;
 }
 
-function FinancialManagement({ request, openOrder, navigate, view }: {
+function FinancialManagement({ request, openOrder, view }: {
   request: Request;
   openOrder: (id: string) => void;
-  navigate: (page: string) => void;
   view: string;
 }) {
   return <section className="workspace financial-workspace">
-    <button type="button" className="financial-back-link" onClick={() => navigate('Financials')}><span aria-hidden="true">&larr;</span> Back to Financials</button>
     {view === 'Transactions' ? <TransactionManagement request={request} openOrder={openOrder} />
       : view === 'Delivery Settlements' ? <DeliverySettlementManagement request={request} />
         : view === 'Refunds' ? <RefundCancellationManagement request={request} />
@@ -2129,9 +2127,17 @@ function PharmacySettlementManagement({ request, openOrder }: { request: Request
     search: '',
   });
 
-  const [settlementMethods, setSettlementMethods] = useState<Record<string, PharmacySettlementMethod>>({});
-  const [settlementReferences, setSettlementReferences] = useState<Record<string, string>>({});
-  const [settlementNotes, setSettlementNotes] = useState<Record<string, string>>({});
+  const [orderSettlementModal, setOrderSettlementModal] = useState<{
+    id: string;
+    publicId: string;
+    customerName: string;
+    amount: number;
+  } | null>(null);
+  const [orderSettlementForm, setOrderSettlementForm] = useState<{
+    method: PharmacySettlementMethod;
+    reference: string;
+    notes: string;
+  }>({ method: 'BANK_TRANSFER', reference: '', notes: '' });
   const [settlingOrderId, setSettlingOrderId] = useState('');
   const [showSettlementModal, setShowSettlementModal] = useState(false);
   const [payoutSubmitting, setPayoutSubmitting] = useState(false);
@@ -2209,6 +2215,15 @@ function PharmacySettlementManagement({ request, openOrder }: { request: Request
     return () => window.clearTimeout(timer);
   }, [selectedPharmacyId, detailFilters]);
 
+  useEffect(() => {
+    if (!orderSettlementModal) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !settlingOrderId) setOrderSettlementModal(null);
+    };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [orderSettlementModal, settlingOrderId]);
+
   function openPharmacy(pharmacyId: string) {
     setError('');
     setNotice('');
@@ -2217,9 +2232,20 @@ function PharmacySettlementManagement({ request, openOrder }: { request: Request
     setSelectedPharmacyId(pharmacyId);
   }
 
+  function openOrderSettlement(ord: any, amount: number) {
+    setError('');
+    setOrderSettlementForm({ method: 'BANK_TRANSFER', reference: '', notes: '' });
+    setOrderSettlementModal({
+      id: ord.id,
+      publicId: ord.publicId || ord.id,
+      customerName: ord.customer?.name || ord.customer?.phone || 'Customer',
+      amount,
+    });
+  }
+
   async function settlePharmacy(orderId: string) {
-    const method = settlementMethods[orderId] || 'BANK_TRANSFER';
-    const settlementReference = settlementReferences[orderId]?.trim();
+    const method = orderSettlementForm.method;
+    const settlementReference = orderSettlementForm.reference.trim();
     if (method !== 'CASH' && (!settlementReference || settlementReference.length < 3)) {
       setError('Enter the bank transfer reference to record this settlement.');
       return;
@@ -2234,13 +2260,12 @@ function PharmacySettlementManagement({ request, openOrder }: { request: Request
         body: JSON.stringify({
           method,
           settlementReference: settlementReference || undefined,
-          notes: settlementNotes[orderId] || undefined,
+          notes: orderSettlementForm.notes.trim() || undefined,
         }),
       });
-      setNotice(`Pharmacy payment recorded for order ${orderId}.`);
-      setSettlementMethods((current) => ({ ...current, [orderId]: 'BANK_TRANSFER' }));
-      setSettlementReferences((current) => ({ ...current, [orderId]: '' }));
-      setSettlementNotes((current) => ({ ...current, [orderId]: '' }));
+      setNotice(`Pharmacy payment recorded for order ${orderSettlementModal?.publicId || orderId}.`);
+      setOrderSettlementModal(null);
+      setOrderSettlementForm({ method: 'BANK_TRANSFER', reference: '', notes: '' });
       if (selectedPharmacyId) {
         await Promise.all([
           loadPharmacyDetail(selectedPharmacyId, detailFilters),
@@ -2363,25 +2388,12 @@ function PharmacySettlementManagement({ request, openOrder }: { request: Request
 
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 16 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              className="quiet"
-              onClick={() => {
-                setSelectedPharmacyId(null);
-                setPharmacyDetail(null);
-                setError('');
-                setNotice('');
-              }}
-            >
-              &larr; All Pharmacies
-            </button>
             <div>
-              <h2 style={{ margin: 0, fontSize: 20 }}>
-                {pharmacy?.name || 'Pharmacy Financials'}
-              </h2>
+              <h2 style={{ margin: 0, fontSize: 20 }}>{pharmacy?.name || 'Pharmacy'}</h2>
               {pharmacy && (
                 <small className="muted">
-                  {[pharmacy.area, pharmacy.city].filter(Boolean).join(', ')}
+                  {pharmacy.name}
+                  {[pharmacy.area, pharmacy.city].filter(Boolean).length > 0 ? ` · ${[pharmacy.area, pharmacy.city].filter(Boolean).join(', ')}` : ''}
                   {pharmacy.phone ? ` · ${pharmacy.phone}` : ''}
                   {pharmacy.active ? ' · Active' : ' · Inactive'}
                 </small>
@@ -2451,7 +2463,7 @@ function PharmacySettlementManagement({ request, openOrder }: { request: Request
           </div>
         )}
 
-        <div className="admin-metrics" style={{ marginBottom: 24 }}>
+        <div className="admin-metrics financial-pharmacy-detail-metrics">
           <article className="admin-metric neutral">
             <div><span>Total Amount</span><i aria-hidden="true" /></div>
             <strong>{formatINR(summary.totalAmount)}</strong>
@@ -2474,8 +2486,8 @@ function PharmacySettlementManagement({ request, openOrder }: { request: Request
           </article>
         </div>
 
-        <section className="financial-panel" style={{ marginBottom: 20 }}>
-          <div className="financial-ledger-filters" aria-label="Filter pharmacy financials">
+        <section className="financial-panel financial-pharmacy-filter-panel">
+          <div className="financial-ledger-filters financial-pharmacy-detail-filters" aria-label="Filter pharmacy financials">
             <label>
               Settlement Status
               <select
@@ -2543,7 +2555,7 @@ function PharmacySettlementManagement({ request, openOrder }: { request: Request
           </div>
         </section>
 
-        <div style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
+        <div className="financial-pharmacy-detail-tabs">
           <button
             type="button"
             className={activeTab === 'orders' ? 'primary' : 'quiet'}
@@ -2564,7 +2576,7 @@ function PharmacySettlementManagement({ request, openOrder }: { request: Request
           <section className="financial-panel">
             <header className="financial-panel-heading">
               <div>
-                <h2>Pharmacy settlements — {pharmacy?.name || 'Pharmacy'}</h2>
+                <h2>Orders &amp; settlements — {pharmacy?.name || 'Pharmacy'}</h2>
                 <p>Complete payment outside MediGo, then record it here. Bank transfers need a transfer reference; cash can be recorded with optional receipt details.</p>
               </div>
             </header>
@@ -2597,7 +2609,6 @@ function PharmacySettlementManagement({ request, openOrder }: { request: Request
                       const totalP = Number(ord.finalTotal || (partnerP + marginP + delivP));
                       const isSettled = ord.pharmacySettlementStatus === 'SETTLED';
                       const isPayableNow = !isSettled && ord.status === 'DELIVERED' && ['PAID', 'COD_PENDING'].includes(ord.paymentStatus || '');
-                      const method = settlementMethods[ord.id] || 'BANK_TRANSFER';
 
                       return (
                         <tr key={ord.id}>
@@ -2621,53 +2632,9 @@ function PharmacySettlementManagement({ request, openOrder }: { request: Request
                             </span>
                           </td>
                           <td data-label="Settlement action">
-                            {!isSettled && (
-                              <div className="financial-settlement-fields">
-                                <label>
-                                  Payment method
-                                  <select
-                                    aria-label={`Payment method for ${ord.publicId}`}
-                                    value={method}
-                                    onChange={(event) => {
-                                      setSettlementMethods((current) => ({ ...current, [ord.id]: event.target.value as PharmacySettlementMethod }));
-                                      setSettlementReferences((current) => ({ ...current, [ord.id]: '' }));
-                                    }}
-                                  >
-                                    <option value="BANK_TRANSFER">Bank transfer</option>
-                                    <option value="CASH">Cash</option>
-                                  </select>
-                                </label>
-                                <label>
-                                  {method === 'CASH' ? 'Cash receipt number (optional)' : 'Bank / UTR reference'}
-                                  <input
-                                    aria-label={`${method === 'CASH' ? 'Cash receipt number' : 'Bank transfer reference'} for ${ord.publicId}`}
-                                    value={settlementReferences[ord.id] || ''}
-                                    maxLength={120}
-                                    required={method !== 'CASH'}
-                                    placeholder={method === 'CASH' ? 'Optional receipt number' : 'Bank / UTR reference'}
-                                    onChange={(event) => setSettlementReferences((current) => ({ ...current, [ord.id]: event.target.value }))}
-                                  />
-                                </label>
-                                <label>
-                                  {method === 'CASH' ? 'Cash handover note (optional)' : 'Notes (optional)'}
-                                  <input
-                                    aria-label={`Settlement note for ${ord.publicId}`}
-                                    value={settlementNotes[ord.id] || ''}
-                                    maxLength={500}
-                                    placeholder={method === 'CASH' ? 'Received by / receipt details' : 'Optional note'}
-                                    onChange={(event) => setSettlementNotes((current) => ({ ...current, [ord.id]: event.target.value }))}
-                                  />
-                                </label>
-                                <button
-                                  type="button"
-                                  className="primary"
-                                  disabled={settlingOrderId === ord.id || (method !== 'CASH' && !settlementReferences[ord.id]?.trim())}
-                                  onClick={() => void settlePharmacy(ord.id)}
-                                >
-                                  {settlingOrderId === ord.id ? 'Recording…' : method === 'CASH' ? 'Record cash payment' : 'Record bank transfer'}
-                                </button>
-                              </div>
-                            )}
+                            {isSettled ? <span className="financial-status paid">Settled</span>
+                              : isPayableNow ? <button type="button" className="primary financial-settle-button" onClick={() => openOrderSettlement(ord, pharmacyDue)}>Settle</button>
+                                : <span className="financial-cell-note">Available after delivery and payment confirmation</span>}
                           </td>
                         </tr>
                       );
@@ -2747,6 +2714,50 @@ function PharmacySettlementManagement({ request, openOrder }: { request: Request
               <p className="muted empty">No settlement history records match the selected filters.</p>
             )}
           </section>
+        )}
+
+        {orderSettlementModal && (
+          <div className="financial-settlement-modal-backdrop" onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !settlingOrderId) setOrderSettlementModal(null);
+          }}>
+            <section className="financial-settlement-modal" role="dialog" aria-modal="true" aria-labelledby="financial-settle-order-title">
+              <header className="financial-settlement-modal-heading">
+                <div>
+                  <p className="financial-overview-eyebrow">PHARMACY PAYMENT</p>
+                  <h2 id="financial-settle-order-title">Settle order</h2>
+                  <p>{pharmacy?.name || 'Pharmacy'} · Order {orderSettlementModal.publicId}</p>
+                </div>
+                <button type="button" className="quiet" disabled={Boolean(settlingOrderId)} onClick={() => setOrderSettlementModal(null)}>Close</button>
+              </header>
+              <div className="financial-settlement-modal-summary">
+                <span><small>Customer</small><strong>{orderSettlementModal.customerName}</strong></span>
+                <span><small>Pharmacy amount due</small><strong>{formatINR(orderSettlementModal.amount)}</strong></span>
+              </div>
+              <p className="financial-settlement-modal-help">Complete payment outside MediGo, then record the method and reference here.</p>
+              {error && <p className="error" role="alert">{error}</p>}
+              <form className="financial-settlement-modal-form" onSubmit={(event) => {
+                event.preventDefault();
+                void settlePharmacy(orderSettlementModal.id);
+              }}>
+                <label>Payment method
+                  <select className="admin-input" value={orderSettlementForm.method} onChange={(event) => setOrderSettlementForm((current) => ({ ...current, method: event.target.value as PharmacySettlementMethod, reference: '' }))}>
+                    <option value="BANK_TRANSFER">Bank transfer</option>
+                    <option value="CASH">Cash</option>
+                  </select>
+                </label>
+                <label>{orderSettlementForm.method === 'CASH' ? 'Cash receipt number (optional)' : 'Bank / UTR reference'}
+                  <input className="admin-input" autoFocus={orderSettlementForm.method === 'BANK_TRANSFER'} maxLength={120} required={orderSettlementForm.method !== 'CASH'} value={orderSettlementForm.reference} onChange={(event) => setOrderSettlementForm((current) => ({ ...current, reference: event.target.value }))} placeholder={orderSettlementForm.method === 'CASH' ? 'Optional receipt number' : 'Enter bank transfer reference'} />
+                </label>
+                <label>{orderSettlementForm.method === 'CASH' ? 'Cash handover note (optional)' : 'Notes (optional)'}
+                  <textarea className="admin-input" rows={3} maxLength={500} value={orderSettlementForm.notes} onChange={(event) => setOrderSettlementForm((current) => ({ ...current, notes: event.target.value }))} placeholder={orderSettlementForm.method === 'CASH' ? 'Received by or receipt details' : 'Add a note if needed'} />
+                </label>
+                <footer className="financial-settlement-modal-actions">
+                  <button type="button" className="quiet" disabled={Boolean(settlingOrderId)} onClick={() => setOrderSettlementModal(null)}>Cancel</button>
+                  <button type="submit" className="primary" disabled={Boolean(settlingOrderId) || (orderSettlementForm.method !== 'CASH' && orderSettlementForm.reference.trim().length < 3)}>{settlingOrderId ? 'Recording…' : 'Record settlement'}</button>
+                </footer>
+              </form>
+            </section>
+          </div>
         )}
 
         {showSettlementModal && (() => {
