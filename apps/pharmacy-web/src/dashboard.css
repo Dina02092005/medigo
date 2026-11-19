@@ -7644,7 +7644,12 @@ body:has(.pharmacy-dark),
   gap: 8px;
   overflow-x: auto;
   padding: 4px 2px 6px;
-  scrollbar-width: thin;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.pharmacy-quick-filters::-webkit-scrollbar {
+  display: none;
 }
 
 .pharmacy-quick-filter-pill {
@@ -8359,19 +8364,34 @@ body:has(.pharmacy-dark),
   accent-color: #FFC50A;
 }
 
+.pharmacy-dark .pharmacy-table-v2 {
+  background: #121215 !important;
+}
+
 .pharmacy-dark .pharmacy-table-v2 th {
-  background: #1D1D20;
-  border-color: #2A2A2D;
-  color: #B5B5BA;
+  background: #18181B !important;
+  border-top: 1px solid #27272A !important;
+  border-bottom: 1px solid #27272A !important;
+  color: #B5B5BA !important;
+}
+
+.pharmacy-dark .pharmacy-table-v2 tbody tr {
+  background: #121215 !important;
 }
 
 .pharmacy-dark .pharmacy-table-v2 td {
-  border-color: #2A2A2D;
-  color: #E4E4E7;
+  background: #121215 !important;
+  border-bottom: 1px solid #27272A !important;
+  color: #E4E4E7 !important;
 }
 
-.pharmacy-dark .pharmacy-table-v2 tr:hover td {
-  background: #202023;
+.pharmacy-dark .pharmacy-table-v2 tr:last-child td {
+  border-bottom: none !important;
+}
+
+.pharmacy-dark .pharmacy-table-v2 tr:hover td,
+.pharmacy-dark .pharmacy-table-v2 tr:hover {
+  background: #1C1C20 !important;
 }
 
 .pharmacy-dark .pharmacy-medication-text {
@@ -9447,13 +9467,27 @@ body:has(.pharmacy-dark),
   color: #A1A1AA;
 }
 .pharmacy-dark .pharmacy-duration-badge {
-  background: #27272A;
-  color: #A1A1AA;
+  background: #242428 !important;
+  color: #A1A1AA !important;
+  border: 1px solid #323238 !important;
 }
 .pharmacy-dark .pharmacy-prescription-tag {
-  background: #27272A;
-  border-color: #3F3F46;
-  color: #D4D4D8;
+  background: #242428 !important;
+  border-color: #323238 !important;
+  color: #D4D4D8 !important;
+}
+.pharmacy-dark .pharmacy-order-id-hash {
+  color: #71717A !important;
+}
+.pharmacy-dark .pharmacy-action-btn.warning {
+  background: #332A12 !important;
+  border-color: #765B1A !important;
+  color: #FFD45A !important;
+}
+.pharmacy-dark .pharmacy-action-btn.warning:hover:not(:disabled) {
+  background: #453715 !important;
+  border-color: #8C6C1F !important;
+  color: #FFE082 !important;
 }
 .pharmacy-dark .pharmacy-empty-icon-wrap {
   background: rgba(16, 185, 129, 0.15);

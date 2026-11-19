@@ -252,16 +252,45 @@ function pageFromLocation(application: Role, pathname: string, search: string, h
   return pages.find((page) => pageSlug(page) === slug) || pages[0];
 }
 
+const PHARMACY_TOKEN_KEY = 'medigo-pharmacy-token';
+const PHARMACY_USER_KEY = 'medigo-pharmacy-user';
+
+function getPharmacyToken(): string | null {
+  const token = localStorage.getItem(PHARMACY_TOKEN_KEY);
+  if (token) return token;
+  const rawUser = localStorage.getItem('medigo-user');
+  if (rawUser) {
+    try {
+      const user = JSON.parse(rawUser);
+      if (user.role === 'PHARMACY') {
+        return localStorage.getItem('medigo-token');
+      }
+    } catch {}
+  }
+  return null;
+}
+
+function clearPharmacyAuth() {
+  localStorage.removeItem(PHARMACY_TOKEN_KEY);
+  localStorage.removeItem(PHARMACY_USER_KEY);
+  try {
+    const rawUser = localStorage.getItem('medigo-user');
+    if (rawUser && JSON.parse(rawUser).role === 'PHARMACY') {
+      localStorage.removeItem('medigo-token');
+      localStorage.removeItem('medigo-user');
+    }
+  } catch {}
+}
+
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const token = localStorage.getItem('medigo-token');
+  const token = getPharmacyToken();
   const headers = new Headers(options.headers);
   if (!(options.body instanceof FormData)) headers.set('content-type', 'application/json');
   if (token) headers.set('authorization', `Bearer ${token}`);
   const response = await fetch(`${apiUrl}${path}`, { ...options, headers });
   const isPublicAuthRequest = ['/auth/login', '/auth/signup'].includes(path) || path.startsWith('/auth/pharmacy-password-reset');
   if (response.status === 401 && token && !isPublicAuthRequest) {
-    localStorage.removeItem('medigo-token');
-    localStorage.removeItem('medigo-user');
+    clearPharmacyAuth();
     window.location.reload();
   }
   const body = await response.json().catch(() => ({}));
@@ -270,8 +299,23 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 }
 
 function readStoredSession(): Session | null {
-  const accessToken = localStorage.getItem('medigo-token');
-  const rawUser = localStorage.getItem('medigo-user');
+  let accessToken = localStorage.getItem(PHARMACY_TOKEN_KEY);
+  let rawUser = localStorage.getItem(PHARMACY_USER_KEY);
+  if (!accessToken || !rawUser) {
+    const legacyToken = localStorage.getItem('medigo-token');
+    const legacyUser = localStorage.getItem('medigo-user');
+    if (legacyToken && legacyUser) {
+      try {
+        const user = JSON.parse(legacyUser);
+        if (user.role === 'PHARMACY') {
+          accessToken = legacyToken;
+          rawUser = legacyUser;
+          localStorage.setItem(PHARMACY_TOKEN_KEY, legacyToken);
+          localStorage.setItem(PHARMACY_USER_KEY, legacyUser);
+        }
+      } catch {}
+    }
+  }
   if (!accessToken || !rawUser) return null;
   try {
     const user = JSON.parse(rawUser) as Session['user'];
@@ -281,8 +325,7 @@ function readStoredSession(): Session | null {
   } catch {
     // Treat malformed persisted session data as signed out, without changing the route.
   }
-  localStorage.removeItem('medigo-token');
-  localStorage.removeItem('medigo-user');
+  clearPharmacyAuth();
   return null;
 }
 
@@ -664,8 +707,7 @@ function DashboardApp({ application }: { application: Role }) {
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not record sign out');
     } finally {
-      localStorage.removeItem('medigo-token');
-      localStorage.removeItem('medigo-user');
+      clearPharmacyAuth();
       setSession(null);
     }
   }
@@ -739,8 +781,15 @@ function DashboardApp({ application }: { application: Role }) {
     try {
       const result = await request<Session>('/auth/login', { method: 'POST', body: JSON.stringify({ email: form.get('email'), password: form.get('password') }) });
       if (result.user.role !== application) throw new Error(`Sign in with a ${application.toLowerCase()} account`);
-      localStorage.setItem('medigo-token', result.accessToken);
-      localStorage.setItem('medigo-user', JSON.stringify(result.user));
+      localStorage.setItem(PHARMACY_TOKEN_KEY, result.accessToken);
+      localStorage.setItem(PHARMACY_USER_KEY, JSON.stringify(result.user));
+      try {
+        const rawUser = localStorage.getItem('medigo-user');
+        if (rawUser && JSON.parse(rawUser).role === 'PHARMACY') {
+          localStorage.removeItem('medigo-token');
+          localStorage.removeItem('medigo-user');
+        }
+      } catch {}
       setSession(result);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Sign in failed');
@@ -822,7 +871,8 @@ function DashboardApp({ application }: { application: Role }) {
   }
 
   async function downloadPrescription(orderId: string, fileId: string, filename: string) {
-    const response = await fetch(`${apiUrl}/orders/${orderId}/prescriptions/${fileId}`, { headers: { authorization: `Bearer ${localStorage.getItem('medigo-token')}` } });
+    const token = getPharmacyToken();
+    const response = await fetch(`${apiUrl}/orders/${orderId}/prescriptions/${fileId}`, { headers: token ? { authorization: `Bearer ${token}` } : {} });
     if (!response.ok) throw new Error('Prescription download was denied');
     const url = URL.createObjectURL(await response.blob());
     const link = document.createElement('a');
@@ -833,7 +883,8 @@ function DashboardApp({ application }: { application: Role }) {
   }
 
   const viewPrescription = useCallback(async (orderId: string, fileId: string) => {
-    const response = await fetch(`${apiUrl}/orders/${orderId}/prescriptions/${fileId}`, { headers: { authorization: `Bearer ${localStorage.getItem('medigo-token')}` } });
+    const token = getPharmacyToken();
+    const response = await fetch(`${apiUrl}/orders/${orderId}/prescriptions/${fileId}`, { headers: token ? { authorization: `Bearer ${token}` } : {} });
     if (!response.ok) throw new Error('Prescription could not be opened');
     return URL.createObjectURL(await response.blob());
   }, []);
@@ -2042,7 +2093,6 @@ function PharmacyOrdersPage({
             <thead>
               <tr>
                 <th>ORDER ID &amp; PATIENT</th>
-                <th>MEDICATIONS</th>
                 <th>STATUS</th>
                 <th>DURATION</th>
                 <th>DATE</th>
@@ -2060,16 +2110,6 @@ function PharmacyOrdersPage({
                 const ageText = getOrderAgeText(order.createdAt);
                 const dateText = formatPharmacyDate(order.createdAt);
                 const customerName = order.address?.receiverName || order.customer?.name || order.customer?.phone || 'Customer';
-                const actualItems = (order.items || []).filter(
-                  (i) => !i.description.toLowerCase().includes('prescription attached')
-                );
-                const medicationText = actualItems.length > 0
-                  ? (actualItems.length > 1
-                      ? `${actualItems[0].description} + ${actualItems.length - 1} more`
-                      : actualItems[0].description)
-                  : (order.files && order.files.length > 0
-                      ? 'Prescription attached - awaiting pharmacist review'
-                      : 'Prescription Package');
 
                 const payStatus = (order.paymentStatus || '').toUpperCase().trim();
                 const isPaidOrCod = payStatus === 'PAID' || payStatus === 'COD_PENDING';
@@ -2095,16 +2135,6 @@ function PharmacyOrdersPage({
                         </svg>
                         <span className="pharmacy-patient-name">{customerName}</span>
                       </div>
-                    </td>
-                    <td>
-                      {order.files && order.files.length > 0 && actualItems.length === 0 ? (
-                        <div className="pharmacy-prescription-tag">
-                          <span className="pharmacy-rx-tag-icon">Rx</span>
-                          <span className="pharmacy-medication-text">Prescription attached · Awaiting review</span>
-                        </div>
-                      ) : (
-                        <span className="pharmacy-medication-text">{medicationText}</span>
-                      )}
                     </td>
                     <td>
                       <span className={`pharmacy-status-pill ${badge.className}`}>
@@ -2164,8 +2194,8 @@ function PharmacyOrdersPage({
                           </>
                         )}
 
-                        {/* 4. Preparing or Ready for Pickup: ready for courier collection / broadcast */}
-                        {!isRejectedTerminal && (order.status === 'PREPARING' || ['READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'READY'].includes(order.status)) && (
+                        {/* 4. Preparing: ready for courier collection / broadcast */}
+                        {!isRejectedTerminal && order.status === 'PREPARING' && (
                           <button
                             type="button"
                             className="pharmacy-action-btn success"
@@ -2208,7 +2238,7 @@ function PharmacyOrdersPage({
 
                         {/* Empty fallback placeholder when no active actions remain */}
                         {!hasPrescriptionFile &&
-                          !['NEW', 'ASSIGNED', 'NEEDS_DETAILS', 'PHARMACY_ASSIGNED', 'AWAITING_PHARMACY_QUOTATION', 'REVIEWING', 'PREPARING', 'READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'READY'].includes(order.status) &&
+                          !['NEW', 'ASSIGNED', 'NEEDS_DETAILS', 'PHARMACY_ASSIGNED', 'AWAITING_PHARMACY_QUOTATION', 'REVIEWING', 'PREPARING'].includes(order.status) &&
                           !isPaymentConfirmedForPrep &&
                           order.status !== 'FAILED_DELIVERY' && (
                             <span style={{ color: '#94A3B8', fontSize: 13 }}>—</span>
@@ -2220,7 +2250,7 @@ function PharmacyOrdersPage({
               })
             ) : (
               <tr>
-                <td colSpan={6} style={{ padding: '56px 24px', textAlign: 'center' }}>
+                <td colSpan={5} style={{ padding: '56px 24px', textAlign: 'center' }}>
                   <div className="pharmacy-empty-state-card">
                     <div className="pharmacy-empty-icon-wrap">
                       {busy ? (
