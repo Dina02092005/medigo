@@ -2228,6 +2228,14 @@ function PharmacySettlementManagement({ request, openOrder }: { request: Request
   }, [selectedPharmacyId, detailFilters]);
 
   useEffect(() => {
+    const restoreDirectory = (event: PopStateEvent) => {
+      if (!event.state?.pharmacyDetail) setSelectedPharmacyId(null);
+    };
+    window.addEventListener('popstate', restoreDirectory);
+    return () => window.removeEventListener('popstate', restoreDirectory);
+  }, []);
+
+  useEffect(() => {
     if (!orderSettlementModal) return;
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !settlingOrderId) setOrderSettlementModal(null);
@@ -2241,6 +2249,11 @@ function PharmacySettlementManagement({ request, openOrder }: { request: Request
     setNotice('');
     setActiveTab('orders');
     setDetailFilters({ status: 'ALL', method: 'ALL', from: '', to: '', search: '' });
+    window.history.pushState(
+      { ...(window.history.state || {}), pharmacyDetail: pharmacyId },
+      '',
+      `${window.location.pathname}${window.location.search}${window.location.hash}`
+    );
     setSelectedPharmacyId(pharmacyId);
   }
 

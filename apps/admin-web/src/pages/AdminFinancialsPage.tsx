@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { InlineIcon } from '../components/InlineIcon';
 
 type Request = <T>(path: string, options?: RequestInit) => Promise<T>;
-type Period = 'THIS_MONTH' | 'LAST_30_DAYS' | 'ALL_TIME';
+type Period = 'TODAY' | 'LAST_7_DAYS' | 'LAST_30_DAYS' | 'THIS_MONTH' | 'LAST_MONTH' | 'THIS_FY' | 'CUSTOM';
 type SummaryValue = { count: number; amount: number };
 type FinancialTransaction = {
   id: string;
@@ -19,6 +19,7 @@ type FinancialTransaction = {
 };
 type TransactionResponse = {
   data: FinancialTransaction[];
+  total: number;
   summary: {
     customer: SummaryValue;
     pharmacy: SummaryValue;
@@ -67,14 +68,40 @@ function localDateValue(date: Date) {
   return `${year}-${month}-${day}`;
 }
 
-function periodQuery(period: Period) {
-  if (period === 'ALL_TIME') return '';
+function periodRange(period: Period) {
   const to = new Date();
   const from = new Date(to);
-  if (period === 'THIS_MONTH') from.setDate(1);
-  else from.setDate(from.getDate() - 29);
-  const query = new URLSearchParams({ from: localDateValue(from), to: localDateValue(to), page: '1', limit: '20' });
+  if (period === 'TODAY') { /* keep today's date */ }
+  else if (period === 'LAST_7_DAYS') from.setDate(from.getDate() - 6);
+  else if (period === 'LAST_30_DAYS') from.setDate(from.getDate() - 29);
+  else if (period === 'THIS_MONTH') from.setDate(1);
+  else if (period === 'LAST_MONTH') { from.setDate(1); from.setMonth(from.getMonth() - 1); to.setDate(0); }
+  else if (period === 'THIS_FY') from.setFullYear(to.getMonth() >= 3 ? to.getFullYear() : to.getFullYear() - 1, 3, 1);
+  return { from: localDateValue(from), to: localDateValue(to) };
+}
+
+function periodQuery(from: string, to: string) {
+  const query = new URLSearchParams({ from, to, page: '1', limit: '20' });
   return `?${query.toString()}`;
+}
+
+function utcDateValue(date: Date) {
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}-${String(date.getUTCDate()).padStart(2, '0')}`;
+}
+
+function buildTrendBuckets(from: string, to: string) {
+  const start = new Date(`${from}T00:00:00.000Z`);
+  const end = new Date(`${to}T00:00:00.000Z`);
+  const days = Math.max(1, Math.floor((end.getTime() - start.getTime()) / 86400000) + 1);
+  const count = Math.min(6, days);
+  return Array.from({ length: count }, (_, index) => {
+    const first = Math.floor(index * days / count);
+    const after = Math.floor((index + 1) * days / count);
+    const fromDate = new Date(start.getTime() + first * 86400000);
+    const toDate = new Date(start.getTime() + Math.max(first, after - 1) * 86400000);
+    const labelDate = (date: Date) => date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' });
+    return { from: utcDateValue(fromDate), to: utcDateValue(toDate), label: count === 1 ? labelDate(fromDate) : `${labelDate(fromDate)}–${labelDate(toDate)}` };
+  });
 }
 
 function formatINR(value: number | string | null | undefined) {
@@ -96,16 +123,18 @@ function transactionLabel(type: string) {
   return labels[type] || type.replaceAll('_', ' ').toLowerCase().replace(/(^| )\w/g, (letter) => letter.toUpperCase());
 }
 
-function periodLabel(period: Period) {
-  if (period === 'THIS_MONTH') return 'This month';
-  if (period === 'LAST_30_DAYS') return 'Last 30 days';
-  return 'All time';
-}
+const periodOptions: Array<{ value: Exclude<Period, 'CUSTOM'>; label: string }> = [
+  { value: 'TODAY', label: 'Today' }, { value: 'LAST_7_DAYS', label: 'Last 7 Days' },
+  { value: 'LAST_30_DAYS', label: 'Last 30 Days' }, { value: 'THIS_MONTH', label: 'This Month' },
+  { value: 'LAST_MONTH', label: 'Last Month' }, { value: 'THIS_FY', label: 'This FY' },
+];
 
-export default function AdminFinancialsPage({ request, navigate }: { request: Request; navigate: (page: string) => void }) {
+export default function AdminFinancialsPage({ request, navigate, overview, onOverviewChange }: { request: Request; navigate: (page: string) => void; overview: boolean; onOverviewChange: (open: boolean) => void }) {
   const [period, setPeriod] = useState<Period>('THIS_MONTH');
-  const [activeView, setActiveView] = useState<'home' | 'overview'>('home');
+  const [dateRange, setDateRange] = useState(() => periodRange('THIS_MONTH'));
   const [transactions, setTransactions] = useState<TransactionResponse | null>(null);
+  const [trend, setTrend] = useState<Array<{ label: string; revenue: number; expenses: number }>>([]);
+  const [trendLoading, setTrendLoading] = useState(true);
   const [pharmacyDirectory, setPharmacyDirectory] = useState<PharmacyDirectoryResponse | null>(null);
   const [pendingEarnings, setPendingEarnings] = useState<PendingEarning[] | null>(null);
   const [refunds, setRefunds] = useState<RefundRecord[] | null>(null);
@@ -117,7 +146,7 @@ export default function AdminFinancialsPage({ request, navigate }: { request: Re
     setLoading(true);
     setErrors([]);
     const results = Promise.allSettled([
-      request<TransactionResponse>(`/admin/transactions${periodQuery(period)}`),
+      request<TransactionResponse>(`/admin/transactions${periodQuery(dateRange.from, dateRange.to)}`),
       request<PharmacyDirectoryResponse>('/admin/financials/pharmacies?status=HAS_DUE'),
       request<PendingEarning[]>('/admin/earnings/pending'),
       request<RefundRecord[]>('/admin/refunds'),
@@ -137,22 +166,62 @@ export default function AdminFinancialsPage({ request, navigate }: { request: Re
       setLoading(false);
     });
     return () => { active = false; };
-  }, [request, period]);
+  }, [request, dateRange]);
+
+  useEffect(() => {
+    if (!dateRange.from || !dateRange.to || dateRange.from > dateRange.to) {
+      setTrend([]);
+      setTrendLoading(false);
+      return;
+    }
+    let active = true;
+    setTrendLoading(true);
+    const buckets = buildTrendBuckets(dateRange.from, dateRange.to);
+    void Promise.allSettled(buckets.map((bucket) => request<TransactionResponse>(`/admin/transactions${periodQuery(bucket.from, bucket.to)}`)))
+      .then((results) => {
+        if (!active) return;
+        setTrend(results.map((result, index) => {
+          if (result.status !== 'fulfilled') return { label: buckets[index].label, revenue: 0, expenses: 0 };
+          const totals = result.value.summary;
+          return {
+            label: buckets[index].label,
+            revenue: totals.customer.amount,
+            expenses: totals.pharmacy.amount + totals.deliveryPartner.amount + totals.refunds.amount,
+          };
+        }));
+        setTrendLoading(false);
+      });
+    return () => { active = false; };
+  }, [request, dateRange]);
 
   const summary = transactions?.summary;
   const pendingRefunds = refunds?.filter((refund) => refund.refundStatus === 'PENDING' || refund.status === 'REFUND_PENDING') ?? [];
   const pendingRefundAmount = refunds === null ? null : pendingRefunds.reduce((sum, refund) => sum + (Number(refund.refundAmount) || 0), 0);
   const pendingDeliveryAmount = pendingEarnings === null ? null : pendingEarnings.reduce((sum, row) => sum + (Number(row.amount) || 0), 0);
   const pendingDeliveryCount = pendingEarnings === null ? null : pendingEarnings.reduce((sum, row) => sum + (Number(row.earningsCount) || 0), 0);
+  const averagePaidOrder = summary?.customer.count ? summary.customer.amount / summary.customer.count : 0;
+  const partnerPayouts = (summary?.pharmacy.amount || 0) + (summary?.deliveryPartner.amount || 0);
+  const netCustomerCollections = (summary?.customer.amount || 0) - (summary?.refunds.amount || 0);
   const metricCards = [
-    { label: 'Paid customer order value', amount: summary?.customer.amount, count: summary?.customer.count, note: 'Orders with a confirmed online payment', icon: 'check' as const, tone: 'green' },
-    { label: 'Pharmacy settlements paid', amount: summary?.pharmacy.amount, count: summary?.pharmacy.count, note: 'Recorded pharmacy settlement transfers', icon: 'file' as const, tone: 'orange' },
-    { label: 'Delivery payouts paid', amount: summary?.deliveryPartner.amount, count: summary?.deliveryPartner.count, note: 'Delivery payout batches marked paid', icon: 'truck' as const, tone: 'blue' },
-    { label: 'Customer refunds completed', amount: summary?.refunds.amount, count: summary?.refunds.count, note: 'Refund outcomes recorded by admins', icon: 'report' as const, tone: 'red' },
-    { label: 'Pharmacy settlement due', amount: pharmacyDirectory?.summary.dueAmount, count: pharmacyDirectory?.pharmacies.length, note: 'Due for delivered, customer-paid orders', icon: 'alert' as const, tone: 'amber' },
-    { label: 'Delivery earnings pending', amount: pendingDeliveryAmount ?? undefined, count: pendingDeliveryCount ?? undefined, note: 'Credits not yet included in a payout batch', icon: 'truck' as const, tone: 'cyan' },
-    { label: 'Refunds awaiting action', amount: pendingRefundAmount ?? undefined, count: refunds === null ? undefined : pendingRefunds.length, note: 'Refund requests recorded as pending', icon: 'clock' as const, tone: 'rose' },
+    { label: 'Paid customer order value', amount: summary?.customer.amount, count: summary?.customer.count, note: 'Confirmed online customer payments', icon: 'check' as const, tone: 'green' },
+    { label: 'Pharmacy settlements paid', amount: summary?.pharmacy.amount, count: summary?.pharmacy.count, note: 'Recorded transfers in this period', icon: 'file' as const, tone: 'orange' },
+    { label: 'Delivery payouts paid', amount: summary?.deliveryPartner.amount, count: summary?.deliveryPartner.count, note: 'Paid payout batches in this period', icon: 'truck' as const, tone: 'blue' },
+    { label: 'Customer refunds completed', amount: summary?.refunds.amount, count: summary?.refunds.count, note: 'Completed refund outcomes', icon: 'report' as const, tone: 'red' },
+    { label: 'Pharmacy settlement due', amount: pharmacyDirectory?.summary.dueAmount, count: pharmacyDirectory?.pharmacies.length, note: 'Delivered orders awaiting settlement', icon: 'alert' as const, tone: 'amber' },
+    { label: 'Delivery earnings pending', amount: pendingDeliveryAmount ?? undefined, count: pendingDeliveryCount ?? undefined, note: 'Credits not in a payout batch', icon: 'truck' as const, tone: 'cyan' },
+    { label: 'Refunds awaiting action', amount: pendingRefundAmount ?? undefined, count: refunds === null ? undefined : pendingRefunds.length, note: 'Current requests awaiting review', icon: 'clock' as const, tone: 'rose' },
+    { label: 'Pharmacy balances pending', amount: pharmacyDirectory?.summary.pendingAmount, count: pharmacyDirectory?.pharmacies.length, note: 'Unsettled pharmacy order balance', icon: 'alert' as const, tone: 'amber' },
+    { label: 'Total partner payments', amount: summary ? partnerPayouts : undefined, count: (summary?.pharmacy.count || 0) + (summary?.deliveryPartner.count || 0), note: 'Pharmacy settlements + delivery payouts', icon: 'file' as const, tone: 'blue' },
+    { label: 'Net customer collections', amount: summary ? netCustomerCollections : undefined, count: summary?.customer.count, note: 'Paid orders less completed refunds', icon: 'report' as const, tone: 'green' },
+    { label: 'Total transactions', amount: transactions?.total, count: transactions?.total, note: 'Payment and refund records in this period', icon: 'grid' as const, tone: 'cyan', numeric: true },
+    { label: 'Average paid order value', amount: summary ? averagePaidOrder : undefined, count: summary?.customer.count, note: 'Average of confirmed paid orders', icon: 'grid' as const, tone: 'blue' },
   ];
+  const trendMaximum = Math.max(1, ...trend.flatMap((point) => [point.revenue, point.expenses]));
+  const trendCoordinates = (key: 'revenue' | 'expenses') => trend.map((point, index) => ({
+    x: trend.length < 2 ? 400 : 58 + index * (684 / (trend.length - 1)),
+    y: 216 - point[key] / trendMaximum * 176,
+  }));
+  const trendLine = (key: 'revenue' | 'expenses') => trendCoordinates(key).map((point, index) => `${index ? 'L' : 'M'} ${point.x} ${point.y}`).join(' ');
   const workflowContext = (page: string) => {
     if (page === 'Pharmacy Settlements') {
       return pharmacyDirectory
@@ -182,23 +251,40 @@ export default function AdminFinancialsPage({ request, navigate }: { request: Re
     </article>)}
   </div> : <p className="financial-overview-empty">No activity for this period.</p>;
 
-  if (activeView === 'overview') {
+  if (overview) {
     return <section className="workspace financial-overview">
       <header className="financial-overview-detail-heading">
-        <div><p className="financial-overview-eyebrow">MEDIGO ADMIN FINANCE</p><h2>Financials overview</h2><p>Customer payments, pharmacy settlements, delivery payouts, and refunds.</p></div>
-        <label className="financial-overview-period">Reporting period
-          <select className="admin-input" value={period} onChange={(event) => setPeriod(event.target.value as Period)}>
-            <option value="THIS_MONTH">This month</option><option value="LAST_30_DAYS">Last 30 days</option><option value="ALL_TIME">All time</option>
-          </select>
-        </label>
+        <div className="financial-overview-title-layout">
+          <button type="button" className="financial-icon-back" aria-label="Back to Financials" onClick={() => onOverviewChange(false)}><span aria-hidden="true">&lt;</span></button>
+          <div className="financial-overview-title"><p className="financial-overview-eyebrow">MEDIGO ADMIN FINANCE</p><h2>Financials overview</h2><p>Customer payments, pharmacy settlements, delivery payouts, and refunds.</p></div>
+        </div>
+        <div className="financial-overview-range-controls">
+          <label className="financial-overview-period">From<input type="date" className="admin-input" value={dateRange.from} onChange={(event) => { setPeriod('CUSTOM'); setDateRange((range) => ({ ...range, from: event.target.value })); }} /></label>
+          <label className="financial-overview-period">To<input type="date" className="admin-input" value={dateRange.to} onChange={(event) => { setPeriod('CUSTOM'); setDateRange((range) => ({ ...range, to: event.target.value })); }} /></label>
+        </div>
+        <div className="financial-overview-presets">{periodOptions.map((option) => <button type="button" key={option.value} className={period === option.value ? 'active' : ''} aria-pressed={period === option.value} onClick={() => { setPeriod(option.value); setDateRange(periodRange(option.value)); }}>{option.label}</button>)}</div>
       </header>
       {errors.length > 0 && <div className="financial-overview-errors" role="status"><strong>Some finance data is unavailable.</strong><span>{errors.join(' ')}</span></div>}
-      <section className="financial-overview-metrics" aria-label={`${periodLabel(period)} financial totals`} aria-busy={loading}>
+      <section className="financial-overview-metrics" aria-label="Financial overview cards" aria-busy={loading}>
         {metricCards.map((card) => <article className={`financial-overview-metric ${card.tone}`} key={card.label}>
-          <div className="financial-overview-metric-heading"><span>{card.label}</span><i><InlineIcon name={card.icon} size={17} /></i></div>
-          <strong>{card.amount === undefined ? '—' : formatINR(card.amount)}</strong>
+          <div className="financial-overview-metric-heading"><span>{card.label}</span><i><InlineIcon name={card.icon} size={20} /></i></div>
+          <strong>{card.amount === undefined ? '—' : card.label === 'Total transactions' ? card.amount.toLocaleString() : formatINR(card.amount)}</strong>
           <small>{card.count === undefined ? 'Loading total' : `${card.count.toLocaleString()} records`} · {card.note}</small>
         </article>)}
+      </section>
+      <section className="financial-panel financial-overview-chart" aria-label="Customer collections and partner payments chart" aria-busy={trendLoading}>
+        <header className="financial-overview-panel-heading"><div><h3>Customer Collections vs Partner Payments</h3><p>Customer payments compared with pharmacy settlements, delivery payouts, and refunds.</p></div></header>
+        <div className="financial-overview-chart-legend"><span className="revenue">Customer collections</span><span className="expenses">Partner payouts & refunds</span></div>
+        {trendLoading ? <p className="financial-overview-chart-state" role="status">Loading chart…</p> : trend.length ? <svg className="financial-overview-line-chart" viewBox="0 0 800 270" role="img" aria-label={trend.map((point) => `${point.label}: customer collections ${formatINR(point.revenue)}, partner payouts and refunds ${formatINR(point.expenses)}`).join('; ')}>
+          <defs><linearGradient id="financialRevenueFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#244aa5" stopOpacity=".65" /><stop offset="100%" stopColor="#244aa5" stopOpacity="0" /></linearGradient></defs>
+          {[40, 84, 128, 172, 216].map((y) => <line key={y} x1="58" x2="750" y1={y} y2={y} className="gridline" />)}
+          <path d={`${trendLine('revenue')} L ${trendCoordinates('revenue')[trend.length - 1]?.x ?? 750} 216 L ${trendCoordinates('revenue')[0]?.x ?? 58} 216 Z`} className="revenue-area" />
+          <path d={trendLine('revenue')} className="revenue-line" />
+          <path d={trendLine('expenses')} className="expenses-line" />
+          {trendCoordinates('revenue').map((point, index) => <circle key={`rev-${index}`} cx={point.x} cy={point.y} r="3.5" className="revenue-point"><title>{trend[index].label}: {formatINR(trend[index].revenue)}</title></circle>)}
+          {trendCoordinates('expenses').map((point, index) => <circle key={`exp-${index}`} cx={point.x} cy={point.y} r="3" className="expenses-point"><title>{trend[index].label}: {formatINR(trend[index].expenses)}</title></circle>)}
+          {trend.map((point, index) => <text key={point.label} x={trend.length < 2 ? 400 : 58 + index * (684 / (trend.length - 1))} y="250" textAnchor="middle" className="x-label">{point.label}</text>)}
+        </svg> : <p className="financial-overview-chart-state">No financial totals for this period.</p>}
       </section>
       <p className="financial-overview-note">Settled totals follow the selected period; pharmacy, delivery, and refund amounts show current queues. Customer order value reflects orders currently marked paid, not provider reconciliation or a general ledger.</p>
       <section id="financial-recent-activities" className="financial-overview-recent-grid" aria-label="Recent financial activity">
@@ -223,7 +309,7 @@ export default function AdminFinancialsPage({ request, navigate }: { request: Re
     </div>}
 
     <div className="admin-partner-operation-cards orders-home-cards financial-workflow-cards">
-      <button type="button" className="admin-partner-operation-card orders-home-card" onClick={() => setActiveView('overview')}>
+      <button type="button" className="admin-partner-operation-card orders-home-card" onClick={() => onOverviewChange(true)}>
         <span className="admin-partner-operation-copy"><span className="orders-home-card-heading"><strong>Financials overview</strong></span></span>
         <span className="admin-partner-operation-action">Open financial overview <span aria-hidden="true">→</span></span>
       </button>

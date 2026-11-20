@@ -400,6 +400,7 @@ function DashboardApp({ application }: { application: Role }) {
   });
   const [registrationOpen, setRegistrationOpen] = useState(false);
   const [page, setPage] = useState(() => pageFromLocation(application));
+  const [financialOverview, setFinancialOverview] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [adminSidebarOpen, setAdminSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -467,12 +468,13 @@ function DashboardApp({ application }: { application: Role }) {
   }, [application, page, orderFilters.status, orderFilters.from, orderFilters.to]);
   function navigateToPage(nextPage: string, params?: Record<string, string>) {
     setPage(nextPage);
+    if (nextPage === 'Financials') setFinancialOverview(false);
     setSelected(null);
     if (application === 'ADMIN') setAdminSidebarOpen(false);
     if (application === 'ADMIN') {
       const url = adminPageUrl(nextPage, params ? new URLSearchParams(params) : undefined);
       if (`${window.location.pathname}${window.location.search}` !== url || window.location.hash) {
-        window.history.pushState(null, '', url);
+        window.history.pushState({ medigoPreviousPage: page }, '', url);
       }
     } else {
       const query = params ? new URLSearchParams(params).toString() : '';
@@ -1045,6 +1047,11 @@ function DashboardApp({ application }: { application: Role }) {
           </> : page === 'Orders' ? <>
             <span className="breadcrumb-separator" aria-hidden="true">›</span>
             <span className="breadcrumb-current">Orders</span>
+          </> : page === 'Financials' && financialOverview ? <>
+            <span className="breadcrumb-separator" aria-hidden="true">›</span>
+            <button className="breadcrumb-link" onClick={() => setFinancialOverview(false)}>Financials</button>
+            <span className="breadcrumb-separator" aria-hidden="true">›</span>
+            <span className="breadcrumb-current">Overview</span>
           </> : adminBreadcrumbParents[page] ? <>
             {adminBreadcrumbPath(page).map((ancestor) => <Fragment key={ancestor}>
               <span className="breadcrumb-separator" aria-hidden="true">›</span>
@@ -1127,14 +1134,14 @@ function DashboardApp({ application }: { application: Role }) {
         {!(application === 'ADMIN' && !selected && ['Prescription Requests', 'Pharmacy Quotations', 'Support queries'].includes(page)) && <>
           {['Customers', 'Pharmacies', 'Delivery partners'].includes(page) && <p className="eyebrow">MASTERS</p>}
           {page === 'Add medicine' && <p className="eyebrow">MEDICINES</p>}
-          {application === 'ADMIN' && page === 'Pharmacy Settlements' ? (
+          {application === 'ADMIN' && ['Transactions', 'Pharmacy Settlements', 'Delivery Settlements', 'Refunds', 'Refunds & Cancellations'].includes(page) ? (
             <div className="financial-page-title-row">
-              <button type="button" className="financial-icon-back" aria-label="Back to Financials" onClick={() => navigateToPage('Financials')}>
+              <button type="button" className="financial-icon-back" aria-label="Go back to previous page" onClick={() => window.history.state?.medigoPreviousPage ? window.history.back() : navigateToPage('Financials')}>
                 <span aria-hidden="true">←</span>
               </button>
-              <h1 className="admin-page-title">Pharmacy Settlements</h1>
+              <h1 className="admin-page-title">{page}</h1>
             </div>
-          ) : (
+          ) : application === 'ADMIN' && page === 'Financials' ? null : (
             <h1 className={application === 'ADMIN' ? 'admin-page-title' : undefined}>{selected ? 'Order ' + selected.publicId : page === 'Add medicine' ? 'Add Medicine' : page === 'Prescription Requests' ? 'Requests' : page === 'Pharmacy Quotations' ? 'Quotations' : page}</h1>
           )}
         </>}
@@ -1153,7 +1160,7 @@ function DashboardApp({ application }: { application: Role }) {
           : application === 'ADMIN' && ['Manage pharmacy access', 'Manage delivery access'].includes(page) ? <PartnerAccessRequests role={page === 'Manage pharmacy access' ? 'PHARMACY' : 'DELIVERY'} registrations={registrations} onReview={reviewRegistration} onVerifyDocuments={verifyRegistrationDocuments} onOpenDocument={openRegistrationDocument} />
           : application === 'ADMIN' && page === 'Dashboard' ? <AdminDashboardPage metrics={metrics} pharmacies={pharmacies.length} deliveryPartners={partners.length} navigate={navigateToPage} openOrders={openOrdersFromOverview} loadTopMedicines={loadTopMedicines} serviceAreas={serviceAreas} orders={orders} total={orderFilters.total} openOrder={openOrder} />
           : application === 'ADMIN' && page === 'Orders' ? <AdminOrdersPage navigate={navigateToPage} counts={adminWorkflowCounts} />
-          : application === 'ADMIN' && page === 'Financials' ? <AdminFinancialsPage request={request} navigate={navigateToPage} />
+          : application === 'ADMIN' && page === 'Financials' ? <AdminFinancialsPage request={request} navigate={navigateToPage} overview={financialOverview} onOverviewChange={setFinancialOverview} />
           : application === 'ADMIN' && page === 'Masters' ? <AdminMastersPage navigate={navigateToPage} />
           : application === 'ADMIN' && page === 'Support queries' ? <AdminSupportQueriesPage key={`${page}-${window.location.search}`} request={request} apiUrl={apiUrl} />
           : application === 'ADMIN' && page === 'Reports' ? <AdminReportsPage request={request} />
