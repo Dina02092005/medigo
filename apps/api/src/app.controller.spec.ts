@@ -1484,6 +1484,27 @@ describe('special handling safeguards and handover', () => {
 });
 
 describe('admin payouts and earnings disputes', () => {
+  it('summarizes paid, in-progress, and due delivery settlements', async () => {
+    const db: any = {
+      deliveryPayout: {
+        aggregate: jest.fn()
+          .mockResolvedValueOnce({ _sum: { amount: 180 }, _count: { _all: 3 } })
+          .mockResolvedValueOnce({ _sum: { amount: 60 }, _count: { _all: 1 } })
+      },
+      deliveryEarning: {
+        aggregate: jest.fn().mockResolvedValue({ _sum: { amount: 40 }, _count: { _all: 2 } }),
+        groupBy: jest.fn().mockResolvedValue([{ partnerId: 'p-1' }])
+      }
+    };
+    const controller = new AppController(db, {} as any, {} as any, {} as any, {} as any, {} as any);
+
+    await expect(controller.getAdminPayoutSummary()).resolves.toEqual({
+      paid: { amount: 180, count: 3 },
+      inProgress: { amount: 60, count: 1 },
+      due: { amount: 40, count: 2, partners: 1 }
+    });
+  });
+
   it('creates a pending payout for unsettled earnings and updates earnings to PROCESSING', async () => {
     const earnings = [
       { id: 'earn-1', amount: 45.0, currency: 'INR', status: 'PENDING_MANUAL_SETTLEMENT' },
@@ -1530,6 +1551,31 @@ describe('admin payouts and earnings disputes', () => {
     expect(tx.deliveryEarning.updateMany).toHaveBeenCalledWith({
       where: { payoutId: 'payout-1' },
       data: { status: 'SETTLED', settledAt: expect.any(Date) }
+    });
+  });
+
+  it('records cash payouts without requiring a transfer reference', async () => {
+    const payoutRecord = { id: 'payout-1', payoutReference: 'PAY-1', status: 'PROCESSING', partnerId: 'p-1', amount: 90 };
+    const tx: any = {
+      deliveryPayout: {
+        findUnique: jest.fn().mockResolvedValue(payoutRecord),
+        update: jest.fn().mockResolvedValue({ ...payoutRecord, status: 'PAID', method: 'CASH', settlementReference: null })
+      },
+      deliveryEarning: { updateMany: jest.fn().mockResolvedValue({ count: 2 }) },
+      auditLog: { create: jest.fn().mockResolvedValue({}) },
+      deliveryPartnerNotification: { create: jest.fn().mockResolvedValue({}) }
+    };
+    const db: any = { $transaction: jest.fn((cb: any) => cb(tx)) };
+    const controller = new AppController(db, {} as any, {} as any, {} as any, {} as any, {} as any);
+
+    await expect(controller.settlePayout('payout-1', { method: 'CASH' }, { user: { sub: 'admin-1' } }))
+      .resolves.toMatchObject({ status: 'PAID', method: 'CASH', settlementReference: null });
+    expect(tx.deliveryPayout.update).toHaveBeenCalledWith({
+      where: { id: 'payout-1' },
+      data: expect.objectContaining({ status: 'PAID', method: 'CASH', settlementReference: null, paidAt: expect.any(Date) })
+    });
+    expect(tx.deliveryPartnerNotification.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ message: expect.stringContaining('in cash') })
     });
   });
 

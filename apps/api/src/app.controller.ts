@@ -276,7 +276,8 @@ class CreatePayoutDto {
  @IsOptional() @IsString() @MaxLength(500) notes?:string;
 }
 class SettlePayoutDto {
- @IsString() @MinLength(3) @MaxLength(100) settlementReference:string;
+ @IsOptional() @IsIn(['BANK_TRANSFER','CASH']) method?:string;
+ @IsOptional() @IsString() @MaxLength(100) settlementReference?:string;
  @IsOptional() @IsString() @MaxLength(500) notes?:string;
 }
 class SettlePharmacyDto {
@@ -1468,7 +1469,7 @@ export class AppController {
     includePharmacy&&(!status||status==='PAID')?this.db.pharmacySettlementRecord.count({where:pharmacyWhere}):Promise.resolve(0),
     this.db.pharmacySettlementRecord.aggregate({where:summaryDateFilter?{createdAt:summaryDateFilter}:{},_sum:{amount:true},_count:{_all:true}}),
     includePartner?this.db.deliveryPayout.findMany({where:payoutWhere,orderBy:{updatedAt:'desc'},take:Math.min(page*pageSize,5000),select:{
-     id:true,payoutReference:true,amount:true,currency:true,status:true,settlementReference:true,failureReason:true,updatedAt:true,partner:{select:{name:true,phone:true}}
+     id:true,payoutReference:true,amount:true,currency:true,status:true,method:true,settlementReference:true,failureReason:true,updatedAt:true,partner:{select:{name:true,phone:true}}
     }}):Promise.resolve([]),
     includePartner?this.db.deliveryPayout.count({where:payoutWhere}):Promise.resolve(0),
     this.db.deliveryPayout.aggregate({where:{status:'PAID',...(summaryDateFilter?{updatedAt:summaryDateFilter}:{})},_sum:{amount:true},_count:{_all:true}}),
@@ -1486,7 +1487,7 @@ export class AppController {
    const entries:LedgerEntry[]=[
     ...customerRows.map((row)=>({id:`customer:${row.id}`,type:'CUSTOMER_PAYMENT' as const,partyType:'Customer' as const,partyName:row.customer.name||row.customer.phone||'Customer',orderId:row.id,orderPublicId:row.publicId,payoutReference:null,status:row.paymentStatus||'UNKNOWN',amount:Number(row.finalTotal||0),currency:row.currency,reference:row.paymentRef||null,method:row.paymentMethod||null,date:row.updatedAt})),
     ...pharmacyRows.map((row)=>({id:`pharmacy:${row.id}`,type:'PHARMACY_SETTLEMENT' as const,partyType:'Pharmacy' as const,partyName:row.order.pharmacyAssignments[0]?.pharmacy.name||'Pharmacy',orderId:row.order.id,orderPublicId:row.order.publicId,payoutReference:null,status:'PAID',amount:Number(row.amount),currency:row.order.currency,reference:row.reference,method:row.method,date:row.createdAt})),
-    ...payoutRows.map((row)=>({id:`delivery:${row.id}`,type:'DELIVERY_PAYOUT' as const,partyType:'Delivery partner' as const,partyName:row.partner.name||row.partner.phone||'Delivery partner',orderId:null,orderPublicId:null,payoutReference:row.payoutReference,status:row.status,amount:Number(row.amount),currency:row.currency,reference:row.settlementReference||row.failureReason||null,method:null,date:row.updatedAt})),
+    ...payoutRows.map((row)=>({id:`delivery:${row.id}`,type:'DELIVERY_PAYOUT' as const,partyType:'Delivery partner' as const,partyName:row.partner.name||row.partner.phone||'Delivery partner',orderId:null,orderPublicId:null,payoutReference:row.payoutReference,status:row.status,amount:Number(row.amount),currency:row.currency,reference:row.settlementReference||row.failureReason||null,method:row.method||'BANK_TRANSFER',date:row.updatedAt})),
     ...refundRows.map((row)=>({id:`refund:${row.id}`,type:'REFUND' as const,partyType:'Customer' as const,partyName:row.customer.name||row.customer.phone||'Customer',orderId:row.id,orderPublicId:row.publicId,payoutReference:null,status:row.refundStatus||(row.status==='REFUND_PENDING'?'PENDING':row.status==='REFUNDED'?'REFUNDED':'UNKNOWN'),amount:Number(row.refundAmount||0),currency:row.currency,reference:row.refundReference||null,method:null,date:row.updatedAt}))
    ].sort((a,b)=>b.date.getTime()-a.date.getTime()||a.id.localeCompare(b.id));
    const total=customerCount+pharmacyCount+payoutCount+refundCount;
@@ -1738,6 +1739,7 @@ export class AppController {
     amount:Number(p.amount),
     currency:p.currency,
     status:p.status,
+    method:p.method,
     settlementReference:p.settlementReference,
     paidAt:p.paidAt,
     createdAt:p.createdAt
@@ -1796,6 +1798,20 @@ export class AppController {
  }
  @Get('admin/payouts') @Roles('ADMIN') async listAdminPayouts(@Query('status') status?:string,@Query('partnerId') partnerId?:string){
   return this.db.deliveryPayout.findMany({where:{...(status?{status}:{}),...(partnerId?{partnerId}:{})},orderBy:{createdAt:'desc'},take:100,include:{partner:{select:{id:true,name:true,phone:true}},_count:{select:{earnings:true,disputes:true}}}});
+ }
+ @Get('admin/payouts/summary') @Roles('ADMIN') async getAdminPayoutSummary(){
+  const pendingEarningsWhere:Prisma.DeliveryEarningWhereInput={status:'PENDING_MANUAL_SETTLEMENT',payoutId:null};
+  const [paidPayouts,activePayouts,pendingEarnings,pendingPartners]=await Promise.all([
+   this.db.deliveryPayout.aggregate({where:{status:'PAID'},_sum:{amount:true},_count:{_all:true}}),
+   this.db.deliveryPayout.aggregate({where:{status:{in:['PENDING','PROCESSING']}},_sum:{amount:true},_count:{_all:true}}),
+   this.db.deliveryEarning.aggregate({where:pendingEarningsWhere,_sum:{amount:true},_count:{_all:true}}),
+   this.db.deliveryEarning.groupBy({by:['partnerId'],where:pendingEarningsWhere,_count:{_all:true}})
+  ]);
+  return {
+   paid:{amount:Number(paidPayouts._sum.amount||0),count:paidPayouts._count._all},
+   inProgress:{amount:Number(activePayouts._sum.amount||0),count:activePayouts._count._all},
+   due:{amount:Number(pendingEarnings._sum.amount||0),count:pendingEarnings._count._all,partners:pendingPartners.length}
+  };
  }
  @Get('admin/earnings/pending') @Roles('ADMIN') async listPendingDeliveryEarnings(){
   const rows=await this.db.deliveryEarning.groupBy({
@@ -1864,16 +1880,19 @@ export class AppController {
  }
  @Post('admin/payouts/:id/settle') @Roles('ADMIN') async settlePayout(@Param('id') id:string,@Body() dto:SettlePayoutDto,@Req() req:any){
   const p=principal(req);
-  if(!dto.settlementReference?.trim())throw new BadRequestException('A settlement reference (transaction reference, bank UTR, etc.) is required to mark a payout as paid');
+  const method=dto.method||'BANK_TRANSFER';
+  const settlementReference=dto.settlementReference?.trim()||null;
+  if(method==='BANK_TRANSFER'&&(!settlementReference||settlementReference.length<3))throw new BadRequestException('A bank settlement reference (UTR) is required to mark a payout as paid');
   return this.db.$transaction(async tx=>{
    const payout=await tx.deliveryPayout.findUnique({where:{id}});
    if(!payout)throw new NotFoundException('Payout not found');
    if(payout.status==='PAID')throw new BadRequestException('This payout has already been settled and paid');
    const now=new Date();
-   const updated=await tx.deliveryPayout.update({where:{id},data:{status:'PAID',settlementReference:dto.settlementReference.trim(),paidAt:now,...(dto.notes?{notes:dto.notes.trim()}:{})}});
+   const updated=await tx.deliveryPayout.update({where:{id},data:{status:'PAID',method,settlementReference,paidAt:now,...(dto.notes?{notes:dto.notes.trim()}:{})}});
    await tx.deliveryEarning.updateMany({where:{payoutId:id},data:{status:'SETTLED',settledAt:now}});
-   await tx.auditLog.create({data:{actorId:p.sub,action:'PAYOUT_SETTLE',resourceType:'DeliveryPayout',resourceId:id,metadata:{settlementReference:dto.settlementReference.trim(),amount:Number(payout.amount)}}});
-   await tx.deliveryPartnerNotification.create({data:{partnerId:payout.partnerId,type:'PAYOUT_PAID',title:'Payout confirmed and settled',message:`Payout ${payout.payoutReference} for ₹${Number(payout.amount).toFixed(2)} has been paid (Ref: ${dto.settlementReference.trim()}).`,resourceType:'DeliveryPayout',resourceId:id}});
+   await tx.auditLog.create({data:{actorId:p.sub,action:'PAYOUT_SETTLE',resourceType:'DeliveryPayout',resourceId:id,metadata:{method,settlementReference,amount:Number(payout.amount)}}});
+   const paymentDetails=method==='CASH'?`in cash${settlementReference?` (Receipt: ${settlementReference})`:''}`:`by bank transfer (UTR: ${settlementReference})`;
+   await tx.deliveryPartnerNotification.create({data:{partnerId:payout.partnerId,type:'PAYOUT_PAID',title:'Payout confirmed and settled',message:`Payout ${payout.payoutReference} for ₹${Number(payout.amount).toFixed(2)} has been paid ${paymentDetails}.`,resourceType:'DeliveryPayout',resourceId:id}});
    return updated;
   });
  }

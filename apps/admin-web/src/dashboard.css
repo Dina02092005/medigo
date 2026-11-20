@@ -656,41 +656,65 @@
   box-shadow: 0 4px 18px rgba(18, 43, 27, 0.06);
 }
 
-/* The settlement dialog keeps a light surface even when the admin page is dark. */
+/* Keep settlement dialogs readable and consistent with the dark admin workspace. */
+#root .admin-mobile-navigation.admin-dark .content .financial-settlement-modal-backdrop {
+  background: rgba(0, 0, 0, .74);
+}
 #root .admin-mobile-navigation.admin-dark .content .financial-settlement-modal {
-  color-scheme: light;
-  border-color: #e2ebe5;
-  background: #fff;
-  color: #30463a;
+  color-scheme: dark;
+  border-color: #292929;
+  background: #111111;
+  color: #f5f5f5;
+  box-shadow: 0 28px 80px rgba(0, 0, 0, .58);
 }
 #root .admin-mobile-navigation.admin-dark .content .financial-settlement-modal :is(h2, p, small, label, strong) {
-  color: inherit;
+  color: inherit !important;
 }
-#root .admin-mobile-navigation.admin-dark .content .financial-settlement-modal-heading h2 { color: #243c30; }
-#root .admin-mobile-navigation.admin-dark .content .financial-settlement-modal-heading .financial-overview-eyebrow { color: #398064; }
+#root .admin-mobile-navigation.admin-dark .content .financial-settlement-modal-heading h2 { color: #f2f7f3 !important; }
+#root .admin-mobile-navigation.admin-dark .content .financial-settlement-modal-heading .financial-overview-eyebrow { color: #70c497 !important; }
 #root .admin-mobile-navigation.admin-dark .content .financial-settlement-modal-heading p:not(.financial-overview-eyebrow),
-#root .admin-mobile-navigation.admin-dark .content .financial-settlement-modal-help { color: #718078; }
-#root .admin-mobile-navigation.admin-dark .content .financial-settlement-modal-summary { background: #f8fbf8; }
-#root .admin-mobile-navigation.admin-dark .content .financial-settlement-modal-summary small { color: #78877d; }
-#root .admin-mobile-navigation.admin-dark .content .financial-settlement-modal-summary strong { color: #2e493a; }
-#root .admin-mobile-navigation.admin-dark .content .financial-settlement-modal-form > label { color: #53665b; }
-#root .admin-mobile-navigation.admin-dark .content .financial-settlement-modal-form .admin-input {
-  border: 1px solid #dce6df !important;
-  background: #fff !important;
-  color: #30463a !important;
-  color-scheme: light !important;
+#root .admin-mobile-navigation.admin-dark .content .financial-settlement-modal-help { color: #a6a6a6 !important; }
+#root .admin-mobile-navigation.admin-dark .content .financial-settlement-modal-summary {
+  border-color: #292929;
+  background: #171717;
 }
-#root .admin-mobile-navigation.admin-dark .content .financial-settlement-modal-form .admin-input::placeholder { color: #a4afa8 !important; }
+#root .admin-mobile-navigation.admin-dark .content .financial-settlement-modal-summary small { color: #a6a6a6 !important; }
+#root .admin-mobile-navigation.admin-dark .content .financial-settlement-modal-summary strong { color: #f2f7f3 !important; }
+#root .admin-mobile-navigation.admin-dark .content .financial-settlement-modal-form > label { color: #d4d4d4 !important; }
+#root .admin-mobile-navigation.admin-dark .content .financial-settlement-modal-form .admin-input {
+  border: 1px solid #333333 !important;
+  background: #0a0a0a !important;
+  color: #f0f5f1 !important;
+  color-scheme: dark !important;
+}
+#root .admin-mobile-navigation.admin-dark .content .financial-settlement-modal-form .admin-input:focus {
+  border-color: #5ab889 !important;
+  box-shadow: 0 0 0 3px rgba(90, 184, 137, .2) !important;
+  outline: none;
+}
+#root .admin-mobile-navigation.admin-dark .content .financial-settlement-modal-form .admin-input::placeholder {
+  color: #888888 !important;
+}
 #root .admin-mobile-navigation.admin-dark .content .financial-settlement-modal-actions button:not(.primary),
 #root .admin-mobile-navigation.admin-dark .content .financial-settlement-modal-heading button {
-  border: 1px solid #dce6df !important;
-  background: #f7f9f7 !important;
-  color: #365548 !important;
+  border: 1px solid #333333 !important;
+  background: #171717 !important;
+  color: #e5e5e5 !important;
+  transition: background-color .16s ease, border-color .16s ease;
+}
+#root .admin-mobile-navigation.admin-dark .content .financial-settlement-modal-actions button:not(.primary):hover,
+#root .admin-mobile-navigation.admin-dark .content .financial-settlement-modal-heading button:hover {
+  border-color: #555555 !important;
+  background: #222222 !important;
 }
 #root .admin-mobile-navigation.admin-dark .content .financial-settlement-modal-actions button.primary {
-  border: 1px solid #26735c !important;
-  background: #26735c !important;
+  border: 1px solid #2d8b63 !important;
+  background: #2d8b63 !important;
   color: #fff !important;
+}
+#root .admin-mobile-navigation.admin-dark .content .financial-settlement-modal-actions button.primary:hover {
+  border-color: #39a675 !important;
+  background: #39a675 !important;
 }
 
 .admin-live-delivery-map-frame {
@@ -1896,11 +1920,9 @@
 .admin-mobile-navigation.admin-dark .content .financial-payout-reminder-title{color:#f4cf7a}
 @media(max-width:560px){.financial-payout-modal{padding:18px}.financial-payout-modal-grid{grid-template-columns:1fr}.financial-payout-modal-heading{align-items:flex-start}.financial-payout-modal-heading .muted{display:block;max-width:34ch}}
 .financial-payout-actions{display:grid;min-width:180px;gap:6px}
-.financial-payout-actions input,.financial-payout-create input,.financial-payout-create select{width:100%;min-width:0;min-height:36px;padding:7px 9px;border:1px solid #dce6df;border-radius:7px;background:#fff;color:#30463a;font-size:11px}
+.financial-payout-actions input{width:100%;min-width:0;min-height:36px;padding:7px 9px;border:1px solid #dce6df;border-radius:7px;background:#fff;color:#30463a;font-size:11px}
+.financial-payout-actions select{width:100%;min-width:0;min-height:36px;padding:7px 9px;border:1px solid #dce6df;border-radius:7px;background:#fff;color:#30463a;font-size:11px}
 .financial-payout-actions button{min-height:34px;padding:6px 9px;font-size:10px}
-.financial-payout-create{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(180px,1fr) auto;align-items:end;gap:10px;margin-bottom:10px;padding:14px;border:1px solid #e4ece6;border-radius:11px;background:#f8fbf8}
-.financial-payout-create label{display:grid;min-width:0;gap:5px;color:#66776c;font-size:10px;font-weight:700}
-.financial-payout-create button{min-height:36px;padding:7px 12px;font-size:11px}
 .financial-payout-actions{min-width:180px}
 .financial-ledger{display:grid;gap:12px}
 .financial-ledger-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
@@ -1980,8 +2002,6 @@
   .financial-ledger-clear{width:100%}
   .financial-ledger-meta,.financial-ledger-pagination{align-items:flex-start;flex-direction:column}
   .financial-ledger-pagination .actions{width:100%;justify-content:space-between}
-  .financial-payout-create{grid-template-columns:minmax(0,1fr);padding:11px}
-  .financial-payout-create button{width:100%}
   .financial-table-wrap{overflow:visible;border:0;background:transparent}
   .financial-table{display:block;width:100%;min-width:0}
   .financial-table thead{display:none}
@@ -2489,13 +2509,16 @@
 .financial-pharmacy-detail-metrics .admin-metric{min-height:0;padding:15px 18px}
 .financial-pharmacy-detail-metrics .admin-metric>strong{margin-top:9px;font-size:29px}
 .financial-pharmacy-detail-metrics .admin-metric>small{margin-top:5px}
+.dashboard-shell:not(.pharmacy-shell) .admin-metrics.delivery-settlement-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
 .financial-pharmacy-filter-panel{margin-bottom:14px!important;padding:14px}
 .financial-pharmacy-detail-filters{grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;margin-bottom:0}
 .financial-pharmacy-detail-filters .financial-ledger-search{grid-column:span 2}
 .financial-pharmacy-detail-tabs{display:flex;gap:8px;margin:0 0 12px}
 @media(max-width:900px){.financial-pharmacy-detail-metrics{gap:10px;margin-bottom:12px}.financial-pharmacy-detail-filters{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:900px){.dashboard-shell:not(.pharmacy-shell) .admin-metrics.delivery-settlement-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:760px){.financial-pharmacy-detail-filters .financial-ledger-search{grid-column:1/-1}}
 @media(max-width:620px){.financial-pharmacy-detail-metrics .admin-metric{padding:12px}.financial-pharmacy-detail-metrics .admin-metric>strong{font-size:25px}.financial-pharmacy-filter-panel{padding:12px}}
+@media(max-width:620px){.dashboard-shell:not(.pharmacy-shell) .admin-metrics.delivery-settlement-metrics{grid-template-columns:1fr}}
 @media(max-width:620px){
   .admin-medicine-panel>header{margin-bottom:14px}
   .admin-medicine-panel h2{font-size:17px}
@@ -2737,11 +2760,6 @@
 .admin-mobile-navigation.admin-dark .financial-panel,
 .admin-mobile-navigation.admin-dark .financial-ledger-card,
 .admin-mobile-navigation.admin-dark .financial-table-wrap,
-.admin-mobile-navigation.admin-dark .financial-payout-create{
-  border-color:#292929;
-  background:#111;
-  color:#e5e5e5;
-}
 .admin-mobile-navigation.admin-dark .financial-panel-heading h2,
 .admin-mobile-navigation.admin-dark .financial-ledger-card strong,
 .admin-mobile-navigation.admin-dark .financial-table td strong{color:#f5f5f5}
@@ -2750,8 +2768,9 @@
 .admin-mobile-navigation.admin-dark .financial-ledger-card small,
 .admin-mobile-navigation.admin-dark .financial-ledger-filters label,
 .admin-mobile-navigation.admin-dark .financial-history-note,
-.admin-mobile-navigation.admin-dark .financial-cell-note,
-.admin-mobile-navigation.admin-dark .financial-payout-create label{color:#a6a6a6}
+.admin-mobile-navigation.admin-dark .financial-cell-note{
+  color:#e5e5e5;
+}
 .admin-mobile-navigation.admin-dark .financial-ledger-filters .admin-input{
   border-color:#383838;
   background:#171717;
@@ -6997,5 +7016,1013 @@
     border-bottom-color: #292929;
     background: rgba(5, 5, 5, .96);
     box-shadow: 0 2px 12px rgba(0, 0, 0, .45);
+  }
+}
+
+.delivery-settlements-workspace .financial-panel-heading h2 {
+  font-size: 18px;
+  line-height: 1.3;
+  letter-spacing: -.25px;
+}
+
+.delivery-settlements-workspace .financial-panel-heading h3 {
+  font-size: 19px;
+  line-height: 1.3;
+  letter-spacing: -.25px;
+}
+
+.delivery-settlements-workspace > .financial-panel-heading p {
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.delivery-settlement-metrics .admin-metric > div {
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.delivery-settlement-metrics .admin-metric > small {
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.delivery-settlements-workspace .financial-table th {
+  padding: 12px;
+  font-size: 11px;
+  letter-spacing: .45px;
+}
+
+.delivery-settlements-workspace .financial-table td {
+  padding: 13px 12px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.delivery-settlements-workspace .financial-cell-note {
+  margin-top: 2px;
+  background: transparent;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.admin-mobile-navigation.admin-dark .delivery-settlements-workspace .financial-cell-note {
+  background: transparent !important;
+  color: #a6a6a6 !important;
+  font-size: 12px !important;
+}
+
+.delivery-settlements-workspace .financial-status {
+  padding: 6px 9px;
+  font-size: 11px;
+}
+
+.admin-mobile-navigation.admin-dark .delivery-settlement-metrics .admin-metric > div {
+  color: #b8b8b8 !important;
+  font-size: 14px !important;
+  font-weight: 650 !important;
+}
+
+.admin-mobile-navigation.admin-dark .delivery-settlement-metrics .admin-metric > small {
+  color: #a6a6a6 !important;
+  font-size: 12px !important;
+}
+
+@media (max-width: 620px) {
+  .delivery-settlements-workspace .financial-panel-heading h2 {
+    font-size: 19px;
+  }
+
+  .delivery-settlements-workspace .financial-panel-heading h3 {
+    font-size: 18px;
+  }
+
+  .delivery-settlements-workspace > .financial-panel-heading p {
+    font-size: 13px;
+  }
+
+  .delivery-settlement-metrics .admin-metric > div {
+    font-size: 12px;
+  }
+
+  .delivery-settlement-metrics .admin-metric > strong {
+    font-size: 26px !important;
+  }
+
+  .delivery-settlement-metrics .admin-metric > small {
+    font-size: 12px !important;
+    line-height: 1.45;
+  }
+
+  .delivery-settlements-workspace .financial-table th {
+    font-size: 11px;
+  }
+
+  .delivery-settlements-workspace .financial-table td {
+    font-size: 14px;
+  }
+
+  .delivery-settlements-workspace .financial-table td::before {
+    font-size: 12px;
+    letter-spacing: .35px;
+  }
+
+  .delivery-settlements-workspace .financial-cell-note {
+    font-size: 13px !important;
+    line-height: 1.45;
+  }
+
+  .delivery-settlements-workspace .financial-status {
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 620px) {
+  #root .admin-mobile-navigation .delivery-settlements-workspace {
+    min-width: 0;
+    padding: 12px;
+  }
+
+  #root .admin-mobile-navigation .admin-metrics.delivery-settlement-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  #root .admin-mobile-navigation .delivery-settlement-metrics .admin-metric {
+    min-width: 0;
+    padding: 12px;
+  }
+
+  #root .admin-mobile-navigation .delivery-settlement-metrics .admin-metric:nth-child(3) {
+    grid-column: 1 / -1;
+  }
+
+  #root .admin-mobile-navigation .delivery-settlement-metrics .admin-metric > strong {
+    font-size: 24px;
+  }
+
+  #root .admin-mobile-navigation .delivery-settlement-metrics .admin-metric > small {
+    overflow-wrap: anywhere;
+    line-height: 1.4;
+  }
+
+  #root .admin-mobile-navigation .delivery-settlements-workspace .financial-table {
+    width: 100%;
+    min-width: 0;
+  }
+
+  #root .admin-mobile-navigation .delivery-settlements-workspace .financial-table tbody {
+    width: 100%;
+    min-width: 0;
+  }
+
+  #root .admin-mobile-navigation .delivery-settlements-workspace .financial-table tbody tr {
+    width: 100%;
+    min-width: 0;
+  }
+
+  #root .admin-mobile-navigation .delivery-settlements-workspace .financial-table tbody td {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  #root .admin-mobile-navigation .delivery-pending-table tbody tr {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  #root .admin-mobile-navigation .delivery-pending-table tbody td {
+    grid-column: 1 / -1;
+  }
+
+  #root .admin-mobile-navigation .delivery-pending-table tbody td:first-child {
+    grid-column: 1 / -1;
+  }
+
+  #root .admin-mobile-navigation .delivery-pending-table tbody td:last-child button {
+    width: 100%;
+    min-height: 46px;
+    white-space: normal;
+  }
+
+  #root .admin-mobile-navigation .delivery-payout-history-table tbody tr {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  #root .admin-mobile-navigation .delivery-payout-history-table tbody td:last-child {
+    grid-column: 1 / -1;
+  }
+
+  #root .admin-mobile-navigation .delivery-payout-history-table .financial-payout-actions {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  #root .admin-mobile-navigation .delivery-payout-history-table .financial-payout-actions :is(input, select, button) {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  #root .admin-mobile-navigation .financial-settlement-modal-backdrop {
+    padding: 10px;
+  }
+
+  #root .admin-mobile-navigation .financial-settlement-modal {
+    width: 100%;
+    max-height: calc(100vh - 20px);
+    max-height: calc(100dvh - 20px);
+    gap: 14px;
+    padding: 18px;
+  }
+
+  #root .admin-mobile-navigation .financial-settlement-modal-heading button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  #root .admin-mobile-navigation .financial-settlement-modal-form .admin-input {
+    min-height: 46px;
+    font-size: 16px;
+  }
+
+  #root .admin-mobile-navigation .financial-settlement-modal-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  #root .admin-mobile-navigation .financial-settlement-modal-actions button {
+    width: 100%;
+    min-height: 46px;
+  }
+
+  #root .admin-mobile-navigation .financial-settlement-modal-actions button.primary {
+    grid-row: 1;
+  }
+}
+
+.financial-success-toast {
+  position: fixed;
+  z-index: 11000;
+  right: 24px;
+  bottom: 24px;
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr) 32px;
+  align-items: start;
+  gap: 12px;
+  width: min(440px, calc(100vw - 32px));
+  padding: 15px;
+  border: 1px solid #d5e7db;
+  border-left: 4px solid #2d8b63;
+  border-radius: 14px;
+  background: #fff;
+  color: #243c30;
+  box-shadow: 0 16px 42px rgba(0, 0, 0, .24);
+  animation: financial-success-toast-enter .2s ease-out;
+}
+
+.financial-success-toast-icon {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border-radius: 50%;
+  background: #e8f5ec;
+  color: #26734b;
+  font-size: 19px;
+  font-weight: 800;
+}
+
+.financial-success-toast-copy {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+  padding-top: 2px;
+}
+
+.financial-success-toast-copy strong {
+  font-size: 14px;
+  line-height: 1.35;
+}
+
+.financial-success-toast-copy p {
+  margin: 0;
+  color: #607268;
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.financial-success-toast-dismiss {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  min-height: 32px;
+  place-items: center;
+  padding: 0;
+  border: 1px solid #e1e9e3;
+  border-radius: 8px;
+  background: #f7faf8;
+  color: #61736a;
+  font-size: 20px;
+  line-height: 1;
+}
+
+.financial-success-toast-dismiss:hover {
+  border-color: #c8d8cd;
+  background: #edf4ef;
+}
+
+.admin-mobile-navigation.admin-dark .financial-success-toast {
+  border-color: #292929;
+  border-left-color: #2d8b63;
+  background: #111;
+  color: #f5f5f5;
+  box-shadow: 0 16px 42px rgba(0, 0, 0, .58);
+}
+
+.admin-mobile-navigation.admin-dark .financial-success-toast-icon {
+  background: #173522;
+  color: #86efac;
+}
+
+.admin-mobile-navigation.admin-dark .financial-success-toast-copy p {
+  color: #b8b8b8;
+}
+
+.admin-mobile-navigation.admin-dark .financial-success-toast-dismiss {
+  border-color: #333;
+  background: #171717;
+  color: #d4d4d4;
+}
+
+.admin-mobile-navigation.admin-dark .financial-success-toast-dismiss:hover {
+  border-color: #555;
+  background: #222;
+}
+
+.admin-mobile-navigation.admin-dark .delivery-payout-history-table .financial-payout-actions select {
+  border-color: #363636;
+  background: #151515;
+  color: #f5f5f5;
+}
+
+@keyframes financial-success-toast-enter {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (max-width: 620px) {
+  .financial-success-toast {
+    right: 12px;
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    grid-template-columns: 34px minmax(0, 1fr) 32px;
+    gap: 10px;
+    width: calc(100vw - 24px);
+    padding: 13px;
+    border-radius: 12px;
+  }
+
+  .financial-success-toast-icon {
+    width: 32px;
+    height: 32px;
+    font-size: 17px;
+  }
+
+  .financial-success-toast-copy strong {
+    font-size: 14px;
+  }
+
+  .financial-success-toast-copy p {
+    font-size: 13px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .financial-success-toast {
+    animation: none;
+  }
+}
+
+.financial-pharmacy-settlement-help {
+  margin-top: 6px !important;
+  font-size: 13px !important;
+  line-height: 1.5 !important;
+}
+
+.financial-pharmacy-detail-tabs {
+  flex-wrap: wrap;
+  gap: 9px;
+}
+
+.financial-pharmacy-detail-tabs button {
+  min-height: 42px;
+  padding: 9px 16px;
+  border-radius: 10px;
+  font-size: 13px;
+}
+
+.financial-pharmacy-orders-table {
+  min-width: 1050px;
+}
+
+.financial-pharmacy-orders-table th {
+  padding: 13px 12px;
+  font-size: 11px;
+  letter-spacing: .55px;
+}
+
+.financial-pharmacy-orders-table td {
+  padding: 14px 12px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.financial-pharmacy-orders-table th:nth-child(1) { width: 15%; }
+.financial-pharmacy-orders-table th:nth-child(2) { width: 11%; }
+.financial-pharmacy-orders-table th:nth-child(3) { width: 18%; }
+.financial-pharmacy-orders-table th:nth-child(4),
+.financial-pharmacy-orders-table th:nth-child(5),
+.financial-pharmacy-orders-table th:nth-child(6) { width: 11%; }
+.financial-pharmacy-orders-table th:nth-child(7) { width: 10%; }
+.financial-pharmacy-orders-table th:nth-child(8) { width: 13%; }
+
+.financial-pharmacy-orders-table td[data-label="Order"] .text-button {
+  color: #26735c;
+  font-size: 13px;
+  font-weight: 750;
+}
+
+.financial-pharmacy-orders-table .financial-cell-note {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.financial-pharmacy-orders-table .financial-settle-button {
+  min-width: 96px;
+  min-height: 42px;
+  padding: 9px 16px;
+  border: 1px solid #26735c;
+  border-radius: 9px;
+  background: #26735c;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  transition: background-color .16s ease, transform .16s ease;
+}
+
+.financial-pharmacy-orders-table .financial-settle-button:hover {
+  background: #1c604b;
+  transform: translateY(-1px);
+}
+
+.financial-pharmacy-no-action {
+  color: #929292;
+  font-size: 15px;
+}
+
+.admin-mobile-navigation.admin-dark .financial-pharmacy-settlement-help {
+  color: #a6a6a6 !important;
+}
+
+.admin-mobile-navigation.admin-dark .financial-pharmacy-orders-table th {
+  color: #b8b8b8 !important;
+}
+
+.admin-mobile-navigation.admin-dark .financial-pharmacy-orders-table td {
+  color: #e5e5e5 !important;
+}
+
+.admin-mobile-navigation.admin-dark .financial-pharmacy-orders-table .financial-cell-note {
+  color: #a6a6a6 !important;
+}
+
+.admin-mobile-navigation.admin-dark .financial-pharmacy-orders-table td[data-label="Order"] .text-button {
+  color: #79d4a2 !important;
+}
+
+#root .admin-mobile-navigation.admin-dark .content .financial-pharmacy-orders-table .financial-settle-button {
+  border-color: #2d8b63 !important;
+  background: #2d8b63 !important;
+  color: #fff !important;
+}
+
+#root .admin-mobile-navigation.admin-dark .content .financial-pharmacy-orders-table .financial-settle-button:hover:not(:disabled) {
+  border-color: #39a675 !important;
+  background: #39a675 !important;
+}
+
+#root .admin-mobile-navigation.admin-dark .content .financial-pharmacy-detail-tabs button.primary {
+  border-color: #2d8b63 !important;
+  background: #173522 !important;
+  color: #86efac !important;
+}
+
+#root .admin-mobile-navigation.admin-dark .content .financial-pharmacy-detail-tabs button.quiet {
+  border-color: #333 !important;
+  background: #171717 !important;
+  color: #e5e5e5 !important;
+}
+
+@media (max-width: 700px) {
+  .financial-pharmacy-detail-tabs button {
+    flex: 1 1 180px;
+  }
+
+  .financial-pharmacy-orders-table {
+    min-width: 0;
+  }
+
+  .financial-pharmacy-orders-table tbody td {
+    padding: 12px;
+    font-size: 14px;
+  }
+
+  .financial-pharmacy-orders-table tbody td:last-child {
+    grid-column: 1 / -1;
+  }
+
+  .financial-pharmacy-orders-table .financial-settle-button {
+    width: 100%;
+    min-height: 44px;
+  }
+}
+
+#root .admin-mobile-navigation.admin-dark .content .financial-payout-modal-backdrop {
+  padding: 20px;
+  background: rgba(0, 0, 0, .78);
+  backdrop-filter: blur(5px);
+}
+
+#root .admin-mobile-navigation.admin-dark .content .financial-payout-modal {
+  width: min(100%, 560px);
+  max-height: min(820px, calc(100dvh - 40px));
+  gap: 18px;
+  padding: 26px;
+  border: 1px solid #2d2d2d;
+  border-radius: 16px;
+  background: #111;
+  color: #f5f5f5;
+  box-shadow: 0 28px 80px rgba(0, 0, 0, .62);
+}
+
+#root .admin-mobile-navigation.admin-dark .content .financial-payout-modal-heading h3 {
+  margin-bottom: 6px;
+  color: #f5f5f5;
+  font-size: 20px;
+  line-height: 1.35;
+}
+
+#root .admin-mobile-navigation.admin-dark .content .financial-payout-modal-heading .muted {
+  color: #a6a6a6;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+#root .admin-mobile-navigation.admin-dark .content .financial-payout-modal-summary {
+  gap: 14px;
+  padding: 15px;
+  border: 1px solid #2d332e;
+  border-radius: 12px;
+  background: #191d1a;
+}
+
+#root .admin-mobile-navigation.admin-dark .content .financial-payout-modal-summary .muted {
+  color: #a6a6a6;
+  font-size: 12px;
+  letter-spacing: .2px;
+}
+
+#root .admin-mobile-navigation.admin-dark .content .financial-payout-modal-summary strong {
+  color: #f5f5f5;
+  font-size: 20px;
+  line-height: 1.3;
+}
+
+#root .admin-mobile-navigation.admin-dark .content .financial-payout-modal-summary strong.is-due {
+  color: #f5bd55;
+}
+
+#root .admin-mobile-navigation.admin-dark .content .financial-payout-modal-summary strong.is-paid {
+  color: #64d69a;
+}
+
+#root .admin-mobile-navigation.admin-dark .content .financial-payout-modal-form {
+  gap: 16px;
+}
+
+#root .admin-mobile-navigation.admin-dark .content .financial-payout-modal .financial-payout-field {
+  gap: 7px;
+  color: #d4d4d4;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+#root .admin-mobile-navigation.admin-dark .content .financial-payout-modal-form .admin-input {
+  min-height: 46px;
+  padding: 10px 12px;
+  border: 1px solid #363636;
+  border-radius: 9px;
+  background: #171717;
+  color: #f5f5f5;
+  font-size: 14px;
+  color-scheme: dark;
+}
+
+#root .admin-mobile-navigation.admin-dark .content .financial-payout-modal-form .admin-input:focus {
+  border-color: #3a9d6c;
+  box-shadow: 0 0 0 3px rgba(58, 157, 108, .2);
+  outline: none;
+}
+
+#root .admin-mobile-navigation.admin-dark .content .financial-payout-modal-form .admin-input::placeholder {
+  color: #858585;
+}
+
+#root .admin-mobile-navigation.admin-dark .content .financial-payout-modal-form textarea.admin-input {
+  min-height: 82px;
+  line-height: 1.5;
+}
+
+#root .admin-mobile-navigation.admin-dark .content .financial-payout-reminder {
+  gap: 12px;
+  padding: 14px;
+  border-color: #51401c;
+  border-radius: 11px;
+  background: #211d13;
+}
+
+#root .admin-mobile-navigation.admin-dark .content .financial-payout-reminder-title {
+  color: #f4cf7a;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+#root .admin-mobile-navigation.admin-dark .content .financial-payout-modal-actions {
+  gap: 10px;
+  margin-top: 2px;
+  padding-top: 2px;
+}
+
+#root .admin-mobile-navigation.admin-dark .content .financial-payout-modal-actions button {
+  min-height: 44px;
+  padding: 10px 16px;
+  border-radius: 9px;
+  font-size: 14px;
+}
+
+#root .admin-mobile-navigation.admin-dark .content .financial-payout-modal-actions button:not(.primary),
+#root .admin-mobile-navigation.admin-dark .content .financial-payout-modal-heading button {
+  border: 1px solid #383838 !important;
+  background: #191919 !important;
+  color: #e5e5e5 !important;
+}
+
+#root .admin-mobile-navigation.admin-dark .content .financial-payout-modal-actions button.primary {
+  border: 1px solid #2d8b63 !important;
+  background: #2d8b63 !important;
+  color: #fff !important;
+}
+
+#root .admin-mobile-navigation.admin-dark .content .financial-payout-modal-actions button.primary:hover:not(:disabled) {
+  border-color: #39a675 !important;
+  background: #39a675 !important;
+}
+
+@media (max-width: 560px) {
+  #root .admin-mobile-navigation.admin-dark .content .financial-payout-modal-backdrop {
+    padding: 10px;
+  }
+
+  #root .admin-mobile-navigation.admin-dark .content .financial-payout-modal {
+    width: 100%;
+    max-height: calc(100vh - 20px);
+    max-height: calc(100dvh - 20px);
+    gap: 15px;
+    padding: 18px;
+  }
+
+  #root .admin-mobile-navigation.admin-dark .content .financial-payout-modal-heading {
+    align-items: flex-start;
+  }
+
+  #root .admin-mobile-navigation.admin-dark .content .financial-payout-modal-heading button {
+    min-width: 44px;
+    min-height: 42px;
+    padding: 8px 11px;
+  }
+
+  #root .admin-mobile-navigation.admin-dark .content .financial-payout-modal-summary {
+    gap: 8px;
+    padding: 12px;
+  }
+
+  #root .admin-mobile-navigation.admin-dark .content .financial-payout-modal-summary strong {
+    font-size: 18px;
+  }
+
+  #root .admin-mobile-navigation.admin-dark .content .financial-payout-modal-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  #root .admin-mobile-navigation.admin-dark .content .financial-payout-modal-actions button.primary {
+    grid-row: 1;
+    width: 100%;
+  }
+
+  #root .admin-mobile-navigation.admin-dark .content .financial-payout-modal-actions button:not(.primary) {
+    width: 100%;
+  }
+}
+
+.financial-pharmacy-directory-table {
+  width: 100%;
+  table-layout: fixed;
+}
+
+.financial-pharmacy-directory-table td {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.financial-pharmacy-directory-table td[data-label="Pharmacy"] strong {
+  font-size: 14px;
+}
+
+.financial-pharmacy-directory-table .financial-cell-note {
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.financial-pharmacy-directory-table .financial-status {
+  justify-self: start;
+  width: max-content;
+  max-width: 100%;
+}
+
+.financial-pharmacy-directory-table td[data-label="Action"] button {
+  min-height: 42px;
+  white-space: normal;
+}
+
+#root .admin-mobile-navigation.admin-dark .content .financial-pharmacy-directory-table button.primary {
+  border-color: #2d8b63 !important;
+  background: #2d8b63 !important;
+  color: #fff !important;
+}
+
+#root .admin-mobile-navigation.admin-dark .content .financial-pharmacy-directory-table button.primary:hover:not(:disabled) {
+  border-color: #39a675 !important;
+  background: #39a675 !important;
+}
+
+@media (max-width: 760px) {
+  #root .admin-mobile-navigation .content .financial-pharmacy-directory-panel,
+  #root .admin-mobile-navigation .content .financial-pharmacy-directory-panel .financial-table-wrap {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  #root .admin-mobile-navigation .content .financial-pharmacy-directory-table {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  #root .admin-mobile-navigation .content .financial-pharmacy-directory-table thead {
+    display: none;
+  }
+
+  #root .admin-mobile-navigation .content .financial-pharmacy-directory-table tbody {
+    display: grid;
+    width: 100%;
+    min-width: 0;
+    gap: 10px;
+  }
+
+  #root .admin-mobile-navigation .content .financial-pharmacy-directory-table tbody tr {
+    display: grid;
+    width: 100%;
+    min-width: 0;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    overflow: hidden;
+    border: 1px solid #292929;
+    border-radius: 12px;
+    background: #111;
+  }
+
+  #root .admin-mobile-navigation .content .financial-pharmacy-directory-table tbody td {
+    display: grid;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    align-content: start;
+    gap: 5px;
+    padding: 11px 12px;
+    overflow-wrap: anywhere;
+    font-size: 14px;
+    line-height: 1.4;
+  }
+
+  #root .admin-mobile-navigation .content .financial-pharmacy-directory-table tbody td::before {
+    color: #a6a6a6;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .45px;
+  }
+
+  #root .admin-mobile-navigation .content .financial-pharmacy-directory-table tbody td:first-child,
+  #root .admin-mobile-navigation .content .financial-pharmacy-directory-table tbody td:last-child {
+    grid-column: 1 / -1;
+  }
+
+  #root .admin-mobile-navigation .content .financial-pharmacy-directory-table tbody td:first-child {
+    background: #171717;
+  }
+
+  #root .admin-mobile-navigation .content .financial-pharmacy-directory-table .financial-status {
+    width: max-content;
+  }
+
+  #root .admin-mobile-navigation .content .financial-pharmacy-directory-table td[data-label="Action"] button {
+    width: 100%;
+    min-height: 44px;
+    justify-content: center;
+  }
+}
+
+@media (max-width: 560px) {
+  #root .admin-mobile-navigation .content .financial-pharmacy-directory-table tbody tr {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  #root .admin-mobile-navigation .content .financial-pharmacy-directory-table tbody td:not(:first-child):not(:last-child) {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 760px) {
+  #root .admin-mobile-navigation .content :is(
+    .financial-pharmacy-orders-table,
+    .financial-pharmacy-history-table,
+    .financial-pharmacy-directory-table
+  ) {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  #root .admin-mobile-navigation .content :is(
+    .financial-pharmacy-orders-table,
+    .financial-pharmacy-history-table,
+    .financial-pharmacy-directory-table
+  ) tbody {
+    display: grid;
+    width: 100%;
+    min-width: 0;
+    gap: 10px;
+  }
+
+  #root .admin-mobile-navigation .content :is(
+    .financial-pharmacy-orders-table,
+    .financial-pharmacy-history-table,
+    .financial-pharmacy-directory-table
+  ) tbody tr {
+    display: grid;
+    width: 100%;
+    min-width: 0;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  #root .admin-mobile-navigation .content :is(
+    .financial-pharmacy-orders-table,
+    .financial-pharmacy-history-table,
+    .financial-pharmacy-directory-table
+  ) tbody td {
+    display: grid;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    align-content: start;
+    overflow-wrap: anywhere;
+  }
+
+  #root .admin-mobile-navigation .content :is(
+    .financial-pharmacy-orders-table,
+    .financial-pharmacy-history-table,
+    .financial-pharmacy-directory-table
+  ) tbody td:first-child,
+  #root .admin-mobile-navigation .content :is(
+    .financial-pharmacy-orders-table,
+    .financial-pharmacy-history-table,
+    .financial-pharmacy-directory-table
+  ) tbody td:last-child {
+    grid-column: 1 / -1;
+  }
+
+  #root .admin-mobile-navigation .content :is(
+    .financial-pharmacy-orders-table,
+    .financial-pharmacy-history-table,
+    .financial-pharmacy-directory-table
+  ) .financial-status {
+    justify-self: start;
+    width: max-content;
+    max-width: 100%;
+  }
+}
+
+@media (max-width: 560px) {
+  #root .admin-mobile-navigation .content :is(
+    .financial-pharmacy-orders-table,
+    .financial-pharmacy-history-table,
+    .financial-pharmacy-directory-table
+  ) tbody tr {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  #root .admin-mobile-navigation .content :is(
+    .financial-pharmacy-orders-table,
+    .financial-pharmacy-history-table,
+    .financial-pharmacy-directory-table
+  ) tbody td:not(:first-child):not(:last-child) {
+    grid-column: 1 / -1;
+  }
+
+  #root .admin-mobile-navigation .content .financial-pharmacy-orders-table td[data-label="Order"] .text-button {
+    justify-self: start;
+    width: max-content;
+    max-width: 100%;
+    text-align: left;
+  }
+}
+
+.financial-pharmacy-summary-note {
+  margin: -8px 0 16px;
+  padding: 10px 13px;
+  border: 1px solid #dce8df;
+  border-left: 3px solid #2d8b63;
+  border-radius: 9px;
+  background: #f5faf6;
+  color: #53665b;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.admin-mobile-navigation.admin-dark .financial-pharmacy-summary-note {
+  border-color: #292929;
+  border-left-color: #2d8b63;
+  background: #151515;
+  color: #b8b8b8;
+}
+
+@media (max-width: 620px) {
+  .financial-pharmacy-summary-note {
+    margin-top: -5px;
+    padding: 10px 11px;
+    font-size: 13px;
+  }
+}
+
+.financial-workflow-cards .admin-partner-operation-card {
+  min-height: 142px;
+  gap: 12px;
+  padding: 20px;
+}
+
+.financial-workflow-cards .admin-partner-operation-copy {
+  gap: 6px;
+}
+
+.financial-workflow-cards .admin-partner-operation-copy strong {
+  font-size: 18px;
+}
+
+.financial-workflow-cards .admin-partner-operation-copy .financial-overview-workflow-context {
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.financial-workflow-cards .admin-partner-operation-action {
+  font-size: 13px;
+}
+
+@media (max-width: 820px) {
+  .financial-workflow-cards .admin-partner-operation-card {
+    min-height: 132px;
+    padding: 17px;
+  }
+}
+
+@media (max-width: 620px) {
+  .financial-workflow-cards .admin-partner-operation-card {
+    min-height: 120px;
+    padding: 16px;
   }
 }
