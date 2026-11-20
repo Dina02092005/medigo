@@ -257,7 +257,33 @@ export default function DeliveryPortal() {
   const [token, setToken] = useState(() => localStorage.getItem(tokenKey) || '');
   const [portalRole, setPortalRole] = useState<'DELIVERY' | 'HOME_NURSE'>(() => localStorage.getItem(portalRoleKey) === 'HOME_NURSE' ? 'HOME_NURSE' : 'DELIVERY');
   const [registrationSetup, setRegistrationSetup] = useState(() => localStorage.getItem(registrationSetupKey) === 'true');
-  const [darkMode, setDarkMode] = useState(() => localStorage.getItem('medigo-delivery-theme') !== 'light');
+  const [darkMode, setDarkMode] = useState(() => {
+    try {
+      const savedTheme = localStorage.getItem('medigo-delivery-theme');
+      if (savedTheme === 'dark') return true;
+      if (savedTheme === 'light') return false;
+      return window.matchMedia('(prefers-color-scheme: dark)').matches;
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const applyDeviceTheme = () => {
+      const savedTheme = localStorage.getItem('medigo-delivery-theme');
+      if (savedTheme === 'dark' || savedTheme === 'light') {
+        setDarkMode(savedTheme === 'dark');
+      } else {
+        setDarkMode(media.matches);
+      }
+    };
+    applyDeviceTheme();
+    media.addEventListener('change', applyDeviceTheme);
+    return () => media.removeEventListener('change', applyDeviceTheme);
+  }, []);
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', darkMode ? 'dark' : 'light');
+  }, [darkMode]);
   const [registrationSubmitted, setRegistrationSubmitted] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
