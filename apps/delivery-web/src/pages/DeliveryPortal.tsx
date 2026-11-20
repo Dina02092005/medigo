@@ -119,7 +119,7 @@ type DeliveryNotification = { id: string; type: string; title: string; message: 
 type Tab = 'home' | 'deliveries' | 'history' | 'earnings' | 'support' | 'notifications' | 'profile';
 type SupportAttachment = { id: string; fileName: string; mimeType: string; size: number; createdAt?: string };
 type SupportTicket = { id: string; category: string; message: string; status: string; response?: string | null; createdAt: string; resourceId?: string | null; attachments?: SupportAttachment[] };
-type PayoutRecord = { id: string; payoutReference: string; amount: number; currency: string; status: string; settlementReference?: string | null; paidAt?: string | null; createdAt: string };
+type PayoutRecord = { id: string; payoutReference: string; amount: number; currency: string; status: string; method?: string | null; settlementReference?: string | null; paidAt?: string | null; createdAt: string };
 type DisputeRecord = { id: string; reason: string; description: string; status: string; resolutionNotes?: string | null; earningId?: string | null; payoutId?: string | null; createdAt: string; resolvedAt?: string | null };
 type EarningsRecord = {
   id: string;
@@ -2216,14 +2216,14 @@ export default function DeliveryPortal() {
                     {earningsStatus.payouts.length ? (
                       <div className="earnings-table-scroll">
                         <table className="earnings-table">
-                          <thead><tr><th>Payout reference</th><th>Amount</th><th>Status</th><th>Settlement ref</th><th>Created date</th><th>Settled date</th><th>Action</th></tr></thead>
+                          <thead><tr><th>Payout reference</th><th>Amount</th><th>Status</th><th>Payment / reference</th><th>Created date</th><th>Settled date</th><th>Action</th></tr></thead>
                           <tbody>
                             {earningsStatus.payouts.map((payout) => (
                               <tr key={payout.id}>
                                 <td><span className="earnings-order-reference">{payout.payoutReference}</span></td>
                                 <td><strong className="earnings-credit-amount">{formatMoney(payout.currency, payout.amount)}</strong></td>
                                 <td><span className={`earnings-status-badge ${payout.status === 'PAID' ? 'is-settled' : payout.status === 'DISPUTED' ? 'is-disputed' : 'is-pending'}`}>{statusLabel(payout.status)}</span></td>
-                                <td>{payout.settlementReference || '—'}</td>
+                                <td>{payout.status === 'PAID' ? payout.method === 'CASH' ? 'Cash' : 'Bank transfer' : '—'}{payout.settlementReference && <small>{payout.settlementReference}</small>}</td>
                                 <td><time dateTime={payout.createdAt}>{dateTime(payout.createdAt)}</time></td>
                                 <td>{payout.paidAt ? <time dateTime={payout.paidAt}>{dateTime(payout.paidAt)}</time> : 'Pending'}</td>
                                 <td>
@@ -2796,7 +2796,8 @@ export default function DeliveryPortal() {
                   <div><dt>Payout Reference</dt><dd>{selectedPayoutRecord.payoutReference}</dd></div>
                   <div><dt>Total Amount</dt><dd>{selectedPayoutRecord.currency} {selectedPayoutRecord.amount.toFixed(2)}</dd></div>
                   <div><dt>Status</dt><dd>{selectedPayoutRecord.status}</dd></div>
-                  <div><dt>Settlement / Bank Ref</dt><dd>{selectedPayoutRecord.settlementReference || 'Pending confirmation'}</dd></div>
+                  <div><dt>Payment method</dt><dd>{selectedPayoutRecord.status === 'PAID' ? selectedPayoutRecord.method === 'CASH' ? 'Cash' : 'Bank transfer' : 'Pending confirmation'}</dd></div>
+                  <div><dt>Settlement / receipt reference</dt><dd>{selectedPayoutRecord.settlementReference || (selectedPayoutRecord.method === 'CASH' && selectedPayoutRecord.status === 'PAID' ? 'No receipt recorded' : 'Pending confirmation')}</dd></div>
                   <div><dt>Created Date</dt><dd>{new Date(selectedPayoutRecord.createdAt).toLocaleString()}</dd></div>
                   <div><dt>Settled Date</dt><dd>{selectedPayoutRecord.paidAt ? new Date(selectedPayoutRecord.paidAt).toLocaleString() : 'Not yet settled'}</dd></div>
                 </dl>

@@ -40,25 +40,21 @@ type RefundRecord = {
 const workflows = [
   {
     title: 'Transactions',
-    description: 'Review customer payments, partner settlements, payouts, and refunds.',
     action: 'Open transaction history',
     page: 'Transactions',
   },
   {
     title: 'Payment settlements',
-    description: 'Review pharmacy balances and record completed manual payments.',
     action: 'Manage settlements',
     page: 'Pharmacy Settlements',
   },
   {
     title: 'Delivery payouts',
-    description: 'Batch pending delivery earnings and record completed transfers.',
     action: 'Manage delivery payouts',
     page: 'Delivery Settlements',
   },
   {
     title: 'Refunds & cancellations',
-    description: 'Review eligible cancellations and record manual refund outcomes.',
     action: 'Review refunds',
     page: 'Refunds',
   },
@@ -228,14 +224,13 @@ export default function AdminFinancialsPage({ request, navigate }: { request: Re
 
     <div className="admin-partner-operation-cards orders-home-cards financial-workflow-cards">
       <button type="button" className="admin-partner-operation-card orders-home-card" onClick={() => setActiveView('overview')}>
-        <span className="admin-partner-operation-copy"><span className="orders-home-card-heading"><strong>Financials overview</strong></span><small>Review payment, settlement, payout, and refund totals with recent activity.</small></span>
+        <span className="admin-partner-operation-copy"><span className="orders-home-card-heading"><strong>Financials overview</strong></span></span>
         <span className="admin-partner-operation-action">Open financial overview <span aria-hidden="true">→</span></span>
       </button>
 
       {workflows.map((workflow) => <button key={workflow.page} type="button" className="admin-partner-operation-card orders-home-card" onClick={() => navigate(workflow.page)}>
         <span className="admin-partner-operation-copy">
           <span className="orders-home-card-heading"><strong>{workflow.title}</strong></span>
-          <small>{workflow.description}</small>
           {workflowContext(workflow.page) && <small className="financial-overview-workflow-context">{workflowContext(workflow.page)}</small>}
         </span>
         <span className="admin-partner-operation-action">{workflow.action} <span aria-hidden="true">→</span></span>
