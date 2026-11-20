@@ -2412,18 +2412,24 @@ function PharmacySettlementManagement({ request, openOrder }: { request: Request
             <button
               type="button"
               className="quiet"
+              aria-label="Export Excel (.xlsx)"
+              title="Export Excel (.xlsx)"
+              style={{ width: 46, height: 46, padding: 0, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
               disabled={!pharmacy || detailLoading}
               onClick={handleExportExcel}
             >
-              Export Excel (.xlsx)
+              <InlineIcon name="excel" size={22} />
             </button>
             <button
               type="button"
               className="quiet"
+              aria-label="Export PDF (.pdf)"
+              title="Export PDF (.pdf)"
+              style={{ width: 46, height: 46, padding: 0, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
               disabled={!pharmacy || detailLoading}
               onClick={handleExportPdf}
             >
-              Export PDF (.pdf)
+              <InlineIcon name="pdf" size={22} />
             </button>
           </div>
         </div>
@@ -2766,18 +2772,17 @@ function PharmacySettlementManagement({ request, openOrder }: { request: Request
           const modalBalance = Number(Math.max(0, modalTotalDue - (Number.isFinite(payingVal) ? payingVal : 0)).toFixed(2));
           return (
             <div
-              className="prescription-viewer-backdrop"
-              style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: 16 }}
+              className="financial-payout-modal-backdrop"
               onClick={() => setShowSettlementModal(false)}
             >
               <section
+                className="financial-payout-modal"
                 role="dialog"
                 aria-modal="true"
                 aria-label="Record Pharmacy Settlement"
                 onClick={(e) => e.stopPropagation()}
-                style={{ width: '100%', maxWidth: 520, background: '#fff', borderRadius: 12, padding: 24, boxShadow: '0 20px 25px -5px rgba(0,0,0,0.2)' }}
               >
-                <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+                <header className="financial-payout-modal-heading">
                   <div>
                     <h3 style={{ margin: 0 }}>Record Settlement — {pharmacy?.name}</h3>
                     <small className="muted">Record full or partial payment and schedule a balance reminder if needed.</small>
@@ -2785,21 +2790,21 @@ function PharmacySettlementManagement({ request, openOrder }: { request: Request
                   <button type="button" className="quiet" onClick={() => setShowSettlementModal(false)}>Close</button>
                 </header>
 
-                <form onSubmit={(e) => void submitPharmacyPayout(e)} style={{ display: 'grid', gap: 14 }}>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, padding: 12, borderRadius: 8, background: '#f8fafc', border: '1px solid #e2e8f0' }}>
+                <form className="financial-payout-modal-form" onSubmit={(e) => void submitPharmacyPayout(e)}>
+                  <div className="financial-payout-modal-summary">
                     <div>
-                      <span className="muted" style={{ fontSize: 12, display: 'block' }}>Total Due</span>
-                      <strong style={{ fontSize: 18 }}>{formatINR(modalTotalDue)}</strong>
+                      <span className="muted">Total Due</span>
+                      <strong>{formatINR(modalTotalDue)}</strong>
                     </div>
                     <div>
-                      <span className="muted" style={{ fontSize: 12, display: 'block' }}>Balance After Payment</span>
-                      <strong style={{ fontSize: 18, color: modalBalance > 0 ? '#b45309' : '#059669' }}>
+                      <span className="muted">Balance After Payment</span>
+                      <strong className={modalBalance > 0 ? 'is-due' : 'is-paid'}>
                         {formatINR(modalBalance)}
                       </strong>
                     </div>
                   </div>
 
-                  <label style={{ display: 'grid', gap: 6, fontSize: 13, fontWeight: 600 }}>
+                  <label className="financial-payout-field">
                     Amount Going to Pay (₹) *
                     <input
                       type="number"
@@ -2813,8 +2818,8 @@ function PharmacySettlementManagement({ request, openOrder }: { request: Request
                     />
                   </label>
 
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-                    <label style={{ display: 'grid', gap: 6, fontSize: 13, fontWeight: 600 }}>
+                  <div className="financial-payout-modal-grid">
+                    <label className="financial-payout-field">
                       Payment Method
                       <select
                         className="admin-input"
@@ -2826,7 +2831,7 @@ function PharmacySettlementManagement({ request, openOrder }: { request: Request
                       </select>
                     </label>
 
-                    <label style={{ display: 'grid', gap: 6, fontSize: 13, fontWeight: 600 }}>
+                    <label className="financial-payout-field">
                       {payoutForm.method === 'CASH' ? 'Cash Receipt (optional)' : 'Bank / UTR Reference *'}
                       <input
                         className="admin-input"
@@ -2840,12 +2845,12 @@ function PharmacySettlementManagement({ request, openOrder }: { request: Request
                   </div>
 
                   {modalBalance > 0 && (
-                    <div style={{ padding: 12, borderRadius: 8, background: '#fffbeb', border: '1px solid #fde68a', display: 'grid', gap: 10 }}>
-                      <strong style={{ fontSize: 13, color: '#92400e' }}>
+                    <div className="financial-payout-reminder">
+                      <strong className="financial-payout-reminder-title">
                         Reminder to Pay Remaining Balance ({formatINR(modalBalance)})
                       </strong>
-                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                        <label style={{ display: 'grid', gap: 4, fontSize: 12.5, fontWeight: 600 }}>
+                      <div className="financial-payout-modal-grid">
+                        <label className="financial-payout-field">
                           Reminder Date
                           <input
                             type="date"
@@ -2855,7 +2860,7 @@ function PharmacySettlementManagement({ request, openOrder }: { request: Request
                             onChange={(e) => setPayoutForm((p) => ({ ...p, balanceReminderAt: e.target.value }))}
                           />
                         </label>
-                        <label style={{ display: 'grid', gap: 4, fontSize: 12.5, fontWeight: 600 }}>
+                        <label className="financial-payout-field">
                           Reminder Note
                           <input
                             className="admin-input"
@@ -2869,7 +2874,7 @@ function PharmacySettlementManagement({ request, openOrder }: { request: Request
                     </div>
                   )}
 
-                  <label style={{ display: 'grid', gap: 6, fontSize: 13, fontWeight: 600 }}>
+                  <label className="financial-payout-field">
                     Note (optional)
                     <textarea
                       rows={2}
@@ -2881,7 +2886,7 @@ function PharmacySettlementManagement({ request, openOrder }: { request: Request
                     />
                   </label>
 
-                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>
+                  <div className="financial-payout-modal-actions">
                     <button type="button" className="quiet" onClick={() => setShowSettlementModal(false)}>Cancel</button>
                     <button type="submit" className="primary" disabled={payoutSubmitting}>
                       {payoutSubmitting ? 'Recording…' : 'Confirm Settlement'}
