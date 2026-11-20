@@ -5,7 +5,8 @@
   "main": "src/index.ts",
   "scripts": {
     "start": "expo start",
-    "android": "expo prebuild --platform android --no-install && expo run:android --variant release",
+    "android": "expo prebuild --platform android --no-install && expo run:android --variant debug",
+    "android:release": "expo prebuild --platform android --no-install && expo run:android --variant release",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
