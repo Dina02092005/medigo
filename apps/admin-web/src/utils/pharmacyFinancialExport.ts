@@ -103,11 +103,11 @@ export function exportPharmacyFinancialsExcel(data: PharmacyFinancialExportInput
     ['Active Filters', describeFilters(filters)],
     [],
     ['Metric', 'Value (INR)', 'Order Count'],
-    ['Total Amount (Payable)', Number(summary.totalAmount || 0), summary.totalOrders],
-    ['Settled (Paid)', Number(summary.settledAmount || 0), summary.settledCount],
-    ['Due (Ready to Settle)', Number(summary.dueAmount || 0), summary.dueCount],
-    ['Pending (All Unsettled)', Number(summary.pendingAmount || 0), summary.pendingCount],
-    ['Platform Margin', Number(summary.platformMargin || 0), summary.totalOrders],
+    ['Total pharmacy share (paid + unpaid)', Number(summary.totalAmount || 0), summary.totalOrders],
+    ['Paid to pharmacies', Number(summary.settledAmount || 0), summary.settledCount],
+    ['Ready to pay (included in unpaid total)', Number(summary.dueAmount || 0), summary.dueCount],
+    ['Unpaid total (includes ready to pay)', Number(summary.pendingAmount || 0), summary.pendingCount],
+    ['Platform margin (not pharmacy payout)', Number(summary.platformMargin || 0), summary.totalOrders],
     ['Customer Order Total', Number(summary.totalCustomerRevenue || 0), summary.totalOrders],
   ];
   const summarySheet = XLSX.utils.aoa_to_sheet(summaryRows);
@@ -179,7 +179,7 @@ export function exportPharmacyFinancialsPdf(data: PharmacyFinancialExportInput) 
 
   autoTable(doc, {
     startY: 92,
-    head: [['Total Amount', 'Settled (Paid)', 'Due (Ready to Settle)', 'Pending (All Unsettled)', 'Platform Margin', 'Orders']],
+    head: [['Total pharmacy share', 'Paid', 'Ready to pay', 'Unpaid total', 'Platform margin', 'Orders']],
     body: [[
       `INR ${formatAmount(summary.totalAmount)}`,
       `INR ${formatAmount(summary.settledAmount)} (${summary.settledCount})`,
@@ -194,7 +194,11 @@ export function exportPharmacyFinancialsPdf(data: PharmacyFinancialExportInput) 
     margin: { left: 40, right: 40 },
   });
 
-  const ordersStartY = ((doc as any).lastAutoTable?.finalY || 140) + 18;
+  const summaryTableEndY = (doc as any).lastAutoTable?.finalY || 140;
+  doc.setFontSize(8.5);
+  doc.setTextColor(100, 116, 139);
+  doc.text('Ready to pay is included in unpaid total; platform margin is separate from pharmacy payouts.', 40, summaryTableEndY + 12);
+  const ordersStartY = summaryTableEndY + 28;
   doc.setFontSize(11);
   doc.setTextColor(15, 23, 42);
   doc.text(`Orders (${orders.length})`, 40, ordersStartY);
