@@ -8013,6 +8013,488 @@
   font-size: 13px;
 }
 
+/* Finance overview reference layout: date shortcuts and a dense card dashboard. */
+.financial-overview-detail-heading {
+  align-items: flex-start;
+}
+
+.financial-overview-range-controls {
+  display: flex;
+  gap: 10px;
+}
+
+.financial-overview-range-controls .financial-overview-period {
+  width: 150px;
+}
+
+.financial-overview-range-controls input {
+  min-height: 40px;
+  padding: 7px 9px;
+  border: 1px solid #dce6df;
+  border-radius: 8px;
+  background: #fff;
+  color: #30463a;
+  font-size: 12px;
+}
+
+.financial-overview-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.financial-overview-presets button {
+  min-height: 34px;
+  padding: 6px 11px;
+  border: 1px solid #e7ece8;
+  border-radius: 999px;
+  background: #f3f5f4;
+  color: #526259;
+  font-size: 11px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.financial-overview-presets button.active {
+  border-color: #176c4c;
+  background: #176c4c;
+  color: #fff;
+}
+
+.financial-overview-metric {
+  min-height: 116px;
+  grid-template-columns: 48px minmax(0, 1fr);
+  grid-template-rows: auto auto auto;
+  align-items: center;
+  column-gap: 14px;
+  row-gap: 3px;
+  padding: 18px;
+  border: 1px solid #e5eaf1;
+  border-radius: 15px;
+  background: linear-gradient(145deg, #fff, #fcfdff);
+  box-shadow: 0 9px 22px rgba(26, 48, 78, .09);
+  transition: transform .16s ease, box-shadow .16s ease;
+}
+
+.financial-overview-metric:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 13px 26px rgba(26, 48, 78, .13);
+}
+
+.financial-overview-metric-heading {
+  display: contents;
+}
+
+.financial-overview-metric-heading > i {
+  grid-column: 1;
+  grid-row: 1 / 4;
+  width: 46px;
+  height: 46px;
+  border-radius: 13px;
+  background: #19aa58;
+  color: #fff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2), 0 3px 7px rgba(20, 50, 80, .12);
+}
+
+.financial-overview-metric.orange .financial-overview-metric-heading > i,
+.financial-overview-metric.amber .financial-overview-metric-heading > i { background: #f08a08; color: #fff; }
+.financial-overview-metric.blue .financial-overview-metric-heading > i { background: #2288f5; color: #fff; }
+.financial-overview-metric.cyan .financial-overview-metric-heading > i { background: #12a6df; color: #fff; }
+.financial-overview-metric.red .financial-overview-metric-heading > i,
+.financial-overview-metric.rose .financial-overview-metric-heading > i { background: #ed2929; color: #fff; }
+
+.financial-overview-metric-heading > span {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: end;
+  color: #58677e;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.financial-overview-metric > strong {
+  grid-column: 2;
+  grid-row: 2;
+  color: #101a2d;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -.02em;
+}
+
+.financial-overview-metric > small {
+  grid-column: 2;
+  grid-row: 3;
+  color: #78869a;
+  font-size: 10px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .financial-overview-metric { transition: none; }
+  .financial-overview-metric:hover { transform: none; }
+}
+
+.financial-overview-chart {
+  padding: 20px 22px;
+  border: 1px solid #e5eaf1;
+  border-radius: 15px;
+  background: #fff;
+  box-shadow: 0 8px 22px rgba(26, 48, 78, .07);
+}
+
+.financial-overview-chart .financial-overview-panel-heading {
+  margin-bottom: 17px;
+}
+
+.financial-overview-chart .financial-overview-panel-heading h3 {
+  color: #152238;
+  font-size: 17px;
+}
+
+.financial-overview-chart .financial-overview-panel-heading p {
+  font-size: 11px;
+}
+
+.financial-overview-bar-chart {
+  display: grid;
+  gap: 15px;
+}
+
+.financial-overview-bar-row {
+  display: grid;
+  gap: 7px;
+}
+
+.financial-overview-bar-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  color: #536176;
+  font-size: 11px;
+}
+
+.financial-overview-bar-label strong {
+  color: #142039;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.financial-overview-bar-track {
+  height: 13px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #eef2f6;
+}
+
+.financial-overview-bar-track span {
+  display: block;
+  height: 100%;
+  min-width: 0;
+  border-radius: inherit;
+  transition: width .25s ease;
+}
+
+.financial-overview-bar-track span.green { background: #18a957; }
+.financial-overview-bar-track span.orange { background: #f18b08; }
+.financial-overview-bar-track span.blue { background: #2688f5; }
+.financial-overview-bar-track span.red { background: #eb3030; }
+
+.admin-mobile-navigation.admin-dark .financial-overview-chart {
+  border-color: #292929;
+  background: #111;
+}
+
+.admin-mobile-navigation.admin-dark .financial-overview-chart .financial-overview-panel-heading h3,
+.admin-mobile-navigation.admin-dark .financial-overview-bar-label strong {
+  color: #f2f7f3;
+}
+
+.admin-mobile-navigation.admin-dark .financial-overview-bar-label {
+  color: #c4c4c4;
+}
+
+.admin-mobile-navigation.admin-dark .financial-overview-bar-track {
+  background: #252525;
+}
+
+@media (max-width: 620px) {
+  .financial-overview-chart { padding: 16px; }
+  .financial-overview-bar-chart { gap: 13px; }
+}
+
+/* Keep every part of the Financials overview legible in admin dark mode. */
+#root .admin-mobile-navigation.admin-dark .content .financial-overview-detail-heading {
+  border-color: #303a46 !important;
+  background: linear-gradient(120deg, #17211e, #151a20) !important;
+}
+
+#root .admin-mobile-navigation.admin-dark .content .financial-overview-detail-heading h2,
+#root .admin-mobile-navigation.admin-dark .content .financial-overview-metric > strong,
+#root .admin-mobile-navigation.admin-dark .content .financial-overview-activity-copy strong,
+#root .admin-mobile-navigation.admin-dark .content .financial-overview-activity-value > strong,
+#root .admin-mobile-navigation.admin-dark .content .financial-overview-panel-heading h3 {
+  color: #f3f6fb !important;
+}
+
+#root .admin-mobile-navigation.admin-dark .content .financial-overview-detail-heading p:not(.financial-overview-eyebrow),
+#root .admin-mobile-navigation.admin-dark .content .financial-overview-metric-heading > span,
+#root .admin-mobile-navigation.admin-dark .content .financial-overview-metric > small,
+#root .admin-mobile-navigation.admin-dark .content .financial-overview-note,
+#root .admin-mobile-navigation.admin-dark .content .financial-overview-activity-copy small,
+#root .admin-mobile-navigation.admin-dark .content .financial-overview-activity-copy time,
+#root .admin-mobile-navigation.admin-dark .content .financial-overview-panel-heading p {
+  color: #b0bac8 !important;
+}
+
+#root .admin-mobile-navigation.admin-dark .content .financial-overview-range-controls input,
+#root .admin-mobile-navigation.admin-dark .content .financial-overview-presets button {
+  border-color: #394453 !important;
+  background: #202833 !important;
+  color: #e8edf5 !important;
+  color-scheme: dark;
+}
+
+#root .admin-mobile-navigation.admin-dark .content .financial-overview-presets button.active {
+  border-color: #23845e !important;
+  background: #176c4c !important;
+  color: #fff !important;
+}
+
+#root .admin-mobile-navigation.admin-dark .content .financial-overview-metric,
+#root .admin-mobile-navigation.admin-dark .content .financial-overview-chart,
+#root .admin-mobile-navigation.admin-dark .content .financial-overview-activity {
+  border-color: #303a46 !important;
+  background: linear-gradient(145deg, #171e27, #141a22) !important;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, .25) !important;
+}
+
+#root .admin-mobile-navigation.admin-dark .content .financial-overview-panel-heading,
+#root .admin-mobile-navigation.admin-dark .content .financial-overview-activity-row {
+  border-color: #303a46 !important;
+}
+
+#root .admin-mobile-navigation.admin-dark .content .financial-overview-bar-label,
+#root .admin-mobile-navigation.admin-dark .content .financial-overview-bar-label strong {
+  color: #e8edf5 !important;
+}
+
+#root .admin-mobile-navigation.admin-dark .content .financial-overview-bar-track {
+  background: #293342 !important;
+}
+
+/* Keep the overview heading, dates, and range shortcuts aligned without wrapping. */
+.financial-overview-detail-heading {
+  display: grid;
+  grid-template-columns: minmax(280px, 1fr) auto minmax(0, 1.45fr);
+  align-items: center;
+  gap: 18px;
+  min-width: 0;
+  padding: 20px 24px;
+}
+
+.financial-overview-title,
+.financial-overview-title-layout,
+.financial-overview-range-controls,
+.financial-overview-presets {
+  min-width: 0;
+}
+
+.financial-overview-title-layout {
+  display: flex;
+  align-items: flex-start;
+  gap: 13px;
+}
+
+.financial-overview-title-layout .financial-icon-back {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  place-items: center;
+  margin-top: 1px;
+  border: 1px solid #d8e5dc;
+  border-radius: 8px;
+  background: #f5faf6;
+  color: #236647;
+  box-shadow: 0 2px 5px rgba(24, 57, 39, .06);
+  transition: background-color .16s ease, border-color .16s ease, transform .16s ease, box-shadow .16s ease;
+}
+
+.financial-overview-title-layout .financial-icon-back span {
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.financial-overview-title-layout .financial-icon-back:hover {
+  transform: translateX(-1px);
+  border-color: #a9cbb5;
+  background: #eaf5ed;
+  box-shadow: 0 4px 9px rgba(24, 57, 39, .1);
+}
+
+.financial-overview-title-layout .financial-icon-back:focus-visible {
+  outline: 3px solid rgba(45, 139, 99, .3);
+  outline-offset: 2px;
+}
+
+#root .admin-mobile-navigation.admin-dark .content .financial-overview-title-layout .financial-icon-back {
+  border-color: #39483f !important;
+  background: #1d2722 !important;
+  color: #a7dbba !important;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, .25);
+}
+
+#root .admin-mobile-navigation.admin-dark .content .financial-overview-title-layout .financial-icon-back:hover {
+  border-color: #4c755c !important;
+  background: #24352b !important;
+}
+
+.financial-overview-title h2 {
+  overflow-wrap: anywhere;
+}
+
+.financial-overview-range-controls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(130px, 150px));
+  gap: 10px;
+}
+
+.financial-overview-range-controls .financial-overview-period {
+  width: auto;
+  min-width: 0;
+}
+
+.financial-overview-range-controls input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+}
+
+.financial-overview-presets {
+  display: flex;
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+  gap: 5px;
+  margin: 0;
+  overflow-x: auto;
+  padding: 2px 1px 5px;
+  scrollbar-width: thin;
+}
+
+.financial-overview-presets button {
+  flex: 0 0 auto;
+  min-height: 36px;
+  padding: 6px 9px;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+@media (max-width: 1320px) {
+  .financial-overview-detail-heading {
+    grid-template-columns: minmax(240px, .9fr) minmax(260px, 1fr);
+    gap: 14px 18px;
+  }
+
+  .financial-overview-title-layout { grid-row: span 2; }
+  .financial-overview-range-controls { grid-column: 2; grid-row: 1; }
+  .financial-overview-presets { grid-column: 2; grid-row: 2; }
+}
+
+@media (max-width: 760px) {
+  .financial-overview-detail-heading {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
+    padding: 17px;
+  }
+
+  .financial-overview-title-layout,
+  .financial-overview-title,
+  .financial-overview-range-controls,
+  .financial-overview-presets {
+    grid-column: 1;
+    grid-row: auto;
+  }
+
+  .financial-overview-range-controls {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.financial-overview-chart-legend {
+  display: flex;
+  justify-content: center;
+  gap: 22px;
+  margin: -3px 0 2px;
+  color: #59677d;
+  font-size: 11px;
+}
+
+.financial-overview-chart-legend span::before {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 6px;
+  border-radius: 50%;
+  content: '';
+}
+
+.financial-overview-chart-legend .revenue::before { background: #244aa5; }
+.financial-overview-chart-legend .expenses::before { background: #f47a18; }
+
+.financial-overview-line-chart {
+  display: block;
+  width: 100%;
+  height: auto;
+  min-height: 210px;
+  overflow: visible;
+}
+
+.financial-overview-line-chart .gridline {
+  stroke: #dce2e9;
+  stroke-width: 1;
+}
+
+.financial-overview-line-chart .revenue-area {
+  fill: url(#financialRevenueFill);
+  opacity: .32;
+}
+
+.financial-overview-line-chart .revenue-line,
+.financial-overview-line-chart .expenses-line {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 3;
+}
+
+.financial-overview-line-chart .revenue-line { stroke: #244aa5; }
+.financial-overview-line-chart .expenses-line { stroke: #f47a18; }
+.financial-overview-line-chart .revenue-point { fill: #244aa5; }
+.financial-overview-line-chart .expenses-point { fill: #f47a18; }
+.financial-overview-line-chart .x-label { fill: #65748a; font-size: 11px; }
+.financial-overview-chart-state { padding: 60px 12px; color: #77859a; font-size: 12px; text-align: center; }
+
+.admin-mobile-navigation.admin-dark .financial-overview-chart-legend { color: #c4ccd8; }
+.admin-mobile-navigation.admin-dark .financial-overview-line-chart .gridline { stroke: #394453; }
+.admin-mobile-navigation.admin-dark .financial-overview-line-chart .x-label { fill: #b0bac8; }
+.admin-mobile-navigation.admin-dark .financial-overview-chart-state { color: #b0bac8; }
+
+.financial-overview-recent-grid {
+  gap: 14px;
+}
+
+@media (max-width: 760px) {
+  .financial-overview-range-controls {
+    flex-wrap: wrap;
+  }
+
+  .financial-overview-range-controls .financial-overview-period {
+    width: min(100%, 180px);
+  }
+}
+
 @media (max-width: 820px) {
   .financial-workflow-cards .admin-partner-operation-card {
     min-height: 132px;
