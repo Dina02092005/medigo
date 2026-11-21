@@ -8508,3 +8508,157 @@
     padding: 16px;
   }
 }
+
+/* Admin dashboard: tighter overview and clearer at-a-glance hierarchy */
+.admin-mobile-navigation .content.admin-dashboard-content {
+  padding-top: 14px;
+  padding-bottom: 32px;
+}
+
+.admin-dashboard-content > h1 {
+  margin: 0 0 4px;
+  font-size: 30px;
+  line-height: 1.12;
+  letter-spacing: -0.7px;
+}
+
+.admin-dashboard-content > .admin-dashboard-subtitle {
+  margin: 0 0 16px;
+  color: #74847b;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.admin-metrics {
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.admin-dashboard-content .admin-metric {
+  min-height: 128px;
+  padding: 15px 17px;
+  border-radius: 13px;
+  box-shadow: 0 3px 12px #1c39280a;
+}
+
+.admin-dashboard-content .admin-metric > strong {
+  margin-top: 10px;
+  font-size: 30px;
+}
+
+.admin-dashboard-content .admin-metric > small {
+  margin-top: 5px;
+  font-size: 10px;
+}
+
+.admin-insights-grid {
+  gap: 13px;
+  margin-bottom: 14px;
+}
+
+.admin-insights-grid > .admin-insight-medicines {
+  order: 1;
+}
+
+.admin-insights-grid > .admin-insight-status {
+  order: 2;
+}
+
+.admin-insights-grid > .admin-status-panel,
+.admin-insights-grid > .admin-medicine-panel {
+  padding: 17px 18px;
+  border-radius: 14px;
+  box-shadow: 0 3px 12px #1c392808;
+}
+
+.admin-insights-grid > .admin-status-panel > header,
+.admin-insights-grid > .admin-medicine-panel > header {
+  margin-bottom: 12px;
+}
+
+.admin-insights-grid .admin-status-list {
+  gap: 11px 16px;
+}
+
+.admin-insights-grid .admin-status-label {
+  margin-bottom: 6px;
+}
+
+.admin-dashboard-content .admin-medicine-filters {
+  gap: 7px;
+  margin-bottom: 9px;
+}
+
+.admin-dashboard-content .admin-medicine-list {
+  max-height: 205px;
+}
+
+.admin-dashboard-content .admin-medicine-list li {
+  padding: 8px 0;
+}
+
+.admin-dashboard-content .admin-operations {
+  margin-bottom: 14px;
+  padding: 17px 18px;
+  border-radius: 14px;
+  box-shadow: 0 3px 12px #1c392808;
+}
+
+.admin-dashboard-content .admin-operation-grid {
+  gap: 10px;
+}
+
+.admin-dashboard-content > .admin-orders-panel {
+  padding: 17px 18px;
+  border-radius: 14px;
+  box-shadow: 0 3px 12px #1c392808;
+}
+
+.admin-mobile-navigation.admin-dark .admin-dashboard-subtitle {
+  color: #a6a6a6;
+}
+
+@media (max-width: 900px) {
+  .admin-mobile-navigation .content.admin-dashboard-content {
+    padding-top: 12px;
+  }
+}
+
+@media (max-width: 620px) {
+  .admin-mobile-navigation .content.admin-dashboard-content {
+    padding: 12px 14px 24px;
+  }
+
+  .admin-dashboard-content > h1 {
+    font-size: 26px;
+  }
+
+  .admin-dashboard-content > .admin-dashboard-subtitle {
+    margin-bottom: 12px;
+    font-size: 11px;
+  }
+
+  .admin-dashboard-content .admin-metric {
+    min-height: 112px;
+    padding: 13px;
+  }
+
+  .admin-insights-grid > .admin-status-panel,
+  .admin-insights-grid > .admin-medicine-panel,
+  .admin-dashboard-content .admin-operations,
+  .admin-dashboard-content > .admin-orders-panel {
+    padding: 14px;
+  }
+}
+
+.financial-bill-modal{width:min(100%,820px)}
+.financial-bill-order-list{max-height:min(38vh,360px);overflow:auto;border:1px solid #e4ebe6;border-radius:10px}
+.financial-bill-order-list .financial-table{min-width:600px}
+.financial-bill-order-list .financial-table td{max-width:320px}
+.financial-open-bill-button{min-height:34px;padding:6px 11px}
+.financial-bill-paid-note{display:grid;gap:5px;padding:12px 14px;border:1px solid #cde8d9;border-radius:10px;background:#f3fbf6;color:#276444;font-size:12px}
+@media(max-width:620px){.financial-bill-modal{padding:17px}.financial-bill-order-list .financial-table{min-width:560px}}
+#root .admin-mobile-navigation.admin-dark .content .financial-bill-order-list{border-color:#303034;background:#111}
+#root .admin-mobile-navigation.admin-dark .content .financial-bill-order-list .financial-table th{background:#18181b;color:#a1a1aa;border-color:#303034}
+#root .admin-mobile-navigation.admin-dark .content .financial-bill-order-list .financial-table td{background:#111;color:#e4e4e7;border-color:#303034}
+#root .admin-mobile-navigation.admin-dark .content .financial-bill-paid-note{border-color:#28543d;background:#112219;color:#b6e3c5}

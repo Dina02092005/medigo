@@ -2118,7 +2118,7 @@ function PharmacySettlementManagement({ request, openOrder }: { request: Request
   const [selectedPharmacyId, setSelectedPharmacyId] = useState<string | null>(null);
   const [pharmacyDetail, setPharmacyDetail] = useState<any>(null);
   const [detailLoading, setDetailLoading] = useState(false);
-  const [activeTab, setActiveTab] = useState<'orders' | 'history'>('orders');
+  const [activeTab, setActiveTab] = useState<'orders' | 'history' | 'bills'>('orders');
   const [detailFilters, setDetailFilters] = useState({
     status: 'ALL',
     method: 'ALL',
@@ -2139,6 +2139,8 @@ function PharmacySettlementManagement({ request, openOrder }: { request: Request
     notes: string;
   }>({ method: 'BANK_TRANSFER', reference: '', notes: '' });
   const [settlingOrderId, setSettlingOrderId] = useState('');
+  const [billModal, setBillModal] = useState<any>(null);
+  const [settlingBillId, setSettlingBillId] = useState('');
   const [showSettlementModal, setShowSettlementModal] = useState(false);
   const [payoutSubmitting, setPayoutSubmitting] = useState(false);
   const [payoutForm, setPayoutForm] = useState<{
@@ -2236,13 +2238,16 @@ function PharmacySettlementManagement({ request, openOrder }: { request: Request
   }, []);
 
   useEffect(() => {
-    if (!orderSettlementModal) return;
+    if (!orderSettlementModal && !billModal) return;
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !settlingOrderId) setOrderSettlementModal(null);
+      if (event.key === 'Escape' && !settlingOrderId && !settlingBillId) {
+        setOrderSettlementModal(null);
+        setBillModal(null);
+      }
     };
     window.addEventListener('keydown', closeOnEscape);
     return () => window.removeEventListener('keydown', closeOnEscape);
-  }, [orderSettlementModal, settlingOrderId]);
+  }, [orderSettlementModal, billModal, settlingOrderId, settlingBillId]);
 
   function openPharmacy(pharmacyId: string) {
     setError('');
@@ -2266,6 +2271,48 @@ function PharmacySettlementManagement({ request, openOrder }: { request: Request
       customerName: ord.customer?.name || ord.customer?.phone || 'Customer',
       amount,
     });
+  }
+
+  function openBill(bill: any) {
+    setError('');
+    setOrderSettlementForm({ method: 'BANK_TRANSFER', reference: '', notes: '' });
+    setBillModal(bill);
+  }
+
+  async function settleBill(bill: any) {
+    const method = orderSettlementForm.method;
+    const settlementReference = orderSettlementForm.reference.trim();
+    if (method !== 'CASH' && (!settlementReference || settlementReference.length < 3)) {
+      setError('Enter the bank transfer reference to settle this bill.');
+      return;
+    }
+    setSettlingBillId(bill.id);
+    setError('');
+    setNotice('');
+    try {
+      await request(`/admin/pharmacy-bills/${bill.id}/settle`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          method,
+          settlementReference: settlementReference || undefined,
+          notes: orderSettlementForm.notes.trim() || undefined,
+        }),
+      });
+      setNotice(`Bill ${bill.billNumber} was marked as settled.`);
+      setBillModal(null);
+      setOrderSettlementForm({ method: 'BANK_TRANSFER', reference: '', notes: '' });
+      if (selectedPharmacyId) {
+        await Promise.all([
+          loadPharmacyDetail(selectedPharmacyId, detailFilters),
+          loadDirectory(dirSearch, dirStatus),
+        ]);
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Failed to settle pharmacy bill');
+    } finally {
+      setSettlingBillId('');
+    }
   }
 
   async function settlePharmacy(orderId: string) {
@@ -2374,7 +2421,9 @@ function PharmacySettlementManagement({ request, openOrder }: { request: Request
       dueCount: 0,
       pendingCount: 0,
     };
-    const ordersList = pharmacyDetail?.orders || [];
+    const allOrdersList = pharmacyDetail?.orders || [];
+    const ordersList = allOrdersList.filter((order: any) => !order.pharmacyBillId && order.pharmacySettlementStatus !== 'SETTLED');
+    const billsList = pharmacyDetail?.bills || [];
     const historyList = pharmacyDetail?.settlementHistory || [];
     const hasActiveFilters = Boolean(
       detailFilters.status !== 'ALL' ||
@@ -2389,7 +2438,7 @@ function PharmacySettlementManagement({ request, openOrder }: { request: Request
       exportPharmacyFinancialsExcel({
         pharmacy,
         summary,
-        orders: ordersList,
+        orders: allOrdersList,
         settlementHistory: historyList,
         filters: detailFilters,
       });
@@ -2400,7 +2449,7 @@ function PharmacySettlementManagement({ request, openOrder }: { request: Request
       exportPharmacyFinancialsPdf({
         pharmacy,
         summary,
-        orders: ordersList,
+        orders: allOrdersList,
         settlementHistory: historyList,
         filters: detailFilters,
       });
@@ -2595,7 +2644,14 @@ function PharmacySettlementManagement({ request, openOrder }: { request: Request
             className={activeTab === 'orders' ? 'primary' : 'quiet'}
             onClick={() => setActiveTab('orders')}
           >
-            Orders &amp; Settlements ({ordersList.length})
+            Unbilled Orders ({ordersList.length})
+          </button>
+          <button
+            type="button"
+            className={activeTab === 'bills' ? 'primary' : 'quiet'}
+            onClick={() => setActiveTab('bills')}
+          >
+            Bills ({billsList.length})
           </button>
           <button
             type="button"
@@ -2676,6 +2732,38 @@ function PharmacySettlementManagement({ request, openOrder }: { request: Request
                   </tbody>
                 </table>
               </div>
+            )}
+          </section>
+        ) : activeTab === 'bills' ? (
+          <section className="financial-panel">
+            <header className="financial-panel-heading">
+              <div>
+                <h2>Pharmacy bills</h2>
+                <p>Each bill groups its orders and is settled once as a single payment.</p>
+              </div>
+            </header>
+            {detailLoading && !pharmacyDetail ? (
+              <p className="muted empty">Loading pharmacy bills...</p>
+            ) : billsList.length ? (
+              <div className="table-wrap financial-table-wrap">
+                <table className="financial-table financial-pharmacy-bills-table">
+                  <thead><tr><th>Bill</th><th>Orders</th><th>Total</th><th>Status</th><th>Created</th><th>Action</th></tr></thead>
+                  <tbody>
+                    {billsList.map((bill: any) => (
+                      <tr key={bill.id}>
+                        <td><strong>{bill.billNumber}</strong></td>
+                        <td>{bill.orders?.length || 0} orders</td>
+                        <td><strong>{formatINR(bill.totalAmount)}</strong></td>
+                        <td><span className={`financial-status ${bill.status === 'SETTLED' ? 'paid' : 'pending'}`}>{bill.status === 'SETTLED' ? 'Paid' : 'Awaiting payment'}</span></td>
+                        <td>{new Date(bill.createdAt).toLocaleDateString()}</td>
+                        <td><button type="button" className="quiet financial-open-bill-button" onClick={() => openBill(bill)}>Open bill</button></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="muted empty">No bills have been submitted by this pharmacy.</p>
             )}
           </section>
         ) : (
@@ -2790,6 +2878,74 @@ function PharmacySettlementManagement({ request, openOrder }: { request: Request
                   <button type="submit" className="primary" disabled={Boolean(settlingOrderId) || (orderSettlementForm.method !== 'CASH' && orderSettlementForm.reference.trim().length < 3)}>{settlingOrderId ? 'Recording…' : 'Record settlement'}</button>
                 </footer>
               </form>
+            </section>
+          </div>
+        )}
+
+        {billModal && (
+          <div className="financial-settlement-modal-backdrop" onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !settlingBillId) setBillModal(null);
+          }}>
+            <section className="financial-settlement-modal financial-bill-modal" role="dialog" aria-modal="true" aria-labelledby="financial-bill-title">
+              <header className="financial-settlement-modal-heading">
+                <div>
+                  <p className="financial-overview-eyebrow">PHARMACY BILL</p>
+                  <h2 id="financial-bill-title">{billModal.billNumber}</h2>
+                  <p>{pharmacy?.name || 'Pharmacy'} · Created {new Date(billModal.createdAt).toLocaleString()}</p>
+                </div>
+                <button type="button" className="quiet" disabled={Boolean(settlingBillId)} onClick={() => setBillModal(null)}>Close</button>
+              </header>
+              <div className="financial-bill-order-list">
+                <table className="financial-table">
+                  <thead><tr><th>Order</th><th>Order details</th><th>Payment</th><th>Amount</th></tr></thead>
+                  <tbody>
+                    {(billModal.orders || []).map((order: any) => (
+                      <tr key={order.id}>
+                        <td><button type="button" className="text-button" onClick={() => { setBillModal(null); openOrder(order.id); }}>{order.publicId}</button></td>
+                        <td>{order.items?.length ? order.items.map((item: any) => `${item.description} × ${item.quantity}`).join(', ') : formatOrderStatus(order.status)}</td>
+                        <td>{order.paymentStatus || 'PAID'}</td>
+                        <td><strong>{formatINR(order.pharmacySettlementAmount ?? order.partnerPrice ?? 0)}</strong></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="financial-settlement-modal-summary">
+                <span><small>Orders in bill</small><strong>{billModal.orders?.length || 0}</strong></span>
+                <span><small>Bill total</small><strong>{formatINR(billModal.totalAmount)}</strong></span>
+              </div>
+              {billModal.status === 'SETTLED' ? (
+                <div className="financial-bill-paid-note">
+                  <strong>Bill settled</strong>
+                  <span>{financialMethodLabel(billModal.method || 'BANK_TRANSFER')}{billModal.reference ? ` · ${billModal.reference}` : ''}{billModal.settledAt ? ` · ${new Date(billModal.settledAt).toLocaleString()}` : ''}</span>
+                </div>
+              ) : (
+                <>
+                  <p className="financial-settlement-modal-help">Record the single payment for this bill. All listed orders will be settled together and removed from individual settlement.</p>
+                  {error && <p className="error" role="alert">{error}</p>}
+                  <form className="financial-settlement-modal-form" onSubmit={(event) => {
+                    event.preventDefault();
+                    void settleBill(billModal);
+                  }}>
+                    <label>Payment method
+                      <select className="admin-input" value={orderSettlementForm.method} onChange={(event) => setOrderSettlementForm((current) => ({ ...current, method: event.target.value as PharmacySettlementMethod, reference: '' }))}>
+                        <option value="BANK_TRANSFER">Bank transfer</option>
+                        <option value="CASH">Cash</option>
+                      </select>
+                    </label>
+                    <label>{orderSettlementForm.method === 'CASH' ? 'Cash receipt number (optional)' : 'Bank / UTR reference'}
+                      <input className="admin-input" maxLength={120} required={orderSettlementForm.method !== 'CASH'} value={orderSettlementForm.reference} onChange={(event) => setOrderSettlementForm((current) => ({ ...current, reference: event.target.value }))} placeholder={orderSettlementForm.method === 'CASH' ? 'Optional receipt number' : 'Enter bank transfer reference'} />
+                    </label>
+                    <label>Notes (optional)
+                      <textarea className="admin-input" rows={2} maxLength={500} value={orderSettlementForm.notes} onChange={(event) => setOrderSettlementForm((current) => ({ ...current, notes: event.target.value }))} placeholder="Add a note if needed" />
+                    </label>
+                    <footer className="financial-settlement-modal-actions">
+                      <button type="button" className="quiet" disabled={Boolean(settlingBillId)} onClick={() => setBillModal(null)}>Cancel</button>
+                      <button type="submit" className="primary" disabled={Boolean(settlingBillId) || (orderSettlementForm.method !== 'CASH' && orderSettlementForm.reference.trim().length < 3)}>{settlingBillId ? 'Recording...' : `Settle ${formatINR(billModal.totalAmount)}`}</button>
+                    </footer>
+                  </form>
+                </>
+              )}
             </section>
           </div>
         )}

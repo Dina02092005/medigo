@@ -28,11 +28,11 @@ type Order = {
   paymentStatus?: string | null;
   paymentRef?: string | null;
   finalTotal?: string | number | null;
+  customer?: { name?: string; phone?: string };
+  address?: { line1: string; area: string; city: string; receiverName?: string | null; receiverPhone?: string | null };
   retailPrice?: string | number | null;
   partnerPrice?: string | number | null;
   pharmacySettlementAmount?: string | number | null;
-  customer?: { name?: string; phone?: string };
-  address?: { line1: string; area: string; city: string; receiverName?: string | null; receiverPhone?: string | null };
   statusHistory?: Array<{ id: string; fromStatus?: string | null; toStatus: string; createdAt: string; note?: string | null }>;
   items?: Array<{ id: string; description: string; quantity: number; prescribedQuantity?: number | null }>;
   files?: Array<{ id: string; originalName: string; mimeType: string }>;
@@ -1287,12 +1287,12 @@ function DashboardApp({ application }: { application: Role }) {
           <button
             type="button"
             className={`nav nav-requests ${['Prescription Requests', 'Orders', ...pharmacyOrderSubPages].includes(page) ? 'active' : ''}`}
-            aria-label="Prescription Requests"
-            title="Prescription Requests"
+            aria-label="Requests"
+            title="Requests"
             onClick={() => navigateToPage('Prescription Requests')}
           >
             <span className="pharmacy-nav-icon" aria-hidden="true">{pharmacyNavIcon('Prescription Requests')}</span>
-            <span className="pharmacy-nav-label">Prescription Requests</span>
+            <span className="pharmacy-nav-label">Requests</span>
             {pharmacyReviewCount > 0 && (
               <span className="pharmacy-nav-pill amber" title={`${pharmacyReviewCount} needing review`}>
                 {pharmacyReviewCount}
@@ -1369,10 +1369,10 @@ function DashboardApp({ application }: { application: Role }) {
               </>}
               <span className="breadcrumb-current" aria-current="page">Order {selected.publicId}</span>
             </> : pharmacyOrderSubPages.includes(page) ? <>
-              <button type="button" className="breadcrumb-link" onClick={() => navigateToPage('Prescription Requests')}>Prescription Requests</button>
+              <button type="button" className="breadcrumb-link" onClick={() => navigateToPage('Prescription Requests')}>Requests</button>
               <span className="breadcrumb-separator" aria-hidden="true">›</span>
               <span className="breadcrumb-current" aria-current="page">{page}</span>
-            </> : <span className="breadcrumb-current" aria-current="page">{page}</span>}
+            </> : <span className="breadcrumb-current" aria-current="page">{page === 'Prescription Requests' ? 'Requests' : page}</span>}
           </nav>
         )}
         <div className="topbar-actions">
@@ -1508,7 +1508,7 @@ function DashboardApp({ application }: { application: Role }) {
           <section className="panel">
             <h2>Page not found</h2>
             <p className="muted">This Pharmacy Web route does not exist.</p>
-            <button type="button" className="quiet" onClick={() => navigateToPage('Prescription Requests')}>Open Prescription Requests</button>
+            <button type="button" className="quiet" onClick={() => navigateToPage('Prescription Requests')}>Open Requests</button>
           </section>
         ) : application === 'ADMIN' && page === 'Applications' ? (
           <section className="panel"><h2>Pending access requests</h2>{registrations.length ? registrations.map((item) => <div className="list-row" key={item.id}><div><strong>{item.organizationName || item.name}</strong><small>{item.role} - {item.user?.email || item.email || item.phone} - {item.area || ''}</small></div><div className="actions"><button onClick={() => void request('/admin/registrations/' + item.id + '/approve', { method: 'POST', body: '{}' }).then(() => request<Registration[]>('/admin/registrations').then(setRegistrations)).catch((cause) => setError(cause.message))}>Approve</button><button className="quiet" onClick={() => void request('/admin/registrations/' + item.id + '/reject', { method: 'POST', body: '{}' }).then(() => request<Registration[]>('/admin/registrations').then(setRegistrations)).catch((cause) => setError(cause.message))}>Reject</button></div></div>) : <p className="muted">No requests awaiting review.</p>}</section>
@@ -1789,10 +1789,7 @@ function PharmacyOrdersPage({
   });
   const [manualSuccess, setManualSuccess] = useState('');
   const [manualForm, setManualForm] = useState({
-    patientName: '',
-    mobile: '',
     medications: '',
-    notes: '',
   });
   const [mutatingOrderId, setMutatingOrderId] = useState<string | null>(null);
   const [rxPreview, setRxPreview] = useState<{
@@ -1870,18 +1867,18 @@ function PharmacyOrdersPage({
 
   function handleCreateManual(e: FormEvent) {
     e.preventDefault();
-    if (!manualForm.patientName.trim() || !manualForm.medications.trim()) return;
-    setManualSuccess(`Walk-in prescription note for ${manualForm.patientName.trim()} logged. Assigned MediGo digital orders sync here automatically.`);
+    if (!manualForm.medications.trim()) return;
+    setManualSuccess('Walk-in prescription note logged. Assigned MediGo digital orders sync here automatically.');
     setShowManualModal(false);
-    setManualForm({ patientName: '', mobile: '', medications: '', notes: '' });
+    setManualForm({ medications: '' });
     window.setTimeout(() => setManualSuccess(''), 5000);
   }
 
   return (
-    <div className="pharmacy-orders-view">
+    <div className="pharmacy-orders-view pharmacy-prescription-requests-view">
       <header className="pharmacy-page-header">
         <div>
-          <h1>Prescription Requests &amp; Orders</h1>
+          <h1>Requests</h1>
         </div>
         <button
           type="button"
@@ -1926,7 +1923,7 @@ function PharmacyOrdersPage({
             <input
               type="search"
               aria-label="Search prescriptions"
-              placeholder="Search patient name, Rx ID, medication..."
+              placeholder="Search order ID, Rx ID, medication..."
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
             />
@@ -2092,7 +2089,7 @@ function PharmacyOrdersPage({
           <table className="pharmacy-table-v2">
             <thead>
               <tr>
-                <th>ORDER ID &amp; PATIENT</th>
+                <th>ORDER ID</th>
                 <th>STATUS</th>
                 <th>DURATION</th>
                 <th>DATE</th>
@@ -2109,8 +2106,6 @@ function PharmacyOrdersPage({
                 });
                 const ageText = getOrderAgeText(order.createdAt);
                 const dateText = formatPharmacyDate(order.createdAt);
-                const customerName = order.address?.receiverName || order.customer?.name || order.customer?.phone || 'Customer';
-
                 const payStatus = (order.paymentStatus || '').toUpperCase().trim();
                 const isPaidOrCod = payStatus === 'PAID' || payStatus === 'COD_PENDING';
                 const isPaymentConfirmedForPrep =
@@ -2127,13 +2122,6 @@ function PharmacyOrdersPage({
                     <td>
                       <div className="pharmacy-order-id-main">
                         <span className="pharmacy-order-id-hash">#</span>{order.publicId}
-                      </div>
-                      <div className="pharmacy-patient-row">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="12" height="12" aria-hidden="true" style={{ opacity: 0.55, flexShrink: 0 }}>
-                          <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-                          <circle cx="12" cy="7" r="4" />
-                        </svg>
-                        <span className="pharmacy-patient-name">{customerName}</span>
                       </div>
                     </td>
                     <td>
@@ -2367,23 +2355,6 @@ function PharmacyOrdersPage({
             <form onSubmit={handleCreateManual}>
               <div className="pharmacy-modal-body">
                 <div className="pharmacy-modal-field">
-                  <label>Patient Name *</label>
-                  <input
-                    required
-                    placeholder="e.g. Ananya Sharma"
-                    value={manualForm.patientName}
-                    onChange={(e) => setManualForm({ ...manualForm, patientName: e.target.value })}
-                  />
-                </div>
-                <div className="pharmacy-modal-field">
-                  <label>Mobile Number</label>
-                  <input
-                    placeholder="+91..."
-                    value={manualForm.mobile}
-                    onChange={(e) => setManualForm({ ...manualForm, mobile: e.target.value })}
-                  />
-                </div>
-                <div className="pharmacy-modal-field">
                   <label>Medications &amp; Dosage *</label>
                   <textarea
                     required
@@ -2391,14 +2362,6 @@ function PharmacyOrdersPage({
                     placeholder="e.g. Paracetamol 500 mg, Dolo 650..."
                     value={manualForm.medications}
                     onChange={(e) => setManualForm({ ...manualForm, medications: e.target.value })}
-                  />
-                </div>
-                <div className="pharmacy-modal-field">
-                  <label>Clinical Notes</label>
-                  <input
-                    placeholder="Optional notes or prescriber doctor"
-                    value={manualForm.notes}
-                    onChange={(e) => setManualForm({ ...manualForm, notes: e.target.value })}
                   />
                 </div>
               </div>
@@ -2438,7 +2401,23 @@ function PharmacyDashboard({
   onNavigateWithFilter: (filter: PharmacyWorkflowFilter) => void;
   onNavigate?: (page: string) => void;
 }) {
+  const activityChartRef = useRef<HTMLDivElement>(null);
+  const [activityChartSize, setActivityChartSize] = useState({ width: 520, height: 240 });
   const [volumeFilter, setVolumeFilter] = useState<'Daily Volume (Count)' | 'Completed Orders'>('Daily Volume (Count)');
+
+  useEffect(() => {
+    const container = activityChartRef.current;
+    if (!container) return;
+    const observer = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect;
+      setActivityChartSize((current) => {
+        const next = { width: Math.max(320, Math.round(width)), height: Math.max(180, Math.round(height)) };
+        return current.width === next.width && current.height === next.height ? current : next;
+      });
+    });
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, []);
 
   const wc = dashboardData?.workflowCounts ?? workflowCounts;
   const winCounts = dashboardData?.windowCounts ?? wc;
@@ -2455,6 +2434,13 @@ function PharmacyDashboard({
   const activityDays = dashboardData?.dailyActivity ?? [];
   const activityValues = activityDays.map((d) => volumeFilter === 'Completed Orders' ? d.completed : d.count);
   const maxVal = Math.max(1, ...activityValues);
+  const chartLeft = 12;
+  const chartRight = activityChartSize.width - 12;
+  const chartBaseline = activityChartSize.height - 36;
+  const chartTop = 22;
+  const chartMaxBarHeight = chartBaseline - chartTop;
+  const maxLabelCount = Math.max(5, Math.floor(activityChartSize.width / 44));
+  const labelInterval = Math.max(1, Math.ceil(activityDays.length / maxLabelCount));
 
   const totalAllForPct = Math.max(1, wc?.ALL ?? 0);
   const newReqCount = wc?.NEW_REQUESTS ?? 0;
@@ -2666,23 +2652,23 @@ function PharmacyDashboard({
             </select>
           </div>
 
-          <div className="pharmacy-chart-container-v2">
+          <div className="pharmacy-chart-container-v2" ref={activityChartRef}>
             {activityDays.length > 0 ? (
-              <svg viewBox="0 0 520 180" className="pharmacy-chart-svg" aria-label="Daily order volume chart">
-                <line x1="20" y1="30" x2="500" y2="30" stroke="#F1F5F9" strokeWidth="1" strokeDasharray="3 3"/>
-                <line x1="20" y1="85" x2="500" y2="85" stroke="#F1F5F9" strokeWidth="1" strokeDasharray="3 3"/>
-                <line x1="20" y1="140" x2="500" y2="140" stroke="#E2E8F0" strokeWidth="1"/>
+              <svg viewBox={`0 0 ${activityChartSize.width} ${activityChartSize.height}`} className="pharmacy-chart-svg" aria-label="Daily order volume chart">
+                <line x1={chartLeft} y1={chartTop} x2={chartRight} y2={chartTop} stroke="#F1F5F9" strokeWidth="1" strokeDasharray="3 3"/>
+                <line x1={chartLeft} y1={(chartTop + chartBaseline) / 2} x2={chartRight} y2={(chartTop + chartBaseline) / 2} stroke="#F1F5F9" strokeWidth="1" strokeDasharray="3 3"/>
+                <line x1={chartLeft} y1={chartBaseline} x2={chartRight} y2={chartBaseline} stroke="#E2E8F0" strokeWidth="1"/>
 
                 {activityDays.map((item, idx) => {
-                  const barWidth = activityDays.length === 1 ? 36 : Math.min(20, Math.max(8, Math.floor(380 / activityDays.length)));
-                  const totalSpacing = activityDays.length > 1 ? (480 - barWidth) / (activityDays.length - 1) : 0;
-                  const x = activityDays.length === 1 ? (520 - barWidth) / 2 : 20 + idx * totalSpacing;
+                  const spacing = activityDays.length > 1 ? (chartRight - chartLeft) / (activityDays.length - 1) : 0;
+                  const barWidth = activityDays.length === 1 ? 36 : Math.min(22, Math.max(8, spacing * 0.42));
+                  const centerX = activityDays.length === 1 ? activityChartSize.width / 2 : chartLeft + idx * spacing;
+                  const x = centerX - barWidth / 2;
                   const val = volumeFilter === 'Completed Orders' ? item.completed : item.count;
-                  const barHeight = val > 0 ? Math.max(4, (val / maxVal) * 110) : 0;
-                  const y = 140 - barHeight;
+                  const barHeight = val > 0 ? Math.max(4, (val / maxVal) * chartMaxBarHeight) : 0;
+                  const y = chartBaseline - barHeight;
                   const showLabel =
-                    activityDays.length <= 16 ||
-                    idx % Math.ceil(activityDays.length / 8) === 0 ||
+                    idx % labelInterval === 0 ||
                     idx === activityDays.length - 1;
 
                   return (
@@ -2701,7 +2687,7 @@ function PharmacyDashboard({
                       {showLabel && (
                         <text
                           x={x + barWidth / 2}
-                          y="160"
+                          y={activityChartSize.height - 10}
                           textAnchor="middle"
                           fontSize="10"
                           fill="#64748B"
@@ -2815,7 +2801,10 @@ function PharmacyFinancialsPage({
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [activeTab, setActiveTab] = useState<'history' | 'orders'>('history');
+  const [activeTab, setActiveTab] = useState<'history' | 'orders' | 'billed'>('orders');
+  const [selectedOrderIds, setSelectedOrderIds] = useState<string[]>([]);
+  const [billModal, setBillModal] = useState<{ mode: 'preview' | 'view'; bill?: any } | null>(null);
+  const [billSubmitting, setBillSubmitting] = useState(false);
   const [filters, setFilters] = useState({
     status: 'ALL',
     method: 'ALL',
@@ -2864,12 +2853,61 @@ function PharmacyFinancialsPage({
   };
   const historyList = data?.settlementHistory || [];
   const ordersList = data?.orders || [];
+  const billsList = data?.bills || [];
+  const pendingOrdersList = ordersList.filter((order: any) =>
+    !order.pharmacyBillId
+    && order.pharmacySettlementStatus !== 'SETTLED'
+    && order.status === 'DELIVERED'
+    && ['PAID', 'COD_PENDING'].includes(order.paymentStatus || '')
+    && Number(order.pharmacySettlementAmount ?? order.partnerPrice ?? 0) > 0
+  );
+  const selectedOrders = pendingOrdersList.filter((order: any) => selectedOrderIds.includes(order.id));
+  const outstandingBills = billsList.filter((bill: any) => bill.status !== 'SETTLED');
+  const settledBills = billsList.filter((bill: any) => bill.status === 'SETTLED');
+  const pharmacyHistoryList = [
+    ...historyList,
+    ...settledBills.map((bill: any) => ({
+      id: `bill:${bill.id}`,
+      kind: 'PHARMACY_BILL',
+      amount: bill.totalAmount,
+      method: bill.method,
+      reference: bill.reference,
+      notes: bill.notes,
+      createdAt: bill.settledAt || bill.createdAt,
+      bill,
+    })),
+  ].sort((a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   const activeReminder = data?.activeReminder;
   const formatInr = (val: unknown) =>
     new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(val) || 0);
 
+  function openBill(bill: any) {
+    setBillModal({ mode: 'view', bill });
+  }
+
+  async function createBill() {
+    if (!selectedOrders.length || billSubmitting) return;
+    setBillSubmitting(true);
+    setError('');
+    try {
+      const bill = await request<any>('/pharmacy/bills', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ orderIds: selectedOrders.map((order: any) => order.id) }),
+      });
+      setSelectedOrderIds([]);
+      setActiveTab('billed');
+      await loadFinancials(filters);
+      setBillModal({ mode: 'view', bill });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not create bill');
+    } finally {
+      setBillSubmitting(false);
+    }
+  }
+
   return (
-    <div className="pharmacy-orders-view">
+    <div className="pharmacy-orders-view pharmacy-financials-view">
       <header className="pharmacy-page-header">
         <div>
           <h1>Financials &amp; Settlements</h1>
@@ -2929,8 +2967,12 @@ function PharmacyFinancialsPage({
       <div className="pharmacy-filters-bar" role="search" aria-label="Financial filters">
         <div className="pharmacy-filters-top-row">
           <div className="pharmacy-search-input-wrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="16" height="16" aria-hidden="true">
+              <circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" />
+            </svg>
             <input
               type="search"
+              aria-label="Search financial records"
               placeholder="Search Order ID, UTR / reference, notes..."
               value={filters.search}
               onChange={(e) => setFilters((prev) => ({ ...prev, search: e.target.value }))}
@@ -2994,23 +3036,42 @@ function PharmacyFinancialsPage({
       <div className="pharmacy-quick-filters" style={{ marginTop: 12 }}>
         <button
           type="button"
-          className={`pharmacy-quick-filter-pill ${activeTab === 'history' ? 'active' : ''}`}
-          onClick={() => setActiveTab('history')}
-        >
-          <span>Settlement History</span>
-          <span className="pharmacy-quick-filter-count">{historyList.length}</span>
-        </button>
-        <button
-          type="button"
           className={`pharmacy-quick-filter-pill ${activeTab === 'orders' ? 'active' : ''}`}
           onClick={() => setActiveTab('orders')}
         >
-          <span>Orders Financial Breakdown</span>
-          <span className="pharmacy-quick-filter-count">{ordersList.length}</span>
+          <span>Pending History</span>
+          <span className="pharmacy-quick-filter-count">{pendingOrdersList.length}</span>
+        </button>
+        <button
+          type="button"
+          className={`pharmacy-quick-filter-pill ${activeTab === 'history' ? 'active' : ''}`}
+          onClick={() => { setActiveTab('history'); setSelectedOrderIds([]); }}
+        >
+          <span>Settlement History</span>
+          <span className="pharmacy-quick-filter-count">{pharmacyHistoryList.length}</span>
+        </button>
+        <button
+          type="button"
+          className={`pharmacy-quick-filter-pill ${activeTab === 'billed' ? 'active' : ''}`}
+          onClick={() => { setActiveTab('billed'); setSelectedOrderIds([]); }}
+        >
+          <span>Billed</span>
+          <span className="pharmacy-quick-filter-count">{outstandingBills.length}</span>
         </button>
       </div>
 
       <div className="pharmacy-table-card">
+        {activeTab === 'orders' && (
+          <div className="pharmacy-bill-toolbar">
+            <div>
+              <strong>Pending payments</strong>
+              <span>Select delivered, paid orders to combine into a bill for Admin.</span>
+            </div>
+            <button type="button" className="pharmacy-btn-primary" disabled={!selectedOrders.length || billSubmitting} onClick={() => setBillModal({ mode: 'preview' })}>
+              Create bill{selectedOrders.length ? ` · ${selectedOrders.length} selected` : ''}
+            </button>
+          </div>
+        )}
         {activeTab === 'history' ? (
           <table className="pharmacy-table-v2">
             <thead>
@@ -3026,11 +3087,15 @@ function PharmacyFinancialsPage({
               </tr>
             </thead>
             <tbody>
-              {historyList.length > 0 ? (
-                historyList.map((rec: any) => (
+              {pharmacyHistoryList.length > 0 ? (
+                pharmacyHistoryList.map((rec: any) => (
                   <tr key={rec.id}>
                     <td>
-                      {rec.order ? (
+                      {rec.bill ? (
+                        <button type="button" className="text-button" onClick={() => openBill(rec.bill)}>
+                          {rec.bill.billNumber}
+                        </button>
+                      ) : rec.order ? (
                         <button type="button" className="text-button" onClick={() => openOrder(rec.order.id)}>
                           {rec.order.publicId}
                         </button>
@@ -3066,11 +3131,28 @@ function PharmacyFinancialsPage({
               )}
             </tbody>
           </table>
+        ) : activeTab === 'billed' ? (
+          <table className="pharmacy-table-v2">
+            <thead><tr><th>BILL</th><th>ORDERS</th><th>TOTAL AMOUNT</th><th>STATUS</th><th>CREATED</th><th>ACTION</th></tr></thead>
+            <tbody>
+              {outstandingBills.length ? outstandingBills.map((bill: any) => (
+                <tr key={bill.id}>
+                  <td><strong>{bill.billNumber}</strong></td>
+                  <td>{bill.orders.length} orders</td>
+                  <td><strong>{formatInr(bill.totalAmount)}</strong></td>
+                  <td><span className="pharmacy-status-pill amber">Awaiting admin</span></td>
+                  <td>{formatPharmacyDate(bill.createdAt)}</td>
+                  <td><button type="button" className="pharmacy-btn-secondary" onClick={() => openBill(bill)}>Open bill</button></td>
+                </tr>
+              )) : <tr><td colSpan={6} style={{ textAlign: 'center', padding: 32, color: '#64748B' }}>{loading ? 'Loading bills...' : 'No unpaid bills. Create a bill from pending payments.'}</td></tr>}
+            </tbody>
+          </table>
         ) : (
           <table className="pharmacy-table-v2">
             <thead>
               <tr>
-                <th>ORDER ID &amp; CUSTOMER</th>
+                <th><input type="checkbox" aria-label="Select all billable orders" checked={pendingOrdersList.length > 0 && selectedOrders.length === pendingOrdersList.length} onChange={(event) => setSelectedOrderIds(event.target.checked ? pendingOrdersList.map((order: any) => order.id) : [])} /></th>
+                <th>ORDER ID</th>
                 <th>ORDER STATUS</th>
                 <th>PAYMENT</th>
                 <th>PHARMACY AMOUNT</th>
@@ -3079,23 +3161,20 @@ function PharmacyFinancialsPage({
               </tr>
             </thead>
             <tbody>
-              {ordersList.length > 0 ? (
-                ordersList.map((ord: any) => {
+              {pendingOrdersList.length > 0 ? (
+                pendingOrdersList.map((ord: any) => {
                   const amount = Number(ord.pharmacySettlementAmount ?? ord.partnerPrice ?? 0);
-                  const isSettled = ord.pharmacySettlementStatus === 'SETTLED';
                   return (
                     <tr key={ord.id} onClick={() => openOrder(ord.id)} style={{ cursor: 'pointer' }}>
+                      <td onClick={(event) => event.stopPropagation()}><input type="checkbox" aria-label={`Select order ${ord.publicId}`} checked={selectedOrderIds.includes(ord.id)} onChange={(event) => setSelectedOrderIds((current) => event.target.checked ? [...new Set([...current, ord.id])] : current.filter((id) => id !== ord.id))} /></td>
                       <td>
                         <div className="pharmacy-order-id-main">{ord.publicId}</div>
-                        <div className="pharmacy-patient-name">{ord.customer?.name || ord.customer?.phone || 'Customer'}</div>
                       </td>
                       <td>{formatOrderStatus(ord.status)}</td>
                       <td>{ord.paymentStatus || 'PENDING'}</td>
                       <td><strong>{formatInr(amount)}</strong></td>
                       <td>
-                        <span className={`pharmacy-status-pill ${isSettled ? 'green' : 'amber'}`}>
-                          {isSettled ? 'Settled' : 'Pending'}
-                        </span>
+                        <span className="pharmacy-status-pill amber">Pending</span>
                       </td>
                       <td>{formatPharmacyDate(ord.createdAt)}</td>
                     </tr>
@@ -3103,8 +3182,8 @@ function PharmacyFinancialsPage({
                 })
               ) : (
                 <tr>
-                  <td colSpan={6} style={{ textAlign: 'center', padding: 32, color: '#64748B' }}>
-                    {loading ? 'Loading orders...' : 'No matching orders found.'}
+                  <td colSpan={7} style={{ textAlign: 'center', padding: 32, color: '#64748B' }}>
+                    {loading ? 'Loading pending payments...' : 'No pending payments found.'}
                   </td>
                 </tr>
               )}
@@ -3112,6 +3191,58 @@ function PharmacyFinancialsPage({
           </table>
         )}
       </div>
+
+      {billModal && (() => {
+        const isPreview = billModal.mode === 'preview';
+        const bill = billModal.bill;
+        const billOrders = isPreview ? selectedOrders : bill?.orders || [];
+        const billAmount = isPreview
+          ? selectedOrders.reduce((sum: number, order: any) => sum + Number(order.pharmacySettlementAmount ?? order.partnerPrice ?? 0), 0)
+          : Number(bill?.totalAmount || 0);
+        return (
+          <div className="pharmacy-bill-modal-backdrop" onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !billSubmitting) setBillModal(null);
+          }}>
+            <section className="pharmacy-bill-modal" role="dialog" aria-modal="true" aria-labelledby="pharmacy-bill-title">
+              <header className="pharmacy-bill-modal-heading">
+                <div>
+                  <p>{isPreview ? 'BILL PREVIEW' : 'PHARMACY BILL'}</p>
+                  <h2 id="pharmacy-bill-title">{isPreview ? 'Review selected orders' : bill?.billNumber}</h2>
+                  <span>{isPreview ? 'Review the order details and total before sending this bill to Admin.' : `Created ${formatPharmacyDate(bill?.createdAt)} · ${bill?.status === 'SETTLED' ? 'Paid by Admin' : 'Awaiting Admin settlement'}`}</span>
+                </div>
+                <button type="button" className="pharmacy-btn-secondary" disabled={billSubmitting} onClick={() => setBillModal(null)}>Close</button>
+              </header>
+              <div className="pharmacy-bill-modal-table-wrap">
+                <table className="pharmacy-table-v2">
+                  <thead><tr><th>ORDER</th><th>MEDICINES</th><th>ORDER STATUS</th><th>AMOUNT</th></tr></thead>
+                  <tbody>
+                    {billOrders.map((order: any) => (
+                      <tr key={order.id}>
+                        <td><strong>{order.publicId}</strong><small>{formatPharmacyDate(order.createdAt)}</small></td>
+                        <td>{order.items?.length ? order.items.map((item: any) => `${item.description} × ${item.quantity}`).join(', ') : 'Order details'}</td>
+                        <td>{formatOrderStatus(order.status)}<small>{order.paymentStatus || 'PAID'}</small></td>
+                        <td><strong>{formatInr(order.pharmacySettlementAmount ?? order.partnerPrice ?? 0)}</strong></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <footer className="pharmacy-bill-modal-footer">
+                <div><span>{billOrders.length} orders</span><strong>Total {formatInr(billAmount)}</strong></div>
+                {isPreview ? (
+                  <button type="button" className="pharmacy-btn-primary" disabled={!selectedOrders.length || billSubmitting} onClick={() => void createBill()}>
+                    {billSubmitting ? 'Sending bill…' : 'Create and send bill'}
+                  </button>
+                ) : (
+                  <span className={`pharmacy-status-pill ${bill?.status === 'SETTLED' ? 'green' : 'amber'}`}>
+                    {bill?.status === 'SETTLED' ? 'Settled' : 'Sent to Admin'}
+                  </span>
+                )}
+              </footer>
+            </section>
+          </div>
+        );
+      })()}
     </div>
   );
 }
@@ -3149,10 +3280,9 @@ function PharmacyWorkspacePage({
     setDownloadNotice('Preparing CSV export from live pharmacy orders...');
     try {
       const result = await request<{ data: Order[]; total: number }>('/orders?page=1&limit=100');
-      const header = ['Order ID', 'Patient', 'Workflow Status', 'Payment Status', 'Final Total (INR)', 'Pharmacy Settlement (INR)', 'Created At'];
+      const header = ['Order ID', 'Workflow Status', 'Payment Status', 'Final Total (INR)', 'Pharmacy Settlement (INR)', 'Created At'];
       const rows = (result.data || []).map((order) => [
         escapeCsvCell(order.publicId),
-        escapeCsvCell(order.address?.receiverName || order.customer?.name || order.customer?.phone || 'Customer'),
         escapeCsvCell(formatOrderStatus(order.status, order.paymentStatus, order.statusHistory?.[0]?.note, order.prescriptionVerificationStatus)),
         escapeCsvCell(order.paymentStatus || 'UNPAID'),
         escapeCsvCell(order.finalTotal ?? ''),
@@ -3211,7 +3341,7 @@ function PharmacyWorkspacePage({
             <span className="pharmacy-analytics-kpi-eyebrow">CUSTOMER APPROVAL RATE</span>
             <div className="pharmacy-analytics-kpi-val">{approvalText}</div>
             <div className="pharmacy-analytics-kpi-delta">
-              <span>{analytics?.decidedOrdersCount ?? 0} customer estimate decisions</span>
+              <span>{analytics?.decidedOrdersCount ?? 0} estimate decisions</span>
             </div>
           </article>
 
@@ -3232,7 +3362,7 @@ function PharmacyWorkspacePage({
             </svg>
           </div>
           <h2>Pharmacy Order Audit Export Ready</h2>
-          <p>Download a CSV export of live pharmacy order statuses, payment states, customer totals, and pharmacy settlements from the database.</p>
+          <p>Download a CSV export of order statuses, payment states, and pharmacy settlements.</p>
           <button
             type="button"
             className="pharmacy-audit-download-btn"
@@ -3886,8 +4016,10 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
           {formatOrderStatus(order.status, (order as any).paymentStatus, (order as any).statusHistory?.[0]?.note, (order as any).prescriptionVerificationStatus)}
         </span>
       </div>
-      <div><span className="muted">CUSTOMER / RECIPIENT</span><strong>{order.address?.receiverName || order.customer?.name || order.customer?.phone || 'Customer'}</strong></div>
-      <div><span className="muted">DELIVERY ADDRESS</span><strong>{[order.address?.line1, order.address?.area, order.address?.city].filter(Boolean).join(', ') || 'Not provided'}</strong></div>
+      {application === 'ADMIN' && <>
+        <div><span className="muted">CUSTOMER / RECIPIENT</span><strong>{order.address?.receiverName || order.customer?.name || order.customer?.phone || 'Customer'}</strong></div>
+        <div><span className="muted">DELIVERY ADDRESS</span><strong>{[order.address?.line1, order.address?.area, order.address?.city].filter(Boolean).join(', ') || 'Not provided'}</strong></div>
+      </>}
       <div>
         <span className="muted">PHARMACY</span>
         <strong>{order.pharmacyAssignments?.[0]?.pharmacy?.name || 'Unassigned'}</strong>
@@ -3924,17 +4056,14 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
       )}
     </div>
 
-    {(order.customerNotes || order.specialInstructions || order.preferredPharmacy) && (
+    {application === 'ADMIN' && (order.customerNotes || order.specialInstructions || order.preferredPharmacy) && (
       <div className="customer-preference-card">
-        <span className="customer-preference-title">
-          Customer Instructions &amp; Preference
-        </span>
+        <span className="customer-preference-title">Customer Instructions &amp; Preference</span>
         {order.preferredPharmacy && <p className="customer-preferred-shop"><InlineIcon name="check" size={14} /> <strong>Customer Preferred Medical Shop:</strong> {order.preferredPharmacy}</p>}
         {order.customerNotes && <p className="customer-preference-note"><strong>Customer Delivery Notes:</strong> {order.customerNotes}</p>}
         {order.specialInstructions && order.specialInstructions !== order.customerNotes && <p className="customer-preference-note"><strong>Special Instructions:</strong> {order.specialInstructions}</p>}
       </div>
     )}
-
 
     {order.files?.length ? <div className="detail-section">
       <div className="prescription-section-header">
@@ -4001,7 +4130,7 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
                 <span>{item.description}</span>
                 {item.prescribedQuantity && item.prescribedQuantity !== item.quantity && (
                   <span style={{ fontSize: 11, color: '#0284c7', marginTop: 2 }}>
-                    Prescribed: {item.prescribedQuantity} · Requested by customer: {item.quantity}
+                  Prescribed: {item.prescribedQuantity} · Requested: {item.quantity}
                   </span>
                 )}
               </div>
