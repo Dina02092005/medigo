@@ -764,6 +764,9 @@ function DashboardApp({ application }: { application: Role }) {
         case 'DeliveryEarningsDispute':
           navigateToPage('Delivery disputes', { disputeId: notification.resourceId });
           break;
+        case 'PharmacyBill':
+          navigateToPage('Pharmacy Settlements');
+          break;
       }
     } catch (cause) {
       setNotificationError(cause instanceof Error ? cause.message : 'Could not open notification');
