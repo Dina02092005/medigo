@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   Animated,
+  BackHandler,
   Dimensions,
   Easing,
   Image,
@@ -10,15 +11,12 @@ import {
   Linking,
   Modal,
   Platform,
-  Pressable,
-  ScrollView,
-  StatusBar,
+  Switch,
+  StatusBar as NativeStatusBar,
   StyleSheet,
-  Text,
-  TextInput,
-  View,
   useWindowDimensions,
 } from 'react-native';
+import { AnimatedView, DarkMode, View, Text, TextInput, ScrollView, Pressable, StatusBar } from './components/Appearance';
 import * as DocumentPicker from 'expo-document-picker';
 import * as SecureStore from 'expo-secure-store';
 import Constants from 'expo-constants';
@@ -87,12 +85,137 @@ const homeBanner3 = require('../assets/banner/banner-3.jpg');
 const homeBanner4 = require('../assets/banner/banner-4.jpg');
 const BANNER_PHOTOS = [homeBanner1, homeBanner2, homeBanner3, homeBanner4];
 const homePills3D = require('../assets/home-pills-3d.png');
-const homeRx3D = require('../assets/home-rx-3d.png');
 const homeRider3D = require('../assets/home-rider-3d.png');
 const cartoonRiderImg = require('../assets/cartoon-rider-transparent.png');
 const cartoonDeliveryGuyImg = require('../assets/cartoon-delivery-guy-transparent.png');
 const deliveryTruckExact = require('../assets/icons/delivery-truck-exact.png');
+const deliveryRiderNodeImg = require('../assets/icons/delivery-rider-node.png');
 const welcomeSceneImg = require('../assets/welcome-scene.png');
+
+function Calendar({ size = 14, color = '#64748B' }: { size?: number; color?: string }) {
+  const s = size;
+  return (
+    <View
+      style={{
+        width: s,
+        height: s,
+        borderWidth: 1.4,
+        borderColor: color,
+        borderRadius: 3,
+        padding: 1.5,
+        justifyContent: 'space-between',
+      }}
+    >
+      <View style={{ height: 2, backgroundColor: color, borderRadius: 1 }} />
+      <View style={{ flexDirection: 'row', justifyContent: 'space-around', alignItems: 'center', flex: 1, paddingTop: 1 }}>
+        <View style={{ width: 1.5, height: 1.5, backgroundColor: color, borderRadius: 1 }} />
+        <View style={{ width: 1.5, height: 1.5, backgroundColor: color, borderRadius: 1 }} />
+        <View style={{ width: 1.5, height: 1.5, backgroundColor: color, borderRadius: 1 }} />
+      </View>
+    </View>
+  );
+}
+
+function RecentOrderMedicineImage() {
+  return (
+    <View style={styles.recentOrderMedicineImage} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <View style={styles.recentOrderMedicineBottle}>
+        <View style={styles.recentOrderMedicineCap} />
+        <Text style={styles.recentOrderMedicinePlus}>+</Text>
+      </View>
+      <View style={[styles.recentOrderMedicineCapsule, styles.recentOrderMedicineCapsuleOne]} />
+      <View style={[styles.recentOrderMedicineCapsule, styles.recentOrderMedicineCapsuleTwo]} />
+    </View>
+  );
+}
+
+function UploadRxBanner({ onPress }: { onPress: () => void }) {
+  const bob = useRef(new Animated.Value(0)).current;
+  const motion = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    const bobLoop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(bob, {
+          toValue: 1,
+          duration: 720,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+        Animated.timing(bob, {
+          toValue: 0,
+          duration: 720,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+      ]),
+    );
+    const motionLoop = Animated.loop(
+      Animated.timing(motion, {
+        toValue: 1,
+        duration: 1250,
+        easing: Easing.linear,
+        useNativeDriver: true,
+      }),
+    );
+
+    bobLoop.start();
+    motionLoop.start();
+    return () => {
+      bobLoop.stop();
+      motionLoop.stop();
+    };
+  }, [bob, motion]);
+
+  const scooterTransform = [{ translateY: bob.interpolate({ inputRange: [0, 1], outputRange: [0, -3] }) }];
+  const firstLinesTransform = [{ translateX: motion.interpolate({ inputRange: [0, 1], outputRange: [72, -42] }) }];
+  const secondLinesTransform = [{ translateX: motion.interpolate({ inputRange: [0, 1], outputRange: [116, 2] }) }];
+  const firstLinesOpacity = motion.interpolate({ inputRange: [0, 0.12, 0.72, 1], outputRange: [0, 0.8, 0.8, 0] });
+  const secondLinesOpacity = motion.interpolate({ inputRange: [0, 0.18, 0.8, 1], outputRange: [0, 0.65, 0.65, 0] });
+
+  return (
+    <Pressable
+      style={styles.homeUploadBanner}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel="Medigo Care. Verified pharmacists and doorstep delivery. Upload prescription"
+    >
+      <View style={styles.homeUploadBannerAccent} pointerEvents="none" />
+      <View style={styles.homeUploadBannerContent}>
+        <Text style={styles.homeUploadBannerTitle} numberOfLines={1}>Medigo Care</Text>
+        <Text style={styles.homeUploadBannerSubtitle}>Verified pharmacists &amp; doorstep delivery!</Text>
+        <View style={styles.homeUploadBannerButton}>
+          <Camera size={18} color="#FFFFFF" />
+          <Text style={styles.homeUploadBannerButtonText}>Upload Rx</Text>
+          <ArrowRight size={17} color="#FFFFFF" />
+        </View>
+      </View>
+      <View style={styles.homeUploadBannerMotionArea}>
+        <View style={styles.homeUploadBannerSpeedClip} pointerEvents="none">
+          <AnimatedView
+            style={[styles.homeUploadBannerSpeedLines, { opacity: firstLinesOpacity, transform: firstLinesTransform }]}
+          >
+            <View style={[styles.homeUploadBannerSpeedLine, { width: 25 }]} />
+            <View style={[styles.homeUploadBannerSpeedLine, { width: 18 }]} />
+            <View style={[styles.homeUploadBannerSpeedLine, { width: 22 }]} />
+          </AnimatedView>
+          <AnimatedView
+            style={[styles.homeUploadBannerSpeedLines, { opacity: secondLinesOpacity, transform: secondLinesTransform }]}
+          >
+            <View style={[styles.homeUploadBannerSpeedLine, { width: 19 }]} />
+            <View style={[styles.homeUploadBannerSpeedLine, { width: 26 }]} />
+            <View style={[styles.homeUploadBannerSpeedLine, { width: 15 }]} />
+          </AnimatedView>
+        </View>
+        <Animated.Image
+          source={mascotLogo}
+          style={[styles.homeUploadBannerImage, { transform: scooterTransform }]}
+          resizeMode="contain"
+        />
+      </View>
+    </Pressable>
+  );
+}
 
 // =========================================================================
 // TYPES & DATA MODELS (Exact match to CustomerPortal.tsx)
@@ -339,6 +462,22 @@ function needsCustomerPayment(order?: Order | null): boolean {
 
 function isOrderTrackable(order?: Order | null): boolean {
   if (!order) return false;
+  if ((order as any).trackingActive === false) return false;
+  const status = (order.status || '').toUpperCase().trim();
+  if (
+    [
+      'DELIVERED',
+      'CANCELLED',
+      'REFUNDED',
+      'FAILED_DELIVERY',
+      'CUSTOMER_REJECTED',
+      'ADMIN_REJECTED',
+      'UNAVAILABLE',
+      'PHARMACY_UNAVAILABLE',
+    ].includes(status)
+  ) {
+    return false;
+  }
   return isPaymentConfirmed(order);
 }
 
@@ -504,10 +643,10 @@ export const SAMPLE_MEDICINES: Medicine[] = [
 export const SAMPLE_ORDERS: Order[] = [
   // Exact match to Screenshots: MG-D7D42108, MG-F2BD47D8, MG-DEMO004, REQ-2026-079
   {
-    id: 'req-mg-d7d42108',
-    publicId: 'MG-D7D42108',
-    status: 'ASSIGNED',
-    createdAt: '2026-10-23T00:25:00.000Z',
+    id: 'req-mg-ea95781e',
+    publicId: 'MG-EA95781E',
+    status: 'DELIVERED',
+    createdAt: '2026-11-19T10:30:00.000Z',
     customerNotes: '',
     paymentMethod: 'COD',
     paymentStatus: 'PENDING',
@@ -1265,40 +1404,72 @@ function HomeBannerCarousel({ onPress, isCompactScreen }: HomeBannerCarouselProp
   const activeIdxRef = useRef(0);
   activeIdxRef.current = activeIdx;
 
+  const [cardWidth, setCardWidth] = useState(
+    Dimensions.get('window').width - 32
+  );
+  const cardWidthRef = useRef(cardWidth);
+  cardWidthRef.current = cardWidth;
+
+  const TOTAL_SLIDES = 1 + BANNER_PHOTOS.length;
+
   const opacities = useRef(
-    BANNER_PHOTOS.map((_, i) => new Animated.Value(i === 0 ? 1 : 0))
+    Array.from({ length: TOTAL_SLIDES }, (_, i) => new Animated.Value(i === 0 ? 1 : 0))
   ).current;
 
-  const goToSlide = useCallback((nextIdx: number) => {
+  const translateXs = useRef(
+    Array.from({ length: TOTAL_SLIDES }, (_, i) => new Animated.Value(i === 0 ? 0 : 500))
+  ).current;
+
+  const goToSlide = useCallback((nextIdx: number, direction: 'forward' | 'backward' = 'forward') => {
     const currentIdx = activeIdxRef.current;
     if (currentIdx === nextIdx) return;
     activeIdxRef.current = nextIdx;
 
+    const w = cardWidthRef.current || 360;
+    const enterX = direction === 'forward' ? w : -w;
+    const exitX = direction === 'forward' ? -w : w;
+
+    // Position the next slide at entering edge (right for forward, left for backward)
+    translateXs[nextIdx].setValue(enterX);
+
     Animated.parallel([
       Animated.timing(opacities[currentIdx], {
         toValue: 0,
-        duration: 700,
-        easing: Easing.out(Easing.ease),
+        duration: 500,
+        easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
       }),
       Animated.timing(opacities[nextIdx], {
         toValue: 1,
-        duration: 700,
-        easing: Easing.out(Easing.ease),
+        duration: 500,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(translateXs[currentIdx], {
+        toValue: exitX,
+        duration: 500,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(translateXs[nextIdx], {
+        toValue: 0,
+        duration: 500,
+        easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
       }),
     ]).start();
 
     setActiveIdx(nextIdx);
-  }, [opacities]);
+  }, [opacities, translateXs]);
 
   useEffect(() => {
     const timer = setInterval(() => {
-      goToSlide((activeIdxRef.current + 1) % BANNER_PHOTOS.length);
+      // Horizontal slide right to left: next slide enters from right, current exits to left
+      goToSlide((activeIdxRef.current + 1) % TOTAL_SLIDES, 'forward');
     }, 4500);
 
     return () => clearInterval(timer);
-  }, [activeIdx, goToSlide]);
+  }, [activeIdx, goToSlide, TOTAL_SLIDES]);
 
   const touchStartX = useRef(0);
   const touchStartY = useRef(0);
@@ -1326,9 +1497,11 @@ function HomeBannerCarousel({ onPress, isCompactScreen }: HomeBannerCarouselProp
         isSwiping.current = false;
       }, 350);
       if (dx < 0) {
-        goToSlide((activeIdxRef.current + 1) % BANNER_PHOTOS.length);
+        // Swiping left -> next slide enters from right
+        goToSlide((activeIdxRef.current + 1) % TOTAL_SLIDES, 'forward');
       } else {
-        goToSlide((activeIdxRef.current - 1 + BANNER_PHOTOS.length) % BANNER_PHOTOS.length);
+        // Swiping right -> prev slide enters from left
+        goToSlide((activeIdxRef.current - 1 + TOTAL_SLIDES) % TOTAL_SLIDES, 'backward');
       }
     } else {
       setTimeout(() => {
@@ -1346,6 +1519,13 @@ function HomeBannerCarousel({ onPress, isCompactScreen }: HomeBannerCarouselProp
   return (
     <Pressable
       style={[styles.homeBlueCard, { paddingVertical: 0, paddingHorizontal: 0 }]}
+      onLayout={(e) => {
+        const w = e.nativeEvent.layout.width;
+        if (w > 0) {
+          setCardWidth(w);
+          cardWidthRef.current = w;
+        }
+      }}
       onPress={handlePress}
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
@@ -1353,68 +1533,112 @@ function HomeBannerCarousel({ onPress, isCompactScreen }: HomeBannerCarouselProp
       accessibilityRole="button"
       accessibilityLabel="Browse Partner Pharmacies Carousel"
     >
-      {BANNER_PHOTOS.map((imgSrc, i) => (
-        <Animated.Image
-          key={i}
-          source={imgSrc}
-          style={[
-            StyleSheet.absoluteFill,
-            {
-              opacity: opacities[i],
-            },
-          ]}
-          resizeMode="cover"
-        />
-      ))}
-
-      <View
+      {/* Slide 0: Original Blue Hero Banner with 3D Pills + Headline */}
+      <AnimatedView
         style={[
           StyleSheet.absoluteFill,
           {
-            backgroundColor: 'rgba(15, 23, 42, 0.40)',
+            backgroundColor: '#0284C7',
+            opacity: opacities[0],
+            transform: [{ translateX: translateXs[0] }],
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            paddingHorizontal: 20,
           },
         ]}
         pointerEvents="none"
-      />
+      >
+        <View style={styles.homeBlueCardAccent} pointerEvents="none" />
+        <View style={styles.homeBlueCardAccent2} pointerEvents="none" />
+        <View style={styles.homeCardLeftCol}>
+          <Text style={[styles.homeBlueCardTitle, isCompactScreen && { fontSize: 22, lineHeight: 28 }]}>
+            Medicine{'\n'}at your home
+          </Text>
+        </View>
+        <Image
+          source={homePills3D}
+          style={[styles.homeBlueCardImg, isCompactScreen && { width: 104, height: 104 }]}
+          resizeMode="contain"
+        />
+      </AnimatedView>
 
-      <View style={[styles.homeCardLeftCol, { zIndex: 2, paddingHorizontal: 20, paddingVertical: 20 }]} pointerEvents="none">
-        <Text
-          style={[
-            styles.homeBlueCardTitle,
-            isCompactScreen && { fontSize: 22, lineHeight: 28 },
-            {
-              color: '#FFFFFF',
-              textShadowColor: 'rgba(0, 0, 0, 0.75)',
-              textShadowOffset: { width: 0, height: 1.5 },
-              textShadowRadius: 6,
-            },
-          ]}
-        >
-          Medicine{'\n'}at your home
-        </Text>
-      </View>
+      {/* Slides 1..4: Pharmacy Illustrations (Wide 2:1 Responsive, No Distortion, No Text) */}
+      {BANNER_PHOTOS.map((imgSrc, i) => {
+        const slideIdx = i + 1;
+        return (
+          <AnimatedView
+            key={i}
+            style={[
+              StyleSheet.absoluteFill,
+              {
+                opacity: opacities[slideIdx],
+                transform: [{ translateX: translateXs[slideIdx] }],
+                overflow: 'hidden',
+              },
+            ]}
+            pointerEvents="none"
+          >
+            <Image
+              source={imgSrc}
+              style={{
+                width: '100%',
+                height: '100%',
+              }}
+              resizeMode="cover"
+            />
+          </AnimatedView>
+        );
+      })}
 
+      {/* Indicator Dots */}
+      <DarkMode.Provider value={false}>
       <View style={styles.bannerDotsContainer} pointerEvents="box-none">
-        {BANNER_PHOTOS.map((_, dotIdx) => {
+        {Array.from({ length: TOTAL_SLIDES }).map((_, dotIdx) => {
           const isActive = activeIdx === dotIdx;
           return (
             <Pressable
               key={dotIdx}
-              hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }}
+              hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }}
               style={[
                 styles.bannerDot,
                 isActive ? styles.bannerDotActive : styles.bannerDotInactive,
               ]}
-              onPress={() => goToSlide(dotIdx)}
+              onPress={(e) => {
+                e?.stopPropagation?.();
+                isSwiping.current = true;
+                setTimeout(() => {
+                  isSwiping.current = false;
+                }, 350);
+                const dir = dotIdx >= activeIdx ? 'forward' : 'backward';
+                goToSlide(dotIdx, dir);
+              }}
             />
           );
         })}
       </View>
+      </DarkMode.Provider>
     </Pressable>
   );
 }
 
 export default function App() {
+  const [dark, setDark] = useState<boolean | null>(null);
+  useEffect(() => {
+    void safeStorage.getItem('medigo-dark-mode').then(value => setDark(value === 'true'));
+  }, []);
+  if (dark === null) return null;
+  return (
+    <DarkMode.Provider value={dark}>
+      <CustomerApp dark={dark} onDarkChange={value => {
+        setDark(value);
+        void safeStorage.setItem('medigo-dark-mode', String(value));
+      }} />
+    </DarkMode.Provider>
+  );
+}
+
+function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (value: boolean) => void }) {
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const isCompactScreen = windowWidth < 365;
   const isWideScreen = windowWidth >= 640;
@@ -1453,7 +1677,7 @@ export default function App() {
     const diff = currentScrollY - lastScrollY.current;
 
     // At the top of the page, both navbars should be fully visible
-    if (currentScrollY <= 15) {
+    if (currentScrollY <= 25) {
       if (isNavHidden.current) {
         isNavHidden.current = false;
         Animated.parallel([
@@ -1474,7 +1698,7 @@ export default function App() {
     }
 
     // When the user scrolls down, smoothly hide: top navbar slides up, bottom bar slides down
-    if (diff > 8 && currentScrollY > 60 && !isNavHidden.current) {
+    if (diff > 8 && currentScrollY > 50 && !isNavHidden.current) {
       isNavHidden.current = true;
       Animated.parallel([
         Animated.timing(navTranslateY, {
@@ -1488,7 +1712,7 @@ export default function App() {
           useNativeDriver: true,
         }),
       ]).start();
-    } else if (diff < -8 && isNavHidden.current) {
+    } else if (diff < -4 && isNavHidden.current) {
       // When the user scrolls back up, smoothly bring both back into view
       isNavHidden.current = false;
       Animated.parallel([
@@ -1515,7 +1739,9 @@ export default function App() {
   }, [activeNav]);
 
   // Core Data
-  const [orders, setOrders] = useState<Order[]>(SAMPLE_ORDERS);
+  // Orders are customer data. Never seed the signed-in experience with demo orders.
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [ordersLoaded, setOrdersLoaded] = useState(false);
   const [medicines, setMedicines] = useState<Medicine[]>(SAMPLE_MEDICINES);
   const [pharmacies, setPharmacies] = useState<Pharmacy[]>(SAMPLE_PHARMACIES);
   const [selectedPharmacyId, setSelectedPharmacyId] = useState('seed-apollo');
@@ -1542,10 +1768,10 @@ export default function App() {
   const [preferredMedicalShop, setPreferredMedicalShop] = useState('');
 
   // Active Flow Objects (Full-Page Workflow State matching web)
-  const [activeEstimateOrder, setActiveEstimateOrder] = useState<Order | null>(SAMPLE_ORDERS[2]);
-  const [approvedAlternatives, setApprovedAlternatives] = useState<Record<string, boolean>>({ 'est-item-3': true });
+  const [activeEstimateOrder, setActiveEstimateOrder] = useState<Order | null>(null);
+  const [approvedAlternatives, setApprovedAlternatives] = useState<Record<string, boolean>>({});
   const [activeCheckoutOrder, setActiveCheckoutOrder] = useState<Order | null>(null);
-  const [activeTrackingOrder, setActiveTrackingOrder] = useState<Order | null>(SAMPLE_ORDERS[3]);
+  const [activeTrackingOrder, setActiveTrackingOrder] = useState<Order | null>(null);
   const [deliveryCode, setDeliveryCode] = useState('');
   const [deliveryCodeExpiry, setDeliveryCodeExpiry] = useState(() => new Date(Date.now() + 10 * 60_000).toISOString());
   const [activeReceiptOrder, setActiveReceiptOrder] = useState<Order | null>(null);
@@ -1589,6 +1815,97 @@ export default function App() {
   const [avatarPickerModal, setAvatarPickerModal] = useState(false);
   const [logoutConfirmModal, setLogoutConfirmModal] = useState(false);
 
+  // Android Hardware Back Button & Gesture Navigation Handler
+  const navHistoryRef = useRef<NavItem[]>(['dashboard']);
+  const isNavigatingBackRef = useRef(false);
+
+  useEffect(() => {
+    if (isNavigatingBackRef.current) {
+      isNavigatingBackRef.current = false;
+      return;
+    }
+    const current = activeNav;
+    const hist = navHistoryRef.current;
+    if (hist.length === 0 || hist[hist.length - 1] !== current) {
+      hist.push(current);
+    }
+  }, [activeNav]);
+
+  useEffect(() => {
+    const handleHardwareBackPress = () => {
+      console.log('[BackHandler] hardwareBackPress fired, activeNav =', activeNav, 'history =', JSON.stringify(navHistoryRef.current));
+      // 1. Dismiss any open modal / drawer first
+      if (logoutConfirmModal) {
+        setLogoutConfirmModal(false);
+        return true;
+      }
+      if (mobileDrawerOpen) {
+        setMobileDrawerOpen(false);
+        return true;
+      }
+      if (editProfileModal) {
+        setEditProfileModal(false);
+        return true;
+      }
+      if (avatarPickerModal) {
+        setAvatarPickerModal(false);
+        return true;
+      }
+      if (addressManagerModal) {
+        setAddressManagerModal(false);
+        return true;
+      }
+      if (addressFormModal) {
+        setAddressFormModal(false);
+        return true;
+      }
+      if (prescriptionPreviewModal) {
+        setPrescriptionPreviewModal(false);
+        return true;
+      }
+
+      // 2. If user is NOT on Home screen ('dashboard'), navigate to previous screen
+      if (activeNav !== 'dashboard') {
+        const hist = navHistoryRef.current;
+        while (hist.length > 0 && hist[hist.length - 1] === activeNav) {
+          hist.pop();
+        }
+        const previousScreen = hist.length > 0 ? hist[hist.length - 1] : 'dashboard';
+        isNavigatingBackRef.current = true;
+        setActiveNav(previousScreen);
+        return true;
+      }
+
+      // 3. User is on Home screen ('dashboard'): Show Exit Confirmation Dialog ONLY here
+      Alert.alert(
+        'Exit MediGo',
+        'Are you sure you want to exit the app?',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Exit',
+            style: 'destructive',
+            onPress: () => BackHandler.exitApp(),
+          },
+        ],
+        { cancelable: true }
+      );
+      return true;
+    };
+
+    const backSubscription = BackHandler.addEventListener('hardwareBackPress', handleHardwareBackPress);
+    return () => backSubscription.remove();
+  }, [
+    activeNav,
+    logoutConfirmModal,
+    mobileDrawerOpen,
+    editProfileModal,
+    avatarPickerModal,
+    addressManagerModal,
+    addressFormModal,
+    prescriptionPreviewModal,
+  ]);
+
   // UI Feedback Notices
   const [busy, setBusy] = useState(false);
   const [errorNotice, setErrorNotice] = useState('');
@@ -1621,6 +1938,7 @@ export default function App() {
         if (current && orderRes?.data) {
           const latestOrders = orderRes.data;
           setOrders(latestOrders);
+          setOrdersLoaded(true);
           setActiveTrackingOrder((active) => active ? latestOrders.find((order) => order.id === active.id) || active : active);
           setActiveEstimateOrder((active) => active ? latestOrders.find((order) => order.id === active.id) || active : active);
           setActiveCheckoutOrder((active) => active ? latestOrders.find((order) => order.id === active.id) || active : active);
@@ -1641,7 +1959,7 @@ export default function App() {
     setBusy(true);
     try {
       const [orderRes, medRes, pharmRes, addrRes, notifRes, profileRes] = await Promise.all([
-        api<{ data: Order[] }>('/orders?page=1&limit=50', authToken).catch(() => ({ data: [] })),
+        api<{ data: Order[] }>('/orders?page=1&limit=50', authToken).catch(() => null),
         api<Medicine[]>('/medicines', authToken).catch(() => []),
         api<Pharmacy[]>('/pharmacies', authToken).catch(() => []),
         api<Address[]>('/customer/addresses', authToken).catch(() => []),
@@ -1670,8 +1988,11 @@ export default function App() {
         if (actualEmail) setEmail(actualEmail);
       }
 
-      // An authenticated session must only display records returned for that customer.
-      setOrders(orderRes.data || []);
+      // Only classify an account as new after the backend confirms its order history.
+      if (orderRes) {
+        setOrders(orderRes.data || []);
+        setOrdersLoaded(true);
+      }
 
       if (medRes.length > 0) {
         setMedicines(medRes);
@@ -1764,6 +2085,7 @@ export default function App() {
       setLocationStatus('');
       // Clean initial state for new user
       setOrders([]);
+      setOrdersLoaded(true);
       setNotifications([]);
       setActiveEstimateOrder(null);
       setActiveTrackingOrder(null);
@@ -1788,6 +2110,7 @@ export default function App() {
     setEmail('');
     setAvatarUrl('');
     setOrders([]);
+    setOrdersLoaded(false);
     setNotifications([]);
     setActiveNav('dashboard');
     try {
@@ -1800,21 +2123,7 @@ export default function App() {
 
   function confirmSignOut() {
     setMobileDrawerOpen(false);
-    Alert.alert(
-      'Sign Out Confirmation',
-      'Are you sure you want to sign out of your Medigo patient account?',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Sign Out',
-          style: 'destructive',
-          onPress: () => {
-            void handleSignOut();
-          },
-        },
-      ],
-      { cancelable: true }
-    );
+    setLogoutConfirmModal(true);
   }
 
   // Cart Operations
@@ -2081,7 +2390,8 @@ export default function App() {
 
   // Checkout and Order Confirmation
   async function handleConfirmCheckout() {
-    const orderToCheckout = activeCheckoutOrder || activeEstimateOrder || orders.find((o) => needsCustomerPayment(o)) || orders[0] || SAMPLE_ORDERS[2];
+    const orderToCheckout = activeCheckoutOrder || activeEstimateOrder || orders.find((o) => needsCustomerPayment(o)) || orders[0];
+    if (!orderToCheckout) return;
 
     if (orderToCheckout.prescriptionVerificationStatus === 'REJECTED' || orderToCheckout.status === 'REJECTED') {
       const reason = orderToCheckout.rejectionReason || 'Prescription rejected by pharmacy staff as an ordinary paper or invalid document.';
@@ -2544,9 +2854,12 @@ export default function App() {
       activePaid[0]
     );
   }, [orders]);
+  const targetTrackingOrder = useMemo(() => {
+    return liveDeliveryOrder;
+  }, [liveDeliveryOrder, orders]);
   const estimateReadyOrder = orders.find((o) => isQuotationReady(o));
   const clarificationOrder = orders.find((o) => o.clarificationRequired);
-  const deliveryProgressStep = liveDeliveryOrder
+  const deliveryProgressStep = targetTrackingOrder
     ? ({
         CONFIRMED: 2,
         PAYMENT_SUCCESSFUL: 2,
@@ -2560,8 +2873,8 @@ export default function App() {
         IN_DELIVERY: 4,
         OUT_FOR_DELIVERY: 4,
         DELIVERED: 5,
-      }[(liveDeliveryOrder.status || '').toUpperCase()] ?? 2)
-    : 0;
+      }[(targetTrackingOrder.status || '').toUpperCase()] ?? 2)
+    : 2;
 
   if (splashVisible) {
     return <SplashScreen onFinish={() => setSplashVisible(false)} />;
@@ -2598,7 +2911,7 @@ export default function App() {
             style={[
               styles.floatingNoticeContainer,
               {
-                top: (Platform.OS === 'android' ? (StatusBar.currentHeight || 28) : 0) + 64,
+                top: (Platform.OS === 'android' ? (NativeStatusBar.currentHeight || 28) : 0) + 64,
                 left: horizontalPad,
                 right: horizontalPad,
               },
@@ -2663,7 +2976,7 @@ export default function App() {
                 </Pressable>
               </View>
 
-              <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 28 }}>
+              <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1, paddingBottom: 8 }}>
                 {/* Bold Heading */}
                 <Text style={styles.menuSheetHeading}>Menu</Text>
 
@@ -2871,122 +3184,135 @@ export default function App() {
                     isCompactScreen={isCompactScreen}
                   />
 
-                  {/* Card 2: Soft Lavender "Upload your prescription" Card */}
-                  <Pressable
-                    style={styles.homeLavenderCard}
-                    onPress={() => setActiveNav('upload-rx')}
-                    accessibilityRole="button"
-                    accessibilityLabel="Upload your prescription"
-                  >
-                    <View style={styles.homeLavenderAccent} pointerEvents="none" />
-                    <View style={styles.homeCardLeftCol}>
-                      <Text style={[styles.homeLavenderTitle, isCompactScreen && { fontSize: 20, lineHeight: 26 }]}>
-                        Upload your{'\n'}prescription
-                      </Text>
-                      <View style={styles.homePurpleUploadBtn}>
-                        <Text style={styles.homePurpleUploadBtnText}>Upload</Text>
-                      </View>
-                    </View>
-                    <Image
-                      source={homeRx3D}
-                      style={[styles.homeLavenderImg, isCompactScreen && { width: 96, height: 96 }]}
-                      resizeMode="contain"
-                    />
-                  </Pressable>
+                  {/* Card 2: Medigo Care prescription upload banner */}
+                  <DarkMode.Provider value={false}>
+                    <UploadRxBanner onPress={() => setActiveNav('upload-rx')} />
+                  </DarkMode.Provider>
 
-                  {/* Card 3: Live Medicine Delivery Card (Exact Match to Image 4 Reference) */}
-                  {liveDeliveryOrder ? (
-                    <View style={styles.liveDelivCard}>
-                      {/* Organic light mint circle accent in bottom-right matching Image 4 */}
-                      <View style={styles.liveDelivCircleAccent} pointerEvents="none" />
-
-                      <View style={styles.liveDelivTopRow}>
-                        {/* Left: Cartoon Delivery Guy on Scooter */}
-                        <View style={styles.liveDelivRiderCol}>
-                          <Image
-                            source={cartoonDeliveryGuyImg}
-                            style={[styles.liveDelivRiderImg, isCompactScreen && { width: 92, height: 92 }]}
-                            resizeMode="contain"
-                          />
+                  {ordersLoaded && orders.length === 0 ? (
+                    <View style={styles.howItWorksCard}>
+                      <View style={styles.howItWorksHeader}>
+                        <View style={styles.howItWorksHeaderIcon}>
+                          <ClipboardList size={21} color="#FFFFFF" />
                         </View>
-
-                        {/* Right: Truck Badge + Title + Order ID + ETA Badge + Route + Solid Green Status Banner */}
-                        <View style={styles.liveDelivInfoCol}>
-                          <View style={styles.liveDelivHeaderRow}>
-                            <View style={styles.liveDelivTruckBadge}>
-                              <Image source={deliveryTruckExact} style={{ width: 22, height: 14 }} resizeMode="contain" />
-                            </View>
-                            <Text numberOfLines={1} style={styles.liveDelivTitle}>
-                              Live Medicine Delivery
-                            </Text>
-                          </View>
-
-                          <View style={styles.liveDelivIdEtaRow}>
-                            <Text numberOfLines={1} style={styles.liveDelivOrderId}>
-                              {liveDeliveryOrder.publicId}
-                            </Text>
-                            <View style={styles.liveDelivEtaPill}>
-                              <Text style={styles.liveDelivEtaText}>ETA 24 mins</Text>
-                            </View>
-                          </View>
-
-                          <Text numberOfLines={2} style={styles.liveDelivRoute}>
-                            Partner Pharmacy: <Text style={{ fontWeight: '700', color: '#0F172A' }}>{liveDeliveryOrder.pharmacyAssignments?.[0]?.pharmacy?.name || 'Apollo Pharmacy'}</Text> · {liveDeliveryOrder.address?.area || selectedAddress?.area || 'Ward 52, Coimbatore'}
-                          </Text>
-
-                          <View style={styles.liveDelivStatusPillSolid}>
-                            <Text numberOfLines={1} style={styles.liveDelivStatusPillSolidText}>
-                              {['IN_DELIVERY', 'OUT_FOR_DELIVERY', 'PICKED_UP'].includes((liveDeliveryOrder.status || '').toUpperCase())
-                                ? 'OUT FOR DELIVERY'
-                                : liveDeliveryOrder.deliveryAssignments?.[0]?.partner
-                                ? 'PARTNER ASSIGNED'
-                                : 'FINDING A DELIVERY PARTNER'}
-                            </Text>
-                          </View>
+                        <View style={styles.howItWorksHeaderCopy}>
+                          <Text style={styles.howItWorksTitle}>How Medigo Works</Text>
+                          <Text style={styles.howItWorksSubtitle}>Get your medicines in 5 simple steps</Text>
                         </View>
                       </View>
 
-                      {/* 5-Segment Progress Bar matching Image 4 */}
-                      <View style={styles.liveDelivProgressTrack}>
-                        {[1, 2, 3, 4, 5].map((seg) => (
-                          <View
-                            key={seg}
-                            style={[
-                              styles.liveDelivProgressSeg,
-                              seg <= deliveryProgressStep
-                                ? styles.liveDelivProgressSegActive
-                                : styles.liveDelivProgressSegPending,
-                            ]}
-                          />
+                      <ScrollView
+                        horizontal
+                        nestedScrollEnabled
+                        showsHorizontalScrollIndicator
+                        style={styles.howItWorksScroll}
+                        contentContainerStyle={styles.howItWorksSteps}
+                      >
+                        {[
+                          { label: 'Upload\nPrescription', Icon: FileUp },
+                          { label: 'Pharmacy\nReview', Icon: Building2 },
+                          { label: 'Receive &\nApprove\nEstimate', Icon: ClipboardList },
+                          { label: 'Complete\nPayment', Icon: CreditCard },
+                          { label: 'Medicine\nDelivery', Icon: Truck },
+                        ].map(({ label, Icon }, index) => (
+                          <React.Fragment key={label}>
+                            <View style={styles.howItWorksStep}>
+                              <View style={styles.howItWorksStepIcon}>
+                                <Icon size={23} color="#111827" />
+                              </View>
+                              <Text style={styles.howItWorksStepLabel}>{label}</Text>
+                            </View>
+                            {index < 4 ? <ArrowRight size={15} color="#111827" /> : null}
+                          </React.Fragment>
                         ))}
-                      </View>
-
-                      {/* Subtle Mint Divider */}
-                      <View style={styles.liveDelivDivider} />
-
-                      {/* Bottom Row: Status Text & View Live Tracking Button */}
-                      <View style={styles.liveDelivFooterRow}>
-                        <View style={styles.liveDelivFooterLeft}>
-                          <Navigation size={13} color="#047857" />
-                          <Text numberOfLines={1} style={styles.liveDelivFooterStatus}>
-                            {['IN_DELIVERY', 'OUT_FOR_DELIVERY', 'PICKED_UP'].includes((liveDeliveryOrder.status || '').toUpperCase())
-                              ? 'Out for Delivery'
-                              : liveDeliveryOrder.deliveryAssignments?.[0]?.partner
-                              ? `Rider: ${liveDeliveryOrder.deliveryAssignments[0].partner.name}`
-                              : 'Finding a Delivery Partner'}
-                          </Text>
-                        </View>
-                        <Pressable
-                          style={styles.liveDelivTrackBtn}
-                          onPress={() => {
-                            setActiveTrackingOrder(liveDeliveryOrder);
-                            setActiveNav('order-tracking');
-                          }}
-                        >
-                          <Text style={styles.liveDelivTrackBtnText}>View Live Tracking →</Text>
-                        </Pressable>
-                      </View>
+                      </ScrollView>
                     </View>
+                  ) : null}
+
+                  {/* Card 3: Track Your Order Card (Exact Match to User Reference Design) */}
+                  {targetTrackingOrder ? (
+                    <Pressable
+                      style={styles.deliveryTrackCard}
+                      onPress={() => {
+                        setActiveTrackingOrder(targetTrackingOrder);
+                        setActiveNav('order-tracking');
+                      }}
+                    >
+                      <View style={styles.deliveryTrackInner}>
+                        {/* Left: Mascot 3D Delivery Guy on Green Scooter */}
+                        <Image
+                          source={homeRider3D}
+                          style={styles.deliveryTrackMascot}
+                          resizeMode="contain"
+                        />
+
+                        {/* Center: Title & 3-Step Progress Timeline */}
+                        <View style={styles.deliveryTrackCenter}>
+                          <Text numberOfLines={1} style={styles.deliveryTrackTitle}>
+                            Track Your Order
+                          </Text>
+
+                          <View style={styles.deliveryTrackStepper}>
+                            {/* Step 1: Placed / Confirmed */}
+                            <View style={styles.deliveryTrackStepDone}>
+                              <Check size={11} color="#FFFFFF" />
+                            </View>
+
+                            {/* Line 1 */}
+                            <View
+                              style={[
+                                styles.deliveryTrackLine,
+                                deliveryProgressStep >= 2
+                                  ? styles.deliveryTrackLineDone
+                                  : styles.deliveryTrackLinePending,
+                              ]}
+                            />
+
+                            {/* Step 2: Preparing / Partner Assigned */}
+                            <View
+                              style={[
+                                styles.deliveryTrackStepDone,
+                                deliveryProgressStep < 2 && styles.deliveryTrackStepPending,
+                              ]}
+                            >
+                              <Check
+                                size={11}
+                                color={deliveryProgressStep >= 2 ? '#FFFFFF' : '#94A3B8'}
+                              />
+                            </View>
+
+                            {/* Line 2 */}
+                            <View
+                              style={[
+                                styles.deliveryTrackLine,
+                                deliveryProgressStep >= 4
+                                  ? styles.deliveryTrackLineDone
+                                  : styles.deliveryTrackLinePending,
+                              ]}
+                            />
+
+                            {/* Step 3: Out for Delivery (Rider Node) */}
+                            <View
+                              style={[
+                                styles.deliveryTrackRiderNode,
+                                deliveryProgressStep >= 4 && styles.deliveryTrackRiderNodeActive,
+                              ]}
+                            >
+                              <Image
+                                source={deliveryRiderNodeImg}
+                                style={{ width: 22, height: 22 }}
+                                resizeMode="contain"
+                              />
+                            </View>
+                          </View>
+                        </View>
+
+                        {/* Right: Circular Green Chevron Button */}
+                        <View style={styles.deliveryTrackActionBtn}>
+                          <ChevronRight size={22} color="#FFFFFF" />
+                        </View>
+                      </View>
+                    </Pressable>
                   ) : null}
                 </View>
               </View>
@@ -3062,176 +3388,84 @@ export default function App() {
 
 
 
-                {/* Recent Orders Overview */}
-                <View style={styles.whiteCard}>
-                  <View style={styles.cardHeaderRow}>
-                    <Text style={styles.cardHeaderTitle}>Recent Orders</Text>
-                    <Pressable onPress={() => setActiveNav('orders')}>
-                      <Text style={styles.linkText}>View History →</Text>
+                {/* Recent Orders Section for customers with existing order history */}
+                {orders.length > 0 ? <View style={styles.recentOrdersSection}>
+                  <View style={styles.recentOrdersHeaderRow}>
+                    <View style={styles.recentOrdersTitleGroup}>
+                      <RotateCcw size={18} color="#0F172A" />
+                      <Text style={styles.recentOrdersHeading}>Recent Orders</Text>
+                    </View>
+                    <Pressable onPress={() => setActiveNav('orders')} hitSlop={10}>
+                      <Text style={styles.recentOrdersViewAll}>View All →</Text>
                     </Pressable>
                   </View>
+
                   <View style={{ gap: 10 }}>
                     {orders.slice(0, 2).map((ord) => {
                       const isQuoteReady = isQuotationReady(ord);
                       const needsPay = needsCustomerPayment(ord);
-                      const payableAmt = getOrderPayableTotal(ord);
-                      const totalQty = ord.items?.reduce((sum, it) => sum + (it.quantity || 1), 0) || ord.items?.length || 1;
-                      const pharmacyName = ord.pharmacyAssignments?.[0]?.pharmacy?.name || 'Apollo Pharmacy';
-                      const statusInfo = formatRequiredStatus(ord.status, ord.prescriptionVerificationStatus, ord.paymentStatus);
+                      const isDelivered = (ord.status || '').toUpperCase() === 'DELIVERED';
+                      const statusLabel = isDelivered
+                        ? 'Delivered'
+                        : isQuoteReady
+                        ? 'Quotation Ready'
+                        : needsPay
+                        ? 'Payment Due'
+                        : ['IN_DELIVERY', 'OUT_FOR_DELIVERY', 'PICKED_UP'].includes((ord.status || '').toUpperCase())
+                        ? 'In Delivery'
+                        : (ord.status || 'Active').replace(/_/g, ' ');
 
                       return (
-                        <View
+                        <Pressable
                           key={ord.id}
-                          style={[
-                            styles.orderCardExact,
-                            isQuoteReady && styles.orderCardExactQuoteReady,
-                          ]}
+                          style={styles.recentOrderCard}
+                          onPress={() => {
+                            if (isQuoteReady) {
+                              setActiveEstimateOrder(ord);
+                              setActiveNav('estimate-review');
+                            } else if (needsPay) {
+                              setActiveCheckoutOrder(ord);
+                              setActiveNav('checkout');
+                            } else if (isOrderTrackable(ord) || isDelivered) {
+                              setActiveTrackingOrder(ord);
+                              setActiveNav('order-tracking');
+                            } else {
+                              setActiveReceiptOrder(ord);
+                              setActiveNav('orders');
+                            }
+                          }}
                         >
-                          <View style={styles.orderCardHeaderRow}>
-                            <Text style={styles.orderCardPublicId}>{ord.publicId}</Text>
-                            {isQuoteReady ? (
-                              <View style={styles.orderBadgeQuoteReady}>
-                                <Text style={styles.orderBadgeQuoteReadyText}>QUOTATION READY</Text>
-                              </View>
-                            ) : ord.status === 'DELIVERED' ? (
-                              <View style={styles.orderBadgeDelivered}>
-                                <Text style={styles.orderBadgeDeliveredText}>DELIVERED</Text>
-                              </View>
-                            ) : (
-                              <View
-                                style={[
-                                  styles.orderBadgeGeneric,
-                                  {
-                                    backgroundColor:
-                                      statusInfo.tone === 'rose'
-                                        ? '#FEE2E2'
-                                        : statusInfo.tone === 'amber'
-                                        ? '#FEF3C7'
-                                        : statusInfo.tone === 'emerald'
-                                        ? '#DCFCE7'
-                                        : '#F1F5F9',
-                                  },
-                                ]}
-                              >
-                                <Text
-                                  style={[
-                                    styles.orderBadgeGenericText,
-                                    {
-                                      color:
-                                        statusInfo.tone === 'rose'
-                                          ? '#991B1B'
-                                          : statusInfo.tone === 'amber'
-                                          ? '#92400E'
-                                          : statusInfo.tone === 'emerald'
-                                          ? '#166534'
-                                          : '#475569',
-                                    },
-                                  ]}
-                                >
-                                  {statusInfo.label.toUpperCase()}
-                                </Text>
-                              </View>
-                            )}
-                          </View>
+                          {/* Left: 3D Medicine Pills/Bottle Image */}
+                          <RecentOrderMedicineImage />
 
-                          <Text style={styles.orderCardSub}>
-                            Pharmacy: <Text style={{ fontWeight: '700', color: '#1E293B' }}>{pharmacyName}</Text> · Ordered: {formatOrderedDate(ord.createdAt)}
-                          </Text>
-
-                          <View style={styles.orderCardItemsBox}>
-                            <Text numberOfLines={1} style={styles.orderCardItemsDesc}>
-                              {isQuoteReady
-                                ? `Pharmacist verified Rx · ${ord.items?.length || 3} medicines quoted`
-                                : ord.status === 'DELIVERED'
-                                ? `Delivered safely · Paid via ${ord.paymentMethod === 'ONLINE' ? 'UPI' : 'Cash'}`
-                                : ord.items?.length
-                                ? ord.items.map((it) => it.description).join(', ')
-                                : 'Prescription medicines quoted'}
+                          {/* Center: Order ID & Date */}
+                          <View style={styles.recentOrderDetails}>
+                            <Text numberOfLines={1} style={styles.recentOrderItemPublicId}>
+                              #{ord.publicId}
                             </Text>
-                            <View style={styles.orderCardQtyPill}>
-                              <Text style={styles.orderCardQtyText}>Qty: {totalQty}</Text>
+                            <View style={styles.recentOrderDateRow}>
+                              <Calendar size={13} color="#64748B" />
+                              <Text numberOfLines={1} style={styles.recentOrderDateText}>
+                                {formatOrderedDate(ord.createdAt)}
+                              </Text>
                             </View>
                           </View>
 
-                          {isQuoteReady && (
-                            <Pressable
-                              style={styles.btnOrderReviewQuote}
-                              onPress={() => {
-                                setActiveEstimateOrder(ord);
-                                setActiveNav('estimate-review');
-                              }}
-                            >
-                              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
-                                <Sparkles size={16} color="#FFFFFF" />
-                                <Text style={styles.btnOrderReviewQuoteText}>
-                                  Review Quote &amp; Pay{payableAmt > 0 ? ` (₹${Math.round(payableAmt)})` : ''}
-                                </Text>
-                              </View>
-                              <ArrowRight size={16} color="#FFFFFF" />
-                            </Pressable>
-                          )}
-
-                          {!isQuoteReady && needsPay && (
-                            <Pressable
-                              style={styles.btnOrderReviewQuote}
-                              onPress={() => {
-                                setActiveCheckoutOrder(ord);
-                                setActiveNav('checkout');
-                              }}
-                            >
-                              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
-                                <CreditCard size={15} color="#FFFFFF" />
-                                <Text style={styles.btnOrderReviewQuoteText}>
-                                  Proceed to Payment{payableAmt > 0 ? ` (₹${Math.round(payableAmt)})` : ''}
-                                </Text>
-                              </View>
-                              <ArrowRight size={16} color="#FFFFFF" />
-                            </Pressable>
-                          )}
-
-                          {!isQuoteReady && !needsPay && isOrderTrackable(ord) && (
-                            <Pressable
-                              style={styles.btnOrderTrackDelivery}
-                              onPress={() => {
-                                setActiveTrackingOrder(ord);
-                                setActiveNav('order-tracking');
-                              }}
-                            >
-                              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
-                                <Image source={deliveryTruckExact} style={{ width: 18, height: 12 }} resizeMode="contain" />
-                                <Text style={styles.btnOrderTrackDeliveryText}>Track Delivery</Text>
-                              </View>
-                              <ArrowRight size={15} color="#FFFFFF" />
-                            </Pressable>
-                          )}
-
-                          <View style={styles.orderCardSecondaryRow}>
-                            <Pressable
-                              style={styles.btnOrderSecondary}
-                              onPress={() => {
-                                setActiveReceiptOrder(ord);
-                                setActiveNav('payments');
-                              }}
-                            >
-                              <Receipt size={14} color="#64748B" />
-                              <Text style={styles.btnOrderSecondaryText}>View Receipt</Text>
-                            </Pressable>
-                            <Pressable
-                              style={styles.btnOrderSecondary}
-                              onPress={() => {
-                                setSuccessNotice(`Reordering items from ${ord.publicId}...`);
-                                setActiveNav('upload-rx');
-                              }}
-                            >
-                              <RotateCcw size={14} color="#0D9488" />
-                              <Text style={styles.btnOrderSecondaryText}>Reorder</Text>
-                            </Pressable>
+                          {/* Right: Status Pill Badge */}
+                          <View style={styles.recentOrderStatusBadge}>
+                            <View style={styles.recentOrderStatusCheckCircle}>
+                              <Check size={11} color="#FFFFFF" />
+                            </View>
+                            <Text numberOfLines={1} ellipsizeMode="tail" style={styles.recentOrderStatusText}>
+                              {statusLabel}
+                            </Text>
                           </View>
-                        </View>
+                        </Pressable>
                       );
                     })}
+
                   </View>
-                </View>
+                </View> : null}
 
                 {/* Patient Support Helpline Card */}
                 <View style={[styles.whiteCard, { backgroundColor: '#F4FAF6', borderColor: '#CDE6D6' }]}>
@@ -3249,6 +3483,44 @@ export default function App() {
                       </Text>
                     </View>
                   </View>
+                </View>
+
+                <View style={[styles.homeFeatureLinks, windowWidth >= 720 && styles.homeFeatureLinksWide]}>
+                  <Pressable
+                    style={styles.homeFeatureLinkCard}
+                    onPress={() => setActiveNav('pharmacies')}
+                    accessibilityRole="button"
+                    accessibilityLabel="Verified Pharmacies. Safe and genuine medicines."
+                  >
+                    <View style={styles.homeFeatureIconWrap}>
+                      <Image source={require('../assets/icons/home-verified-shield.png')} style={styles.homeFeatureIconImage} resizeMode="contain" />
+                    </View>
+                    <View style={styles.homeFeatureDivider} />
+                    <View style={styles.homeFeatureCopy}>
+                      <Text style={styles.homeFeatureTitle}>Verified Pharmacies</Text>
+                      <Text style={styles.homeFeatureSubtitle}>Safe &amp; genuine medicines</Text>
+                    </View>
+                    <View style={styles.homeFeatureChevron} />
+                    <Image pointerEvents="none" source={require('../assets/icons/home-feature-sweep.png')} style={styles.homeFeatureAccent} resizeMode="stretch" />
+                  </Pressable>
+
+                  <Pressable
+                    style={styles.homeFeatureLinkCard}
+                    onPress={() => setActiveNav('support')}
+                    accessibilityRole="button"
+                    accessibilityLabel="Help and Support. Get assistance easily."
+                  >
+                    <View style={styles.homeFeatureIconWrap}>
+                      <Image source={require('../assets/icons/home-support-headset.png')} style={styles.homeFeatureIconImage} resizeMode="contain" />
+                    </View>
+                    <View style={styles.homeFeatureDivider} />
+                    <View style={styles.homeFeatureCopy}>
+                      <Text style={styles.homeFeatureTitle}>Help &amp; Support</Text>
+                      <Text style={styles.homeFeatureSubtitle}>Get assistance easily</Text>
+                    </View>
+                    <View style={styles.homeFeatureChevron} />
+                    <Image pointerEvents="none" source={require('../assets/icons/home-feature-sweep.png')} style={styles.homeFeatureAccent} resizeMode="stretch" />
+                  </Pressable>
                 </View>
               </View>
             </View>
@@ -4247,7 +4519,8 @@ export default function App() {
             VIEW 8: CHECKOUT & PAYMENT
             ========================================================================= */}
           {activeNav === 'checkout' && (() => {
-            const orderToCheck = activeCheckoutOrder || activeEstimateOrder || orders[0] || SAMPLE_ORDERS[2];
+            const orderToCheck = activeCheckoutOrder || activeEstimateOrder || orders[0];
+            if (!orderToCheck) return null;
             const isRejectedOrder = orderToCheck?.prescriptionVerificationStatus === 'REJECTED' || orderToCheck?.status === 'REJECTED';
             const isVerificationRequiredOrder = orderToCheck?.prescriptionVerificationStatus === 'VERIFICATION_REQUIRED' || orderToCheck?.status === 'NEEDS_DETAILS';
 
@@ -5590,6 +5863,15 @@ export default function App() {
                 </Pressable>
               </View>
 
+              <View style={styles.profileGroupList}>
+                <Text accessibilityRole="header" style={styles.profilePillLabel}>Settings</Text>
+                <View style={styles.profilePillRow}>
+                  <Settings size={20} />
+                  <Text style={[styles.profilePillLabel, { flex: 1 }]}>Dark mode</Text>
+                  <Switch accessibilityLabel="Dark mode" value={dark} onValueChange={onDarkChange} />
+                </View>
+              </View>
+
               {/* Group 1: Medigo Orders & Delivery */}
               <View style={styles.profileGroupList}>
                 {[
@@ -5780,33 +6062,35 @@ export default function App() {
         {/* =========================================================================
           3B. FLOATING TOP ACTION BUTTONS (Smooth Disappear on Scroll Down, Reappear on Scroll Up)
           ========================================================================= */}
-        <Animated.View
+        <AnimatedView
           pointerEvents="box-none"
           style={[styles.topGradientWrapper, { transform: [{ translateY: navTranslateY }] }]}
         >
           <View pointerEvents="box-none" style={[styles.topBar, { paddingHorizontal: horizontalPad }]}>
             {/* Left: Floating 2-bar Squircle Menu Button */}
             <Pressable
-              style={styles.menuSquircleBtn}
+              style={[styles.menuSquircleBtn, dark && styles.darkNavigationSurface]}
               onPress={() => setMobileDrawerOpen(true)}
+              hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}
               accessibilityLabel="Open navigation menu"
               accessibilityRole="button"
             >
-              <View style={styles.menuBar} />
-              <View style={styles.menuBar} />
+              <View pointerEvents="none" style={[styles.menuBar, dark && styles.darkMenuStroke]} />
+              <View pointerEvents="none" style={[styles.menuBar, dark && styles.darkMenuStroke]} />
             </Pressable>
 
             {/* Right: Floating Notifications Squircle Button */}
             <View pointerEvents="box-none" style={styles.topBarActions}>
               <Pressable
-                style={styles.topBarNotifSquircle}
+                style={[styles.topBarNotifSquircle, dark && styles.darkNavigationSurface]}
                 onPress={() => setActiveNav('notifications')}
+                hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}
                 accessibilityLabel={`Notifications${unreadNotifCount ? `, ${unreadNotifCount} unread` : ''}`}
                 accessibilityRole="button"
               >
                 <Bell size={20} color="#1E293B" />
                 {unreadNotifCount > 0 ? (
-                  <View style={styles.notificationBadgeCorner}>
+                  <View pointerEvents="none" style={styles.notificationBadgeCorner}>
                     <Text style={styles.notificationBadgeText}>
                       {unreadNotifCount > 99 ? '99+' : unreadNotifCount}
                     </Text>
@@ -5815,16 +6099,16 @@ export default function App() {
               </Pressable>
             </View>
           </View>
-        </Animated.View>
+        </AnimatedView>
 
         {/* =========================================================================
           4. FLOATING PILL BOTTOM NAVIGATION BAR (Smooth Disappear on Scroll Down, Reappear on Scroll Up)
           ========================================================================= */}
-        <Animated.View
+        <AnimatedView
           pointerEvents="box-none"
           style={[styles.bottomNavFloatWrap, { transform: [{ translateY: bottomNavTranslateY }] }]}
         >
-          <View style={[styles.bottomNav, isCompactScreen && { paddingHorizontal: 6 }]}>
+          <View style={[styles.bottomNav, dark && styles.darkNavigationSurface, isCompactScreen && { paddingHorizontal: 6 }]}>
             {[
               { nav: 'dashboard' as NavItem, label: 'Home', image: navIconHome },
               { nav: 'pharmacies' as NavItem, label: 'Pharmacy', image: navIconPharmacy },
@@ -5903,7 +6187,7 @@ export default function App() {
               );
             })}
           </View>
-        </Animated.View>
+        </AnimatedView>
 
         {/* =========================================================================
           MODALS
@@ -6363,7 +6647,7 @@ function SplashScreen({ onFinish }: { onFinish: () => void }) {
   }, []);
 
   return (
-    <Animated.View style={[styles.splashContainer, { opacity: splashOpacity }]}>
+    <AnimatedView style={[styles.splashContainer, { opacity: splashOpacity }]}>
       <StatusBar barStyle="light-content" />
       <View
         pointerEvents="none"
@@ -6371,12 +6655,12 @@ function SplashScreen({ onFinish }: { onFinish: () => void }) {
       >
         <SmoothGradientBackdrop bands={AUTH_GRADIENT_BANDS} baseColor="#FFFFFF" />
       </View>
-      <Animated.View style={{ transform: [{ translateX: scooterX }] }}>
+      <AnimatedView style={{ transform: [{ translateX: scooterX }] }}>
         <Image source={mascotLogo} style={styles.splashMascot} resizeMode="contain" />
-      </Animated.View>
+      </AnimatedView>
       <Text style={styles.splashBrand}>MEDIGO</Text>
       <Text style={styles.splashTagline}>Your Health, Delivered with Care.</Text>
-    </Animated.View>
+    </AnimatedView>
   );
 }
 
@@ -6615,7 +6899,7 @@ function AuthScreen({ onLoginSuccess }: { onLoginSuccess: (token: string, user: 
         <View
           style={[
             styles.welcomeTopSection,
-            { paddingTop: (Platform.OS === 'android' ? StatusBar.currentHeight || 28 : 20) + 22 },
+            { paddingTop: (Platform.OS === 'android' ? NativeStatusBar.currentHeight || 28 : 20) + 22 },
           ]}
         >
           <View style={styles.welcomeLogoCircle}>
@@ -6687,7 +6971,7 @@ function AuthScreen({ onLoginSuccess }: { onLoginSuccess: (token: string, user: 
           style={[
             styles.authMintHeader,
             {
-              paddingTop: (Platform.OS === 'android' ? StatusBar.currentHeight || 28 : 16) + 12,
+              paddingTop: (Platform.OS === 'android' ? NativeStatusBar.currentHeight || 28 : 16) + 12,
               paddingHorizontal: horizontalPad,
             },
           ]}
@@ -7032,7 +7316,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#F6F8FA',
   },
   contentBody: {
-    paddingTop: (Platform.OS === 'android' ? (StatusBar.currentHeight || 28) : 44) + 60,
+    paddingTop: (Platform.OS === 'android' ? (NativeStatusBar.currentHeight || 28) : 44) + 60,
     paddingBottom: 124,
     backgroundColor: '#F6F8FA',
     flexGrow: 1,
@@ -7042,9 +7326,10 @@ const styles = StyleSheet.create({
     top: 0,
     left: 0,
     right: 0,
-    zIndex: 50,
+    zIndex: 9999,
+    elevation: 20,
     backgroundColor: 'transparent',
-    paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 28) : 44,
+    paddingTop: Platform.OS === 'android' ? (NativeStatusBar.currentHeight || 28) : 44,
   },
   dashboardHeroGradientWrap: {
     paddingTop: 12,
@@ -7183,6 +7468,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingVertical: 8,
+    zIndex: 9999,
+    elevation: 20,
+  },
+  darkNavigationSurface: {
+    backgroundColor: '#101010',
+    borderColor: '#454545',
+  },
+  darkMenuStroke: {
+    backgroundColor: 'rgb(245, 245, 245)',
   },
   menuSquircleBtn: {
     width: 44,
@@ -7198,7 +7492,8 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.14,
     shadowRadius: 12,
-    elevation: 7,
+    elevation: 25,
+    zIndex: 10000,
   },
   menuBar: {
     width: 18,
@@ -8454,13 +8749,12 @@ const styles = StyleSheet.create({
   homeBlueCard: {
     backgroundColor: '#0284C7',
     borderRadius: 22,
-    paddingVertical: 20,
-    paddingHorizontal: 20,
+    width: '100%',
+    aspectRatio: 2,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     overflow: 'hidden',
-    minHeight: 146,
     shadowColor: '#0369A1',
     shadowOffset: { width: 0, height: 8 },
     shadowOpacity: 0.22,
@@ -8565,6 +8859,260 @@ const styles = StyleSheet.create({
     width: 108,
     height: 108,
     zIndex: 2,
+  },
+
+  homeUploadBanner: {
+    minHeight: 172,
+    borderRadius: 24,
+    paddingVertical: 18,
+    paddingLeft: 20,
+    paddingRight: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    overflow: 'hidden',
+    backgroundColor: '#F4FAF5',
+    borderWidth: 1,
+    borderColor: '#DCEBDF',
+    shadowColor: '#14532D',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.07,
+    shadowRadius: 10,
+    elevation: 2,
+  },
+  homeUploadBannerAccent: {
+    position: 'absolute',
+    right: -22,
+    top: -70,
+    width: 230,
+    height: 230,
+    borderRadius: 115,
+    backgroundColor: '#E3F3E5',
+  },
+  homeUploadBannerContent: {
+    flex: 1,
+    minWidth: 0,
+    alignItems: 'flex-start',
+    zIndex: 2,
+  },
+  homeUploadBannerTitle: {
+    color: '#000000',
+    fontSize: 22,
+    fontWeight: '900',
+    letterSpacing: -0.4,
+  },
+  homeUploadBannerSubtitle: {
+    color: '#475569',
+    fontSize: 13,
+    lineHeight: 18,
+    marginTop: 5,
+    maxWidth: 220,
+  },
+  homeUploadBannerButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    marginTop: 12,
+    paddingHorizontal: 15,
+    paddingVertical: 10,
+    borderRadius: 24,
+    backgroundColor: '#F97316',
+  },
+  homeUploadBannerButtonText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  homeUploadBannerMotionArea: {
+    width: 128,
+    height: 116,
+    marginLeft: 2,
+    position: 'relative',
+    overflow: 'visible',
+    zIndex: 1,
+  },
+  homeUploadBannerSpeedClip: {
+    ...StyleSheet.absoluteFill,
+    overflow: 'hidden',
+  },
+  homeUploadBannerSpeedLines: {
+    position: 'absolute',
+    left: 0,
+    top: 39,
+    gap: 7,
+    zIndex: 0,
+  },
+  homeUploadBannerSpeedLine: {
+    height: 2,
+    borderRadius: 1,
+    backgroundColor: '#475569',
+    opacity: 0.55,
+  },
+  homeUploadBannerImage: {
+    width: 128,
+    height: 116,
+  },
+  homeFeatureLinks: {
+    flexDirection: 'column',
+    gap: 12,
+    marginBottom: 8,
+  },
+  homeFeatureLinksWide: {
+    flexDirection: 'row',
+  },
+  homeFeatureLinkCard: {
+    flex: 1,
+    minHeight: 104,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 14,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    borderRadius: 22,
+    overflow: 'hidden',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.07,
+    shadowRadius: 9,
+    elevation: 2,
+  },
+  homeFeatureIconWrap: {
+    zIndex: 1,
+    width: 50,
+    height: 52,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  homeFeatureIconImage: {
+    width: 50,
+    height: 56,
+  },
+  homeFeatureChevron: {
+    width: 13,
+    height: 13,
+    borderTopWidth: 3,
+    borderRightWidth: 3,
+    borderColor: '#07850A',
+    borderRadius: 1,
+    transform: [{ rotate: '45deg' }],
+    marginRight: 4,
+    zIndex: 1,
+  },
+  homeFeatureDivider: {
+    zIndex: 1,
+    width: 2,
+    height: 48,
+    borderRadius: 1,
+    backgroundColor: '#A7E8A1',
+  },
+  homeFeatureCopy: {
+    zIndex: 1,
+    flex: 1,
+    minWidth: 0,
+  },
+  homeFeatureTitle: {
+    color: '#111827',
+    fontSize: 16,
+    fontWeight: '800',
+    letterSpacing: -0.2,
+  },
+  homeFeatureSubtitle: {
+    color: '#4B5563',
+    fontSize: 13,
+    lineHeight: 17,
+    marginTop: 3,
+  },
+  homeFeatureAccent: {
+    position: 'absolute',
+    top: -1,
+    right: -1,
+    bottom: -1,
+    left: -1,
+    zIndex: 0,
+  },
+
+  howItWorksCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    padding: 16,
+    shadowColor: '#111827',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.08,
+    shadowRadius: 10,
+    elevation: 2,
+  },
+  howItWorksHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 11,
+  },
+  howItWorksHeaderIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: '#111827',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  howItWorksHeaderCopy: {
+    flex: 1,
+    minWidth: 0,
+  },
+  howItWorksTitle: {
+    color: '#111111',
+    fontSize: 20,
+    fontWeight: '900',
+    letterSpacing: -0.3,
+  },
+  howItWorksSubtitle: {
+    color: '#4B5563',
+    fontSize: 13,
+    lineHeight: 18,
+    marginTop: 2,
+  },
+  howItWorksScroll: {
+    marginTop: 16,
+    marginHorizontal: -4,
+  },
+  howItWorksSteps: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 6,
+    paddingHorizontal: 4,
+    paddingBottom: 2,
+  },
+  howItWorksStep: {
+    width: 68,
+    alignItems: 'center',
+  },
+  howItWorksStepIcon: {
+    width: 46,
+    height: 46,
+    borderRadius: 15,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#111827',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 5,
+    elevation: 1,
+  },
+  howItWorksStepLabel: {
+    minHeight: 48,
+    marginTop: 7,
+    color: '#111111',
+    fontSize: 12,
+    lineHeight: 15,
+    fontWeight: '700',
+    textAlign: 'center',
   },
 
   homeMintCard: {
@@ -8848,7 +9396,8 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.14,
     shadowRadius: 12,
-    elevation: 7,
+    elevation: 25,
+    zIndex: 10000,
   },
   notificationBadgeCorner: {
     position: 'absolute',
@@ -9034,6 +9583,8 @@ const styles = StyleSheet.create({
   },
   menuSheetList: {
     backgroundColor: '#FFFFFF',
+    flex: 1,
+    justifyContent: 'space-between',
   },
   menuSheetRow: {
     flexDirection: 'row',
@@ -9055,6 +9606,267 @@ const styles = StyleSheet.create({
     fontSize: 15.5,
     fontWeight: '600',
     color: '#0F172A',
+  },
+
+  // Delivery Tracking Card (Reference Design)
+  deliveryTrackCard: {
+    backgroundColor: '#F0FDF4',
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: '#DCFCE7',
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    shadowColor: '#059669',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  deliveryTrackInner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  deliveryTrackMascot: {
+    width: 72,
+    height: 60,
+  },
+  deliveryTrackCenter: {
+    flex: 1,
+    justifyContent: 'center',
+  },
+  deliveryTrackTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#0F172A',
+    letterSpacing: -0.2,
+  },
+  deliveryTrackStepper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 8,
+    width: '100%',
+  },
+  deliveryTrackStepDone: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: '#10B981',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  deliveryTrackStepPending: {
+    backgroundColor: '#E2E8F0',
+  },
+  deliveryTrackLine: {
+    flex: 1,
+    height: 3,
+    borderRadius: 1.5,
+    marginHorizontal: 3,
+  },
+  deliveryTrackLineDone: {
+    backgroundColor: '#10B981',
+  },
+  deliveryTrackLinePending: {
+    backgroundColor: '#E2E8F0',
+  },
+  deliveryTrackRiderNode: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: '#E2E8F0',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  deliveryTrackRiderNodeActive: {
+    backgroundColor: '#DCFCE7',
+    borderWidth: 2,
+    borderColor: '#10B981',
+  },
+  deliveryTrackActionBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#10B981',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#10B981',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+
+  // Recent Orders Section (Reference Design)
+  recentOrdersSection: {
+    marginTop: 18,
+    marginBottom: 6,
+  },
+  recentOrdersHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+    paddingHorizontal: 2,
+  },
+  recentOrdersTitleGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  recentOrdersHeading: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: '#0F172A',
+    letterSpacing: -0.2,
+  },
+  recentOrdersViewAll: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#047857',
+  },
+  recentOrderCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    gap: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  recentOrderMedicineImage: {
+    width: 54,
+    height: 50,
+    position: 'relative',
+    flexShrink: 0,
+  },
+  recentOrderMedicineBottle: {
+    position: 'absolute',
+    left: 6,
+    bottom: 3,
+    width: 29,
+    height: 37,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    backgroundColor: '#F8FAFC',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.12,
+    shadowRadius: 2,
+    elevation: 2,
+  },
+  recentOrderMedicineCap: {
+    position: 'absolute',
+    left: 1,
+    right: 1,
+    top: -5,
+    height: 9,
+    borderRadius: 3,
+    backgroundColor: '#1E3A8A',
+    borderBottomWidth: 2,
+    borderBottomColor: '#3B82F6',
+  },
+  recentOrderMedicinePlus: {
+    color: '#2563EB',
+    fontSize: 25,
+    lineHeight: 29,
+    fontWeight: '800',
+    marginTop: 2,
+  },
+  recentOrderMedicineCapsule: {
+    position: 'absolute',
+    width: 15,
+    height: 15,
+    borderRadius: 8,
+    backgroundColor: '#2583E8',
+    borderWidth: 1,
+    borderColor: '#BBD9FF',
+    shadowColor: '#1D4ED8',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.2,
+    shadowRadius: 2,
+    elevation: 1,
+  },
+  recentOrderMedicineCapsuleOne: {
+    right: 4,
+    bottom: 5,
+  },
+  recentOrderMedicineCapsuleTwo: {
+    right: 16,
+    bottom: 0,
+    backgroundColor: '#60A5FA',
+  },
+  recentOrderDetails: {
+    flex: 1,
+    minWidth: 0,
+    justifyContent: 'center',
+  },
+  recentOrderItemPublicId: {
+    fontSize: 15.5,
+    fontWeight: '800',
+    color: '#0F172A',
+    letterSpacing: -0.2,
+  },
+  recentOrderDateRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 4,
+  },
+  recentOrderDateText: {
+    fontSize: 13,
+    fontWeight: '500',
+    color: '#64748B',
+  },
+  recentOrderStatusBadge: {
+    backgroundColor: '#ECFDF5',
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+    borderRadius: 20,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexShrink: 1,
+    maxWidth: '48%',
+  },
+  recentOrderStatusCheckCircle: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: '#059669',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  recentOrderStatusText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#047857',
+    flexShrink: 1,
+  },
+  recentOrderEmpty: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    padding: 24,
+    alignItems: 'center',
+  },
+  recentOrderEmptyText: {
+    fontSize: 13.5,
+    color: '#64748B',
+    fontWeight: '500',
   },
 
   // Home Page Live Medicine Delivery Card (Exact Match to Image 4)
