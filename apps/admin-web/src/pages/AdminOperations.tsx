@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { formatOrderStatus, orderStatuses } from '../services/order-statuses';
 import { InlineIcon } from '../components/InlineIcon';
 import { exportPharmacyFinancialsExcel, exportPharmacyFinancialsPdf } from '../utils/pharmacyFinancialExport';
+import { useModalAccessibility } from '../components/useModalAccessibility';
 
 type Request = <T>(path: string, options?: RequestInit) => Promise<T>;
 type PharmacySettlementMethod = 'BANK_TRANSFER' | 'CASH';
@@ -417,9 +418,27 @@ function RefundCancellationManagement({ request }: { request: Request }) {
         ['all', 'All', orders.length],
         ['open', 'Open orders', openOrders.length],
         ['cancelled', 'Cancelled / rejected', cancelledOrders.length],
-      ] as const).map(([value, label, count]) => <button key={value} type="button" role="tab" aria-selected={filter === value} className={filter === value ? 'active' : ''} onClick={() => setFilter(value)}>{label}<span>{count}</span></button>)}
+      ] as const).map(([value, label, count], index, tabs) => <button
+        key={value}
+        id={`refund-tab-${value}`}
+        type="button"
+        role="tab"
+        aria-selected={filter === value}
+        aria-controls="refund-tab-panel"
+        tabIndex={filter === value ? 0 : -1}
+        className={filter === value ? 'active' : ''}
+        onClick={() => setFilter(value)}
+        onKeyDown={(event) => {
+          if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+          event.preventDefault();
+          const nextIndex = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : (index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+          const nextValue = tabs[nextIndex][0];
+          setFilter(nextValue);
+          document.getElementById(`refund-tab-${nextValue}`)?.focus();
+        }}
+      >{label}<span>{count}</span></button>)}
     </div>}
-    {loading ? <p className="muted" role="status">Loading cancellation records…</p> : visibleOrders.length ? <div className="refund-order-list">{visibleOrders.map((order) => {
+    {loading ? <p className="muted" role="status">Loading cancellation records…</p> : visibleOrders.length ? <div id="refund-tab-panel" role="tabpanel" aria-labelledby={`refund-tab-${filter}`} className="refund-order-list">{visibleOrders.map((order) => {
       const draft = drafts[order.id] || { amount: '', reference: '', note: '' };
       const isPaid = order.paymentStatus === 'PAID';
       const canCancel = adminCancelableOrderStatuses.has(order.status);
@@ -688,6 +707,8 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
   const [otpBusy, setOtpBusy] = useState(false);
   const [otpCode, setOtpCode] = useState('');
   const [currentEmail, setCurrentEmail] = useState('');
+  const duplicateNoticeRef = useRef<HTMLElement>(null);
+  useModalAccessibility(Boolean(duplicateNotice), () => setDuplicateNotice(''), duplicateNoticeRef);
   const [emailVerification, setEmailVerification] = useState<{ email: string; token: string; sent: boolean }>({ email: '', token: '', sent: false });
   const [registrationDocuments, setRegistrationDocuments] = useState<{ identity: File | null; pan: File | null; drivingLicense: File | null }>({ identity: null, pan: null, drivingLicense: null });
   const [identityDocumentType, setIdentityDocumentType] = useState('');
@@ -1187,7 +1208,7 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
         })}
       </tbody></table>{!busy && records.length === 0 && <p className="muted empty">No {page.toLowerCase()} found.</p>}{busy && <p className="muted">Loading…</p>}</div>}
       {duplicateNotice && <div className="registration-dialog-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setDuplicateNotice(''); }}>
-        <section className="registration-dialog" role="alertdialog" aria-modal="true" aria-labelledby="registration-dialog-title" aria-describedby="registration-dialog-message">
+        <section ref={duplicateNoticeRef} className="registration-dialog" role="alertdialog" aria-modal="true" aria-labelledby="registration-dialog-title" aria-describedby="registration-dialog-message" tabIndex={-1}>
           <span className="registration-dialog-icon" aria-hidden="true">!</span>
           <p className="eyebrow">REGISTRATION CHECK</p>
           <h2 id="registration-dialog-title">This contact is already in use</h2>
@@ -2160,6 +2181,12 @@ function PharmacySettlementManagement({ request, openOrder }: { request: Request
   });
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const orderSettlementModalRef = useRef<HTMLElement>(null);
+  const billModalRef = useRef<HTMLElement>(null);
+  const settlementModalRef = useRef<HTMLElement>(null);
+  useModalAccessibility(Boolean(orderSettlementModal), () => setOrderSettlementModal(null), orderSettlementModalRef, Boolean(settlingOrderId));
+  useModalAccessibility(Boolean(billModal), () => setBillModal(null), billModalRef, Boolean(settlingBillId));
+  useModalAccessibility(showSettlementModal, () => setShowSettlementModal(false), settlementModalRef, payoutSubmitting);
 
   useEffect(() => {
     if (!notice) return;
@@ -2842,7 +2869,7 @@ function PharmacySettlementManagement({ request, openOrder }: { request: Request
           <div className="financial-settlement-modal-backdrop" onMouseDown={(event) => {
             if (event.target === event.currentTarget && !settlingOrderId) setOrderSettlementModal(null);
           }}>
-            <section className="financial-settlement-modal" role="dialog" aria-modal="true" aria-labelledby="financial-settle-order-title">
+            <section ref={orderSettlementModalRef} className="financial-settlement-modal" role="dialog" aria-modal="true" aria-labelledby="financial-settle-order-title" tabIndex={-1}>
               <header className="financial-settlement-modal-heading">
                 <div>
                   <p className="financial-overview-eyebrow">PHARMACY PAYMENT</p>
@@ -2886,7 +2913,7 @@ function PharmacySettlementManagement({ request, openOrder }: { request: Request
           <div className="financial-settlement-modal-backdrop" onMouseDown={(event) => {
             if (event.target === event.currentTarget && !settlingBillId) setBillModal(null);
           }}>
-            <section className="financial-settlement-modal financial-bill-modal" role="dialog" aria-modal="true" aria-labelledby="financial-bill-title">
+            <section ref={billModalRef} className="financial-settlement-modal financial-bill-modal" role="dialog" aria-modal="true" aria-labelledby="financial-bill-title" tabIndex={-1}>
               <header className="financial-settlement-modal-heading">
                 <div>
                   <p className="financial-overview-eyebrow">PHARMACY BILL</p>
@@ -2960,11 +2987,13 @@ function PharmacySettlementManagement({ request, openOrder }: { request: Request
               onClick={() => setShowSettlementModal(false)}
             >
               <section
+                ref={settlementModalRef}
                 className="financial-payout-modal"
                 role="dialog"
                 aria-modal="true"
                 aria-label="Record Pharmacy Settlement"
                 onClick={(e) => e.stopPropagation()}
+                tabIndex={-1}
               >
                 <header className="financial-payout-modal-heading">
                   <div>
@@ -3397,6 +3426,8 @@ function DeliverySettlementManagement({ request }: { request: Request }) {
   const [references, setReferences] = useState<Record<string, string>>({});
   const [failureReasons, setFailureReasons] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState('');
+  const payoutModalRef = useRef<HTMLElement>(null);
+  useModalAccessibility(Boolean(selectedEarning), () => setSelectedEarning(null), payoutModalRef, Boolean(busyId));
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [error, setError] = useState('');
@@ -3557,7 +3588,7 @@ function DeliverySettlementManagement({ request }: { request: Request }) {
     {selectedEarning && <div className="financial-settlement-modal-backdrop" onMouseDown={(event) => {
       if (event.target === event.currentTarget && !busyId) setSelectedEarning(null);
     }}>
-      <section className="financial-settlement-modal" role="dialog" aria-modal="true" aria-labelledby="delivery-settlement-title">
+      <section ref={payoutModalRef} className="financial-settlement-modal" role="dialog" aria-modal="true" aria-labelledby="delivery-settlement-title" tabIndex={-1}>
         <header className="financial-settlement-modal-heading">
           <div>
             <p className="financial-overview-eyebrow">DELIVERY PARTNER PAYMENT</p>

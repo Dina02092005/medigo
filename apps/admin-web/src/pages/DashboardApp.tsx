@@ -421,8 +421,11 @@ function DashboardApp({ application }: { application: Role }) {
   const [pharmacyNotificationsOpen, setPharmacyNotificationsOpen] = useState(false);
   const [pharmacyReadVersion, setPharmacyReadVersion] = useState(0);
   const adminNotificationMenuRef = useRef<HTMLDivElement>(null);
+  const adminNotificationTriggerRef = useRef<HTMLButtonElement>(null);
   const notificationLoadSequenceRef = useRef(0);
   const pharmacyNotificationMenuRef = useRef<HTMLDivElement>(null);
+  const pharmacyNotificationTriggerRef = useRef<HTMLButtonElement>(null);
+  const adminSidebarToggleRef = useRef<HTMLButtonElement>(null);
   const [notificationError, setNotificationError] = useState('');
   const [notificationNotice, setNotificationNotice] = useState('');
   const [busy, setBusy] = useState(false);
@@ -573,7 +576,10 @@ function DashboardApp({ application }: { application: Role }) {
       }
     };
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setNotificationsOpen(false);
+      if (event.key === 'Escape') {
+        setNotificationsOpen(false);
+        adminNotificationTriggerRef.current?.focus();
+      }
     };
     document.addEventListener('pointerdown', closeOnOutsideClick);
     document.addEventListener('keydown', closeOnEscape);
@@ -591,7 +597,10 @@ function DashboardApp({ application }: { application: Role }) {
       }
     };
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setPharmacyNotificationsOpen(false);
+      if (event.key === 'Escape') {
+        setPharmacyNotificationsOpen(false);
+        pharmacyNotificationTriggerRef.current?.focus();
+      }
     };
     document.addEventListener('pointerdown', closeOnOutsideClick);
     document.addEventListener('keydown', closeOnEscape);
@@ -604,7 +613,10 @@ function DashboardApp({ application }: { application: Role }) {
   useEffect(() => {
     if (application !== 'ADMIN' || !adminSidebarOpen) return;
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setAdminSidebarOpen(false);
+      if (event.key === 'Escape') {
+        setAdminSidebarOpen(false);
+        adminSidebarToggleRef.current?.focus();
+      }
     };
     document.addEventListener('keydown', closeOnEscape);
     return () => document.removeEventListener('keydown', closeOnEscape);
@@ -980,9 +992,11 @@ function DashboardApp({ application }: { application: Role }) {
     localStorage.setItem(pharmacyReadNotificationsKey(email), JSON.stringify([...readIds]));
     setPharmacyReadVersion((version) => version + 1);
   }
-  return <div className={'dashboard-shell ' + (application === 'PHARMACY' ? `pharmacy-shell${sidebarOpen ? '' : ' pharmacy-sidebar-closed'}${sidebarCollapsed ? ' pharmacy-sidebar-collapsed' : ''}${pharmacyDarkMode ? ' pharmacy-dark' : ''}` : application === 'ADMIN' ? `admin-mobile-navigation${adminSidebarOpen ? ' is-open' : ''}${adminDarkMode ? ' admin-dark' : ''}` : '')}>
+  return <>
+    <a className="admin-skip-link" href="#admin-main-content">Skip to main content</a>
+    <div className={'dashboard-shell ' + (application === 'PHARMACY' ? `pharmacy-shell${sidebarOpen ? '' : ' pharmacy-sidebar-closed'}${sidebarCollapsed ? ' pharmacy-sidebar-collapsed' : ''}${pharmacyDarkMode ? ' pharmacy-dark' : ''}` : application === 'ADMIN' ? `admin-mobile-navigation${adminSidebarOpen ? ' is-open' : ''}${adminDarkMode ? ' admin-dark' : ''}` : '')}>
     {application === 'ADMIN' && adminSidebarOpen && <button type="button" className="admin-sidebar-backdrop" aria-label="Close navigation menu" onClick={() => setAdminSidebarOpen(false)} />}
-    <aside className="sidebar" id={application === 'ADMIN' ? 'admin-sidebar-navigation' : undefined}>
+    <aside className="sidebar" id={application === 'ADMIN' ? 'admin-sidebar-navigation' : undefined} aria-label={application === 'ADMIN' ? 'Admin navigation' : 'Pharmacy navigation'}>
       <div className="pharmacy-brand-row">
         <a className="brand"><img className="brand-logo" src={medigoLogo} alt="" /><span>MediGo<small>OPERATIONS</small></span></a>
         {application === 'ADMIN' && <button type="button" className="admin-sidebar-close admin-close-button" aria-label="Close navigation menu" onClick={() => setAdminSidebarOpen(false)}><InlineIcon name="close" size={20} /></button>}
@@ -1031,9 +1045,9 @@ function DashboardApp({ application }: { application: Role }) {
         <button className="nav pharmacy-sign-out" aria-label={application === 'PHARMACY' && sidebarCollapsed ? 'Sign out' : undefined} data-tooltip={application === 'PHARMACY' && sidebarCollapsed ? 'Sign out' : undefined} onClick={() => void signOut()}>{application === 'PHARMACY' && <span className="pharmacy-nav-icon" aria-hidden="true">↪</span>}<span className="pharmacy-nav-label">Sign out</span></button>
       </div>
     </aside>
-    <main className="main">
+    <main className="main" id="admin-main-content" tabIndex={-1}>
       <header className="topbar">
-        {application === 'ADMIN' && <button type="button" className="admin-sidebar-toggle admin-close-button" aria-label={adminSidebarOpen ? 'Close navigation menu' : 'Open navigation menu'} aria-expanded={adminSidebarOpen} aria-controls="admin-sidebar-navigation" onClick={() => setAdminSidebarOpen((open) => !open)}><InlineIcon name={adminSidebarOpen ? 'close' : 'menu'} size={20} /></button>}
+        {application === 'ADMIN' && <button ref={adminSidebarToggleRef} type="button" className="admin-sidebar-toggle admin-close-button" aria-label={adminSidebarOpen ? 'Close navigation menu' : 'Open navigation menu'} aria-expanded={adminSidebarOpen} aria-controls="admin-sidebar-navigation" onClick={() => setAdminSidebarOpen((open) => !open)}><InlineIcon name={adminSidebarOpen ? 'close' : 'menu'} size={20} /></button>}
         {application === 'PHARMACY' && <button className="pharmacy-sidebar-menu-toggle" aria-label={sidebarOpen ? 'Close sidebar' : 'Open sidebar'} title={sidebarOpen ? 'Close sidebar' : 'Open sidebar'} onClick={() => setSidebarOpen((open) => !open)}><InlineIcon name="menu" size={18} /></button>}
         {application === 'ADMIN' ? <nav className="breadcrumbs" aria-label="Breadcrumb">
           <button className="breadcrumb-link" onClick={() => navigateToPage('Dashboard')}>Home</button>
@@ -1075,11 +1089,11 @@ function DashboardApp({ application }: { application: Role }) {
             <InlineIcon name={pharmacyDarkMode ? 'sun' : 'moon'} size={16} />
           </button>}
           {application === 'PHARMACY' && <div className="notification-menu" ref={pharmacyNotificationMenuRef}>
-            <button className="notification-trigger pharmacy-notification-trigger" aria-expanded={pharmacyNotificationsOpen} aria-label={pharmacyUnreadCount ? `Open notifications, ${pharmacyUnreadCount} unread` : 'Open notifications'} onClick={() => setPharmacyNotificationsOpen((open) => !open)}>
+            <button ref={pharmacyNotificationTriggerRef} className="notification-trigger pharmacy-notification-trigger" aria-expanded={pharmacyNotificationsOpen} aria-haspopup="dialog" aria-label={pharmacyUnreadCount ? `Open notifications, ${pharmacyUnreadCount} unread` : 'Open notifications'} onClick={() => setPharmacyNotificationsOpen((open) => !open)}>
               <svg className="notification-bell" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
               {pharmacyUnreadCount > 0 && <span className="notification-count">{pharmacyUnreadCount > 99 ? '99+' : pharmacyUnreadCount}</span>}
             </button>
-            {pharmacyNotificationsOpen && <div className="notification-popover pharmacy-notification-popover">
+            {pharmacyNotificationsOpen && <div className="notification-popover pharmacy-notification-popover" role="dialog" aria-label="Notifications">
               <div className="notification-heading"><strong>Notifications</strong><button className="text-button" disabled={!pharmacyUnreadCount} onClick={markAllPharmacyNotificationsRead}>Mark all as read</button></div>
               {pharmacyNotifications.length ? pharmacyNotifications.map((notification) => <button className={'notification-item' + (readPharmacyNotificationIds.has(notification.id) ? '' : ' unread')} key={`${notification.order.id}-${notification.id}`} onClick={() => { markPharmacyNotificationRead(notification.id); setPharmacyNotificationsOpen(false); navigateToPage('Order List'); void openOrder(notification.order.id); }}>
                 <strong>{formatOrderStatus(notification.toStatus)}</strong><span>{notification.order.publicId}</span><time>{new Date(notification.createdAt).toLocaleString()}</time>
@@ -1087,12 +1101,12 @@ function DashboardApp({ application }: { application: Role }) {
             </div>}
           </div>}
           {application === 'ADMIN' && <div className="notification-menu" ref={adminNotificationMenuRef}>
-            <button className="notification-trigger" aria-expanded={notificationsOpen} aria-label={unreadCount ? 'Open notifications, ' + unreadCount + ' unread' : 'Open notifications'} onClick={() => { const willOpen = !notificationsOpen; setNotificationsOpen(willOpen); if (willOpen) { setNotificationNotice(''); void loadNotifications(); } }}>
+            <button ref={adminNotificationTriggerRef} className="notification-trigger" aria-expanded={notificationsOpen} aria-haspopup="dialog" aria-label={unreadCount ? 'Open notifications, ' + unreadCount + ' unread' : 'Open notifications'} onClick={() => { const willOpen = !notificationsOpen; setNotificationsOpen(willOpen); if (willOpen) { setNotificationNotice(''); void loadNotifications(); } }}>
               <svg className="notification-bell" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
               <span className="notification-trigger-label">Notifications</span>
               {unreadCount > 0 && <span className="notification-count">{unreadCount > 99 ? '99+' : unreadCount}</span>}
             </button>
-            {notificationsOpen && <div className="notification-popover">
+            {notificationsOpen && <div className="notification-popover" role="dialog" aria-label="Notifications">
               <div className="notification-heading">
                 <strong>Notifications</strong>
                 <div className="notification-heading-actions">
@@ -1177,7 +1191,8 @@ function DashboardApp({ application }: { application: Role }) {
           : <PharmacyWorkspacePage page={page} orders={orders} accountEmail={session.user.email} openOrder={openOrder} onViewOrders={() => navigateToPage('Order List')} />}
       </section>
     </main>
-  </div>;
+    </div>
+  </>;
 }
 
 function PartnerAccessRequests({
@@ -1526,8 +1541,8 @@ function PharmacyDashboard({ orders, total, openOrder, onViewAll }: { orders: Or
       <article className="pharmacy-panel pharmacy-recent-orders">
         <header><div><h2>Recent orders</h2><p>Latest orders assigned to your pharmacy</p></div><button onClick={onViewAll}>View all</button></header>
         <div className="table-wrap"><table><thead><tr><th>Order</th><th>Customer</th><th>Requested items</th><th>Status</th><th>Created</th></tr></thead><tbody>
-          {filteredOrders.slice(0, 5).map((order) => <tr key={order.id} onClick={() => openOrder(order.id)}>
-            <td><button className="text-button">{order.publicId}</button></td>
+          {filteredOrders.slice(0, 5).map((order) => <tr key={order.id}>
+            <td><button type="button" className="text-button" onClick={() => openOrder(order.id)}>{order.publicId}</button></td>
             <td>{order.customer?.name || order.customer?.phone || 'Customer'}</td>
             <td>{order.items?.[0]?.description || 'Prescription'}</td>
             <td><span className={`status status-${order.status.toLowerCase()}`}>{order.status.replaceAll('_', ' ')}</span></td>

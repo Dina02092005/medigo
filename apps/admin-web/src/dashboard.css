@@ -1949,7 +1949,10 @@
 .financial-overview-eyebrow{color:#398064!important;font-size:9px!important;font-weight:800;letter-spacing:.12em}
 .financial-overview-period{display:grid;flex:none;gap:5px;color:#66776c;font-size:10px;font-weight:700}
 .financial-overview-period select{min-width:160px;min-height:40px;padding:7px 10px;border:1px solid #dce6df;border-radius:8px;background:#fff;color:#30463a;font-size:12px}
-.financial-overview-errors{display:grid;gap:3px;padding:11px 13px;border:1px solid #f0dfbc;border-radius:9px;background:#fffaf0;color:#785b20;font-size:11px;line-height:1.5}
+.financial-overview-period-summary{margin:0;padding:9px 12px;border:1px solid #dde8e1;border-radius:9px;background:#f8fbf9;color:#5d6f64;font-size:11px}
+.financial-overview-errors{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 13px;border:1px solid #f0dfbc;border-radius:9px;background:#fffaf0;color:#785b20;font-size:11px;line-height:1.5}
+.financial-overview-errors>div{display:grid;gap:3px}
+.financial-overview-errors button{flex:none}
 .financial-overview-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
 .financial-overview-metric{display:grid;align-content:start;gap:10px;min-width:0;padding:15px;border:1px solid #e3ebe5;border-radius:13px;background:#fff;box-shadow:0 5px 16px #183a260a}
 .financial-overview-metric-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:34px}
@@ -8474,11 +8477,67 @@
 .financial-overview-line-chart .revenue-point { fill: #244aa5; }
 .financial-overview-line-chart .expenses-point { fill: #f47a18; }
 .financial-overview-line-chart .x-label { fill: #65748a; font-size: 11px; }
+.financial-overview-line-chart .financial-overview-y-label { fill: #7d8996; font-size: 10px; font-weight: 650; }
 .financial-overview-chart-state { padding: 60px 12px; color: #77859a; font-size: 12px; text-align: center; }
+.financial-overview-data-toggle{flex:none;min-height:36px}
+.financial-overview-chart-table{margin-top:12px;border-top:1px solid #edf1ee}
+.financial-overview-chart-table table{white-space:normal}
+.financial-overview-chart-table caption{text-align:left;padding:12px 10px 6px;color:#65748a;font-size:11px;font-weight:700}
+.financial-overview-chart-table th,.financial-overview-chart-table td{font-size:11px}
+.financial-overview-view-action{display:inline-flex;align-items:center;gap:5px;margin-top:10px;font-size:11px}
+
+.financial-overview-metric {
+  min-height: 128px;
+}
+
+.financial-overview-metric > strong {
+  font-size: 24px;
+  line-height: 1.05;
+  letter-spacing: -.02em;
+}
+
+.financial-overview-metric-heading > span {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.financial-overview-metric > small {
+  font-size: 10.5px;
+  line-height: 1.55;
+}
+
+.financial-overview-activity-row {
+  min-height: 76px;
+  padding: 10px 2px;
+}
+
+.financial-overview-activity-copy strong {
+  font-size: 12px;
+  line-height: 1.25;
+}
+
+.financial-overview-activity-copy small,
+.financial-overview-activity-copy time {
+  font-size: 10px;
+  line-height: 1.25;
+}
+
+.financial-overview-activity-value {
+  min-width: 86px;
+}
+
+.financial-overview-activity-value > strong {
+  font-size: 12.5px;
+}
+
+.financial-overview-activity-status {
+  font-size: 8.5px;
+}
 
 .admin-mobile-navigation.admin-dark .financial-overview-chart-legend { color: #c4ccd8; }
 .admin-mobile-navigation.admin-dark .financial-overview-line-chart .gridline { stroke: #394453; }
 .admin-mobile-navigation.admin-dark .financial-overview-line-chart .x-label { fill: #b0bac8; }
+.admin-mobile-navigation.admin-dark .financial-overview-line-chart .financial-overview-y-label { fill: #9aa7b7; }
 .admin-mobile-navigation.admin-dark .financial-overview-chart-state { color: #b0bac8; }
 
 .financial-overview-recent-grid {
@@ -8495,6 +8554,44 @@
   }
 }
 
+@media (max-width: 620px) {
+  .financial-overview-errors {
+    align-items:stretch;
+    flex-direction:column;
+  }
+
+  .financial-overview-errors button,
+  .financial-overview-data-toggle {
+    width:100%;
+  }
+
+  .financial-overview-chart-table {
+    max-width:100%;
+  }
+
+  .financial-overview-metric {
+    min-height: 118px;
+  }
+
+  .financial-overview-metric > strong {
+    font-size: 21px;
+  }
+
+  .financial-overview-activity-row {
+    min-height: 82px;
+  }
+
+  .financial-overview-activity-copy strong,
+  .financial-overview-activity-copy small,
+  .financial-overview-activity-copy time {
+    white-space: normal;
+  }
+
+  .financial-overview-line-chart {
+    min-height: 180px;
+  }
+}
+
 @media (max-width: 820px) {
   .financial-workflow-cards .admin-partner-operation-card {
     min-height: 132px;
@@ -8506,6 +8603,214 @@
   .financial-workflow-cards .admin-partner-operation-card {
     min-height: 120px;
     padding: 16px;
+  }
+}
+
+/* Polished overview header and reporting-period toolbar */
+.financial-overview-detail-heading {
+  position: relative;
+  overflow: hidden;
+  min-height: 92px;
+  border: 1px solid #dfe8e2;
+  border-radius: 12px;
+  background: #fff !important;
+  box-shadow: none;
+}
+
+.financial-overview-title h2 {
+  margin: 2px 0 5px;
+  font-size: 22px;
+  letter-spacing: -.025em;
+}
+
+.financial-overview-title p:not(.financial-overview-eyebrow) {
+  max-width: 430px;
+  font-size: 12px !important;
+  line-height: 1.55 !important;
+}
+
+.financial-overview-period {
+  color: #7b8981;
+  text-transform: uppercase;
+  letter-spacing: .055em;
+}
+
+.financial-overview-range-controls input {
+  min-height: 38px;
+  border-color: #d6e2da;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: none;
+  font-weight: 700;
+  letter-spacing: .01em;
+}
+
+.financial-overview-presets {
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.financial-overview-presets button {
+  min-height: 36px;
+  padding-inline: 11px;
+  border-color: #d8e4dc;
+  border-radius: 8px;
+  background: #fff;
+  color: #53675c;
+  font-size: 10.5px;
+  box-shadow: none;
+}
+
+.financial-overview-presets button.active {
+  border-color: #26735c;
+  background: #26735c;
+  color: #fff;
+  box-shadow: none;
+}
+
+.financial-overview-period-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 58px;
+  gap: 18px;
+  margin: 0;
+  padding: 8px 16px;
+  border: 1px solid #dde8e1;
+  border-radius: 12px;
+  background: linear-gradient(90deg, #f7faf8 0%, #fff 60%, #f8faf9 100%);
+  color: #596b61;
+  box-shadow: 0 4px 14px rgba(35, 74, 53, .035);
+}
+
+.financial-overview-period-summary-copy,
+.financial-overview-period-totals {
+  display: flex;
+  align-items: center;
+}
+
+.financial-overview-period-summary-copy {
+  gap: 10px;
+  min-width: 0;
+}
+
+.financial-overview-period-summary-copy > span:last-child,
+.financial-overview-period-totals span {
+  display: grid;
+  gap: 2px;
+}
+
+.financial-overview-period-summary small {
+  color: #8a9891;
+  font-size: 9px;
+  font-weight: 750;
+  text-transform: uppercase;
+  letter-spacing: .055em;
+}
+
+.financial-overview-period-summary strong {
+  color: #2d4638;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.financial-overview-period-status {
+  width: 9px;
+  height: 9px;
+  flex: 0 0 9px;
+  border: 2px solid #dff1e6;
+  border-radius: 50%;
+  background: #35a371;
+  box-shadow: 0 0 0 3px rgba(53, 163, 113, .08);
+}
+
+.financial-overview-period-totals {
+  gap: 22px;
+  padding-left: 22px;
+  border-left: 1px solid #e3ebe6;
+}
+
+.financial-overview-period-totals span {
+  min-width: 92px;
+  text-align: right;
+}
+
+.financial-overview-period-totals strong {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+#root .admin-mobile-navigation.admin-dark .content .financial-overview-detail-heading {
+  border-color: #303a46 !important;
+  background: #171e27 !important;
+  box-shadow: none !important;
+}
+
+#root .admin-mobile-navigation.admin-dark .content .financial-overview-range-controls input,
+#root .admin-mobile-navigation.admin-dark .content .financial-overview-presets button {
+  border-color: #394453 !important;
+  background: #202833 !important;
+  box-shadow: none;
+}
+
+#root .admin-mobile-navigation.admin-dark .content .financial-overview-presets button.active {
+  border-color: #23845e !important;
+  background: #176c4c !important;
+}
+
+#root .admin-mobile-navigation.admin-dark .content .financial-overview-period-summary {
+  border-color: #303a46;
+  background: linear-gradient(90deg, #171e27 0%, #1a2029 100%);
+  color: #cbd4df;
+  box-shadow: none;
+}
+
+#root .admin-mobile-navigation.admin-dark .content .financial-overview-period-summary strong {
+  color: #f3f6fb;
+}
+
+#root .admin-mobile-navigation.admin-dark .content .financial-overview-period-totals {
+  border-color: #303a46;
+}
+
+@media (max-width: 760px) {
+  .financial-overview-detail-heading {
+    min-height: 0;
+  }
+
+  .financial-overview-presets {
+    justify-content: flex-start;
+  }
+
+  .financial-overview-period-summary {
+    align-items: flex-start;
+  }
+
+  .financial-overview-period-totals {
+    gap: 12px;
+  }
+}
+
+@media (max-width: 620px) {
+  .financial-overview-period-summary {
+    flex-direction: column;
+  }
+
+  .financial-overview-period-totals {
+    width: 100%;
+    justify-content: space-between;
+    padding: 8px 0 0;
+    border-top: 1px solid #e3ebe6;
+    border-left: 0;
+  }
+
+  .financial-overview-period-totals span {
+    min-width: 0;
+    text-align: left;
+  }
+
+  .financial-overview-period-summary strong {
+    white-space: normal;
   }
 }
 
@@ -8662,3 +8967,8 @@
 #root .admin-mobile-navigation.admin-dark .content .financial-bill-order-list .financial-table th{background:#18181b;color:#a1a1aa;border-color:#303034}
 #root .admin-mobile-navigation.admin-dark .content .financial-bill-order-list .financial-table td{background:#111;color:#e4e4e7;border-color:#303034}
 #root .admin-mobile-navigation.admin-dark .content .financial-bill-paid-note{border-color:#28543d;background:#112219;color:#b6e3c5}
+:root{--admin-focus:#26735c}
+.admin-skip-link{position:absolute;left:16px;top:-80px;z-index:20000;padding:10px 14px;border-radius:8px;background:#fff;color:#26735c;font-weight:700;box-shadow:0 8px 24px #16372825}
+.admin-skip-link:focus{top:12px}
+.admin-skip-link:focus-visible{outline:3px solid #26735c55;outline-offset:3px}
+.admin-live-delivery-map:focus-visible{outline:3px solid #26735c55;outline-offset:3px}
