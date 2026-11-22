@@ -1891,29 +1891,6 @@ function PharmacyOrdersPage({
 
       {manualSuccess && <div className="pharmacy-toast-success">{manualSuccess}</div>}
 
-      {/* Quick workflow stage filter pills */}
-      <div className="pharmacy-quick-filters" role="tablist" aria-label="Quick workflow status filters">
-        {PHARMACY_WORKFLOW_FILTERS.map((opt) => {
-          const count = workflowCounts?.[opt.value] ?? 0;
-          const isActive = filters.filter === opt.value;
-          const hasCount = count > 0;
-          return (
-            <button
-              key={opt.value}
-              type="button"
-              role="tab"
-              aria-selected={isActive}
-              className={`pharmacy-quick-filter-pill ${isActive ? 'active' : ''} ${hasCount ? 'has-pending' : ''}`}
-              onClick={() => onFiltersChange({ filter: opt.value, page: 1 })}
-              title={opt.description}
-            >
-              <span>{opt.label}</span>
-              <span className="pharmacy-quick-filter-count">{count}</span>
-            </button>
-          );
-        })}
-      </div>
-
       <div className="pharmacy-filters-bar" role="search" aria-label="Order filters">
         <div className="pharmacy-filters-top-row">
           <div className="pharmacy-search-input-wrap">
@@ -1989,7 +1966,6 @@ function PharmacyOrdersPage({
                           onFiltersChange({ filter: opt.value, page: 1 });
                           setIsStatusDropdownOpen(false);
                         }}
-                        title={opt.description}
                       >
                         <div className="pharmacy-custom-dropdown-item-left">
                           <span
@@ -3849,6 +3825,7 @@ function PharmacyEstimateForm({ orderId, requestedItems, hasPrescription, mutate
                       placeholder="Qty"
                       value={row.quantity}
                       onChange={(e) => updateRow(index, 'quantity', Math.max(1, parseInt(e.target.value, 10) || 1))}
+                      onWheel={(e) => e.currentTarget.blur()}
                       required
                     />
                   </td>
@@ -3861,6 +3838,7 @@ function PharmacyEstimateForm({ orderId, requestedItems, hasPrescription, mutate
                       placeholder="0.00"
                       value={row.unitPrice}
                       onChange={(e) => updateRow(index, 'unitPrice', e.target.value)}
+                      onWheel={(e) => e.currentTarget.blur()}
                       required
                     />
                   </td>
