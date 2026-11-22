@@ -6478,6 +6478,19 @@ tbody tr:hover { background: #f8fafc; }
   margin-bottom: 8px;
 }
 
+.pharmacy-demand-list {
+  max-height: 260px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 4px;
+  scrollbar-width: thin;
+}
+
+.pharmacy-demand-list .pharmacy-demand-row:last-child {
+  margin-bottom: 0;
+}
+
 .pharmacy-demand-row-left {
   display: flex;
   align-items: center;
