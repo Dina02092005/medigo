@@ -2603,13 +2603,13 @@ function PharmacyDashboard({
           <div className="pharmacy-card-header-v2">
             <div>
               <h3>Medicine Demand</h3>
-              <p>Frequently requested items</p>
+              <p>Frequently requested items at your pharmacy</p>
             </div>
             <span className="pharmacy-top5-badge">Top 5</span>
           </div>
 
           {topMedicines.length > 0 ? (
-            <div className="pharmacy-demand-list">
+            <div className="pharmacy-demand-list" aria-label="Medicine demand at your pharmacy">
               {topMedicines.map((item, idx) => (
                 <div className="pharmacy-demand-row" key={item.name}>
                   <div className="pharmacy-demand-row-left">
@@ -2626,13 +2626,6 @@ function PharmacyDashboard({
             </p>
           )}
 
-          <button
-            type="button"
-            className="pharmacy-demand-btn"
-            onClick={() => onNavigateWithFilter('ALL')}
-          >
-            View All Requests
-          </button>
         </article>
 
         <article className="pharmacy-card-v2">

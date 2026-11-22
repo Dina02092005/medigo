@@ -550,7 +550,7 @@ export function pharmacyFilterWhere(filter: PharmacyWorkflowFilter): Prisma.Orde
      notRejectedRx,
      {
       OR: [
-       { status: { in: ['ADMIN_APPROVED_QUOTATION', 'AWAITING_CUSTOMER_APPROVAL', 'ESTIMATED', 'PAYMENT_PENDING', 'PAYMENT_FAILED'] } },
+       { status: { in: ['QUOTATION_RECEIVED', 'ADMIN_APPROVED_QUOTATION', 'AWAITING_CUSTOMER_APPROVAL', 'ESTIMATED', 'PAYMENT_PENDING', 'PAYMENT_FAILED'] } },
        { AND: [{ status: { in: ['CUSTOMER_APPROVED', 'APPROVED'] } }, unpaidStatus] },
       ],
      },
