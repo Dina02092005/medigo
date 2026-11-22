@@ -50,6 +50,7 @@ export interface DashboardProps {
   onProceedToPayment?: (order: Order) => void;
   onTrackOrder: (order: Order) => void;
   onSetPreferredPharmacy?: (pharmacyName: string) => void;
+  onCancelOrder?: (orderId: string, reason?: string) => void;
 }
 
 export const Dashboard: React.FC<DashboardProps> = ({
@@ -64,7 +65,41 @@ export const Dashboard: React.FC<DashboardProps> = ({
   onProceedToPayment,
   onTrackOrder,
   onSetPreferredPharmacy,
+  onCancelOrder,
 }) => {
+  const DISMISSED_ALERTS_KEY = 'medigo_dismissed_dashboard_alerts';
+
+  const [dismissedAlertOrderIds, setDismissedAlertOrderIds] = React.useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem(DISMISSED_ALERTS_KEY);
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const handleCancelAlert = (order: Order) => {
+    const keysToDismiss = [order.id, order.publicId].filter(Boolean) as string[];
+    setDismissedAlertOrderIds((prev) => {
+      const next = Array.from(new Set([...prev, ...keysToDismiss]));
+      try {
+        localStorage.setItem(DISMISSED_ALERTS_KEY, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+    if (onCancelOrder) {
+      onCancelOrder(order.id, 'Cancelled by customer from dashboard');
+    }
+  };
+
+  const isTerminalStatus = (status?: string) =>
+    ['CANCELLED', 'CUSTOMER_REJECTED', 'ADMIN_REJECTED', 'DELIVERED', 'FAILED_DELIVERY', 'REFUNDED'].includes(
+      (status || '').toUpperCase().trim()
+    );
+
+  const isAlertDismissed = (o: Order) =>
+    dismissedAlertOrderIds.includes(o.id) || (Boolean(o.publicId) && dismissedAlertOrderIds.includes(o.publicId));
+
   const safePharmacies = Array.isArray(pharmacies) && pharmacies.length > 0 ? pharmacies : [];
   const safePharmacy =
     selectedPharmacy ||
@@ -81,14 +116,39 @@ export const Dashboard: React.FC<DashboardProps> = ({
   // Only show SAMPLE_ORDERS in unauthenticated guest preview; authenticated users always see their real DB orders
   const activeOrders = isAuthenticated ? safeOrders : (safeOrders.length > 0 ? safeOrders : SAMPLE_ORDERS);
   const pendingEstimate = isAuthenticated
-    ? activeOrders.find((o) => isAwaitingCustomerQuotationReview(o) || needsCustomerPayment(o)) || null
-    : (activeOrders.find((o) => isAwaitingCustomerQuotationReview(o) || needsCustomerPayment(o)) || SAMPLE_ORDERS[0]);
-  const pendingClarification = isAuthenticated
-    ? activeOrders.find((o) =>
-        (o.clarificationRequired || o.status === 'NEEDS_DETAILS' || (o as any).prescriptionVerificationStatus === 'VERIFICATION_REQUIRED') &&
-        (o as any).prescriptionVerificationStatus !== 'REJECTED'
+    ? activeOrders.find(
+        (o) =>
+          !isTerminalStatus(o.status) &&
+          !isAlertDismissed(o) &&
+          (isAwaitingCustomerQuotationReview(o) || needsCustomerPayment(o))
       ) || null
-    : (activeOrders.find((o) => o.clarificationRequired || o.status === 'NEEDS_DETAILS') || SAMPLE_ORDERS[1]);
+    : (!isAlertDismissed(SAMPLE_ORDERS[0])
+        ? activeOrders.find(
+            (o) =>
+              !isTerminalStatus(o.status) &&
+              !isAlertDismissed(o) &&
+              (isAwaitingCustomerQuotationReview(o) || needsCustomerPayment(o))
+          ) || (isAlertDismissed(SAMPLE_ORDERS[0]) ? null : SAMPLE_ORDERS[0])
+        : null);
+
+  const pendingClarification = isAuthenticated
+    ? activeOrders.find(
+        (o) =>
+          !isTerminalStatus(o.status) &&
+          !isAlertDismissed(o) &&
+          (o.clarificationRequired ||
+            o.status === 'NEEDS_DETAILS' ||
+            (o as any).prescriptionVerificationStatus === 'VERIFICATION_REQUIRED') &&
+          (o as any).prescriptionVerificationStatus !== 'REJECTED'
+      ) || null
+    : (!isAlertDismissed(SAMPLE_ORDERS[1])
+        ? activeOrders.find(
+            (o) =>
+              !isTerminalStatus(o.status) &&
+              !isAlertDismissed(o) &&
+              (o.clarificationRequired || o.status === 'NEEDS_DETAILS')
+          ) || (isAlertDismissed(SAMPLE_ORDERS[1]) ? null : SAMPLE_ORDERS[1])
+        : null);
   const inDeliveryOrder = activeOrders.find((o) => isOrderTrackable(o) && o.status !== 'DELIVERED');
   const recentOrdersList = activeOrders.slice(0, 2);
 
@@ -152,21 +212,30 @@ export const Dashboard: React.FC<DashboardProps> = ({
                   </p>
                 </div>
               </div>
-              <button
-                type="button"
-                className="btn-alert-action amber"
-                onClick={() => {
-                  if (needsCustomerPayment(pendingEstimate)) {
-                    if (onProceedToPayment) onProceedToPayment(pendingEstimate);
-                    else onReviewEstimate(pendingEstimate);
-                  } else {
-                    onReviewEstimate(pendingEstimate);
-                  }
-                }}
-              >
-                <span>{pendingEstimate.status === 'PAYMENT_FAILED' ? 'Retry Payment' : needsCustomerPayment(pendingEstimate) ? 'Proceed to Payment' : 'Review Estimate'}</span>
-                <ArrowRight size={14} />
-              </button>
+              <div className="alert-card-actions">
+                <button
+                  type="button"
+                  className="btn-alert-cancel"
+                  onClick={() => handleCancelAlert(pendingEstimate)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="btn-alert-action amber"
+                  onClick={() => {
+                    if (needsCustomerPayment(pendingEstimate)) {
+                      if (onProceedToPayment) onProceedToPayment(pendingEstimate);
+                      else onReviewEstimate(pendingEstimate);
+                    } else {
+                      onReviewEstimate(pendingEstimate);
+                    }
+                  }}
+                >
+                  <span>{pendingEstimate.status === 'PAYMENT_FAILED' ? 'Retry Payment' : needsCustomerPayment(pendingEstimate) ? 'Proceed to Payment' : 'Review Estimate'}</span>
+                  <ArrowRight size={14} />
+                </button>
+              </div>
             </div>
           )}
 
@@ -189,14 +258,23 @@ export const Dashboard: React.FC<DashboardProps> = ({
                   </p>
                 </div>
               </div>
-              <button
-                type="button"
-                className="btn-alert-action red"
-                onClick={() => onNavigate('upload-rx')}
-              >
-                <FileUp size={14} />
-                <span>Upload Clear Prescription</span>
-              </button>
+              <div className="alert-card-actions">
+                <button
+                  type="button"
+                  className="btn-alert-cancel"
+                  onClick={() => handleCancelAlert(pendingClarification)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="btn-alert-action red"
+                  onClick={() => onNavigate('upload-rx')}
+                >
+                  <FileUp size={14} />
+                  <span>Upload Clear Prescription</span>
+                </button>
+              </div>
             </div>
           )}
 

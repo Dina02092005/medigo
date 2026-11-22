@@ -1628,16 +1628,20 @@ export default function CustomerPortal() {
   }
 
   // Order Cancellation
-  async function handleCancelRequest(orderId: string) {
-    const reason = window.prompt('Please enter the cancellation reason:');
-    if (reason === null) return;
+  async function handleCancelRequest(orderId: string, customReason?: string) {
+    let reason = customReason;
+    if (reason === undefined) {
+      const prompted = window.prompt('Please enter the cancellation reason:');
+      if (prompted === null) return;
+      reason = prompted.trim() || 'Cancelled by customer';
+    }
     setBusy(true);
     setGlobalError('');
     try {
       if (token) {
         await request(`/orders/${orderId}/cancel`, token, { method: 'POST', body: JSON.stringify({ reason }) });
       }
-      setOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, status: 'CANCELLED' } : o)));
+      setOrders((prev) => prev.map((o) => (o.id === orderId || o.publicId === orderId ? { ...o, status: 'CANCELLED' } : o)));
       setGlobalNotice('Request cancelled.');
     } catch (cause: any) {
       setGlobalError(cause instanceof Error ? cause.message : 'Could not cancel request.');
@@ -2831,6 +2835,7 @@ export default function CustomerPortal() {
                 setActiveNav('order-tracking', ord.publicId);
               }}
               onSetPreferredPharmacy={setPreferredPharmacy}
+              onCancelOrder={handleCancelRequest}
             />
           )}
 

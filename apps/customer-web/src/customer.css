@@ -2533,6 +2533,37 @@ html, body {
   line-height: 1.4;
 }
 
+.alert-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.btn-alert-cancel {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 14px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  border: 1px solid #CBD5E1;
+  background-color: #FFFFFF;
+  color: #64748B;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: all 0.15s ease;
+  font-family: inherit;
+}
+
+.btn-alert-cancel:hover {
+  background-color: #F1F5F9;
+  color: #0F172A;
+  border-color: #94A3B8;
+}
+
 .btn-alert-action {
   display: inline-flex;
   align-items: center;
@@ -3424,6 +3455,19 @@ html, body {
   .action-alert-card {
     flex-direction: column;
     align-items: flex-start;
+  }
+  .alert-card-actions {
+    width: 100%;
+    display: flex;
+    gap: 8px;
+  }
+  .alert-card-actions .btn-alert-cancel {
+    flex: 1;
+    justify-content: center;
+  }
+  .alert-card-actions .btn-alert-action {
+    flex: 2;
+    justify-content: center;
   }
   .btn-alert-action {
     width: 100%;
