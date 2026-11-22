@@ -110,17 +110,23 @@ export const Orders: React.FC<OrdersProps> = ({
   }, [deliveryCode]);
 
   const confirmedOrders = useMemo(() => {
-    return orders.filter((o) => isOrderTrackable(o) || ['DELIVERED', 'FAILED_DELIVERY'].includes(o.status));
+    return orders.filter(
+      (o) =>
+        isOrderTrackable(o) ||
+        isAwaitingCustomerQuotationReview(o) ||
+        needsCustomerPayment(o) ||
+        ['DELIVERED', 'FAILED_DELIVERY', 'REFUNDED', 'CANCELLED', 'CUSTOMER_REJECTED', 'ADMIN_REJECTED', 'UNAVAILABLE', 'PHARMACY_UNAVAILABLE'].includes(o.status)
+    );
   }, [orders]);
 
   const filteredOrders = useMemo(() => {
     return confirmedOrders.filter((o) => {
       if (orderHistoryFilter === 'ACTIVE') {
-        return isOrderTrackable(o) && !['DELIVERED', 'FAILED_DELIVERY'].includes(o.status);
+        return (isOrderTrackable(o) || isAwaitingCustomerQuotationReview(o) || needsCustomerPayment(o)) && !['DELIVERED', 'FAILED_DELIVERY', 'CANCELLED', 'REFUNDED', 'CUSTOMER_REJECTED', 'ADMIN_REJECTED'].includes(o.status);
       }
       if (orderHistoryFilter === 'DELIVERED') return o.status === 'DELIVERED';
       if (orderHistoryFilter === 'CANCELLED') {
-        return ['FAILED_DELIVERY', 'REFUNDED', 'CANCELLED'].includes(o.status);
+        return ['CANCELLED', 'CUSTOMER_REJECTED', 'ADMIN_REJECTED', 'UNAVAILABLE', 'PHARMACY_UNAVAILABLE', 'FAILED_DELIVERY', 'REFUNDED'].includes(o.status);
       }
       return true;
     });
@@ -708,7 +714,7 @@ export const Orders: React.FC<OrdersProps> = ({
           {filteredOrders.map((ord) => {
             const isQuoteReady = isAwaitingCustomerQuotationReview(ord);
             const isDelivered = ord.status === 'DELIVERED';
-            const isCancelled = ['CANCELLED', 'CUSTOMER_REJECTED', 'ADMIN_REJECTED', 'UNAVAILABLE', 'PHARMACY_UNAVAILABLE'].includes(ord.status);
+            const isCancelled = ['CANCELLED', 'CUSTOMER_REJECTED', 'ADMIN_REJECTED', 'UNAVAILABLE', 'PHARMACY_UNAVAILABLE', 'FAILED_DELIVERY', 'REFUNDED'].includes(ord.status);
             const payableAmt = Number(ord.finalTotal || ord.customerPayable || (ord.estimates?.[0] as any)?.customerTotal || ord.estimates?.[0]?.total || 0);
             const totalQty = ord.items?.reduce((sum, it) => sum + (it.quantity || 1), 0) || ord.items?.length || 1;
             const pharmacyName = ord.pharmacyAssignments?.[0]?.pharmacy?.name || 'Apollo Pharmacy';
@@ -717,76 +723,54 @@ export const Orders: React.FC<OrdersProps> = ({
             return (
               <div
                 key={ord.id}
-                style={{
-                  backgroundColor: '#FFFFFF',
-                  borderRadius: 18,
-                  padding: '16px 18px',
-                  border: isQuoteReady ? '2px solid #FCD34D' : '1.5px solid #E2E8F0',
-                  boxShadow: isQuoteReady ? '0 4px 16px rgba(251, 191, 36, 0.12)' : '0 2px 6px rgba(0,0,0,0.03)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 10,
-                }}
+                className={`exact-order-card ${isQuoteReady ? 'exact-order-card--quote-ready' : ''}`}
               >
-                {/* Header Row: Public ID + Status Pill Badge (Exact Image 1) */}
+                {/* Header Row: Public ID + Status Pill Badge (Exact Image Reference) */}
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ fontSize: 16, fontWeight: 800, color: '#064E3B' }}>{ord.publicId}</span>
+                  <span className="exact-order-id">{ord.publicId}</span>
                   {isQuoteReady ? (
-                    <span style={{ backgroundColor: '#FEF9C3', border: '1px solid #FDE047', borderRadius: 9999, padding: '4px 12px', fontSize: 11, fontWeight: 800, color: '#854D0E', letterSpacing: '0.4px', textTransform: 'uppercase' }}>
+                    <span className="exact-order-badge exact-order-badge--quote">
                       QUOTATION READY
                     </span>
                   ) : isDelivered ? (
-                    <span style={{ backgroundColor: '#DCFCE7', border: '1px solid #BBF7D0', borderRadius: 9999, padding: '4px 12px', fontSize: 11, fontWeight: 800, color: '#065F46', letterSpacing: '0.4px', textTransform: 'uppercase' }}>
+                    <span className="exact-order-badge exact-order-badge--delivered">
                       DELIVERED
                     </span>
                   ) : isCancelled ? (
-                    <span style={{ backgroundColor: '#FEE2E2', border: '1px solid #FECACA', borderRadius: 9999, padding: '4px 12px', fontSize: 11, fontWeight: 800, color: '#991B1B', letterSpacing: '0.4px', textTransform: 'uppercase' }}>
+                    <span className="exact-order-badge exact-order-badge--cancelled">
                       CANCELLED
                     </span>
                   ) : (
-                    <span style={{ backgroundColor: '#F1F5F9', border: '1px solid #E2E8F0', borderRadius: 9999, padding: '4px 12px', fontSize: 11, fontWeight: 800, color: '#475569', letterSpacing: '0.4px', textTransform: 'uppercase' }}>
+                    <span className="exact-order-badge exact-order-badge--default">
                       {formatRequiredStatus(ord.status, ord.paymentStatus, ord.decisions?.[0]?.decision, ord.statusHistory?.[0]?.note)}
                     </span>
                   )}
                 </div>
 
                 {/* Subtitle Row: Pharmacy Name + Ordered Date */}
-                <div style={{ fontSize: 13, color: '#64748B' }}>
-                  Pharmacy: <strong style={{ color: '#0F172A', fontWeight: 700 }}>{pharmacyName}</strong> · Ordered: {formattedDate}
+                <div className="exact-order-sub">
+                  Pharmacy: <strong>{pharmacyName}</strong> · Ordered: {formattedDate}
                 </div>
 
                 {/* Summary Item Box: Desc + Qty Pill */}
-                <div style={{ backgroundColor: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 12, padding: '10px 14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ fontSize: 13, fontWeight: 500, color: '#334155' }}>
+                <div className="exact-order-summary">
+                  <span className="exact-order-summary-text">
                     {isQuoteReady
                       ? `Pharmacist verified Rx · ${totalQty} medicines quoted`
                       : isDelivered
                       ? `Delivered safely · ${ord.paymentStatus === 'PAID' ? 'Paid via UPI' : ord.paymentStatus === 'COD_PENDING' ? 'Paid via Cash' : 'Paid'}`
                       : `${totalQty} medicines attached · ${ord.status.replace(/_/g, ' ').toLowerCase()}`}
                   </span>
-                  <span style={{ backgroundColor: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 8, padding: '3px 10px', fontSize: 12, fontWeight: 800, color: '#0F172A', whiteSpace: 'nowrap' }}>
+                  <span className="exact-order-summary-qty">
                     Qty: {totalQty}
                   </span>
                 </div>
 
-                {/* Action 1: Review Quote & Pay (Primary Orange Button with Sparkles) */}
+                {/* Action 1: Review Quote & Pay (Primary Orange Button with Sparkles - Quote Ready ONLY) */}
                 {isQuoteReady && (
                   <button
                     type="button"
-                    style={{
-                      width: '100%',
-                      backgroundColor: '#EA580C',
-                      color: '#FFFFFF',
-                      borderRadius: 12,
-                      padding: '12px 16px',
-                      border: 'none',
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      fontWeight: 700,
-                      fontSize: 14.5,
-                      cursor: 'pointer',
-                    }}
+                    className="exact-order-btn-quote"
                     onClick={() => onNavigate('requests', ord.id)}
                   >
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
@@ -797,24 +781,11 @@ export const Orders: React.FC<OrdersProps> = ({
                   </button>
                 )}
 
-                {/* Action 2: Track Delivery Button (if Active and Trackable) */}
-                {!isQuoteReady && isOrderTrackable(ord) && (
+                {/* Action 2: Track Delivery Button (ONLY when active in transit, NEVER on delivered or cancelled) */}
+                {!isQuoteReady && !isDelivered && !isCancelled && isOrderTrackable(ord) && (
                   <button
                     type="button"
-                    style={{
-                      width: '100%',
-                      backgroundColor: '#047857',
-                      color: '#FFFFFF',
-                      borderRadius: 12,
-                      padding: '12px 16px',
-                      border: 'none',
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      fontWeight: 700,
-                      fontSize: 14.5,
-                      cursor: 'pointer',
-                    }}
+                    className="exact-order-btn-track"
                     onClick={() => onTrackOrder(ord)}
                   >
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
@@ -826,49 +797,21 @@ export const Orders: React.FC<OrdersProps> = ({
                 )}
 
                 {/* Secondary Button Row: View Receipt + Reorder */}
-                <div style={{ display: 'flex', gap: 10, marginTop: 2 }}>
+                <div className="exact-order-sec-row">
                   <button
                     type="button"
-                    style={{
-                      flex: 1,
-                      backgroundColor: '#FFFFFF',
-                      border: '1px solid #E2E8F0',
-                      borderRadius: 10,
-                      padding: '10px 14px',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: 6,
-                      fontSize: 13,
-                      fontWeight: 700,
-                      color: '#334155',
-                      cursor: 'pointer',
-                    }}
+                    className="exact-order-btn-receipt"
                     onClick={() => onViewReceipt(ord)}
                   >
-                    <Receipt size={14} color="#64748B" />
+                    <Receipt size={14} color="currentColor" />
                     <span>View Receipt</span>
                   </button>
                   <button
                     type="button"
-                    style={{
-                      flex: 1,
-                      backgroundColor: '#FFFFFF',
-                      border: '1px solid #E2E8F0',
-                      borderRadius: 10,
-                      padding: '10px 14px',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: 6,
-                      fontSize: 13,
-                      fontWeight: 700,
-                      color: '#0D9488',
-                      cursor: 'pointer',
-                    }}
+                    className="exact-order-btn-reorder"
                     onClick={() => onReorder(ord)}
                   >
-                    <RotateCcw size={14} color="#0D9488" />
+                    <RotateCcw size={14} color="currentColor" />
                     <span>Reorder</span>
                   </button>
                 </div>
