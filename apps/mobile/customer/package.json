@@ -4,7 +4,7 @@
   "private": true,
   "main": "src/index.ts",
   "scripts": {
-    "start": "node --max-old-space-size=4096 ../../../node_modules/expo/bin/cli start",
+    "start": "node --max-old-space-size=4096 ../../../node_modules/expo/bin/cli start --lan",
     "android": "node --max-old-space-size=4096 ../../../node_modules/expo/bin/cli run:android --variant debug --no-build-cache",
     "android:release": "node --max-old-space-size=4096 ../../../node_modules/expo/bin/cli run:android --variant release",
     "typecheck": "tsc --noEmit"
