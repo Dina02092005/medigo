@@ -1406,6 +1406,7 @@ export default function DeliveryPortal() {
     return !isMyIgnored &&
       ['READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'READY', 'DELIVERY_ACCEPTED', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'IN_DELIVERY'].includes(order.status);
   }), [assignedOrders]);
+  const primaryActiveOrder = activeOrders[0] || null;
 
   const visibleOrders = assignedOrders.filter((order) => {
     const assignments = order.deliveryAssignments || [];
@@ -1422,7 +1423,7 @@ export default function DeliveryPortal() {
           : order.status === historyStatus && !isMyIgnored;
       return matchesTerminal && matchesQuery && matchesDate && matchesStatus;
     }
-    if (isMyIgnored) return false;
+    if (isMyIgnored || terminalStatuses.includes(order.status)) return false;
     return filter === 'ALL' || (filter === 'HISTORY' ? terminalStatuses.includes(order.status) :
       filter === 'READY' ? ['READY', 'READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'DELIVERY_ACCEPTED'].includes(order.status) :
       ['PICKED_UP', 'OUT_FOR_DELIVERY', 'IN_DELIVERY'].includes(order.status));
@@ -1848,7 +1849,7 @@ export default function DeliveryPortal() {
                 ))}
               </section>
               <div className="delivery-home-work">
-                <section className="delivery-panel">
+                {!primaryActiveOrder && <section className="delivery-panel">
                   <div className="delivery-panel-heading">
                     <div>
                       <h2>Available deliveries</h2>
@@ -1863,7 +1864,7 @@ export default function DeliveryPortal() {
                       ))}
                     </div>
                   </> : <div className="delivery-empty delivery-empty-no-art"><b>No new offers right now</b><p>We’ll show new delivery offers here as soon as they’re available.</p></div>}
-                </section>
+                </section>}
                 <section className="delivery-panel">
                   <div className="delivery-panel-heading">
                     <div>
@@ -1875,9 +1876,9 @@ export default function DeliveryPortal() {
                     <div className="delivery-empty">Loading your assignments…</div>
                   ) : activeOrders.length ? (
                     <div className="delivery-order-list">
-                      {activeOrders.slice(0, 2).map((order) => (
-                        <OrderCard key={order.id} order={order} busy={busy} tracking={trackingOrderId === order.id} onOpen={() => setSelectedOrderId(order.id)} onStatus={updateStatus} onTrack={startTracking} onDecision={decideAssignment} onStartOutForDelivery={startOutForDelivery} />
-                      ))}
+                      {primaryActiveOrder && (
+                        <OrderCard key={primaryActiveOrder.id} order={primaryActiveOrder} busy={busy} tracking={trackingOrderId === primaryActiveOrder.id} onOpen={() => setSelectedOrderId(primaryActiveOrder.id)} onStatus={updateStatus} onTrack={startTracking} onDecision={decideAssignment} onStartOutForDelivery={startOutForDelivery} />
+                      )}
                     </div>
                   ) : (
                     <div className="delivery-empty delivery-empty-no-art">
@@ -1899,50 +1900,16 @@ export default function DeliveryPortal() {
                   <p>Pickup, special handling, and handoff details for your assigned orders.</p>
                 </div>
               </div>
-              <section className="delivery-panel delivery-assignment-panel">
-                <div className="delivery-panel-heading">
-                  <div>
-                    <h2>Available deliveries</h2>
-                  </div>
-                  <span className="delivery-status">{availableOrders.length} available</span>
-                </div>
-                {loading && !orders.length ? (
-                  <div className="delivery-empty">Loading available deliveries…</div>
-                ) : availableOrders.length ? (
-                  <>
-                    {!profile?.available && <p className="delivery-profile-note">Go online to accept an available delivery.</p>}
-                    <div className="delivery-order-list delivery-assignment-orders">
-                      {availableOrders.map((order) => (
-                        <OrderCard key={order.id} order={order} busy={busy || !profile?.available} tracking={false} onOpen={() => setSelectedOrderId(order.id)} onStatus={updateStatus} onTrack={startTracking} onDecision={decideAssignment} onStartOutForDelivery={startOutForDelivery} />
-                      ))}
-                    </div>
-                  </>
-                ) : (
-                  <div className="delivery-empty delivery-assignment-empty">
-                    <b>No unclaimed deliveries</b>
-                    <p>Ready orders will appear here until another delivery partner accepts them.</p>
-                  </div>
-                )}
-              </section>
               <div className="delivery-page-heading delivery-assigned-heading">
                 <div>
-                  <h2>Accepted deliveries</h2>
+                  <h2>Active delivery</h2>
                 </div>
-              </div>
-              <div className="delivery-filter-row">
-                {(['ALL', 'READY', 'IN_DELIVERY'] as const).map((item) => (
-                  <button key={item} className={filter === item ? 'selected' : ''} onClick={() => setFilter(item)}>
-                    {item === 'ALL' ? 'All' : item === 'READY' ? 'Ready for pickup' : 'In progress'}
-                  </button>
-                ))}
               </div>
               {loading && !orders.length ? (
                 <div className="delivery-empty">Loading assignments…</div>
-              ) : visibleOrders.length ? (
+              ) : primaryActiveOrder ? (
                 <div className="delivery-order-list delivery-assignment-orders">
-                  {visibleOrders.map((order) => (
-                    <OrderCard key={order.id} order={order} busy={busy} tracking={trackingOrderId === order.id} onOpen={() => setSelectedOrderId(order.id)} onStatus={updateStatus} onTrack={startTracking} onDecision={decideAssignment} onStartOutForDelivery={startOutForDelivery} />
-                  ))}
+                  <OrderCard key={primaryActiveOrder.id} order={primaryActiveOrder} busy={busy} tracking={trackingOrderId === primaryActiveOrder.id} onOpen={() => setSelectedOrderId(primaryActiveOrder.id)} onStatus={updateStatus} onTrack={startTracking} onDecision={decideAssignment} onStartOutForDelivery={startOutForDelivery} />
                 </div>
               ) : (
                 <Empty title="No assignments in this view" copy="Assigned delivery work will appear here when available." />
