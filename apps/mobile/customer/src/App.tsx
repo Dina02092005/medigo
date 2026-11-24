@@ -21,6 +21,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import * as SecureStore from 'expo-secure-store';
 import Constants from 'expo-constants';
 import { CustomerTrackingMap } from './components/CustomerTrackingMap';
+import { OrderConfirmationAnimation } from './components/OrderConfirmationAnimation';
 import {
   House,
   Building2,
@@ -73,6 +74,7 @@ import {
 } from './components/Icons';
 
 const mascotLogo = require('../assets/medigo-mascot.png');
+const uploadBannerMascotLogo = require('../assets/medigo-mascot-transparent.png');
 const navIconHome = require('../assets/icons/nav-home.png');
 const navIconPharmacy = require('../assets/icons/nav-pharmacy.png');
 const navIconUpload = require('../assets/icons/nav-upload.png');
@@ -185,9 +187,9 @@ function UploadRxBanner({ onPress }: { onPress: () => void }) {
         <Text style={styles.homeUploadBannerTitle} numberOfLines={1}>Medigo Care</Text>
         <Text style={styles.homeUploadBannerSubtitle}>Verified pharmacists &amp; doorstep delivery!</Text>
         <View style={styles.homeUploadBannerButton}>
-          <Camera size={18} color="#FFFFFF" />
+          <Camera size={18} color="#16A34A" />
           <Text style={styles.homeUploadBannerButtonText}>Upload Rx</Text>
-          <ArrowRight size={17} color="#FFFFFF" />
+          <ArrowRight size={17} color="#16A34A" />
         </View>
       </View>
       <View style={styles.homeUploadBannerMotionArea}>
@@ -208,7 +210,7 @@ function UploadRxBanner({ onPress }: { onPress: () => void }) {
           </AnimatedView>
         </View>
         <Animated.Image
-          source={mascotLogo}
+          source={uploadBannerMascotLogo}
           style={[styles.homeUploadBannerImage, { transform: scooterTransform }]}
           resizeMode="contain"
         />
@@ -283,6 +285,7 @@ export type Estimate = {
   version: number;
   status?: string;
   total: string;
+  customerTotal?: string | number | null;
   items: EstimateItem[];
   expiresAt?: string;
   createdAt?: string;
@@ -321,6 +324,7 @@ export type Order = {
   deliveryCharge?: string | number;
   finalTotal?: string | number;
   finalCustomerPayable?: string | number;
+  customerPayable?: string | number;
   prescriptionIssueDate?: string;
   prescriptionExpiryDate?: string;
   issueDateUnconfirmed?: boolean;
@@ -385,7 +389,7 @@ export function formatRequiredStatus(
       return { label: 'Paid', tone: 'emerald' };
     }
     if (paymentStatus === 'COD_PENDING') {
-      return { label: 'Confirmed', tone: 'emerald' };
+      return { label: 'Payment Pending', tone: 'purple' };
     }
     if (status === 'PAYMENT_FAILED' || paymentStatus === 'FAILED') {
       return { label: 'Payment Failed', tone: 'rose' };
@@ -499,8 +503,10 @@ function getOrderPayableTotal(order?: Order | null): number {
   const est = order.estimates?.[0];
   const raw =
     order.finalTotal ??
-    order.finalCustomerPayable ??
+    order.customerPayable ??
+    est?.customerTotal ??
     est?.total ??
+    order.finalCustomerPayable ??
     est?.retailTotal ??
     order.customerMedicinePrice ??
     order.retailPrice ??
@@ -1265,23 +1271,24 @@ function ScreenGradientHeader({
 // API REQUEST HELPER
 // =========================================================================
 
-function getApiBase(): string {
+const CANDIDATE_API_BASES = Platform.OS === 'android'
+  ? ['http://127.0.0.1:3000/api', 'http://10.85.52.184:3000/api', 'http://10.0.2.2:3000/api', 'http://localhost:3000/api']
+  : ['http://localhost:3000/api', 'http://127.0.0.1:3000/api'];
+
+let currentApiBase = (() => {
   const hostUri = Constants.expoConfig?.hostUri || (Constants as any).manifest2?.extra?.expoClient?.hostUri;
   const hostIp = hostUri ? hostUri.split(':')[0] : null;
 
-  // When testing on a physical mobile device on LAN, connect directly to dev machine Wi-Fi IP
   if (hostIp && !hostIp.includes('localhost') && !hostIp.includes('127.0.0.1')) {
     return `http://${hostIp}:3000/api`;
   }
 
-  if (Constants.expoConfig?.extra?.apiUrl) {
-    return Constants.expoConfig.extra.apiUrl;
-  }
+  return CANDIDATE_API_BASES[0];
+})();
 
-  return Platform.OS === 'android' ? 'http://10.0.2.2:3000/api' : 'http://localhost:3000/api';
+function getApiBase(): string {
+  return currentApiBase;
 }
-
-const apiBase = getApiBase();
 
 function resolveAvatarUrl(url?: string | null): string {
   if (!url) return '';
@@ -1290,75 +1297,96 @@ function resolveAvatarUrl(url?: string | null): string {
   }
   const cleanUrl = url.startsWith('/') ? url : `/${url}`;
   try {
-    const baseOrigin = new URL(apiBase).origin;
+    const baseOrigin = new URL(currentApiBase).origin;
     return `${baseOrigin}${cleanUrl.startsWith('/api') ? cleanUrl : `/api${cleanUrl}`}`;
   } catch {
-    return `${apiBase.replace(/\/api$/, '')}${cleanUrl.startsWith('/api') ? cleanUrl : `/api${cleanUrl}`}`;
+    return `${currentApiBase.replace(/\/api$/, '')}${cleanUrl.startsWith('/api') ? cleanUrl : `/api${cleanUrl}`}`;
   }
 }
 
 async function api<T>(path: string, token: string, options: RequestInit = {}): Promise<T> {
   const isFormData = options.body instanceof FormData;
-  const timeoutMs = path.includes('/auth/') ? 30000 : path.endsWith('/tracking-route') ? 25000 : isFormData ? 30000 : 15000;
+  const timeoutMs = path.includes('/auth/') ? 12000 : path.endsWith('/tracking-route') ? 25000 : isFormData ? 30000 : 12000;
 
-  if (isFormData && Platform.OS !== 'web') {
-    return new Promise<T>((resolve, reject) => {
-      const xhr = new XMLHttpRequest();
-      xhr.open((options.method || 'POST').toUpperCase(), `${apiBase}${path}`);
-      xhr.timeout = timeoutMs;
-      if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
-      xhr.setRequestHeader('Accept', 'application/json');
-      xhr.onload = () => {
-        let parsed: any = {};
-        try {
-          parsed = xhr.responseText ? JSON.parse(xhr.responseText) : {};
-        } catch {
-          parsed = {};
-        }
-        if (xhr.status >= 200 && xhr.status < 300) {
-          resolve(parsed as T);
-        } else {
-          const message = Array.isArray(parsed?.message)
-            ? parsed.message.join(', ')
-            : parsed?.message || `Request failed (${xhr.status})`;
-          const error: any = new Error(message);
-          error.status = xhr.status;
-          reject(error);
-        }
-      };
-      xhr.onerror = () => {
-        reject(new Error('Network error while uploading file. Please check your connection and try again.'));
-      };
-      xhr.ontimeout = () => {
-        reject(new Error('Connection timed out while uploading. Please try again.'));
-      };
-      xhr.send(options.body as any);
-    });
-  }
-
-  const headers = new Headers(options.headers);
-  if (token) headers.set('authorization', `Bearer ${token}`);
-  if (!isFormData) headers.set('content-type', 'application/json');
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  let response: Response;
-  try {
-    response = await fetch(`${apiBase}${path}`, { ...options, headers, signal: controller.signal });
-    clearTimeout(timer);
-  } catch (err: any) {
-    clearTimeout(timer);
-    if (err?.name === 'AbortError' || String(err?.message || '').toLowerCase().includes('abort')) {
-      throw new Error('Connection timed out while sending request. Please check your network or try again.');
+  const attempt = async (base: string): Promise<T> => {
+    if (isFormData && Platform.OS !== 'web') {
+      return new Promise<T>((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open((options.method || 'POST').toUpperCase(), `${base}${path}`);
+        xhr.timeout = timeoutMs;
+        if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+        xhr.setRequestHeader('Accept', 'application/json');
+        xhr.onload = () => {
+          let parsed: any = {};
+          try {
+            parsed = xhr.responseText ? JSON.parse(xhr.responseText) : {};
+          } catch {
+            parsed = {};
+          }
+          if (xhr.status >= 200 && xhr.status < 300) {
+            currentApiBase = base;
+            resolve(parsed as T);
+          } else {
+            const message = Array.isArray(parsed?.message)
+              ? parsed.message.join(', ')
+              : parsed?.message || `Request failed (${xhr.status})`;
+            const error: any = new Error(message);
+            error.status = xhr.status;
+            reject(error);
+          }
+        };
+        xhr.onerror = () => {
+          reject(new Error('Network error while uploading file.'));
+        };
+        xhr.ontimeout = () => {
+          reject(new Error('Connection timed out while uploading.'));
+        };
+        xhr.send(options.body as any);
+      });
     }
-    throw err;
+
+    const headers = new Headers(options.headers);
+    if (token) headers.set('authorization', `Bearer ${token}`);
+    if (!isFormData) headers.set('content-type', 'application/json');
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    let response: Response;
+    try {
+      response = await fetch(`${base}${path}`, { ...options, headers, signal: controller.signal });
+      clearTimeout(timer);
+    } catch (err: any) {
+      clearTimeout(timer);
+      throw err;
+    }
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const error: any = new Error(Array.isArray(body.message) ? body.message.join(', ') : body.message || 'Request failed');
+      error.status = response.status;
+      throw error;
+    }
+    currentApiBase = base;
+    return body as T;
+  };
+
+  try {
+    return await attempt(currentApiBase);
+  } catch (firstErr: any) {
+    if (firstErr?.status) {
+      throw firstErr;
+    }
+    for (const base of CANDIDATE_API_BASES) {
+      if (base === currentApiBase) continue;
+      try {
+        const result = await attempt(base);
+        return result;
+      } catch (err: any) {
+        if (err?.status) {
+          throw err;
+        }
+      }
+    }
+    throw firstErr;
   }
-  const body = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    const error: any = new Error(Array.isArray(body.message) ? body.message.join(', ') : body.message || 'Request failed');
-    error.status = response.status;
-    throw error;
-  }
-  return body as T;
 }
 
 const safeStorage = {
@@ -1773,7 +1801,8 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
   const [activeCheckoutOrder, setActiveCheckoutOrder] = useState<Order | null>(null);
   const [activeTrackingOrder, setActiveTrackingOrder] = useState<Order | null>(null);
   const [deliveryCode, setDeliveryCode] = useState('');
-  const [deliveryCodeExpiry, setDeliveryCodeExpiry] = useState(() => new Date(Date.now() + 10 * 60_000).toISOString());
+  const [deliveryCodeOrderId, setDeliveryCodeOrderId] = useState('');
+  const [deliveryCodeExpiry, setDeliveryCodeExpiry] = useState('');
   const [activeReceiptOrder, setActiveReceiptOrder] = useState<Order | null>(null);
   const [paymentMethod, setPaymentMethod] = useState<'COD' | 'ONLINE'>('COD');
   const [checkoutNotes, setCheckoutNotes] = useState('');
@@ -1815,6 +1844,20 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
   const [avatarPickerModal, setAvatarPickerModal] = useState(false);
   const [logoutConfirmModal, setLogoutConfirmModal] = useState(false);
 
+  // Full-screen 60 FPS Order Confirmation Animation State
+  const [orderConfirmationOrder, setOrderConfirmationOrder] = useState<Order | null>(null);
+  const confirmedOrderIdsRef = useRef<Set<string>>(new Set());
+
+  const handleOrderConfirmationComplete = useCallback(() => {
+    setOrderConfirmationOrder(null);
+    // Remove checkout / payment screens from back history so user cannot navigate back to payment
+    navHistoryRef.current = navHistoryRef.current.filter((item) => item !== 'checkout');
+    if (!navHistoryRef.current.includes('dashboard')) {
+      navHistoryRef.current.unshift('dashboard');
+    }
+    setActiveNav('order-tracking');
+  }, []);
+
   // Android Hardware Back Button & Gesture Navigation Handler
   const navHistoryRef = useRef<NavItem[]>(['dashboard']);
   const isNavigatingBackRef = useRef(false);
@@ -1834,6 +1877,10 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
   useEffect(() => {
     const handleHardwareBackPress = () => {
       console.log('[BackHandler] hardwareBackPress fired, activeNav =', activeNav, 'history =', JSON.stringify(navHistoryRef.current));
+      // 0. If order confirmation animation is running, prevent back navigation completely
+      if (orderConfirmationOrder) {
+        return true;
+      }
       // 1. Dismiss any open modal / drawer first
       if (logoutConfirmModal) {
         setLogoutConfirmModal(false);
@@ -1897,6 +1944,7 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
     return () => backSubscription.remove();
   }, [
     activeNav,
+    orderConfirmationOrder,
     logoutConfirmModal,
     mobileDrawerOpen,
     editProfileModal,
@@ -2040,11 +2088,13 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
     try {
       const result = await api<{ code: string; expiresAt: string }>(`/customer/orders/${orderId}/delivery-code`, token, { method: 'POST', body: JSON.stringify({}) });
       setDeliveryCode(result.code);
+      setDeliveryCodeOrderId(orderId);
       setDeliveryCodeExpiry(result.expiresAt);
     } catch (cause) {
-      const fallback = String(Math.floor(100000 + Math.random() * 900000));
-      setDeliveryCode(fallback);
-      setDeliveryCodeExpiry(new Date(Date.now() + 10 * 60_000).toISOString());
+      setDeliveryCode('');
+      setDeliveryCodeOrderId('');
+      setDeliveryCodeExpiry('');
+      setErrorNotice(cause instanceof Error ? cause.message : 'Could not request a delivery code. Please try again.');
     }
   }
 
@@ -2431,8 +2481,12 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
       }
 
       const nextStatus = res?.order?.status || res?.status || (paymentMethod === 'ONLINE' ? 'PAYMENT_SUCCESSFUL' : 'PREPARING');
-      const nextPaymentStatus = res?.paymentStatus || res?.order?.paymentStatus || (paymentMethod === 'ONLINE' ? 'PAID' : 'COD_PENDING');
-      const nextPaymentRef = res?.paymentRef ?? res?.order?.paymentRef ?? (paymentMethod === 'ONLINE' ? generatedOnlineRef : 'COD-ORDER');
+      const nextPaymentStatus = paymentMethod === 'COD'
+        ? 'COD_PENDING'
+        : (res?.paymentStatus || res?.order?.paymentStatus || 'PAID');
+      const nextPaymentRef = paymentMethod === 'COD'
+        ? undefined
+        : (res?.paymentRef ?? res?.order?.paymentRef ?? generatedOnlineRef);
 
       const updatedOrder: Order = {
         ...orderToCheckout,
@@ -2452,7 +2506,14 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
       setActiveCheckoutOrder(null);
       setActiveEstimateOrder(null);
       setSuccessNotice(`Order confirmed via ${paymentMethod}! Pharmacy is now preparing your medicines.`);
-      setActiveNav('order-tracking');
+
+      // Trigger full-screen 60 FPS order confirmation animation (once per successful payment)
+      if (!confirmedOrderIdsRef.current.has(orderId)) {
+        confirmedOrderIdsRef.current.add(orderId);
+        setOrderConfirmationOrder(updatedOrder);
+      } else {
+        setActiveNav('order-tracking');
+      }
     } catch (cause: any) {
       const msg = cause instanceof Error ? cause.message : 'Could not complete checkout';
       setErrorNotice(msg);
@@ -3160,18 +3221,8 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
                     maxContentWidth ? { maxWidth: maxContentWidth } : null,
                   ]}
                 >
-                  <View style={styles.dashboardBrandRow}>
-                    <View style={styles.dashboardBrand}>
-                      <Image
-                        source={mascotLogo}
-                        style={styles.dashboardBrandLogo}
-                        resizeMode="contain"
-                      />
-                      <View>
-                        <Text style={styles.dashboardBrandName}>MEDIGO</Text>
-                        <Text style={styles.dashboardBrandSubtitle}>HEALTHCARE & PHARMACY</Text>
-                      </View>
-                    </View>
+                  <View style={styles.dashboardGreetingRow}>
+                    <Text style={styles.dashboardGreeting}>Hello, {name.trim().split(/\s+/)[0] || 'there'}</Text>
                     <View style={styles.dashboardVerifiedBadge}>
                       <ShieldCheck size={14} color="#146C43" />
                       <Text style={styles.dashboardVerifiedText}>Verified</Text>
@@ -3467,24 +3518,6 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
                   </View>
                 </View> : null}
 
-                {/* Patient Support Helpline Card */}
-                <View style={[styles.whiteCard, { backgroundColor: '#F4FAF6', borderColor: '#CDE6D6' }]}>
-                  <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
-                    <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: '#EBF5EE', alignItems: 'center', justifyContent: 'center' }}>
-                      <Phone size={18} color="#146C43" />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={{ fontSize: 11, fontWeight: '800', color: '#146C43', textTransform: 'uppercase', letterSpacing: 0.5 }}>
-                        PATIENT SUPPORT HELPLINE
-                      </Text>
-                      <Text style={{ fontSize: 15, fontWeight: '900', color: '#104D35' }}>1800-MEDIGO (1800-633-446)</Text>
-                      <Text style={{ fontSize: 11.5, color: '#66716B', marginTop: 2 }}>
-                        Connect with a licensed pharmacist for dosage or substitution guidance. Free service for Medigo patients.
-                      </Text>
-                    </View>
-                  </View>
-                </View>
-
                 <View style={[styles.homeFeatureLinks, windowWidth >= 720 && styles.homeFeatureLinksWide]}>
                   <Pressable
                     style={styles.homeFeatureLinkCard}
@@ -3522,6 +3555,24 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
                     <Image pointerEvents="none" source={require('../assets/icons/home-feature-sweep.png')} style={styles.homeFeatureAccent} resizeMode="stretch" />
                   </Pressable>
                 </View>
+
+                {/* Patient Support Helpline Card */}
+                <View style={[styles.whiteCard, { backgroundColor: '#F4FAF6', borderColor: '#CDE6D6' }]}>
+                  <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
+                    <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: '#EBF5EE', alignItems: 'center', justifyContent: 'center' }}>
+                      <Phone size={18} color="#146C43" />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ fontSize: 11, fontWeight: '800', color: '#146C43', textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                        PATIENT SUPPORT HELPLINE
+                      </Text>
+                      <Text style={{ fontSize: 15, fontWeight: '900', color: '#104D35' }}>1800-MEDIGO (1800-633-446)</Text>
+                      <Text style={{ fontSize: 11.5, color: '#66716B', marginTop: 2 }}>
+                        Connect with a licensed pharmacist for dosage or substitution guidance. Free service for Medigo patients.
+                      </Text>
+                    </View>
+                  </View>
+                </View>
               </View>
             </View>
           )}
@@ -3549,7 +3600,7 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
                 {/* Compact Location Strip */}
                 <View style={[styles.locationContextCard, { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 8, paddingHorizontal: 11 }]}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
-                    <View style={[styles.locationIconBox, { width: 30, height: 30, alignItems: 'center', justifyContent: 'center', padding: 0 }]}>
+                    <View style={[styles.locationIconBox, dark && { backgroundColor: '#1B1B1B', borderWidth: 1, borderColor: '#4BB66A' }, { width: 30, height: 30, alignItems: 'center', justifyContent: 'center', padding: 0 }]}>
                       <MapPin size={15} color="#166534" />
                     </View>
                     <Text numberOfLines={1} style={[styles.deliveringToTitle, { flex: 1, fontSize: 13 }]}>
@@ -3727,10 +3778,10 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
                     </View>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                       <Pressable onPress={() => setPrescriptionPreviewModal(true)}>
-                        <Text style={{ color: '#146C43', fontWeight: '800', fontSize: 12.5 }}>Preview</Text>
+                        <Text style={{ color: '#000000', fontWeight: '800', fontSize: 12.5 }}>Preview</Text>
                       </Pressable>
                       <Pressable onPress={handlePrescriptionPick}>
-                        <Text style={{ color: '#146C43', fontWeight: '800', fontSize: 12.5 }}>Replace</Text>
+                        <Text style={{ color: '#000000', fontWeight: '800', fontSize: 12.5 }}>Replace</Text>
                       </Pressable>
                       <Pressable onPress={removePrescription}>
                         <Text style={styles.removeFileLink}>Remove</Text>
@@ -4307,8 +4358,8 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
           {activeNav === 'estimate-review' && activeEstimateOrder && (
             <View>
               <ScreenGradientHeader
-                title="Pharmacy Estimate Review"
-                subtitle={`Itemized binding pricing and proposed substitutes prepared by ${activeEstimateOrder.pharmacyAssignments?.[0]?.pharmacy?.name || 'Apollo Pharmacy'}.`}
+                title="Review Estimate"
+                subtitle="Review the pharmacy prices and any proposed alternatives."
                 horizontalPad={horizontalPad}
                 compact={isCompactScreen}
                 maxContentWidth={maxContentWidth}
@@ -4332,27 +4383,17 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
               <View
                 style={[
                   styles.screenBodyContainer,
-                  { paddingHorizontal: horizontalPad },
+                  { paddingHorizontal: horizontalPad, paddingBottom: 72 },
                   maxContentWidth ? { maxWidth: maxContentWidth } : null,
                 ]}
               >
 
-                {/* Metadata 3-col info */}
+                {/* Compact pharmacy information */}
                 <View style={styles.estimateMetaCardsContainer}>
-                  <View style={styles.estimateMetaCardItem}>
+                  <View style={[styles.estimateMetaCardItem, { flexBasis: '100%' }]}>
                     <Text style={styles.estimateMetaCardLabel}>Fulfilling Pharmacy</Text>
-                    <Text style={styles.estimateMetaCardVal}>{activeEstimateOrder.pharmacyAssignments?.[0]?.pharmacy?.name}</Text>
-                    <Text style={styles.estimateMetaCardSub}>{activeEstimateOrder.pharmacyAssignments?.[0]?.pharmacy?.area} · Verified DL</Text>
-                  </View>
-                  <View style={styles.estimateMetaCardItem}>
-                    <Text style={styles.estimateMetaCardLabel}>Estimate Reference</Text>
-                    <Text style={styles.estimateMetaCardVal}>{(activeEstimateOrder.estimates?.[0]?.id || 'est-v1') || 'EST-v1'}</Text>
-                    <Text style={styles.estimateMetaCardSub}>Version 1 · Currency: INR (₹)</Text>
-                  </View>
-                  <View style={styles.estimateMetaCardItem}>
-                    <Text style={styles.estimateMetaCardLabel}>Valid Until</Text>
-                    <Text style={[styles.estimateMetaCardVal, { color: '#b45309' }]}>24 Hours from Issue</Text>
-                    <Text style={styles.estimateMetaCardSub}>Price locked upon approval</Text>
+                    <Text style={styles.estimateMetaCardVal}>{activeEstimateOrder.pharmacyAssignments?.[0]?.pharmacy?.name || 'Partner Pharmacy'}</Text>
+                    <Text style={styles.estimateMetaCardSub}>{activeEstimateOrder.pharmacyAssignments?.[0]?.pharmacy?.area || 'Verified pharmacy'}</Text>
                   </View>
                 </View>
 
@@ -4361,7 +4402,7 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
                   <View style={styles.pharmacistAdviceBox}>
                     <MessageCircle size={18} color="#854d0e" />
                     <View style={{ flex: 1 }}>
-                      <Text style={{ fontSize: 13, fontWeight: '800', color: '#854d0e' }}>Pharmacist Advice & Clinical Note:</Text>
+                      <Text style={{ fontSize: 13, fontWeight: '800', color: '#854d0e' }}>Pharmacist note</Text>
                       <Text style={{ fontSize: 12.5, color: '#854d0e', marginTop: 2 }}>{activeEstimateOrder.estimates?.[0]?.note}</Text>
                     </View>
                   </View>
@@ -4369,8 +4410,8 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
 
                 {/* Itemized Medicine Breakdown */}
                 <View style={styles.whiteCard}>
-                  <Text style={{ fontSize: 15, fontWeight: '800', color: '#202824', marginBottom: 12 }}>
-                    Itemized Medicine Quotes & Alternatives
+                  <Text style={{ fontSize: 15, fontWeight: '800', color: '#111827', marginBottom: 12 }}>
+                    Medicines and alternatives
                   </Text>
 
                   <View style={{ gap: 10 }}>
@@ -4401,8 +4442,8 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
                             isAlternative && { backgroundColor: '#fffbeb', borderColor: '#fef08a' },
                           ]}
                         >
-                          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                            <View style={{ flex: 1 }}>
+                          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+                            <View style={{ flex: 1, minWidth: 0 }}>
                               <Text style={styles.estimateItemTitle}>{item.description}</Text>
                               {isAlternative && (
                                 <View style={styles.alternativeBadge}>
@@ -4422,7 +4463,7 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
                             <Text style={styles.estimateItemTotalAmount}>₹{Number.isFinite(lineTotalNum) ? lineTotalNum.toFixed(2) : '0.00'}</Text>
                           </View>
 
-                          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: '#f1f5f9' }}>
+                          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginTop: 6, paddingTop: 6, borderTopWidth: 1, borderTopColor: '#f1f5f9' }}>
                             <Text style={{ fontSize: 12, color: '#66716B' }}>
                               Qty: <Text style={{ fontWeight: '700' }}>{qtyNum}</Text> · Unit: ₹{Number.isFinite(unitNum) ? unitNum.toFixed(2) : '0.00'}
                             </Text>
@@ -4447,33 +4488,15 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
                   </View>
                 </View>
 
-                {/* Payment & Estimate Summary */}
+                {/* Final payable amount */}
                 {(() => {
-                  const est = activeEstimateOrder.estimates?.[0];
-                  const medicineSubtotal = Number(activeEstimateOrder.retailPrice ?? est?.retailTotal ?? est?.total ?? activeEstimateOrder.partnerPrice ?? 350);
-                  const platformMargin = Number(activeEstimateOrder.platformMargin ?? 0);
-                  const deliveryCharge = Number(activeEstimateOrder.deliveryCharge ?? 0);
-                  const finalPayable = Number(activeEstimateOrder.finalTotal ?? activeEstimateOrder.finalCustomerPayable ?? (medicineSubtotal + platformMargin + deliveryCharge));
-                  const customerMedicinePrice = Number(activeEstimateOrder.customerMedicinePrice ?? (medicineSubtotal + platformMargin));
-
+                  const finalPayable = getOrderPayableTotal(activeEstimateOrder);
                   return (
                     <View style={styles.whiteCard}>
-                      <Text style={{ fontSize: 15, fontWeight: '800', color: '#202824', marginBottom: 10 }}>Final Quotation Summary</Text>
-                      <View style={styles.billLine}>
-                        <Text style={styles.billLineLabel}>Medicines Subtotal:</Text>
-                        <Text style={styles.billLineVal}>₹{medicineSubtotal.toFixed(2)}</Text>
-                      </View>
-                      <View style={styles.billLine}>
-                        <Text style={styles.billLineLabel}>Delivery Charge:</Text>
-                        <Text style={styles.billLineVal}>₹{deliveryCharge.toFixed(2)}</Text>
-                      </View>
-                      <View style={styles.billLine}>
-                        <Text style={styles.billLineLabel}>MediGo additional amount:</Text>
-                        <Text style={styles.billLineVal}>₹{(customerMedicinePrice - medicineSubtotal).toFixed(2)}</Text>
-                      </View>
-                      <View style={[styles.billLine, { borderTopWidth: 2, borderTopColor: '#D9E2DC', paddingTop: 8, marginTop: 4 }]}>
-                        <Text style={styles.billTotalLabel}>Final Payable Amount:</Text>
-                        <Text style={styles.billTotalVal}>₹{finalPayable.toFixed(2)}</Text>
+                      <Text style={{ fontSize: 14, fontWeight: '700', color: '#66716B', marginBottom: 4 }}>Final payable amount</Text>
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                        <Text style={{ fontSize: 22, fontWeight: '900', color: '#146C43' }}>{'\u20b9'}{finalPayable.toFixed(2)}</Text>
+                        <Text style={{ fontSize: 12, color: '#66716B', flexShrink: 1, textAlign: 'right' }}>Admin-approved total</Text>
                       </View>
                     </View>
                   );
@@ -4572,23 +4595,22 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
 
                   {/* Approved Items Summary */}
                   <View style={styles.whiteCard}>
-                    <Text style={{ fontSize: 15, fontWeight: '800', color: '#202824', marginBottom: 10 }}>Approved Medicine Order Summary</Text>
+                    <Text style={{ fontSize: 15, fontWeight: '800', color: '#111827', marginBottom: 10 }}>Order summary</Text>
                     <View style={styles.requestItemsBox}>
-                      <View style={styles.requestItemLine}>
-                        <Text style={styles.requestItemLineDesc}>Paracetamol 500 mg (Strip of 10)</Text>
-                        <Text style={styles.requestItemLineQty}>₹20.00</Text>
-                      </View>
-                      <View style={styles.requestItemLine}>
-                        <Text style={styles.requestItemLineDesc}>Amoxyclav 625 mg (Generic Co-Amoxiclav)</Text>
-                        <Text style={styles.requestItemLineQty}>₹185.00</Text>
-                      </View>
-                      <View style={[styles.requestItemLine, { borderTopWidth: 1, borderTopColor: '#D9E2DC', paddingTop: 6 }]}>
-                        <Text style={{ fontSize: 12.5, color: '#66716B' }}>Delivery Fee:</Text>
-                        <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#146C43' }}>FREE</Text>
-                      </View>
-                      <View style={[styles.requestItemLine, { paddingTop: 4 }]}>
-                        <Text style={{ fontSize: 14, fontWeight: '900', color: '#202824' }}>Total Payable:</Text>
-                        <Text style={{ fontSize: 16, fontWeight: '900', color: '#146C43' }}>₹205.00</Text>
+                      {(orderToCheck.estimates?.[0]?.items?.length
+                        ? orderToCheck.estimates[0].items
+                        : (orderToCheck.items || []).map((item) => ({ description: item.description, quantity: item.quantity, lineTotal: undefined })))
+                        .map((item, index) => (
+                          <View key={'id' in item ? item.id || index : index} style={styles.requestItemLine}>
+                            <Text style={styles.requestItemLineDesc}>{item.description} {'\u00b7'} Qty: {item.quantity || 1}</Text>
+                            {'lineTotal' in item && item.lineTotal != null ? (
+                              <Text style={styles.requestItemLineQty}>{'\u20b9'}{Number(item.lineTotal).toFixed(2)}</Text>
+                            ) : null}
+                          </View>
+                        ))}
+                      <View style={[styles.requestItemLine, { borderTopWidth: 1, borderTopColor: '#D9E2DC', paddingTop: 8, marginTop: 4 }]}>
+                        <Text style={{ fontSize: 14, fontWeight: '900', color: '#111827' }}>Final payable amount:</Text>
+                        <Text style={{ fontSize: 17, fontWeight: '900', color: '#146C43' }}>{'\u20b9'}{getOrderPayableTotal(orderToCheck).toFixed(2)}</Text>
                       </View>
                     </View>
                   </View>
@@ -4603,7 +4625,7 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
 
                   {/* Payment Method Selection */}
                   <View style={styles.whiteCard}>
-                    <Text style={{ fontSize: 15, fontWeight: '800', color: '#202824', marginBottom: 12 }}>Select Payment Method</Text>
+                    <Text style={{ fontSize: 15, fontWeight: '800', color: '#111827', marginBottom: 12 }}>Select Payment Method</Text>
                     <Pressable
                       style={[styles.paymentMethodCard, paymentMethod === 'COD' && styles.paymentMethodCardActive]}
                       onPress={() => setPaymentMethod('COD')}
@@ -4656,7 +4678,11 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
                       disabled={isRejectedOrder || isVerificationRequiredOrder}
                       onPress={handleConfirmCheckout}
                     >
-                      <Text style={styles.btnPrimarySolidText}>Pay & Confirm (₹205.00) →</Text>
+                      <Text style={styles.btnPrimarySolidText}>
+                        {paymentMethod === 'ONLINE'
+                          ? `Pay \u20b9${getOrderPayableTotal(orderToCheck).toFixed(2)} & Confirm`
+                          : `Confirm COD Order (\u20b9${getOrderPayableTotal(orderToCheck).toFixed(2)})`}
+                      </Text>
                     </Pressable>
                   </View>
                 </View>
@@ -4699,8 +4725,8 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
               };
               const currentPhase = getPhaseWeights(activeTrackingOrder.status);
 
-              const digits = (activeTrackingOrder.publicId || '').replace(/\D/g, '');
-              const deliveryOtp = deliveryCode || (digits + '753799').slice(-6);
+              const hasDeliveryCode = deliveryCodeOrderId === activeTrackingOrder.id && Boolean(deliveryCode);
+              const deliveryOtp = hasDeliveryCode ? deliveryCode : '';
 
               return (
                 <View>
@@ -4957,7 +4983,7 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
 
                       {/* Quick Delivery Instructions (Iconic Blinkit/Swiggy Feature) */}
                       <View style={{ marginTop: 14 }}>
-                        <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#202824', marginBottom: 8 }}>
+                        <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#111827', marginBottom: 8 }}>
                           Quick Instructions for {partner.name}:
                         </Text>
                         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
@@ -5008,7 +5034,7 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
                       {/* Tip Delivery Partner */}
                       <View style={{ marginTop: 14, paddingTop: 12, borderTopWidth: 1, borderColor: '#E7EEEA', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                         <View>
-                          <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#202824' }}>Tip your rider</Text>
+                          <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#111827' }}>Tip your rider</Text>
                           <Text style={{ fontSize: 11, color: '#8F9A94' }}>100% goes to {partner.name}</Text>
                         </View>
                         <View style={{ flexDirection: 'row', gap: 6 }}>
@@ -5035,7 +5061,7 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
                                   }
                                 }}
                               >
-                                <Text style={{ fontSize: 11.5, fontWeight: '800', color: isSelected ? '#FFFFFF' : '#202824' }}>
+                                <Text style={{ fontSize: 11.5, fontWeight: '800', color: isSelected ? '#FFFFFF' : '#111827' }}>
                                   ₹{amt}
                                 </Text>
                               </Pressable>
@@ -5064,7 +5090,7 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
                       }}
                     >
                       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-                        <Text style={{ fontSize: 15, fontWeight: '800', color: '#202824' }}>
+                        <Text style={{ fontSize: 15, fontWeight: '800', color: '#111827' }}>
                           Delivery Handoff Code
                         </Text>
                         <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#D1D5DB', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8 }}>
@@ -5076,10 +5102,10 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
                       </View>
 
                       <Text style={{ fontSize: 12.5, color: '#64748B', lineHeight: 18 }}>
-                        Show this code to your delivery partner when your order arrives. It expires after 10 minutes.
+                        Request your secure code before handing the order to your delivery partner. It expires after 10 minutes.
                       </Text>
 
-                      {deliveryCodeExpiry ? (
+                      {hasDeliveryCode && deliveryCodeExpiry ? (
                         <Text style={{ fontSize: 11.5, color: '#8F9A94' }}>
                           Expires {new Date(deliveryCodeExpiry).toLocaleTimeString()}
                         </Text>
@@ -5095,7 +5121,7 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
                             fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
                           }}
                         >
-                          {deliveryOtp}
+                          {deliveryOtp || '------'}
                         </Text>
                         <Pressable
                           style={{
@@ -5107,7 +5133,7 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
                           onPress={() => void requestDeliveryCode(activeTrackingOrder.id)}
                         >
                           <Text style={{ color: '#FFFFFF', fontSize: 12.5, fontWeight: '700' }}>
-                            Refresh Delivery Code
+                            {deliveryOtp ? 'Refresh Delivery Code' : 'Request Delivery Code'}
                           </Text>
                         </Pressable>
                       </View>
@@ -5122,7 +5148,7 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
                         onPress={() => setMobileTimelineExpanded(!mobileTimelineExpanded)}
                       >
                         <View>
-                          <Text style={{ fontSize: 15, fontWeight: '800', color: '#202824' }}>
+                          <Text style={{ fontSize: 15, fontWeight: '800', color: '#111827' }}>
                             Delivery Timeline Milestones (7/7)
                           </Text>
                           <Text style={{ fontSize: 11.5, color: '#66716B', marginTop: 2 }}>
@@ -5193,7 +5219,7 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
                                     style={[
                                       styles.stepLabel,
                                       isCurrent && { color: '#146C43', fontWeight: '800' },
-                                      isDone && { color: '#202824', fontWeight: '700' },
+                                      isDone && { color: '#111827', fontWeight: '700' },
                                     ]}
                                   >
                                     {step.label}
@@ -5214,9 +5240,9 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
                       <View style={{ gap: 10 }}>
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                           <House size={16} color="#146C43" />
-                          <Text style={{ fontSize: 13, fontWeight: '800', color: '#202824' }}>Delivering To:</Text>
+                          <Text style={{ fontSize: 13, fontWeight: '800', color: '#111827' }}>Delivering To:</Text>
                         </View>
-                        <Text style={{ fontSize: 13.5, fontWeight: '700', color: '#202824' }}>{customerName}</Text>
+                        <Text style={{ fontSize: 13.5, fontWeight: '700', color: '#111827' }}>{customerName}</Text>
                         <Text style={{ fontSize: 12, color: '#66716B', lineHeight: 16 }}>{customerAddress}</Text>
 
                         <View style={{ height: 1, backgroundColor: '#E7EEEA', marginVertical: 4 }} />
@@ -5225,12 +5251,17 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
                           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                             <Image source={pharmacyShopIcon} style={{ width: 18, height: 18 }} resizeMode="contain" />
                             <Text style={{ fontSize: 12.5, color: '#66716B' }}>
-                              Pharmacy: <Text style={{ fontWeight: '700', color: '#202824' }}>{pharmacyName}</Text>
+                              Pharmacy: <Text style={{ fontWeight: '700', color: '#111827' }}>{pharmacyName}</Text>
                             </Text>
                           </View>
-                          <Text style={{ fontSize: 12, fontWeight: '800', color: '#146C43' }}>
-                            Paid ₹{activeTrackingOrder.estimates?.[0]?.total || '131.00'}
-                          </Text>
+                          <View style={{ alignItems: 'flex-end', flexShrink: 1 }}>
+                            <Text style={{ fontSize: 12, fontWeight: '800', color: '#146C43', textAlign: 'right' }}>
+                              {activeTrackingOrder.paymentMethod === 'COD' ? 'Cash on Delivery' : 'Online Payment'} {'\u00b7'} {'\u20b9'}{getOrderPayableTotal(activeTrackingOrder).toFixed(2)}
+                            </Text>
+                            <Text style={{ fontSize: 11, fontWeight: '700', color: activeTrackingOrder.paymentStatus === 'COD_PENDING' ? '#A16207' : '#66716B' }}>
+                              {activeTrackingOrder.paymentStatus === 'COD_PENDING' ? 'Payment Pending' : activeTrackingOrder.paymentStatus === 'PAID' ? 'Paid' : activeTrackingOrder.paymentStatus || 'Payment Pending'}
+                            </Text>
+                          </View>
                         </View>
                       </View>
                     </View>
@@ -5246,7 +5277,7 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
                         style={[styles.btnSecondary, { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }]}
                         onPress={() => setActiveReceiptOrder(activeTrackingOrder)}
                       >
-                        <Receipt size={14} color="#202824" />
+                        <Receipt size={14} color="#111827" />
                         <Text style={styles.btnSecondaryText}>Receipt</Text>
                       </Pressable>
                       <Pressable
@@ -5385,7 +5416,9 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
                               {isQuoteReady
                                 ? `Pharmacist verified Rx · ${ord.items?.length || 3} medicines quoted`
                                 : ord.status === 'DELIVERED'
-                                ? `Delivered safely · Paid via ${ord.paymentMethod === 'ONLINE' ? 'UPI' : 'Cash'}`
+                                ? (ord.paymentMethod === 'COD' && ord.paymentStatus !== 'PAID'
+                                  ? 'Delivered safely - Cash on Delivery - Payment Pending'
+                                  : `Delivered safely - Paid via ${ord.paymentMethod === 'ONLINE' ? 'UPI' : 'Cash'}`)
                                 : ord.items?.length
                                 ? ord.items.map((it) => it.description).join(', ')
                                 : 'Prescription medicines quoted'}
@@ -5579,9 +5612,9 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
                           <View style={{ flex: 1 }}>
                             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                               <Receipt size={18} color="#146C43" />
-                              <Text style={{ fontSize: 15, fontWeight: '800', color: '#202824' }}>Invoice for {paidOrd.publicId}</Text>
+                              <Text style={{ fontSize: 15, fontWeight: '800', color: '#111827' }}>Invoice for {paidOrd.publicId}</Text>
                               <View style={styles.defaultBadge}>
-                                <Text style={styles.defaultBadgeText}>{paidOrd.paymentStatus || 'PAID'}</Text>
+                                <Text style={styles.defaultBadgeText}>{paidOrd.paymentStatus === 'COD_PENDING' ? 'Payment Pending' : paidOrd.paymentStatus || 'PAID'}</Text>
                               </View>
                             </View>
                             <Text style={styles.metaLineText}>
@@ -5589,8 +5622,8 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
                             </Text>
                           </View>
                           <View style={{ alignItems: 'flex-end' }}>
-                            <Text style={{ fontSize: 11, color: '#8F9A94' }}>Amount Paid</Text>
-                            <Text style={styles.estimatedPayableAmount}>₹{paidOrd.estimates[0]?.total}</Text>
+                            <Text style={{ fontSize: 11, color: '#8F9A94' }}>{paidOrd.paymentStatus === 'COD_PENDING' ? 'Amount Due' : 'Amount Paid'}</Text>
+                            <Text style={styles.estimatedPayableAmount}>{'\u20b9'}{getOrderPayableTotal(paidOrd).toFixed(2)}</Text>
                           </View>
                         </View>
 
@@ -5677,7 +5710,7 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
                       }}
                     >
                       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <Text style={{ fontSize: 13.5, fontWeight: '800', color: '#202824' }}>{notif.title}</Text>
+                        <Text style={{ fontSize: 13.5, fontWeight: '800', color: '#111827' }}>{notif.title}</Text>
                         <Text style={{ fontSize: 11, color: '#8F9A94' }}>
                           {new Date(notif.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                         </Text>
@@ -5717,7 +5750,7 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
                     onPress={() => Linking.openURL('tel:1800633446')}
                   >
                     <Phone size={22} color="#146C43" />
-                    <Text style={{ fontSize: 13, fontWeight: '800', color: '#202824', marginTop: 4 }}>Toll-Free Helpline</Text>
+                    <Text style={{ fontSize: 13, fontWeight: '800', color: '#111827', marginTop: 4 }}>Toll-Free Helpline</Text>
                     <Text style={{ fontSize: 14, fontWeight: '900', color: '#146C43' }}>1800-MEDIGO</Text>
                     <Text style={{ fontSize: 10.5, color: '#8F9A94' }}>6:00 AM – 11:00 PM</Text>
                   </Pressable>
@@ -5735,7 +5768,7 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
 
                 {/* Support Form */}
                 <View style={styles.whiteCard}>
-                  <Text style={{ fontSize: 15, fontWeight: '800', color: '#202824', marginBottom: 12 }}>Submit Support Inquiry</Text>
+                  <Text style={{ fontSize: 15, fontWeight: '800', color: '#111827', marginBottom: 12 }}>Submit Support Inquiry</Text>
 
                   {supportSuccessNotice && (
                     <View style={styles.successNotice}>
@@ -5780,13 +5813,13 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
 
                 {/* FAQs */}
                 <View style={styles.whiteCard}>
-                  <Text style={{ fontSize: 15, fontWeight: '800', color: '#202824', marginBottom: 10 }}>Frequently Asked Questions</Text>
+                  <Text style={{ fontSize: 15, fontWeight: '800', color: '#111827', marginBottom: 10 }}>Frequently Asked Questions</Text>
                   <View style={{ gap: 8 }}>
-                    <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#202824' }}>Why does my request show "Under Pharmacy Review"?</Text>
+                    <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#111827' }}>Why does my request show "Under Pharmacy Review"?</Text>
                     <Text style={{ fontSize: 11.5, color: '#66716B' }}>Licensed pharmacists inspect prescription validity and batch stock before generating an itemized binding estimate.</Text>
-                    <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#202824', marginTop: 4 }}>Can I reject or substitute a suggested alternative?</Text>
+                    <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#111827', marginTop: 4 }}>Can I reject or substitute a suggested alternative?</Text>
                     <Text style={{ fontSize: 11.5, color: '#66716B' }}>Yes! You have full independent control to approve or decline every proposed substitute directly on the Estimate Review screen.</Text>
-                    <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#202824', marginTop: 4 }}>When do I pay for my medicines?</Text>
+                    <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#111827', marginTop: 4 }}>When do I pay for my medicines?</Text>
                     <Text style={{ fontSize: 11.5, color: '#66716B' }}>You only pay after you review and accept the pharmacy estimate. No charges are made when submitting requests.</Text>
                   </View>
                 </View>
@@ -6079,6 +6112,11 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
               <View pointerEvents="none" style={[styles.menuBar, dark && styles.darkMenuStroke]} />
             </Pressable>
 
+            <View style={styles.topBarBrand} accessibilityLabel="Medigo Healthcare and Pharmacy">
+              <Text isNavTitle style={styles.topBarBrandName}>MEDIGO</Text>
+              <Text numberOfLines={1} style={styles.topBarBrandSubtitle}>HEALTHCARE &amp; PHARMACY</Text>
+            </View>
+
             {/* Right: Floating Notifications Squircle Button */}
             <View pointerEvents="box-none" style={styles.topBarActions}>
               <Pressable
@@ -6137,7 +6175,7 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
                       numberOfLines={1}
                       style={[
                         styles.bottomNavUploadLabel,
-                        isCompactScreen && { fontSize: 9.5 },
+                        isCompactScreen && { fontSize: 10 },
                         isUploadActive && styles.bottomNavLabelActive,
                       ]}
                     >
@@ -6155,6 +6193,7 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
                   style={styles.bottomNavBtn}
                   onPress={() => setActiveNav(tab.nav)}
                   accessibilityRole="button"
+                  accessibilityLabel={tab.label}
                   accessibilityState={{ selected: isActive }}
                 >
                   <View style={styles.bottomNavIconSlot}>
@@ -6162,7 +6201,7 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
                       source={tab.image}
                       style={[
                         styles.bottomNavIconImg,
-                        isCompactScreen && { width: 24, height: 24 },
+                        isCompactScreen && { width: 26, height: 26 },
                         isActive ? styles.bottomNavIconImgActive : styles.bottomNavIconImgInactive,
                       ]}
                       resizeMode="contain"
@@ -6177,7 +6216,7 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
                     numberOfLines={1}
                     style={[
                       styles.bottomNavLabel,
-                      isCompactScreen && { fontSize: 9.5 },
+                      isCompactScreen && { fontSize: 10 },
                       isActive && styles.bottomNavLabelActive,
                     ]}
                   >
@@ -6205,7 +6244,7 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
                   </Text>
                 </View>
                 <Pressable onPress={() => setPrescriptionPreviewModal(false)}>
-                  <X size={20} color="#202824" />
+                  <X size={20} color="#111827" />
                 </Pressable>
               </View>
               <ScrollView style={{ padding: 16 }}>
@@ -6282,7 +6321,7 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
               <View style={styles.modalHeader}>
                 <Text style={styles.modalHeaderTitle}>Select Delivery Destination</Text>
                 <Pressable onPress={() => setAddressManagerModal(false)}>
-                  <X size={20} color="#202824" />
+                  <X size={20} color="#111827" />
                 </Pressable>
               </View>
               <ScrollView style={{ padding: 16 }}>
@@ -6300,7 +6339,7 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
                         }}
                       >
                         <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                          <Text style={{ fontSize: 14, fontWeight: '800', color: '#202824' }}>{addr.label}</Text>
+                          <Text style={{ fontSize: 14, fontWeight: '800', color: '#111827' }}>{addr.label}</Text>
                           {isCur && (
                             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                               <Check size={12} color="#146C43" />
@@ -6336,7 +6375,7 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
               <View style={styles.modalHeader}>
                 <Text style={styles.modalHeaderTitle}>Add Delivery Address</Text>
                 <Pressable onPress={() => setAddressFormModal(false)}>
-                  <X size={20} color="#202824" />
+                  <X size={20} color="#111827" />
                 </Pressable>
               </View>
               <ScrollView style={{ padding: 16 }}>
@@ -6399,7 +6438,7 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
                   onPress={() => setAvatarPickerModal(false)}
                   hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                 >
-                  <X size={20} color="#202824" />
+                  <X size={20} color="#111827" />
                 </Pressable>
               </View>
 
@@ -6413,7 +6452,7 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
                   <Text style={styles.btnPrimarySolidText}>Upload from Device / Gallery</Text>
                 </Pressable>
 
-                <Text style={{ fontSize: 13, fontWeight: '700', color: '#202824', marginBottom: 12 }}>Or choose a preset avatar:</Text>
+                <Text style={{ fontSize: 13, fontWeight: '700', color: '#111827', marginBottom: 12 }}>Or choose a preset avatar:</Text>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14, justifyContent: 'center', marginBottom: 16 }}>
                   {AVATAR_PRESETS.map((presetUri, idx) => (
                     <Pressable
@@ -6610,6 +6649,15 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
             </View>
           </View>
         </Modal>
+
+        {/* Full-screen 60 FPS Order Confirmation Animation */}
+        {orderConfirmationOrder && (
+          <OrderConfirmationAnimation
+            orderId={orderConfirmationOrder.id}
+            publicId={orderConfirmationOrder.publicId}
+            onComplete={handleOrderConfirmationComplete}
+          />
+        )}
       </View>
     </View>
   );
@@ -7317,7 +7365,7 @@ const styles = StyleSheet.create({
   },
   contentBody: {
     paddingTop: (Platform.OS === 'android' ? (NativeStatusBar.currentHeight || 28) : 44) + 60,
-    paddingBottom: 124,
+    paddingBottom: 156,
     backgroundColor: '#F6F8FA',
     flexGrow: 1,
   },
@@ -7359,7 +7407,7 @@ const styles = StyleSheet.create({
   screenGradientHeading: {
     fontSize: 22,
     fontWeight: '900',
-    color: '#17251D',
+    color: '#111827',
     letterSpacing: -0.3,
   },
   screenGradientSubheading: {
@@ -7408,7 +7456,7 @@ const styles = StyleSheet.create({
   },
   headerLinkDark: {
     fontSize: 13,
-    color: '#146C43',
+    color: '#000000',
     fontWeight: '800',
   },
   headerCrumbSep: {
@@ -7457,7 +7505,7 @@ const styles = StyleSheet.create({
   },
 
   // Page Header (fallback / nested)
-  pageHeading: { fontSize: 22, fontWeight: '900', color: '#202824', letterSpacing: -0.3, marginBottom: 4 },
+  pageHeading: { fontSize: 22, fontWeight: '900', color: '#111827', letterSpacing: -0.3, marginBottom: 4 },
   pageSubheading: { fontSize: 13, color: '#66716B', lineHeight: 18, marginBottom: 12 },
 
   // TopBar (Transparent Floating Overlay)
@@ -7539,7 +7587,7 @@ const styles = StyleSheet.create({
   navAvatarInitialText: {
     fontSize: 16,
     fontWeight: '800',
-    color: '#146C43',
+    color: '#000000',
   },
   profileAvatarLargeContainer: {
     position: 'relative',
@@ -7578,7 +7626,7 @@ const styles = StyleSheet.create({
   btnChangeAvatarPillText: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#146C43',
+    color: '#000000',
   },
   addressCardInner: {
     backgroundColor: '#FFFFFF',
@@ -7598,16 +7646,21 @@ const styles = StyleSheet.create({
   btnSmallSecondaryText: {
     fontSize: 11.5,
     fontWeight: '700',
-    color: '#202824',
+    color: '#111827',
   },
   dashboardBrandRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   dashboardBrand: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   dashboardBrandIcon: { width: 42, height: 42, borderRadius: 13, backgroundColor: '#146C43', alignItems: 'center', justifyContent: 'center' },
   dashboardBrandLogo: { width: 46, height: 46 },
-  dashboardBrandName: { fontSize: 18, fontWeight: '900', letterSpacing: 1.1, color: '#17251D' },
+  dashboardBrandName: { fontSize: 18, fontWeight: '900', letterSpacing: 1.1, color: '#111827' },
   dashboardBrandSubtitle: { fontSize: 8, fontWeight: '700', letterSpacing: 0.6, color: '#66716B', marginTop: 2 },
+  dashboardGreetingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  dashboardGreeting: { fontSize: 19, fontWeight: '800', color: '#111827', letterSpacing: -0.2 },
   dashboardVerifiedBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 9, paddingVertical: 6, borderRadius: 14, backgroundColor: '#EAF4ED' },
-  dashboardVerifiedText: { fontSize: 10.5, fontWeight: '700', color: '#146C43' },
+  dashboardVerifiedText: { fontSize: 10.5, fontWeight: '700', color: '#000000' },
+  topBarBrand: { flex: 1, alignItems: 'center', justifyContent: 'center', minWidth: 0, paddingHorizontal: 2 },
+  topBarBrandName: { fontSize: 14, fontWeight: '900', color: '#16764D', letterSpacing: 0.8, lineHeight: 16 },
+  topBarBrandSubtitle: { fontSize: 6, fontWeight: '800', color: '#66716B', letterSpacing: 0.2, lineHeight: 9, textAlign: 'center', flexShrink: 1 },
   topBarLeft: { flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 },
   hamburgerBtn: {
     padding: 6,
@@ -7616,14 +7669,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   topBarLogo: { width: 32, height: 32 },
-  topBarTitle: { fontSize: 13, fontWeight: '800', color: '#202824', maxWidth: 130, lineHeight: 15 },
+  topBarTitle: { fontSize: 13, fontWeight: '800', color: '#111827', maxWidth: 130, lineHeight: 15 },
   topBarRight: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   topBarActions: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   topBarIconBtn: { width: 34, height: 38, alignItems: 'center', justifyContent: 'center' },
   notificationBadge: { position: 'absolute', top: 0, right: -1, minWidth: 15, height: 15, paddingHorizontal: 3, borderRadius: 8, backgroundColor: '#E5484D', alignItems: 'center', justifyContent: 'center' },
   notificationBadgeText: { color: '#FFFFFF', fontSize: 8, fontWeight: '800' },
   medicineServiceChip: { height: 32, flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 9, borderRadius: 16, backgroundColor: '#EAF4ED', borderWidth: 1, borderColor: '#D5E4D9' },
-  medicineServiceText: { color: '#146C43', fontSize: 11, fontWeight: '800' },
+  medicineServiceText: { color: '#000000', fontSize: 11, fontWeight: '800' },
   locationChip: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -7637,7 +7690,7 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 80,
   },
-  locationChipDot: { color: '#146C43', fontSize: 13, fontWeight: '900' },
+  locationChipDot: { color: '#000000', fontSize: 13, fontWeight: '900' },
   locationChipText: { fontSize: 10, fontWeight: '600', color: '#66716B' },
   locationChipSubtext: { fontSize: 11, fontWeight: '800', color: '#26332C', marginTop: 1 },
   notifBtn: {
@@ -7682,7 +7735,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   userAvatarText: { color: '#FFFFFF', fontSize: 12, fontWeight: '800' },
-  userAvatarName: { fontSize: 11, fontWeight: '700', color: '#202824' },
+  userAvatarName: { fontSize: 11, fontWeight: '700', color: '#111827' },
 
   // Location Context Card (Image 1 match)
   locationContextCard: {
@@ -7701,8 +7754,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  deliveringToTitle: { fontSize: 13, fontWeight: '800', color: '#166534', lineHeight: 17 },
-  deliveringToSub: { fontSize: 11.5, color: '#15803d', marginTop: 2, lineHeight: 16 },
+  deliveringToTitle: { fontSize: 13, fontWeight: '800', color: '#111827', lineHeight: 17 },
+  deliveringToSub: { fontSize: 11.5, color: '#4B5563', marginTop: 2, lineHeight: 16 },
   btnChangeLocation: {
     alignSelf: 'flex-start',
     backgroundColor: '#FFFFFF',
@@ -7712,7 +7765,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 6,
   },
-  btnChangeLocationText: { fontSize: 12, fontWeight: '700', color: '#202824' },
+  btnChangeLocationText: { fontSize: 12, fontWeight: '700', color: '#111827' },
 
   // Search Bar
   searchBar: {
@@ -7726,7 +7779,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     height: 44,
   },
-  searchInput: { flex: 1, fontSize: 13, color: '#202824' },
+  searchInput: { flex: 1, fontSize: 13, color: '#111827' },
 
   // Filter Pills (Image 1, 2, 3 match)
   areaFilterPill: {
@@ -7775,7 +7828,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   pharmacyIconBoxSelected: { backgroundColor: '#EBF5EE' },
-  pharmacyCardName: { fontSize: 16, fontWeight: '800', color: '#202824' },
+  pharmacyCardName: { fontSize: 16, fontWeight: '800', color: '#111827' },
   verifiedLicenseBadge: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -7785,7 +7838,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
     paddingVertical: 2,
   },
-  verifiedLicenseBadgeText: { fontSize: 10.5, fontWeight: '700', color: '#047857' },
+  verifiedLicenseBadgeText: { fontSize: 10.5, fontWeight: '700', color: '#000000' },
   pharmacyDistanceText: { fontSize: 11, color: '#8F9A94' },
   pharmacyMetaBox: {
     backgroundColor: '#f9fbf9',
@@ -7805,7 +7858,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 9,
   },
-  btnUploadRxOutlineText: { fontSize: 12.5, fontWeight: '700', color: '#146C43' },
+  btnUploadRxOutlineText: { fontSize: 12.5, fontWeight: '700', color: '#000000' },
   btnSelectThisPharmacy: {
     width: '100%',
     borderWidth: 1,
@@ -7815,7 +7868,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: '#FFFFFF',
   },
-  btnSelectThisPharmacyText: { fontSize: 13, fontWeight: '800', color: '#146C43' },
+  btnSelectThisPharmacyText: { fontSize: 13, fontWeight: '800', color: '#000000' },
 
   // Medicine Requests Screen (Image 2 & 4 match)
   btnNewMedicineRequest: {
@@ -7839,7 +7892,7 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: '#f59e0b',
   },
-  requestCardPublicId: { fontSize: 16, fontWeight: '900', color: '#146C43' },
+  requestCardPublicId: { fontSize: 16, fontWeight: '900', color: '#000000' },
   statusBadgeCapsule: { borderRadius: 6, paddingHorizontal: 7, paddingVertical: 3 },
   statusBadgeCapsuleText: { fontSize: 10, fontWeight: '800' },
   badgeEstimated: { backgroundColor: '#FEF9E7', borderWidth: 1, borderColor: '#F6E3B4' },
@@ -7857,9 +7910,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
     paddingVertical: 3,
   },
-  badgeRxAttachedText: { fontSize: 10.5, fontWeight: '700', color: '#047857' },
+  badgeRxAttachedText: { fontSize: 10.5, fontWeight: '700', color: '#000000' },
   requestCardSub: { fontSize: 11.5, color: '#66716B', marginTop: 2 },
-  estimatedPayableAmount: { fontSize: 18, fontWeight: '900', color: '#146C43' },
+  estimatedPayableAmount: { fontSize: 18, fontWeight: '900', color: '#000000' },
   clarificationAlertBox: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -7878,8 +7931,8 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   requestItemLine: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  requestItemLineDesc: { fontSize: 12.5, color: '#202824', flex: 1 },
-  requestItemLineQty: { fontSize: 12.5, fontWeight: '800', color: '#202824' },
+  requestItemLineDesc: { fontSize: 12.5, color: '#111827', flex: 1 },
+  requestItemLineQty: { fontSize: 12.5, fontWeight: '800', color: '#111827' },
   requestActionRow: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10, marginTop: 4 },
   btnReviewEstimateDecide: {
     flexDirection: 'row',
@@ -7911,7 +7964,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
-  btnAskSupportOutlineText: { color: '#146C43', fontSize: 12, fontWeight: '700' },
+  btnAskSupportOutlineText: { color: '#000000', fontSize: 12, fontWeight: '700' },
 
   // Customer Profile & Settings (Image 5 match)
   profileAvatarLarge: {
@@ -7923,7 +7976,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   profileAvatarLargeText: { fontSize: 26, fontWeight: '900', color: '#FFFFFF' },
-  profileNameTitle: { fontSize: 18, fontWeight: '800', color: '#202824' },
+  profileNameTitle: { fontSize: 18, fontWeight: '800', color: '#111827' },
   profileRoleSubtitle: { fontSize: 12.5, color: '#8F9A94', marginTop: 2 },
   btnSaveProfile: {
     backgroundColor: '#146C43',
@@ -7961,21 +8014,21 @@ const styles = StyleSheet.create({
   drawerBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)' },
   drawerSheet: { width: 280, backgroundColor: '#FFFFFF', height: '100%', borderRightWidth: 1, borderRightColor: '#D9E2DC', paddingTop: 16 },
   drawerHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 16, borderBottomWidth: 1, borderBottomColor: '#D9E2DC' },
-  drawerBrandTitle: { fontSize: 16, fontWeight: '900', color: '#146C43', letterSpacing: 1 },
+  drawerBrandTitle: { fontSize: 16, fontWeight: '900', color: '#000000', letterSpacing: 1 },
   drawerBrandSub: { fontSize: 11, color: '#66716B' },
   drawerCloseBtn: { padding: 4 },
   drawerMenuContent: { paddingVertical: 8 },
   drawerItem: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, paddingHorizontal: 16, gap: 12 },
   drawerItemActive: { backgroundColor: '#EBF5EE', borderLeftWidth: 3, borderLeftColor: '#146C43' },
   drawerItemIcon: { width: 22, alignItems: 'center' },
-  drawerItemLabel: { fontSize: 13, fontWeight: '600', color: '#202824', flex: 1 },
-  drawerItemLabelActive: { color: '#146C43', fontWeight: '800' },
+  drawerItemLabel: { fontSize: 13, fontWeight: '600', color: '#111827', flex: 1 },
+  drawerItemLabelActive: { color: '#000000', fontWeight: '800' },
   drawerItemBadge: { backgroundColor: '#C53030', borderRadius: 10, paddingHorizontal: 6, paddingVertical: 2 },
   drawerItemBadgeText: { color: '#FFFFFF', fontSize: 10, fontWeight: '800' },
   drawerFooter: { flexDirection: 'row', alignItems: 'center', padding: 16, borderTopWidth: 1, borderTopColor: '#D9E2DC', backgroundColor: '#F5F7F6' },
   drawerUserAvatar: { width: 34, height: 34, borderRadius: 17, backgroundColor: '#146C43', alignItems: 'center', justifyContent: 'center' },
   drawerUserAvatarText: { color: '#FFFFFF', fontSize: 14, fontWeight: '800' },
-  drawerUserName: { fontSize: 12.5, fontWeight: '700', color: '#202824' },
+  drawerUserName: { fontSize: 12.5, fontWeight: '700', color: '#111827' },
   drawerUserRole: { fontSize: 10.5, color: '#66716B' },
   drawerSignOutBtn: { padding: 6 },
 
@@ -7989,14 +8042,14 @@ const styles = StyleSheet.create({
     borderColor: '#D5E4D9',
   },
   heroTag: { alignSelf: 'flex-start', backgroundColor: '#D5EBDD', borderRadius: 20, paddingHorizontal: 10, paddingVertical: 5 },
-  heroTagText: { color: '#146C43', fontSize: 9, fontWeight: '800', letterSpacing: 0.5 },
-  heroTitle: { color: '#17251D', fontSize: 22, fontWeight: '800', lineHeight: 28 },
+  heroTagText: { color: '#000000', fontSize: 9, fontWeight: '800', letterSpacing: 0.5 },
+  heroTitle: { color: '#111827', fontSize: 22, fontWeight: '800', lineHeight: 28 },
   heroDesc: { color: '#526158', fontSize: 12.5, lineHeight: 18 },
   heroBtnRow: { flexDirection: 'row', gap: 9, marginTop: 3 },
   heroPrimaryButton: { flex: 1.3, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, backgroundColor: '#146C43', borderRadius: 10, paddingHorizontal: 9, paddingVertical: 11 },
   heroPrimaryButtonText: { color: '#FFFFFF', fontSize: 11.5, fontWeight: '800' },
   heroSecondaryButton: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#C9DCD0', borderRadius: 10, paddingHorizontal: 8, paddingVertical: 11 },
-  heroSecondaryButtonText: { color: '#146C43', fontSize: 11.5, fontWeight: '800' },
+  heroSecondaryButtonText: { color: '#000000', fontSize: 11.5, fontWeight: '800' },
 
   // Alerts
   actionAlertWarning: { backgroundColor: '#fffdf0', borderWidth: 1, borderColor: '#fde68a', borderRadius: 16, padding: 14 },
@@ -8004,7 +8057,7 @@ const styles = StyleSheet.create({
   actionAlertDanger: { backgroundColor: '#fff5f5', borderWidth: 1, borderColor: '#fecaca', borderRadius: 16, padding: 14 },
   alertIconBoxDanger: { width: 38, height: 38, borderRadius: 10, backgroundColor: '#fee2e2', alignItems: 'center', justifyContent: 'center' },
   alertHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 4 },
-  alertTitle: { fontSize: 13, fontWeight: '800', color: '#202824', flex: 1 },
+  alertTitle: { fontSize: 13, fontWeight: '800', color: '#111827', flex: 1 },
   amberBadge: { backgroundColor: '#fef3c7', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
   amberBadgeText: { color: '#b45309', fontSize: 9.5, fontWeight: '700' },
   redBadge: { backgroundColor: '#fee2e2', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
@@ -8019,66 +8072,66 @@ const styles = StyleSheet.create({
   liveDeliveryCard: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#D9E2DC', borderRadius: 14, padding: 14 },
   liveDeliveryHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
   liveDeliveryIconBox: { width: 34, height: 34, borderRadius: 8, backgroundColor: '#EBF5EE', alignItems: 'center', justifyContent: 'center' },
-  liveDeliveryTitle: { fontSize: 13.5, fontWeight: '800', color: '#202824' },
+  liveDeliveryTitle: { fontSize: 13.5, fontWeight: '800', color: '#111827' },
   liveDeliverySub: { fontSize: 11, color: '#66716B', marginTop: 2 },
   outForDeliveryBadge: { backgroundColor: '#E6F6EC', borderRadius: 12, paddingHorizontal: 8, paddingVertical: 3, borderWidth: 1, borderColor: '#B8E4C7' },
-  outForDeliveryBadgeText: { color: '#146C43', fontSize: 10, fontWeight: '800' },
+  outForDeliveryBadgeText: { color: '#000000', fontSize: 10, fontWeight: '800' },
   pipelineTrack: { flexDirection: 'row', gap: 4, marginVertical: 12 },
   pipelineBar: { flex: 1, height: 4, backgroundColor: '#D9E2DC', borderRadius: 2 },
   pipelineBarDone: { backgroundColor: '#146C43' },
   liveDeliveryFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 4 },
-  riderDetailText: { fontSize: 11, color: '#202824' },
+  riderDetailText: { fontSize: 11, color: '#111827' },
   btnViewTracking: { borderWidth: 1, borderColor: '#146C43', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 5 },
-  btnViewTrackingText: { color: '#146C43', fontSize: 11, fontWeight: '800' },
+  btnViewTrackingText: { color: '#000000', fontSize: 11, fontWeight: '800' },
 
   // White Card
   whiteCard: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#D9E2DC', borderRadius: 16, padding: 18 },
   cardHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
-  cardHeaderTitle: { fontSize: 14, fontWeight: '800', color: '#202824' },
-  linkText: { fontSize: 12, fontWeight: '700', color: '#146C43' },
+  cardHeaderTitle: { fontSize: 14, fontWeight: '800', color: '#111827' },
+  linkText: { fontSize: 12, fontWeight: '700', color: '#000000' },
   pharmacyDetailsBox: { backgroundColor: '#F5F7F6', borderRadius: 8, padding: 10, gap: 3 },
-  pharmacyTitleName: { fontSize: 14, fontWeight: '800', color: '#104D35' },
+  pharmacyTitleName: { fontSize: 14, fontWeight: '800', color: '#000000' },
   licenseBadge: { backgroundColor: '#EBF5EE', borderRadius: 4, paddingHorizontal: 6, paddingVertical: 2 },
-  licenseBadgeText: { fontSize: 9.5, fontWeight: '800', color: '#146C43' },
+  licenseBadgeText: { fontSize: 9.5, fontWeight: '800', color: '#000000' },
   metaLineText: { fontSize: 11.5, color: '#66716B', marginTop: 2 },
 
   // Recent Orders
   recentOrderItem: { backgroundColor: '#F5F7F6', borderRadius: 8, padding: 10, gap: 2 },
-  recentOrderPublicId: { fontSize: 13, fontWeight: '800', color: '#104D35' },
+  recentOrderPublicId: { fontSize: 13, fontWeight: '800', color: '#000000' },
   statusBadge: { backgroundColor: '#EBF5EE', borderRadius: 4, paddingHorizontal: 6, paddingVertical: 2 },
-  statusBadgeText: { fontSize: 9.5, fontWeight: '800', color: '#146C43' },
+  statusBadgeText: { fontSize: 9.5, fontWeight: '800', color: '#000000' },
   recentOrderSub: { fontSize: 11, color: '#66716B' },
 
   // Categories Grid
   categoryGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   categoryCardItem: { width: '48%', backgroundColor: '#F5F7F6', borderWidth: 1, borderColor: '#D9E2DC', borderRadius: 10, padding: 10, flexDirection: 'row', alignItems: 'center', gap: 8 },
   categoryIconWrap: { width: 30, height: 30, borderRadius: 6, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
-  categoryCardLabel: { fontSize: 11.5, fontWeight: '700', color: '#202824', flex: 1 },
+  categoryCardLabel: { fontSize: 11.5, fontWeight: '700', color: '#111827', flex: 1 },
 
   // Inputs
-  textInput: { height: 42, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#D9E2DC', borderRadius: 8, paddingHorizontal: 12, fontSize: 13, color: '#202824' },
-  textInputArea: { height: 80, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#D9E2DC', borderRadius: 8, padding: 10, fontSize: 13, textAlignVertical: 'top', color: '#202824' },
-  fieldLabel: { fontSize: 12, fontWeight: '700', color: '#202824' },
+  textInput: { height: 42, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#D9E2DC', borderRadius: 8, paddingHorizontal: 12, fontSize: 13, color: '#111827' },
+  textInputArea: { height: 80, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#D9E2DC', borderRadius: 8, padding: 10, fontSize: 13, textAlignVertical: 'top', color: '#111827' },
+  fieldLabel: { fontSize: 12, fontWeight: '700', color: '#111827' },
 
   // Medicine Catalogue
   btnTopReviewDraft: { backgroundColor: '#146C43', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 6 },
   btnTopReviewDraftText: { color: '#FFFFFF', fontSize: 12, fontWeight: '800' },
   medicineCardModern: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#D9E2DC', borderRadius: 12, padding: 14, gap: 4 },
   medCategoryTag: { backgroundColor: '#f4f9f6', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6, alignSelf: 'flex-start' },
-  medCategoryTagText: { fontSize: 11, color: '#146C43', fontWeight: '700' },
+  medCategoryTagText: { fontSize: 11, color: '#000000', fontWeight: '700' },
   rxBadge: { backgroundColor: '#fee2e2', borderRadius: 4, paddingHorizontal: 6, paddingVertical: 2 },
   rxBadgeText: { color: '#991b1b', fontSize: 10, fontWeight: '800' },
-  medicineNameTitle: { fontSize: 15.5, fontWeight: '800', color: '#202824', marginTop: 2 },
+  medicineNameTitle: { fontSize: 15.5, fontWeight: '800', color: '#111827', marginTop: 2 },
   medicineStrengthText: { fontSize: 12, color: '#66716B' },
   medicineGenericText: { fontSize: 11, color: '#8F9A94' },
-  medicinePriceTag: { fontSize: 16, fontWeight: '900', color: '#146C43', marginTop: 4 },
+  medicinePriceTag: { fontSize: 16, fontWeight: '900', color: '#000000', marginTop: 4 },
   medicineCardBottomRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: '#f5f8f5' },
   qtyStepper: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#F0F6F2', borderRadius: 8, borderWidth: 1, borderColor: '#D9E2DC' },
   qtyStepperBtn: { paddingHorizontal: 10, paddingVertical: 6 },
-  qtyStepperBtnText: { fontSize: 14, fontWeight: '800', color: '#146C43' },
-  qtyStepperCount: { fontSize: 13, fontWeight: '800', paddingHorizontal: 6, color: '#146C43' },
+  qtyStepperBtnText: { fontSize: 14, fontWeight: '800', color: '#000000' },
+  qtyStepperCount: { fontSize: 13, fontWeight: '800', paddingHorizontal: 6, color: '#000000' },
   btnAddDraftBtn: { borderWidth: 1, borderColor: '#146C43', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 7 },
-  btnAddDraftBtnText: { color: '#146C43', fontSize: 12, fontWeight: '800' },
+  btnAddDraftBtnText: { color: '#000000', fontSize: 12, fontWeight: '800' },
   floatingDraftCard: {
     backgroundColor: '#FFFFFF',
     borderWidth: 2,
@@ -8105,7 +8158,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     padding: 12,
   },
-  prescriptionNoticeText: { fontSize: 12, color: '#166534', flex: 1, lineHeight: 16 },
+  prescriptionNoticeText: { fontSize: 12, color: '#000000', flex: 1, lineHeight: 16 },
   prescriptionDropzone: {
     borderStyle: 'dashed',
     borderWidth: 2,
@@ -8116,7 +8169,7 @@ const styles = StyleSheet.create({
     gap: 6,
     backgroundColor: '#FFFFFF',
   },
-  dropzoneTitle: { fontSize: 15, fontWeight: '800', color: '#202824' },
+  dropzoneTitle: { fontSize: 15, fontWeight: '800', color: '#111827' },
   dropzoneSubtitle: { fontSize: 12, color: '#8F9A94' },
   btnSelectFileFileUp: {
     flexDirection: 'row',
@@ -8140,14 +8193,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   attachmentIconBox: { width: 44, height: 44, borderRadius: 8, backgroundColor: '#EBF5EE', alignItems: 'center', justifyContent: 'center' },
-  attachmentFileName: { fontSize: 13, fontWeight: '800', color: '#202824' },
-  attachmentFileSize: { fontSize: 11, color: '#15803d', marginTop: 2 },
+  attachmentFileName: { fontSize: 13, fontWeight: '800', color: '#111827' },
+  attachmentFileSize: { fontSize: 11, color: '#000000', marginTop: 2 },
   removeFileLink: { fontSize: 12, fontWeight: '700', color: '#C53030' },
 
   // Request Review
-  reviewSectionTag: { fontSize: 11, fontWeight: '800', color: '#146C43', letterSpacing: 0.5 },
+  reviewSectionTag: { fontSize: 11, fontWeight: '800', color: '#000000', letterSpacing: 0.5 },
   requestReviewItemRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingVertical: 4 },
-  requestReviewItemName: { fontSize: 13, fontWeight: '700', color: '#202824' },
+  requestReviewItemName: { fontSize: 13, fontWeight: '700', color: '#111827' },
   requestReviewItemSub: { fontSize: 11, color: '#8F9A94' },
   emptyCartNotice: { fontSize: 12, color: '#8F9A94', fontStyle: 'italic' },
   submissionNoticeBox: { backgroundColor: '#f9fbf9', borderWidth: 1, borderColor: '#D9E2DC', borderRadius: 10, padding: 12 },
@@ -8157,7 +8210,7 @@ const styles = StyleSheet.create({
   estimateMetaCardsContainer: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   estimateMetaCardItem: { flex: 1, minWidth: 96, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#D9E2DC', borderRadius: 10, padding: 10 },
   estimateMetaCardLabel: { fontSize: 10, color: '#8F9A94' },
-  estimateMetaCardVal: { fontSize: 12.5, fontWeight: '800', color: '#202824', marginTop: 2 },
+  estimateMetaCardVal: { fontSize: 12.5, fontWeight: '800', color: '#111827', marginTop: 2 },
   estimateMetaCardSub: { fontSize: 10, color: '#66716B', marginTop: 1 },
   pharmacistAdviceBox: {
     flexDirection: 'row',
@@ -8169,9 +8222,9 @@ const styles = StyleSheet.create({
     padding: 12,
   },
   estimateItemCard: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#D9E2DC', borderRadius: 10, padding: 10 },
-  estimateItemTitle: { fontSize: 13, fontWeight: '800', color: '#202824' },
+  estimateItemTitle: { fontSize: 13, fontWeight: '800', color: '#111827' },
   estimateItemGeneric: { fontSize: 11, color: '#66716B', marginTop: 2 },
-  estimateItemTotalAmount: { fontSize: 14, fontWeight: '900', color: '#146C43' },
+  estimateItemTotalAmount: { fontSize: 14, fontWeight: '900', color: '#000000' },
   alternativeBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#fef3c7', borderRadius: 4, paddingHorizontal: 6, paddingVertical: 2, alignSelf: 'flex-start', marginTop: 2 },
   alternativeBadgeText: { fontSize: 10, fontWeight: '800', color: '#92400e' },
   unavailableBadge: { backgroundColor: '#fee2e2', borderRadius: 4, paddingHorizontal: 6, paddingVertical: 2, alignSelf: 'flex-start', marginTop: 2 },
@@ -8186,21 +8239,21 @@ const styles = StyleSheet.create({
   // Bill
   billLine: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 3 },
   billLineLabel: { fontSize: 12, color: '#66716B' },
-  billLineVal: { fontSize: 12, fontWeight: '700', color: '#202824' },
-  billTotalLabel: { fontSize: 13.5, fontWeight: '800', color: '#202824' },
-  billTotalVal: { fontSize: 16, fontWeight: '900', color: '#146C43' },
+  billLineVal: { fontSize: 12, fontWeight: '700', color: '#111827' },
+  billTotalLabel: { fontSize: 13.5, fontWeight: '800', color: '#111827' },
+  billTotalVal: { fontSize: 16, fontWeight: '900', color: '#000000' },
 
   // Checkout Payment
   paymentMethodCard: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderWidth: 1, borderColor: '#D9E2DC', borderRadius: 8, marginTop: 8 },
   paymentMethodCardActive: { borderColor: '#146C43', backgroundColor: '#F0FDF4' },
   radioDot: { width: 16, height: 16, borderRadius: 8, borderWidth: 1.8, borderColor: '#146C43', alignItems: 'center', justifyContent: 'center' },
   radioDotInner: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#146C43' },
-  paymentMethodTitle: { fontSize: 13, fontWeight: '800', color: '#202824' },
+  paymentMethodTitle: { fontSize: 13, fontWeight: '800', color: '#111827' },
   paymentMethodSub: { fontSize: 11, color: '#66716B', marginTop: 2 },
 
   // Tracking
   riderAvatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#EBF5EE', alignItems: 'center', justifyContent: 'center' },
-  riderNameTitle: { fontSize: 14, fontWeight: '800', color: '#202824' },
+  riderNameTitle: { fontSize: 14, fontWeight: '800', color: '#111827' },
   btnCallRider: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#146C43', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 6 },
   btnCallRiderText: { color: '#FFFFFF', fontSize: 11.5, fontWeight: '800' },
   stepCircle: { width: 26, height: 26, borderRadius: 13, borderWidth: 1.6, borderColor: '#D9E2DC', alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFF', zIndex: 1 },
@@ -8209,11 +8262,11 @@ const styles = StyleSheet.create({
   stepLabel: { fontSize: 13, color: '#66716B' },
 
   // Addresses
-  addressLineName: { fontSize: 14, fontWeight: '800', color: '#202824', marginTop: 2 },
+  addressLineName: { fontSize: 14, fontWeight: '800', color: '#111827', marginTop: 2 },
   defaultBadge: { backgroundColor: '#EBF5EE', borderRadius: 4, paddingHorizontal: 6, paddingVertical: 2 },
-  defaultBadgeText: { fontSize: 10, fontWeight: '800', color: '#146C43' },
+  defaultBadgeText: { fontSize: 10, fontWeight: '800', color: '#000000' },
   btnSmallAdd: { flexDirection: 'row', alignItems: 'center', gap: 4, borderWidth: 1, borderColor: '#146C43', borderRadius: 6, paddingHorizontal: 10, paddingVertical: 6 },
-  btnSmallAddText: { color: '#146C43', fontSize: 12, fontWeight: '800' },
+  btnSmallAddText: { color: '#000000', fontSize: 12, fontWeight: '800' },
   addressPickCard: { padding: 12, borderWidth: 1, borderColor: '#D9E2DC', borderRadius: 10, backgroundColor: '#FFFFFF' },
   addressPickCardActive: { borderColor: '#146C43', backgroundColor: '#F0FDF4' },
 
@@ -8222,13 +8275,13 @@ const styles = StyleSheet.create({
   categoryDropdownChip: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6, borderWidth: 1, borderColor: '#D9E2DC', backgroundColor: '#FFFFFF' },
   categoryDropdownChipActive: { backgroundColor: '#EBF5EE', borderColor: '#146C43' },
   categoryDropdownChipText: { fontSize: 11, fontWeight: '700', color: '#66716B' },
-  categoryDropdownChipTextActive: { color: '#146C43' },
+  categoryDropdownChipTextActive: { color: '#000000' },
 
   // Common Buttons
   btnPrimarySolid: { backgroundColor: '#146C43', borderRadius: 8, paddingVertical: 10, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 6 },
   btnPrimarySolidText: { color: '#FFFFFF', fontSize: 13, fontWeight: '800' },
   btnSecondary: { borderWidth: 1, borderColor: '#D9E2DC', borderRadius: 8, paddingVertical: 9, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFF' },
-  btnSecondaryText: { color: '#202824', fontSize: 12.5, fontWeight: '700' },
+  btnSecondaryText: { color: '#111827', fontSize: 12.5, fontWeight: '700' },
   btnDanger: { backgroundColor: '#C53030', borderRadius: 8, paddingVertical: 10, paddingHorizontal: 14, alignItems: 'center' },
   btnDangerText: { color: '#FFFFFF', fontSize: 12.5, fontWeight: '800' },
 
@@ -8253,7 +8306,7 @@ const styles = StyleSheet.create({
     shadowRadius: 6,
     elevation: 5,
   },
-  successNoticeText: { color: '#104D35', fontSize: 12, fontWeight: '700', flex: 1 },
+  successNoticeText: { color: '#000000', fontSize: 12, fontWeight: '700', flex: 1 },
   errorNotice: {
     backgroundColor: '#FEE2E2',
     borderLeftWidth: 4,
@@ -8276,32 +8329,32 @@ const styles = StyleSheet.create({
   bottomNavFloatWrap: {
     position: 'absolute',
     bottom: 24,
-    left: 16,
-    right: 16,
+    left: 8,
+    right: 8,
     alignItems: 'center',
     zIndex: 50,
   },
   bottomNav: {
     width: '100%',
-    maxWidth: 460,
-    height: 68,
-    borderRadius: 34,
+    maxWidth: 520,
+    height: 74,
+    borderRadius: 37,
     backgroundColor: 'rgba(255, 255, 255, 0.97)',
     borderWidth: 1,
     borderColor: 'rgba(226, 232, 240, 0.92)',
     flexDirection: 'row',
     justifyContent: 'space-around',
     alignItems: 'center',
-    paddingHorizontal: 10,
+    paddingHorizontal: 6,
     shadowColor: '#0F172A',
     shadowOffset: { width: 0, height: 10 },
     shadowOpacity: 0.14,
     shadowRadius: 20,
     elevation: 14,
   },
-  bottomNavBtn: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 6, paddingHorizontal: 2, gap: 3 },
-  bottomNavIconSlot: { position: 'relative', alignItems: 'center', justifyContent: 'center' },
-  bottomNavIconImg: { width: 26, height: 26 },
+  bottomNavBtn: { flex: 1, flexBasis: 0, minWidth: 0, height: '100%', alignItems: 'center' },
+  bottomNavIconSlot: { position: 'absolute', top: 12, height: 30, alignItems: 'center', justifyContent: 'center' },
+  bottomNavIconImg: { width: 28, height: 28 },
   bottomNavIconImgActive: { transform: [{ scale: 1.1 }], opacity: 1 },
   bottomNavIconImgInactive: { opacity: 0.82 },
   bottomNavBadge: {
@@ -8319,14 +8372,15 @@ const styles = StyleSheet.create({
     borderColor: '#FFFFFF',
   },
   bottomNavBadgeText: { color: '#FFFFFF', fontSize: 9, fontWeight: '900' },
-  bottomNavLabel: { fontSize: 10, color: '#64748B', fontWeight: '600' },
+  bottomNavLabel: { position: 'absolute', bottom: 12, fontSize: 11, lineHeight: 14, color: '#64748B', fontWeight: '600' },
   bottomNavLabelActive: { color: '#0F172A', fontWeight: '800' },
-  bottomNavUploadBtn: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2 },
+  bottomNavUploadBtn: { flex: 1, flexBasis: 0, minWidth: 0, height: '100%', alignItems: 'center', overflow: 'visible' },
   bottomNavUploadImgWrap: {
-    width: 46,
-    height: 46,
-    marginTop: -14,
-    borderRadius: 23,
+    position: 'absolute',
+    top: -18,
+    width: 52,
+    height: 52,
+    borderRadius: 26,
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: '#00C49A',
@@ -8338,25 +8392,25 @@ const styles = StyleSheet.create({
   bottomNavUploadImgWrapActive: {
     transform: [{ scale: 1.07 }],
   },
-  bottomNavUploadImg: { width: 46, height: 46 },
+  bottomNavUploadImg: { width: 52, height: 52 },
   bottomNavUploadCircle: { width: 48, height: 48, marginTop: -25, borderRadius: 24, backgroundColor: '#146C43', borderWidth: 4, borderColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', shadowColor: '#146C43', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.2, shadowRadius: 5, elevation: 5 },
   bottomNavUploadCircleActive: { backgroundColor: '#0E5434' },
-  bottomNavUploadLabel: { fontSize: 10, color: '#64748B', fontWeight: '700' },
+  bottomNavUploadLabel: { position: 'absolute', bottom: 12, fontSize: 11, lineHeight: 14, color: '#64748B', fontWeight: '700' },
 
   // Modals
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' },
   modalOverlayCenter: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', alignItems: 'center', padding: 20 },
   modalSheet: { backgroundColor: '#FFFFFF', borderTopLeftRadius: 18, borderTopRightRadius: 18, maxHeight: '85%', paddingBottom: 24 },
   modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 16, borderBottomWidth: 1, borderBottomColor: '#D9E2DC' },
-  modalHeaderTitle: { fontSize: 15, fontWeight: '800', color: '#202824' },
+  modalHeaderTitle: { fontSize: 15, fontWeight: '800', color: '#111827' },
   confirmBox: { width: '85%', backgroundColor: '#FFFFFF', borderRadius: 14, padding: 20 },
-  confirmTitle: { fontSize: 16, fontWeight: '800', color: '#202824' },
+  confirmTitle: { fontSize: 16, fontWeight: '800', color: '#111827' },
   confirmDesc: { fontSize: 13, color: '#66716B', marginTop: 6, lineHeight: 18 },
 
   // Splash
   splashContainer: { flex: 1, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
   splashMascot: { width: 140, height: 140, marginBottom: 16 },
-  splashBrand: { fontSize: 28, fontWeight: '900', color: '#146C43', letterSpacing: 2 },
+  splashBrand: { fontSize: 28, fontWeight: '900', color: '#000000', letterSpacing: 2 },
   splashTagline: { fontSize: 13, color: '#66716B', marginTop: 4 },
 
   // Auth Screen
@@ -8399,7 +8453,7 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   btnUseLocationText: {
-    color: '#146C43',
+    color: '#000000',
     fontWeight: '800',
     fontSize: 14,
   },
@@ -8415,7 +8469,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   locationBannerText: {
-    color: '#166534',
+    color: '#000000',
     fontSize: 12,
     fontWeight: '700',
     flex: 1,
@@ -8458,16 +8512,16 @@ const styles = StyleSheet.create({
   authToggleBtn: { flex: 1, paddingVertical: 8, alignItems: 'center', borderRadius: 6 },
   authToggleBtnActive: { backgroundColor: '#FFFFFF' },
   authToggleText: { fontSize: 12.5, fontWeight: '700', color: '#66716B' },
-  authToggleTextActive: { color: '#146C43' },
+  authToggleTextActive: { color: '#000000' },
   authRegBanner: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, backgroundColor: '#F8FAF9', borderRadius: 10, borderWidth: 1, borderColor: '#E2E8F0', marginBottom: 2 },
   authRegBadge: { width: 28, height: 28, borderRadius: 14, backgroundColor: '#E8F5ED', alignItems: 'center', justifyContent: 'center' },
-  authRegBadgeText: { fontSize: 11, fontWeight: '800', color: '#146C43' },
+  authRegBadgeText: { fontSize: 11, fontWeight: '800', color: '#000000' },
   authRegBannerTitle: { fontSize: 13, fontWeight: '800', color: '#182C28' },
   authRegBannerSub: { fontSize: 10.5, color: '#64748B' },
   authHintText: { fontSize: 10.5, color: '#64748B', lineHeight: 14 },
-  authSuccessText: { fontSize: 11.5, fontWeight: '700', color: '#146C43' },
+  authSuccessText: { fontSize: 11.5, fontWeight: '700', color: '#000000' },
   authBtnSecondary: { height: 42, paddingHorizontal: 14, borderRadius: 8, backgroundColor: '#FFFFFF', borderWidth: 1.5, borderColor: '#D9E2DC', alignItems: 'center', justifyContent: 'center' },
-  authBtnSecondaryText: { fontSize: 12, fontWeight: '700', color: '#202824' },
+  authBtnSecondaryText: { fontSize: 12, fontWeight: '700', color: '#111827' },
   authVerifyCard: {
     backgroundColor: '#F8FAF9',
     borderWidth: 1.5,
@@ -8489,7 +8543,7 @@ const styles = StyleSheet.create({
   authVerifyTitle: {
     fontSize: 12.5,
     fontWeight: '700',
-    color: '#155E42',
+    color: '#000000',
   },
   authVerifySentBadge: {
     backgroundColor: '#E8F5ED',
@@ -8500,7 +8554,7 @@ const styles = StyleSheet.create({
   authVerifySentBadgeText: {
     fontSize: 10.5,
     fontWeight: '700',
-    color: '#155E42',
+    color: '#000000',
   },
   authVerifyDesc: {
     fontSize: 11,
@@ -8510,7 +8564,7 @@ const styles = StyleSheet.create({
   authToggleCodeText: {
     fontSize: 11.5,
     fontWeight: '700',
-    color: '#155E42',
+    color: '#000000',
     textDecorationLine: 'underline',
   },
   authOtpInputWrap: {
@@ -8526,7 +8580,7 @@ const styles = StyleSheet.create({
     letterSpacing: 4,
     textAlign: 'center',
     backgroundColor: '#FFFFFF',
-    color: '#155E42',
+    color: '#000000',
   },
   authBtnVerify: {
     height: 42,
@@ -8668,7 +8722,7 @@ const styles = StyleSheet.create({
   rxPromptTitle: {
     fontSize: 13.5,
     fontWeight: '800',
-    color: '#166534',
+    color: '#000000',
   },
   rxPromptSub: {
     fontSize: 12,
@@ -8690,7 +8744,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
   },
   btnSelectRxOutlineText: {
-    color: '#146C43',
+    color: '#000000',
     fontSize: 12.5,
     fontWeight: '800',
   },
@@ -8870,12 +8924,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     overflow: 'hidden',
-    backgroundColor: '#F4FAF5',
+    backgroundColor: '#0EAE56',
     borderWidth: 1,
-    borderColor: '#DCEBDF',
-    shadowColor: '#14532D',
+    borderColor: '#0B984B',
+    shadowColor: '#08783B',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.07,
+    shadowOpacity: 0.18,
     shadowRadius: 10,
     elevation: 2,
   },
@@ -8886,7 +8940,7 @@ const styles = StyleSheet.create({
     width: 230,
     height: 230,
     borderRadius: 115,
-    backgroundColor: '#E3F3E5',
+    backgroundColor: 'rgba(255,255,255,0.08)',
   },
   homeUploadBannerContent: {
     flex: 1,
@@ -8895,13 +8949,13 @@ const styles = StyleSheet.create({
     zIndex: 2,
   },
   homeUploadBannerTitle: {
-    color: '#000000',
+    color: '#FFFFFF',
     fontSize: 22,
     fontWeight: '900',
     letterSpacing: -0.4,
   },
   homeUploadBannerSubtitle: {
-    color: '#475569',
+    color: '#F0FFF5',
     fontSize: 13,
     lineHeight: 18,
     marginTop: 5,
@@ -8916,10 +8970,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 15,
     paddingVertical: 10,
     borderRadius: 24,
-    backgroundColor: '#F97316',
+    backgroundColor: '#FFFFFF',
   },
   homeUploadBannerButtonText: {
-    color: '#FFFFFF',
+    color: '#111827',
     fontSize: 13,
     fontWeight: '800',
   },
@@ -8945,8 +8999,8 @@ const styles = StyleSheet.create({
   homeUploadBannerSpeedLine: {
     height: 2,
     borderRadius: 1,
-    backgroundColor: '#475569',
-    opacity: 0.55,
+    backgroundColor: '#FFFFFF',
+    opacity: 0.72,
   },
   homeUploadBannerImage: {
     width: 128,
@@ -9497,7 +9551,7 @@ const styles = StyleSheet.create({
   menuSheetAvatarInitial: {
     fontSize: 20,
     fontWeight: '800',
-    color: '#146C43',
+    color: '#000000',
   },
   menuSheetUserHi: {
     fontSize: 17,
@@ -9723,7 +9777,7 @@ const styles = StyleSheet.create({
   recentOrdersViewAll: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#047857',
+    color: '#000000',
   },
   recentOrderCard: {
     backgroundColor: '#FFFFFF',
@@ -9852,7 +9906,7 @@ const styles = StyleSheet.create({
   recentOrderStatusText: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#047857',
+    color: '#000000',
     flexShrink: 1,
   },
   recentOrderEmpty: {
@@ -9953,7 +10007,7 @@ const styles = StyleSheet.create({
   liveDelivEtaText: {
     fontSize: 11.5,
     fontWeight: '700',
-    color: '#047857',
+    color: '#000000',
   },
   liveDelivRoute: {
     fontSize: 12,
@@ -10089,7 +10143,7 @@ const styles = StyleSheet.create({
   orderBadgeDeliveredText: {
     fontSize: 11,
     fontWeight: '800',
-    color: '#065F46',
+    color: '#000000',
   },
   orderBadgeGeneric: {
     borderRadius: 14,
@@ -10267,7 +10321,7 @@ const styles = StyleSheet.create({
   profileHeroAvatarInitial: {
     fontSize: 30,
     fontWeight: '900',
-    color: '#146C43',
+    color: '#000000',
   },
   profileHeroCameraBadge: {
     position: 'absolute',
