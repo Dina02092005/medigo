@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { hasSlowRequest, subscribeToSlowRequests } from "../../../shared-assets/request-state";
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Animated, Easing, Image, KeyboardAvoidingView, Linking, Modal, PanResponder, PermissionsAndroid, Platform, Pressable as NativePressable, ScrollView, StatusBar, StyleSheet, Switch, Text as NativeText, TextInput as NativeTextInput, useColorScheme, View as NativeView } from 'react-native';
+import { ActivityIndicator, Alert, Animated, AppState, Easing, Image, KeyboardAvoidingView, Linking, Modal, PanResponder, PermissionsAndroid, Platform, Pressable as NativePressable, ScrollView, StatusBar, StyleSheet, Switch, Text as NativeText, TextInput as NativeTextInput, useColorScheme, View as NativeView } from 'react-native';
 import NetInfo from '@react-native-community/netinfo';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { QueryClient, QueryClientProvider, onlineManager, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -164,6 +164,15 @@ type Profile = {
   reviewedAt?: string | null;
 };
 type DeliveryNotification = { id: string; type: string; title: string; message: string; readAt?: string | null; resourceType?: string | null; resourceId?: string | null; createdAt: string };
+function currentDeliveryNotifications(items: DeliveryNotification[], orders: Order[]) {
+  const acceptedOrders = new Set(orders.filter((order) => order.deliveryAssignments?.some((assignment) => ['ACCEPTED', 'ARRIVED_AT_PHARMACY', 'PICKED_UP'].includes(assignment.status))).map((order) => order.id));
+  const closedOffers = new Set<string>();
+  return items.filter((item) => {
+    if (item.resourceType !== 'Order' || !item.resourceId) return true;
+    if (['ASSIGNMENT_EXPIRED', 'ASSIGNMENT_TAKEN', 'ASSIGNMENT_CANCELLED'].includes(item.type)) closedOffers.add(item.resourceId);
+    return item.type !== 'NEW_ASSIGNMENT' || (!closedOffers.has(item.resourceId) && !acceptedOrders.has(item.resourceId));
+  });
+}
 type Session = { accessToken: string; user: { role: string; email: string; registrationRequired?: boolean; registration?: { name: string; phone: string } } };
 type Tab = 'home' | 'deliveries' | 'history' | 'earnings' | 'support' | 'notifications' | 'profile';
 type SupportAttachment = { id: string; fileName: string; mimeType: string; size: number };
@@ -395,18 +404,47 @@ function DeliveryApp({ darkMode, themeMode, setThemeMode }: {
   });
   const profileQuery = useQuery({ queryKey: ['delivery-profile', token], queryFn: () => api<Profile>('/delivery/profile', token), enabled: !!token, refetchInterval: registrationSetup ? 30_000 : false });
   const notificationsQuery = useQuery({ queryKey: ['delivery-notifications', token], queryFn: () => api<{ data: DeliveryNotification[]; unreadCount: number }>('/delivery/notifications', token), enabled: !!token && !registrationSetup, refetchInterval: 10_000 });
+  const visibleNotifications = useMemo(() => currentDeliveryNotifications(notificationsQuery.data?.data || [], ordersQuery.data || []), [notificationsQuery.data?.data, ordersQuery.data]);
+  useEffect(() => {
+    if (!token || registrationSetup || nursingMode) return;
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        void cache.invalidateQueries({ queryKey: ['delivery-orders', token] });
+        void cache.invalidateQueries({ queryKey: ['delivery-notifications', token] });
+      }
+    });
+    return () => subscription.remove();
+  }, [cache, token, registrationSetup, nursingMode]);
+  useEffect(() => {
+    if (!token || registrationSetup || nursingMode) return;
+    const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
+      const data = response.notification.request.content.data || {};
+      const orderId = typeof data.orderId === 'string' ? data.orderId : typeof data.resourceId === 'string' ? data.resourceId : '';
+      if (orderId) {
+        setNotificationMenuOpen(false);
+        setTab('deliveries');
+        setSelectedOrderId(orderId);
+        void cache.invalidateQueries({ queryKey: ['delivery-orders', token] });
+      }
+    });
+    return () => subscription.remove();
+  }, [cache, token, registrationSetup, nursingMode]);
   useEffect(() => {
     if (!token || registrationSetup || nursingMode) return;
     void (async () => {
       let permission = await Notifications.getPermissionsAsync();
       if (!permission.granted && permission.canAskAgain) permission = await Notifications.requestPermissionsAsync();
       if (Platform.OS === 'android') {
-        await Notifications.setNotificationChannelAsync('delivery-updates', {
+        await Notifications.setNotificationChannelAsync('delivery-offers', {
           name: 'Delivery updates',
           importance: Notifications.AndroidImportance.HIGH,
           vibrationPattern: [0, 250, 150, 250],
-          sound: 'default',
         });
+      }
+      const projectId = Constants.easConfig?.projectId || Constants.expoConfig?.extra?.eas?.projectId || Constants.expoConfig?.extra?.pushProjectId;
+      if (permission.granted && projectId) {
+        const pushToken = await Notifications.getExpoPushTokenAsync({ projectId });
+        await api('/notifications/push-token', token, { method: 'POST', body: JSON.stringify({ token: pushToken.data, platform: 'expo' }) });
       }
     })().catch((cause) => console.warn('Could not enable delivery notifications', cause));
   }, [token, registrationSetup, nursingMode]);
@@ -415,29 +453,29 @@ function DeliveryApp({ darkMode, themeMode, setThemeMode }: {
     let active = true;
     const current = seenDeliveryNotificationIds.current;
     if (current.token !== token) {
-      seenDeliveryNotificationIds.current = { token, ids: new Set(notificationsQuery.data.data.map((item) => item.id)), initialized: true };
+      seenDeliveryNotificationIds.current = { token, ids: new Set(visibleNotifications.map((item) => item.id)), initialized: true };
       return;
     }
     if (!current.initialized) {
-      current.ids = new Set(notificationsQuery.data.data.map((item) => item.id));
+      current.ids = new Set(visibleNotifications.map((item) => item.id));
       current.initialized = true;
       return;
     }
-    const added = notificationsQuery.data.data.filter((item) => !current.ids.has(item.id) && !item.readAt);
+    const added = visibleNotifications.filter((item) => !current.ids.has(item.id) && !item.readAt);
     if (!added.length) return;
     void (async () => {
       const permission = await Notifications.getPermissionsAsync();
       if (!active || !permission.granted) return;
-      for (const item of notificationsQuery.data.data) current.ids.add(item.id);
+      for (const item of visibleNotifications) current.ids.add(item.id);
       for (const item of added) {
         await Notifications.scheduleNotificationAsync({
-          content: { title: item.title, body: item.message, data: { notificationId: item.id, resourceType: item.resourceType, resourceId: item.resourceId }, sound: 'default' },
-          trigger: Platform.OS === 'android' ? { channelId: 'delivery-updates' } : null,
+          content: { title: item.title, body: item.message, data: { notificationId: item.id, resourceType: item.resourceType, resourceId: item.resourceId }, ...(Platform.OS === 'ios' ? { sound: 'default' } : {}) },
+          trigger: Platform.OS === 'android' ? { channelId: 'delivery-offers' } : null,
         });
       }
     })().catch((cause) => console.warn('Could not show delivery notification', cause));
     return () => { active = false; };
-  }, [token, registrationSetup, nursingMode, notificationsQuery.data]);
+  }, [token, registrationSetup, nursingMode, visibleNotifications]);
   const clearNotificationMutation = useMutation({
     mutationFn: (id: string) => api<{ deleted: boolean }>(`/delivery/notifications/${encodeURIComponent(id)}`, token, { method: 'DELETE' }),
     onSuccess: (_result, id) => {
@@ -1038,7 +1076,7 @@ function DeliveryApp({ darkMode, themeMode, setThemeMode }: {
     onError: (cause) => setError(cause instanceof Error ? cause.message : 'Could not start delivery.'),
   });
 
-  const assignmentMutation = useMutation({ mutationFn: ({ order, decision }: { order: Order; decision: 'accept' | 'reject' }) => api(`/delivery/orders/${order.id}/${decision}`, token, { method: 'POST', body: '{}' }), onSuccess: async (_data, variables) => { setNotice(variables.decision === 'accept' ? `${variables.order.publicId} accepted. We’ll notify you when the pharmacy has it ready for pickup.` : `${variables.order.publicId} declined.`); setError(''); await cache.invalidateQueries({ queryKey: ['delivery-orders', token] }); }, onError: (cause) => setError(cause instanceof Error ? cause.message : 'This assignment could not be updated.') });
+  const assignmentMutation = useMutation({ mutationFn: ({ order, decision }: { order: Order; decision: 'accept' | 'reject' }) => api(`/delivery/orders/${order.id}/${decision}`, token, { method: 'POST', body: '{}' }), onSuccess: async (_data, variables) => { setNotice(variables.decision === 'accept' ? `${variables.order.publicId} accepted. We’ll notify you when the pharmacy has it ready for pickup.` : `${variables.order.publicId} declined.`); setError(''); if (variables.decision === 'accept') { setSelectedOrderId(variables.order.id); setTab('deliveries'); setShowOffers(false); } await cache.invalidateQueries({ queryKey: ['delivery-orders', token] }); }, onError: (cause) => setError(cause instanceof Error ? cause.message : 'This assignment could not be updated.') });
   const supportMutation = useMutation({
     mutationFn: () => {
       const body = new FormData();
@@ -1152,11 +1190,11 @@ function DeliveryApp({ darkMode, themeMode, setThemeMode }: {
           ? { title: 'Verify handoff code', busy: statusMutation.isPending, onPress: () => updateStatus(selected, 'DELIVERED') }
           : null;
   const verificationOrder = orders.find((order) => order.id === verificationOrderId) || null;
-  const inbox = (notificationsQuery.data?.data || []).filter(item =>
+  const inbox = visibleNotifications.filter(item =>
     notificationScope === 'All' || (notificationScope === 'Read') === !!item.readAt);
   const today = new Date().toDateString();
   const inboxGroup = (item: DeliveryNotification) => new Date(item.createdAt).toDateString() === today ? 'Today' : 'Earlier';
-  const unreadCount = notificationsQuery.data?.unreadCount || 0;
+  const unreadCount = visibleNotifications.filter((item) => !item.readAt).length;
   const peakEarningDay = earningsChart.reduce((peak, entry) => entry.amount > peak.amount ? entry : peak, { date: new Date(), amount: 0 });
   const avatarSource = selectedProfilePhoto
     ? { uri: selectedProfilePhoto.uri }
@@ -1299,7 +1337,7 @@ function DeliveryApp({ darkMode, themeMode, setThemeMode }: {
             onPress={() => chooseRegistrationDocument('identity')}
           />
           <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: registration.ageConfirmed }} onPress={() => changeRegistration('ageConfirmed', !registration.ageConfirmed)} style={styles.ageConfirmation}>
-            <View style={registration.ageConfirmed ? styles.checkboxChecked : styles.checkbox} />
+            <View style={[registration.ageConfirmed ? styles.checkboxChecked : styles.checkbox, registration.ageConfirmed && styles.checkboxMarkCentered]}>{registration.ageConfirmed && <Text style={styles.checkboxTick}>✓</Text>}</View>
             <Text style={styles.body}>I confirm that I am at least 18 years old. *</Text>
           </Pressable>
           {!registration.ageConfirmed ? <Text style={styles.hint}>{registrationErrors.ageConfirmed}</Text> : null}
@@ -1367,14 +1405,20 @@ function DeliveryApp({ darkMode, themeMode, setThemeMode }: {
         <View style={styles.notificationOverlay}>
           <Pressable style={styles.notificationScrim} accessibilityRole="button" accessibilityLabel="Close notifications" onPress={() => setNotificationMenuOpen(false)} />
           <View style={[styles.notificationDialog, darkMode && styles.darkCard]} accessibilityLabel="Recent notifications">
+            <View style={styles.notificationMenuHandle} />
             <View style={styles.notificationMenuHeader}>
-              <Text style={[styles.cardTitle, darkMode && styles.darkText]}>Notifications</Text>
-              <Text style={[styles.muted, darkMode && styles.darkMuted]}>{unreadCount} unread</Text>
+              <View style={styles.notificationMenuHeading}>
+                <View style={styles.notificationMenuIcon}><MobileIcon name="bell" size={20} color={C.green} /></View>
+                <View><Text style={[styles.notificationMenuTitle, darkMode && styles.darkText]}>Notifications</Text><Text style={[styles.notificationMenuSubtitle, darkMode && styles.darkMuted]}>Latest delivery updates</Text></View>
+              </View>
+              <Pressable accessibilityRole="button" accessibilityLabel="Close notifications" style={styles.notificationMenuClose} onPress={() => setNotificationMenuOpen(false)}><Text style={[styles.notificationMenuCloseText, darkMode && styles.darkText]}>×</Text></Pressable>
             </View>
+            <View style={styles.notificationMenuSummary}><Text style={[styles.notificationMenuSectionTitle, darkMode && styles.darkText]}>Recent</Text><Text style={[styles.notificationMenuCount, darkMode && styles.notificationMenuCountDark]}>{unreadCount ? `${unreadCount} unread` : 'All caught up'}</Text></View>
+            <ScrollView style={styles.notificationMenuList} contentContainerStyle={styles.notificationMenuListContent} showsVerticalScrollIndicator={false}>
             {notificationsQuery.isError && !notificationsQuery.data ? <View style={styles.notificationMenuEmpty}>
               <Text style={[styles.body, darkMode && styles.darkMuted]}>Notifications couldn’t be loaded.</Text>
               <Pressable accessibilityRole="button" style={styles.secondary} onPress={() => void notificationsQuery.refetch()}><Text style={styles.secondaryText}>Try again</Text></Pressable>
-            </View> : notificationsQuery.data?.data.slice(0, 4).length ? notificationsQuery.data.data.slice(0, 4).map((item) => <View key={item.id} style={[styles.notificationPreview, !item.readAt && styles.notificationPreviewUnread]}>
+            </View> : visibleNotifications.slice(0, 4).length ? visibleNotifications.slice(0, 4).map((item) => <View key={item.id} style={[styles.notificationPreview, !item.readAt && styles.notificationPreviewUnread]}>
               <Pressable accessibilityRole="button" style={styles.notificationPreviewContent} onPress={() => {
                 setNotificationMenuOpen(false);
                 if (item.resourceType === 'Order' && item.resourceId) {
@@ -1386,17 +1430,17 @@ function DeliveryApp({ darkMode, themeMode, setThemeMode }: {
                   void markDeliveryNotificationRead(item);
                 }
               }}>
-                <Text numberOfLines={1} style={[styles.cardTitle, darkMode && styles.darkText]}>{item.title}</Text>
-                <Text numberOfLines={2} style={[styles.body, darkMode && styles.darkMuted]}>{item.message}</Text>
-                <Text style={[styles.muted, darkMode && styles.darkMuted]}>{dateTime(item.createdAt)}</Text>
+                <View style={styles.notificationPreviewTitleRow}>{!item.readAt && <View style={styles.notificationPreviewDot} />}<Text style={[styles.notificationPreviewTitle, darkMode && styles.darkText]}>{item.title}</Text></View>
+                <Text style={[styles.notificationPreviewMessage, darkMode && styles.darkMuted]}>{item.message}</Text>
               </Pressable>
-              <Pressable accessibilityRole="button" accessibilityLabel={`Clear notification: ${item.title}`} style={styles.notificationClearButton} disabled={clearNotificationMutation.isPending} onPress={() => clearNotificationMutation.mutate(item.id)}><Text style={styles.link}>Clear</Text></Pressable>
+              <View style={styles.notificationPreviewFooter}><Text style={[styles.notificationPreviewTime, darkMode && styles.darkMuted]}>{dateTime(item.createdAt)}</Text><Pressable accessibilityRole="button" accessibilityLabel={`Clear notification: ${item.title}`} style={styles.notificationClearButton} disabled={clearNotificationMutation.isPending} onPress={() => clearNotificationMutation.mutate(item.id)}><Text style={styles.link}>Clear</Text></Pressable></View>
             </View>) : <View style={styles.notificationMenuEmpty}>
               {notificationsQuery.isFetching ? <ActivityIndicator color={C.green} /> : <>
                 <View style={[styles.notificationSuccessIcon, darkMode && styles.profileMenuOptionIconDark]}><MobileIcon name="check" color={darkMode ? '#64d8cf' : C.green} size={18} /></View>
                 <Text style={[styles.body, darkMode && styles.darkMuted]}>You’re all caught up.</Text>
               </>}
             </View>}
+            </ScrollView>
             {!!notificationsQuery.data?.data.length && <Pressable
               accessibilityRole="button"
               style={[styles.notificationClear, clearAllNotificationsMutation.isPending && styles.disabled]}
@@ -1409,7 +1453,7 @@ function DeliveryApp({ darkMode, themeMode, setThemeMode }: {
               setNotificationMenuOpen(false);
               setTab('notifications');
               setSelectedOrderId('');
-            }}><Text style={[styles.secondaryText, darkMode && styles.darkText]}>More · View all notifications</Text></Pressable>
+            }}><Text style={styles.notificationMoreText}>View all notifications  ›</Text></Pressable>
           </View>
         </View>
       </Modal>
@@ -1501,7 +1545,7 @@ function DeliveryApp({ darkMode, themeMode, setThemeMode }: {
                   </>
                 ) : null}
                 <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: handoverIntegrityChecked }} onPress={() => { setHandoverIntegrityChecked((checked) => !checked); setHandoverError(''); }} style={[styles.handoverIntegrity, darkMode && styles.handoverIntegrityDark]}>
-                  <View style={handoverIntegrityChecked ? styles.checkboxChecked : styles.checkbox} />
+                  <View style={[handoverIntegrityChecked ? styles.checkboxChecked : styles.checkbox, handoverIntegrityChecked && styles.checkboxMarkCentered]}>{handoverIntegrityChecked && <Text style={styles.checkboxTick}>✓</Text>}</View>
                   <Text style={[styles.body, darkMode && styles.darkMuted, { flex: 1, fontWeight: '700' }]}>Package seal is intact and undamaged</Text>
                 </Pressable>
                 {handoverError ? <Text style={styles.error} accessibilityRole="alert">{handoverError}</Text> : null}
@@ -2636,19 +2680,26 @@ function OrderCard({ order, onMaps, onStatus, onPickup, onDecision, onTrack, onD
         <View style={styles.routeSummary} accessibilityLabel="Delivery route">
           <View style={styles.routeRail} accessible={false}><View style={styles.routeMarker} /><View style={styles.routeConnector} /><View style={styles.routeEnd} /></View>
           <View style={styles.routeStops}>
-            <View><Text style={[styles.summaryStopTitle, darkMode && styles.darkText]}>Pharmacy (pickup)</Text><Text numberOfLines={1} style={[styles.summaryStopDetail, darkMode && styles.darkMuted]}>{pickup?.name || pickup?.area || 'Pickup details unavailable'}</Text></View>
-            <View><Text style={[styles.summaryStopTitle, darkMode && styles.darkText]}>Customer (drop-off)</Text><Text numberOfLines={1} style={[styles.summaryStopDetail, darkMode && styles.darkMuted]}>{dropoff || 'Address unavailable'}</Text></View>
+            <View><Text style={[styles.summaryStopTitle, darkMode && styles.darkText]}>Pharmacy (pickup)</Text><Text numberOfLines={2} style={[styles.summaryStopDetail, darkMode && styles.darkMuted]}>{pickupAddress || 'Pickup details unavailable'}</Text></View>
+            <View><Text style={[styles.summaryStopTitle, darkMode && styles.darkText]}>Customer (drop-off)</Text><Text numberOfLines={2} style={[styles.summaryStopDetail, darkMode && styles.darkMuted]}>{dropoff || 'Address unavailable'}</Text></View>
           </View>
         </View>
-        <View style={styles.summaryDistance}><Text style={[styles.summaryDistanceValue, darkMode && styles.darkText]}>{order.deliveryDistanceKm == null ? '—' : `${order.deliveryDistanceKm} km`}</Text><Text style={[styles.summaryDistanceLabel, darkMode && styles.darkMuted]}>Distance</Text></View>
+        {order.deliveryDistanceKm != null && <View style={styles.summaryDistance}><Text style={[styles.summaryDistanceValue, darkMode && styles.darkText]}>{`${order.deliveryDistanceKm} km`}</Text><Text style={[styles.summaryDistanceLabel, darkMode && styles.darkMuted]}>Distance</Text></View>}
       </View>
       {order.requiresTemperatureControl && <Text style={styles.warning}>Temperature-controlled package</Text>}
       {openPoolRequest && <Text style={[styles.summaryFee, darkMode && styles.darkMuted]}>Delivery fee · {fee == null ? '—' : money('INR', fee)}</Text>}
       <View style={styles.summaryActions}>
-        {!openPoolRequest && <Pressable accessibilityRole="button" accessibilityState={{ expanded: false }} style={[styles.secondary, styles.summaryAction]} onPress={() => setExpandedOrder(order.id)}><Text style={styles.secondaryText}>Details</Text></Pressable>}
-        <Pressable accessibilityRole="button" accessibilityState={{ expanded: false }} style={[styles.primary, styles.summaryAction]} onPress={() => openPoolRequest || transit || !nextAddress ? setExpandedOrder(order.id) : onMaps(nextAddress)}>
-          <Text style={styles.primaryText}>{openPoolRequest ? 'View offer' : transit ? 'Continue delivery' : nextAddress ? 'Open maps' : 'View delivery'}</Text>
-        </Pressable>
+        {openPoolRequest ? <>
+          <Pressable accessibilityRole="button" disabled={busy} style={styles.secondary} onPress={() => onDecision(order, 'reject')}><Text style={styles.secondaryText}>Skip</Text></Pressable>
+          {hasActiveDelivery
+            ? <Pressable accessibilityRole="button" style={[styles.primary, styles.summaryAction]} onPress={() => onDecision(order, 'accept')}><Text style={styles.primaryText}>{`Open ${activeDeliveryPublicId || 'active delivery'} to continue`}</Text></Pressable>
+            : <View style={styles.summaryAccept}><SlideToAccept disabled={busy} darkMode={darkMode} onAccept={() => onDecision(order, 'accept')} /></View>}
+        </> : <>
+          {!hasAssignment && <Pressable accessibilityRole="button" accessibilityState={{ expanded: false }} style={[styles.secondary, styles.summaryAction]} onPress={() => setExpandedOrder(order.id)}><Text style={styles.secondaryText}>Details</Text></Pressable>}
+          <Pressable accessibilityRole="button" accessibilityState={{ expanded: false }} style={[styles.primary, styles.summaryAction]} onPress={() => transit || !nextAddress ? setExpandedOrder(order.id) : onMaps(nextAddress)}>
+            <Text style={styles.primaryText}>{transit ? 'Continue delivery' : nextAddress ? 'Open maps' : 'View delivery'}</Text>
+          </Pressable>
+        </>}
       </View>
     </View>
   );
@@ -2684,7 +2735,7 @@ function OrderCard({ order, onMaps, onStatus, onPickup, onDecision, onTrack, onD
       })}
     </View>}
     <View style={styles.buttonRow}>
-      {(hasAssignment || order.status !== 'READY') && <Pressable style={styles.secondary} onPress={onDetails}>
+      {!hasAssignment && order.status !== 'READY' && <Pressable style={styles.secondary} onPress={onDetails}>
         <Text style={styles.secondaryText}>{history ? 'View summary' : 'View details'}</Text>
       </Pressable>}
       {!history && openPoolRequest && (
@@ -2765,8 +2816,8 @@ const styles = StyleSheet.create({
   statWarningDark: { borderWidth: 1, borderColor: '#665019', backgroundColor: '#251f12' },
   statValueHighlighted: { color: C.green },
   statValueWarning: { color: '#9a4c18' },
-  safe: { flex: 1, paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 0, backgroundColor: '#fff' }, app: { flex: 1, backgroundColor: C.bg }, splash: { flex: 1, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center', padding: 24 }, splashImage: { width: 190, height: 150 }, splashLoader: { position: 'absolute', bottom: 48, alignItems: 'center', gap: 8 }, brand: { marginTop: 11, color: C.green, fontSize: 31, fontWeight: '900', letterSpacing: 3 }, tagline: { marginTop: 4, color: '#617a82', fontSize: 13, fontWeight: '600' },
-  auth: { flex: 1, paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 0, backgroundColor: C.bg }, keyboardContainer: { flex: 1 }, authContent: { width: '100%', maxWidth: 480, alignSelf: 'center', flexGrow: 1, justifyContent: 'flex-start', paddingHorizontal: 24, paddingTop: 30, paddingBottom: 36, gap: 12 }, authLogo: { alignSelf: 'center', width: 92, height: 82, marginBottom: 5 }, eyebrow: { color: C.green, fontSize: 9, fontWeight: '800', letterSpacing: 1.35 }, authEyebrow: { alignSelf: 'stretch', textAlign: 'center' }, authTitle: { color: C.ink, textAlign: 'center', fontSize: 26, fontWeight: '800' }, authSubtitle: { marginTop: -7, marginBottom: 10, color: C.muted, textAlign: 'center', fontSize: 12 }, fieldLabel: { color: '#617a82', fontSize: 11, fontWeight: '700' }, input: { minHeight: 46, paddingHorizontal: 12, borderWidth: 1, borderColor: '#d9e8eb', borderRadius: 8, backgroundColor: '#fff', color: C.ink }, authFoot: { marginTop: 4, color: '#788d93', textAlign: 'center', fontSize: 10 }, authSwitch: { alignItems: 'center', gap: 7, marginTop: 4 }, authSwitchPrompt: { color: C.muted, fontSize: 10 }, authSwitchButton: { minHeight: 40, justifyContent: 'center', paddingHorizontal: 18, borderWidth: 1, borderColor: C.green, borderRadius: 8, backgroundColor: C.soft }, authSwitchAction: { color: C.green, fontSize: 11, fontWeight: '800' },
+  safe: { flex: 1, backgroundColor: '#fff' }, app: { flex: 1, backgroundColor: C.bg }, splash: { flex: 1, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center', padding: 24 }, splashImage: { width: 190, height: 150 }, splashLoader: { position: 'absolute', bottom: 48, alignItems: 'center', gap: 8 }, brand: { marginTop: 11, color: C.green, fontSize: 31, fontWeight: '900', letterSpacing: 3 }, tagline: { marginTop: 4, color: '#617a82', fontSize: 13, fontWeight: '600' },
+  auth: { flex: 1, backgroundColor: C.bg }, keyboardContainer: { flex: 1 }, authContent: { width: '100%', maxWidth: 480, alignSelf: 'center', flexGrow: 1, justifyContent: 'flex-start', paddingHorizontal: 24, paddingTop: 30, paddingBottom: 36, gap: 12 }, authLogo: { alignSelf: 'center', width: 92, height: 82, marginBottom: 5 }, eyebrow: { color: C.green, fontSize: 9, fontWeight: '800', letterSpacing: 1.35 }, authEyebrow: { alignSelf: 'stretch', textAlign: 'center' }, authTitle: { color: C.ink, textAlign: 'center', fontSize: 26, fontWeight: '800' }, authSubtitle: { marginTop: -7, marginBottom: 10, color: C.muted, textAlign: 'center', fontSize: 12 }, fieldLabel: { color: '#617a82', fontSize: 11, fontWeight: '700' }, input: { minHeight: 46, paddingHorizontal: 12, borderWidth: 1, borderColor: '#d9e8eb', borderRadius: 8, backgroundColor: '#fff', color: C.ink }, authFoot: { marginTop: 4, color: '#788d93', textAlign: 'center', fontSize: 10 }, authSwitch: { alignItems: 'center', gap: 7, marginTop: 4 }, authSwitchPrompt: { color: C.muted, fontSize: 10 }, authSwitchButton: { minHeight: 40, justifyContent: 'center', paddingHorizontal: 18, borderWidth: 1, borderColor: C.green, borderRadius: 8, backgroundColor: C.soft }, authSwitchAction: { color: C.green, fontSize: 11, fontWeight: '800' },
   topbar: { height: 58, paddingHorizontal: 17, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#fff', borderBottomWidth: StyleSheet.hairlineWidth, borderColor: C.border }, androidTopbar: { height: 64, elevation: 2, borderBottomWidth: 0 }, brandSmall: { flexDirection: 'row', alignItems: 'center', gap: 9 }, logoTile: { width: 39, height: 39, borderRadius: 10, backgroundColor: C.soft, alignItems: 'center', justifyContent: 'center' }, topLogo: { width: 40, height: 40 }, brandSmallText: { color: C.ink, fontSize: 16, fontWeight: '900', letterSpacing: .1 }, brandSmallSub: { marginTop: 2, color: '#718990', fontSize: 7, fontWeight: '800', letterSpacing: 1.15 }, topActions: { flexDirection: 'row', alignItems: 'center', gap: 10 }, notificationBell: { position: 'relative', width: 36, height: 36, borderRadius: 18, backgroundColor: '#fff', borderWidth: 1, borderColor: '#d9e8eb', alignItems: 'center', justifyContent: 'center' }, notificationBellActive: { backgroundColor: C.soft, borderColor: C.green }, bellIcon: { fontSize: 16, color: '#617a82' }, bellIconActive: { color: C.green }, notificationDot: { position: 'absolute', top: -3, right: -3, minWidth: 16, height: 16, borderRadius: 8, backgroundColor: '#e74c3c', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3 }, notificationDotText: { color: '#fff', fontSize: 8, fontWeight: '800', lineHeight: 10 }, avatar: { position: 'relative', overflow: 'visible', width: 36, height: 36, borderRadius: 20, backgroundColor: C.soft, borderWidth: 1, borderColor: '#d9ebdf', alignItems: 'center', justifyContent: 'center' }, avatarActive: { backgroundColor: C.green, borderColor: C.green }, avatarText: { color: C.green, fontWeight: '800', fontSize: 13 }, avatarTextActive: { color: '#fff' }, headerOnlineDot: { position: 'absolute', right: -1, bottom: -1, width: 11, height: 11, borderWidth: 2, borderColor: '#fff', borderRadius: 6, backgroundColor: '#96aeb3' }, headerOnlineDotActive: { backgroundColor: '#16b9aa' },   content: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 104, gap: 10 }, pageSections: { gap: 10 }, headingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, earningsHeading: { flex: 1, gap: 2 }, title: { marginTop: 4, color: C.ink, fontSize: 24, fontWeight: '800' }, subtitle: { marginTop: 4, color: C.muted, fontSize: 11, lineHeight: 17 }, refresh: { width: 38, height: 38, borderRadius: 9, backgroundColor: '#fff', borderWidth: 1, borderColor: C.border, alignItems: 'center', justifyContent: 'center' }, link: { color: C.green, fontSize: 11, fontWeight: '700' },
   darkLogoTile: { backgroundColor: '#000' },
   deliveryLogoTile: { width: 44, height: 44, borderRadius: 0, backgroundColor: 'transparent' },
@@ -2843,9 +2894,21 @@ const styles = StyleSheet.create({
   earningDetailsCloseButton: { flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, borderWidth: 1, borderColor: C.border, borderRadius: 14, backgroundColor: C.soft },
   earningDetailsCloseButtonDark: { borderColor: '#28505a', backgroundColor: '#171f1a' },
   earningDetailsCloseButtonText: { color: C.green, fontSize: 13, fontWeight: '700' },
-  notificationOverlay: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20 },
+  notificationOverlay: { flex: 1, justifyContent: 'flex-end' },
   notificationScrim: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: 'rgba(24,35,30,0.42)' },
-  notificationDialog: { width: '100%', maxWidth: 360, paddingHorizontal: 16, paddingTop: 16, paddingBottom: 14, borderWidth: 1, borderColor: C.border, borderRadius: 22, backgroundColor: '#fff', elevation: 24, shadowColor: '#172d23', shadowOffset: { width: 0, height: 12 }, shadowOpacity: 0.24, shadowRadius: 22 },
+  notificationDialog: { width: '100%', maxHeight: '82%', paddingHorizontal: 20, paddingTop: 10, paddingBottom: 22, borderTopLeftRadius: 26, borderTopRightRadius: 26, backgroundColor: '#fff', elevation: 24, shadowColor: '#172d23', shadowOffset: { width: 0, height: -8 }, shadowOpacity: 0.2, shadowRadius: 20 },
+  notificationMenuHandle: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: '#d9e8eb', marginBottom: 18 },
+  notificationMenuHeading: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  notificationMenuIcon: { width: 42, height: 42, borderRadius: 14, backgroundColor: C.soft, alignItems: 'center', justifyContent: 'center' },
+  notificationMenuTitle: { color: C.ink, fontSize: 19, fontWeight: '800' },
+  notificationMenuSubtitle: { color: C.muted, fontSize: 12, marginTop: 2 },
+  notificationMenuClose: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: '#f2f8fa' },
+  notificationMenuCloseText: { color: C.ink, fontSize: 24, lineHeight: 27 },
+  notificationMenuSummary: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 22, marginBottom: 12 },
+  notificationMenuSectionTitle: { color: C.ink, fontSize: 15, fontWeight: '800' },
+  notificationMenuCount: { color: C.green, fontSize: 11, fontWeight: '700', backgroundColor: C.soft, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 12, overflow: 'hidden' },
+  notificationMenuCountDark: { color: '#64d8cf', backgroundColor: '#1a4549' },
+  notificationMenuList: { flexShrink: 1 }, notificationMenuListContent: { gap: 10, paddingBottom: 4 },
   notificationSuccessIcon: { width: 40, height: 40, borderRadius: 20, backgroundColor: C.soft, alignItems: 'center', justifyContent: 'center' },
   historyHeading: { gap: 2, marginBottom: 5 },
   historyOrderHeading: { flex: 1, gap: 4 },
@@ -2927,14 +2990,21 @@ const styles = StyleSheet.create({
   profileMenuAppearanceButtonTextDark: { color: '#a8c0c4' },
   profileMenuAppearanceButtonTextActive: { color: C.green },
   profileMenuAppearanceButtonTextActiveDark: { color: '#edf9fb' },
-  notificationMenuHeader: { paddingBottom: 8, borderBottomWidth: 1, borderColor: C.border, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  notificationPreview: { paddingVertical: 9, borderBottomWidth: 1, borderColor: '#edf1ee', flexDirection: 'row', alignItems: 'center', gap: 8 },
-  notificationPreviewContent: { flex: 1, gap: 4 },
-  notificationClearButton: { minHeight: 36, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center' },
-  notificationPreviewUnread: { paddingLeft: 8, borderLeftWidth: 3, borderLeftColor: C.green, backgroundColor: '#f7fbfc' },
+  notificationMenuHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  notificationPreview: { padding: 14, borderWidth: 1, borderColor: C.border, borderRadius: 16, backgroundColor: '#fff' },
+  notificationPreviewContent: { gap: 6 },
+  notificationPreviewTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  notificationPreviewDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: C.green },
+  notificationPreviewTitle: { flex: 1, color: C.ink, fontSize: 14, fontWeight: '800' },
+  notificationPreviewMessage: { color: C.muted, fontSize: 13, lineHeight: 19 },
+  notificationPreviewFooter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 10 },
+  notificationPreviewTime: { flex: 1, color: C.muted, fontSize: 11 },
+  notificationClearButton: { minHeight: 38, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center', borderRadius: 10, backgroundColor: C.soft },
+  notificationPreviewUnread: { borderColor: '#a5d9d8', backgroundColor: '#f7fbfc' },
   notificationMenuEmpty: { minHeight: 116, alignItems: 'center', justifyContent: 'center', gap: 8 },
-  notificationMore: { minHeight: 40, marginTop: 8, borderWidth: 1, borderColor: C.border, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
-  notificationClear: { minHeight: 44, marginTop: 8, paddingHorizontal: 10, borderWidth: 1, borderColor: C.border, borderRadius: 8, backgroundColor: '#f2f8fa', alignItems: 'center', justifyContent: 'center' },
+  notificationMore: { minHeight: 50, marginTop: 12, borderRadius: 14, backgroundColor: C.green, alignItems: 'center', justifyContent: 'center' },
+  notificationMoreText: { color: '#fff', fontSize: 14, fontWeight: '800' },
+  notificationClear: { minHeight: 44, marginTop: 12, paddingHorizontal: 10, borderWidth: 1, borderColor: C.border, borderRadius: 12, backgroundColor: '#f2f8fa', alignItems: 'center', justifyContent: 'center' },
   notificationPageHeading: { flexDirection: 'column', alignItems: 'stretch', gap: 8 },
   notificationPageActions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 8 },
   notificationCardHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
@@ -2994,6 +3064,8 @@ const styles = StyleSheet.create({
   filterRow: { flexDirection: 'row', gap: 8 }, filter: { minHeight: Platform.OS === 'android' ? 40 : undefined, justifyContent: 'center', paddingHorizontal: 14, paddingVertical: 8, borderWidth: 1, borderColor: '#d9e8eb', borderRadius: 24, backgroundColor: '#fff' }, filterActive: { minHeight: Platform.OS === 'android' ? 40 : undefined, justifyContent: 'center', paddingHorizontal: 14, paddingVertical: 8, borderWidth: 1, borderColor: C.green, borderRadius: 24, backgroundColor: C.green, elevation: Platform.OS === 'android' ? 1 : 0 }, filterText: { color: '#617a82', fontSize: Platform.OS === 'android' ? 12 : 9, fontWeight: '600' }, filterTextActive: { color: '#fff', fontSize: Platform.OS === 'android' ? 12 : 9, fontWeight: '700' }, empty: { minHeight: 170, padding: 20, borderWidth: Platform.OS === 'android' ? 0 : 1, borderColor: C.border, borderRadius: Platform.OS === 'android' ? 16 : 10, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', gap: 10, elevation: Platform.OS === 'android' ? 1 : 0 }, emptyIcon: { color: C.green, fontSize: 21 }, bottomGap: { marginBottom: 5 },
   profileHead: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingBottom: 13, borderBottomWidth: 1, borderColor: '#edf1ee' }, avatarLarge: { width: 52, height: 52, borderRadius: 26 }, info: { paddingVertical: 10, borderBottomWidth: 1, borderColor: '#f0f3f1', flexDirection: 'row', justifyContent: 'space-between', gap: 8 }, infoLabel: { color: '#788d93', fontSize: 10 }, infoValue: { flexShrink: 1, color: '#30515a', fontSize: 10, fontWeight: '600', textAlign: 'right' }, warning: { padding: 11, borderRadius: 8, backgroundColor: '#fff5d8', color: '#72591d', fontSize: 10, lineHeight: 16 }, error: { padding: 11, borderRadius: 8, backgroundColor: '#fbefee', color: '#b64640', fontSize: 10, lineHeight: 16 }, success: { padding: 11, borderRadius: 8, backgroundColor: '#ddf3f2', color: C.green, fontSize: 10 }, muted: { color: C.muted, fontSize: 10 }, bottomNav: { minHeight: 59, paddingHorizontal: 3, paddingTop: 6, paddingBottom: 4, borderTopWidth: 1, borderColor: C.border, backgroundColor: '#fff', flexDirection: 'row', justifyContent: 'space-around' }, navButton: { minWidth: 0, flex: 1, alignItems: 'center', gap: 2 }, navLabel: { color: '#718990', fontSize: 7 }, navActive: { color: C.green, fontWeight: '800' },
   registrationForm: { gap: 8 }, passwordInputRow: { minHeight: 46, flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: '#d9e8eb', borderRadius: 8, backgroundColor: '#fff' }, passwordInput: { flex: 1, minHeight: 44, paddingHorizontal: 12, borderWidth: 0, borderRadius: 8, backgroundColor: 'transparent' }, passwordToggle: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 12 }, fieldError: { color: '#b64640', fontSize: 10 }, passwordFeedback: { minHeight: 12, lineHeight: 12 }, passwordFeedbackEmpty: { color: 'transparent' }, passwordHint: { minHeight: 12, color: C.muted, fontSize: 10, lineHeight: 12 }, fieldSuccess: { color: C.green, fontSize: 10 }, hint: { color: C.muted, fontSize: 10, lineHeight: 15 }, choiceRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 }, choice: { paddingHorizontal: 10, paddingVertical: 8, borderWidth: 1, borderColor: '#d9e8eb', borderRadius: 20, backgroundColor: '#fff' }, choiceActive: { paddingHorizontal: 10, paddingVertical: 8, borderWidth: 1, borderColor: C.green, borderRadius: 20, backgroundColor: C.green }, choiceText: { color: '#617a82', fontSize: 9, fontWeight: '600' }, choiceTextActive: { color: '#fff', fontSize: 9, fontWeight: '700' }, ageConfirmation: { minHeight: 42, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, borderWidth: 1, borderColor: C.border, borderRadius: 8, backgroundColor: C.bg }, checkbox: { width: 18, height: 18, borderWidth: 1, borderColor: '#96aeb3', borderRadius: 4, backgroundColor: '#fff' }, checkboxChecked: { width: 18, height: 18, borderWidth: 1, borderColor: C.green, borderRadius: 4, backgroundColor: C.green }, readOnlyInput: { backgroundColor: '#f2f8fa', color: C.muted }, avatarImage: { width: '100%', height: '100%', borderRadius: 26 }, profileHeadingText: { flex: 1, gap: 2 },
+  checkboxMarkCentered: { alignItems: 'center', justifyContent: 'center' },
+  checkboxTick: { color: '#fff', fontSize: 14, fontWeight: '900', lineHeight: 16, textAlign: 'center' },
   documentField: { gap: 5 },
   documentCard: { minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 8, padding: 7, borderWidth: 1, borderStyle: 'dashed', borderColor: '#b8d9da', borderRadius: 9, backgroundColor: '#f7fbfc' },
   documentCardSelected: { borderStyle: 'solid', borderColor: '#a5d9d8', backgroundColor: '#eff8f9' },
@@ -3036,7 +3108,7 @@ const styles = StyleSheet.create({
   summaryStopTitle: { color: C.ink, fontSize: 14, fontWeight: '700' },
   summaryStopDetail: { color: C.muted, fontSize: 11, marginTop: 2 },
   summaryFee: { color: C.muted, fontSize: 11 },
-  summaryActions: { flexDirection: 'row', gap: 8, borderTopWidth: 1, borderColor: C.border, paddingTop: 12 },
+  summaryActions: { flexDirection: 'row', alignItems: 'center', gap: 8, borderTopWidth: 1, borderColor: C.border, paddingTop: 12 }, summaryAccept: { flex: 1 },
   summaryAction: { flex: 1, minHeight: 44, paddingHorizontal: 8, paddingVertical: 8 },
   routeSummary: { flex: 1, flexDirection: 'row', gap: 12 },
   routeRail: { width: 14, alignItems: 'center', paddingTop: 5, paddingBottom: 22 },
