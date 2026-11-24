@@ -131,24 +131,6 @@ export const Dashboard: React.FC<DashboardProps> = ({
           ) || (isAlertDismissed(SAMPLE_ORDERS[0]) ? null : SAMPLE_ORDERS[0])
         : null);
 
-  const pendingClarification = isAuthenticated
-    ? activeOrders.find(
-        (o) =>
-          !isTerminalStatus(o.status) &&
-          !isAlertDismissed(o) &&
-          (o.clarificationRequired ||
-            o.status === 'NEEDS_DETAILS' ||
-            (o as any).prescriptionVerificationStatus === 'VERIFICATION_REQUIRED') &&
-          (o as any).prescriptionVerificationStatus !== 'REJECTED'
-      ) || null
-    : (!isAlertDismissed(SAMPLE_ORDERS[1])
-        ? activeOrders.find(
-            (o) =>
-              !isTerminalStatus(o.status) &&
-              !isAlertDismissed(o) &&
-              (o.clarificationRequired || o.status === 'NEEDS_DETAILS')
-          ) || (isAlertDismissed(SAMPLE_ORDERS[1]) ? null : SAMPLE_ORDERS[1])
-        : null);
   const inDeliveryOrder = activeOrders.find((o) => isOrderTrackable(o) && o.status !== 'DELIVERED');
   const recentOrdersList = activeOrders.slice(0, 2);
 
@@ -234,45 +216,6 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 >
                   <span>{pendingEstimate.status === 'PAYMENT_FAILED' ? 'Retry Payment' : needsCustomerPayment(pendingEstimate) ? 'Proceed to Payment' : 'Review Estimate'}</span>
                   <ArrowRight size={14} />
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* CRITICAL ATTENTION: Prescription Clarification Required Alert */}
-          {pendingClarification && (
-            <div className="action-alert-card action-alert-danger">
-              <div className="alert-card-left">
-                <div className="alert-card-icon-box danger">
-                  <AlertTriangle size={20} />
-                </div>
-                <div>
-                  <div className="alert-header-row">
-                    <h3 className="alert-title">
-                      Prescription Clarification Required · {pendingClarification.publicId}
-                    </h3>
-                    <span className="alert-badge red">Clarification Required</span>
-                  </div>
-                  <p className="alert-desc">
-                    Doctor stamp missing or page blurry. Please re-upload a clear prescription slip.
-                  </p>
-                </div>
-              </div>
-              <div className="alert-card-actions">
-                <button
-                  type="button"
-                  className="btn-alert-cancel"
-                  onClick={() => handleCancelAlert(pendingClarification)}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  className="btn-alert-action red"
-                  onClick={() => onNavigate('upload-rx')}
-                >
-                  <FileUp size={14} />
-                  <span>Upload Clear Prescription</span>
                 </button>
               </div>
             </div>

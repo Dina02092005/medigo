@@ -3,6 +3,17 @@ import * as RN from 'react-native';
 
 export const DarkMode = createContext(false);
 type Role = 'surface' | 'ink' | 'border';
+const CUSTOMER_GREEN = '#4BB66A';
+
+function isCustomerGreen(value: unknown) {
+  if (typeof value !== 'string') return false;
+  const match = value.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
+  if (!match) return false;
+  const hex = match[1].length === 3 ? match[1].split('').map(c => c + c).join('') : match[1];
+  const [r, g, b] = [0, 2, 4].map(i => parseInt(hex.slice(i, i + 2), 16));
+  // Must be genuinely green: green channel is significant and distinctly higher than red and blue
+  return g >= 80 && g > r * 1.2 && g > b * 1.15 && (g - Math.max(r, b) >= 20);
+}
 
 function nightColor(value: unknown, role: Role) {
   if (typeof value !== 'string' || !/^#[0-9a-f]{3}([0-9a-f]{3})?$/i.test(value)) return value;
@@ -11,10 +22,17 @@ function nightColor(value: unknown, role: Role) {
   const low = Math.min(r, g, b);
   const high = Math.max(r, g, b);
   const isGreen = g > r * 1.12 && g > b * 1.08;
-  if (isGreen) return role === 'surface' ? '#3A2114' : '#F97316';
+  const isOrange = r > g * 1.6 && g > b * 1.4;
+  if (isGreen || isOrange) {
+    if (isGreen) return CUSTOMER_GREEN;
+    if (role === 'surface') return isGreen ? '#164B31' : '#16A34A';
+    if (role === 'border') return '#34D399';
+    return '#4ADE80';
+  }
   if (role === 'border') return low > 140 ? '#454545' : value;
   if (role === 'surface') {
-    if (low > 155) return '#121212';
+    if (hex.toUpperCase() === 'F6F8FA') return '#000000';
+    if (low > 155) return '#1B1B1B';
     return value;
   }
   if (low > 180) return value;
@@ -23,19 +41,25 @@ function nightColor(value: unknown, role: Role) {
 }
 
 export function useIconColor(color: string) {
-  return useContext(DarkMode) ? nightColor(color, 'ink') as string : color;
+  const dark = useContext(DarkMode);
+  return isCustomerGreen(color) ? CUSTOMER_GREEN : dark ? nightColor(color, 'ink') as string : color;
 }
 
 function themedStyle<T extends RN.ViewStyle>(style: RN.StyleProp<T>, dark: boolean): RN.StyleProp<T> {
-  if (!dark || !style) return style;
+  if (!style) return style;
   const flat = RN.StyleSheet.flatten(style);
   if (!flat) return style;
   const overrides: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(flat)) {
     const role = key === 'backgroundColor' ? 'surface' : key === 'color' ? 'ink' : /^border.*Color$/.test(key) ? 'border' : null;
     if (role) {
-      const color = nightColor(value, role);
-      if (color !== value) overrides[key] = color;
+      if (dark) {
+        const color = nightColor(value, role);
+        if (color !== value) overrides[key] = color;
+      } else if (role !== 'ink' && isCustomerGreen(value)) {
+        // In light/white mode, never force text (ink) to customer green; keep text crisp black/dark
+        if (CUSTOMER_GREEN !== value) overrides[key] = CUSTOMER_GREEN;
+      }
     }
   }
   return [style, overrides as T];
@@ -44,15 +68,55 @@ function themedStyle<T extends RN.ViewStyle>(style: RN.StyleProp<T>, dark: boole
 export function View(props: RN.ViewProps) {
   return <RN.View {...props} style={themedStyle(props.style, useContext(DarkMode))} />;
 }
-export function Text(props: RN.TextProps) {
-  const dark = useContext(DarkMode);
-  const flatStyle = RN.StyleSheet.flatten(props.style);
-  const isMedigoCareTitle = flatStyle?.fontSize === 22 && flatStyle?.fontWeight === '900' && flatStyle?.letterSpacing === -0.4;
-  return <RN.Text {...props} style={[dark && { color: '#FFFFFF' }, themedStyle(props.style, dark), dark && isMedigoCareTitle && { color: '#FFFFFF' }]} />;
+export interface ThemedTextProps extends RN.TextProps {
+  isNavTitle?: boolean;
 }
+
+export function Text({ style, isNavTitle, ...props }: ThemedTextProps) {
+  const dark = useContext(DarkMode);
+
+  if (dark) {
+    return <RN.Text {...props} style={[themedStyle(style, true), { color: '#FFFFFF' }]} />;
+  }
+
+  // White mode: Use ONLY black colour for text; leave the title in nav in green, rest black
+  const flat = RN.StyleSheet.flatten(style);
+  const isNav = Boolean(
+    isNavTitle ||
+    (flat as any)?.isNavTitle ||
+    (flat?.letterSpacing === 0.8 && flat?.fontSize === 14 && flat?.fontWeight === '900')
+  );
+
+  const colorStr = typeof flat?.color === 'string' ? flat.color.toUpperCase() : '';
+  const isWhiteButtonText = colorStr === '#FFFFFF' || colorStr === '#FFF' || colorStr === 'WHITE';
+
+  // Title in nav remains green (#146C43); white button text on solid buttons remains white; everything else is strictly BLACK (#000000)
+  const textColor = isNav ? '#146C43' : isWhiteButtonText ? '#FFFFFF' : '#000000';
+
+  return (
+    <RN.Text
+      {...props}
+      style={[
+        themedStyle(style, false),
+        { color: textColor },
+      ]}
+    />
+  );
+}
+
 export function TextInput(props: RN.TextInputProps) {
   const dark = useContext(DarkMode);
-  return <RN.TextInput {...props} keyboardAppearance={dark ? 'dark' : props.keyboardAppearance} placeholderTextColor={dark ? '#AAAAAA' : props.placeholderTextColor} style={[dark && {color: '#FFFFFF'}, themedStyle(props.style, dark)]} />;
+  return (
+    <RN.TextInput
+      {...props}
+      keyboardAppearance={dark ? 'dark' : props.keyboardAppearance}
+      placeholderTextColor={dark ? '#FFFFFF' : '#6B7280'}
+      style={[
+        themedStyle(props.style, dark),
+        { color: dark ? '#FFFFFF' : '#000000' },
+      ]}
+    />
+  );
 }
 export function Pressable({style, ...props}: RN.PressableProps) {
   const dark = useContext(DarkMode);

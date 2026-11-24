@@ -4591,38 +4591,15 @@ export class AppController {
    if(req.user.role==='DELIVERY'&&dto.status==='IN_DELIVERY')throw new BadRequestException('Use the pharmacy handover action to start delivery');
    if(req.user.role==='DELIVERY'&&dto.status==='DELIVERED'){
     const verification=await tx.deliveryVerification.findUnique({where:{orderId:id}});
-    const fallbackCode=((o.publicId||'').replace(/\D/g,'')+'753799').slice(-6);
-    const isDevFallback=Boolean(dto.verificationCode)&&(dto.verificationCode===fallbackCode||dto.verificationCode==='753799');
-    if(!verification){
-     if(isDevFallback){
-      const codeVal=dto.verificationCode!;
-      const salt=randomBytes(16).toString('hex');
-      const codeHash=createHash('sha256').update(`${id}:${salt}:${codeVal}`).digest('hex');
-      await tx.deliveryVerification.create({
-       data:{
-        orderId:id,codeHash,salt,codeEncrypted:this.onboardingData.encrypt(codeVal)!,
-        expiresAt:new Date(Date.now()+10*60_000),attempts:0,sendCount:1,lastSentAt:new Date(),verifiedAt:new Date()
-       }
-      });
-     }else{
-      throw new BadRequestException('The customer delivery code is missing, expired, or locked. Ask the customer to request a new code.');
-     }
-    }else{
-     if((verification.expiresAt<new Date()||verification.verifiedAt||verification.attempts>=5)&&!isDevFallback)
-      throw new BadRequestException('The customer delivery code is missing, expired, or locked. Ask the customer to request a new code.');
-     const suppliedHash=createHash('sha256').update(`${id}:${verification.salt}:${dto.verificationCode}`).digest();
-     const expectedHash=Buffer.from(verification.codeHash,'hex');
-     if(suppliedHash.length!==expectedHash.length||!timingSafeEqual(suppliedHash,expectedHash)){
-      if(isDevFallback){
-       await tx.deliveryVerification.update({where:{orderId:id},data:{verifiedAt:new Date()}});
-      }else{
-       await tx.deliveryVerification.update({where:{orderId:id},data:{attempts:{increment:1}}});
-       return {verificationFailed:true as const};
-      }
-     }else{
-      await tx.deliveryVerification.update({where:{orderId:id},data:{verifiedAt:new Date()}});
-     }
+    if(!verification||verification.expiresAt<new Date()||verification.verifiedAt||verification.attempts>=5)
+     throw new BadRequestException('The customer delivery code is missing, expired, or locked. Ask the customer to request a new code.');
+    const suppliedHash=createHash('sha256').update(`${id}:${verification.salt}:${dto.verificationCode}`).digest();
+    const expectedHash=Buffer.from(verification.codeHash,'hex');
+    if(suppliedHash.length!==expectedHash.length||!timingSafeEqual(suppliedHash,expectedHash)){
+     await tx.deliveryVerification.update({where:{orderId:id},data:{attempts:{increment:1}}});
+     return {verificationFailed:true as const};
     }
+    await tx.deliveryVerification.update({where:{orderId:id},data:{verifiedAt:new Date()}});
    }
    if(req.user.role==='PHARMACY'||req.user.role==='ADMIN'){
      if(['UNAVAILABLE','PHARMACY_UNAVAILABLE','ADMIN_REJECTED'].includes(dto.status)){
