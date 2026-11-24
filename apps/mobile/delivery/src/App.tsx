@@ -1,7 +1,9 @@
+import { useSyncExternalStore } from "react";
+import { hasSlowRequest, subscribeToSlowRequests } from "../../../shared-assets/request-state";
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Animated, Easing, Image, KeyboardAvoidingView, Linking, Modal, PanResponder, PermissionsAndroid, Platform, Pressable as NativePressable, SafeAreaView, ScrollView, StatusBar, StyleSheet, Switch, Text as NativeText, TextInput as NativeTextInput, useColorScheme, View as NativeView } from 'react-native';
 import NetInfo from '@react-native-community/netinfo';
-import { QueryClient, QueryClientProvider, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, onlineManager, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as SecureStore from 'expo-secure-store';
 import * as Location from 'expo-location';
 import * as ImagePicker from 'expo-image-picker';
@@ -375,7 +377,9 @@ function DeliveryApp({ darkMode, themeMode, setThemeMode }: {
     return () => transition.stop();
   }, [screenOffset, screenOpacity, tab]);
   useEffect(() => NetInfo.addEventListener((state) => {
-    setNetworkConnected(state.isInternetReachable ?? state.isConnected);
+    const connected = state.isInternetReachable ?? state.isConnected;
+    setNetworkConnected(connected);
+    if (connected !== null) onlineManager.setOnline(connected);
   }), []);
 
   const ordersQuery = useQuery({
@@ -1494,6 +1498,7 @@ function DeliveryApp({ darkMode, themeMode, setThemeMode }: {
         </View>
       </Modal>
       <ScrollView contentContainerStyle={[styles.content, Platform.OS === 'android' && styles.androidContent, darkMode && styles.darkContent]} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}>
+        <SlowConnectionNotice />
         {networkConnected === false && !registrationSetup && <View style={styles.offlineNotice} accessibilityRole="alert">
           <Text style={styles.offlineNoticeTitle}>You’re offline</Text>
           <Text style={styles.offlineNoticeText}>Showing the latest information available. Reconnect to accept offers or update deliveries.</Text>
@@ -2778,3 +2783,11 @@ const styles = StyleSheet.create({
   lockedFeatureTitle: { color: C.ink, fontSize: 21, fontWeight: '800' },
   lockWatermark: { position: 'absolute', right: -8, bottom: -45, width: 190, height: 190, alignItems: 'center', justifyContent: 'center' },
 });
+
+function SlowConnectionNotice() {
+  const slow = useSyncExternalStore(subscribeToSlowRequests, hasSlowRequest);
+  if (!slow) return null;
+  return <View style={{ paddingHorizontal: 12, paddingVertical: 6, backgroundColor: "#fff8e6" }}>
+    <Text accessibilityLiveRegion="polite" style={{ color: "#72591d", fontSize: 12 }}>This is taking longer than usual.</Text>
+  </View>;
+}

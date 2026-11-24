@@ -1,5 +1,6 @@
+import { AppErrorBoundary, NetworkStatus } from "../../shared-assets/WebState";
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import CustomerPortal from './pages/CustomerPortal';
 
-createRoot(document.getElementById('root')!).render(<StrictMode><CustomerPortal /></StrictMode>);
+createRoot(document.getElementById('root')!).render(<StrictMode><NetworkStatus /><AppErrorBoundary><CustomerPortal /></AppErrorBoundary></StrictMode>);

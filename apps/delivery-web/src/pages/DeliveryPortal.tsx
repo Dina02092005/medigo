@@ -1,3 +1,4 @@
+import { requestErrorMessage, requestFetch } from "../../../shared-assets/request-state";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import '../portals.css';
 import '../earnings.css';
@@ -236,9 +237,9 @@ async function request<T>(path: string, token: string, options: RequestInit = {}
   const headers = new Headers(options.headers);
   if (token) headers.set('authorization', `Bearer ${token}`);
   if (!(options.body instanceof FormData)) headers.set('content-type', 'application/json');
-  const response = await fetch(`${apiUrl}${path}`, { ...options, headers });
+  const response = await requestFetch(`${apiUrl}${path}`, { ...options, headers });
   const body = await response.json().catch(() => ({}));
-  if (response.status === 401) {
+  if (response.status === 401 && token && localStorage.getItem(tokenKey) === token && !path.startsWith('/auth/')) {
     localStorage.removeItem(tokenKey);
     window.dispatchEvent(new CustomEvent('medigo:session-expired'));
     throw new Error('Your session has expired. Please sign in again.');
@@ -248,7 +249,7 @@ async function request<T>(path: string, token: string, options: RequestInit = {}
       ? 'Too many sign-in attempts. Please wait a minute before trying again.'
       : 'Too many requests. Please wait before trying again.');
   }
-  if (!response.ok) throw new Error(Array.isArray(body.message) ? body.message.join(', ') : body.message || 'Request failed');
+  if (!response.ok) throw new Error(requestErrorMessage(response.status, body.message));
   return body as T;
 }
 
@@ -1799,7 +1800,7 @@ export default function DeliveryPortal() {
           <div className={`delivery-content-inner${tab === 'support' ? ' delivery-content-inner-support' : ''}`} inert={registrationSetup && tab !== 'profile'}>
           {error && <p className="delivery-error delivery-message" role="alert">{error}<button onClick={() => void load()}>Retry</button></p>}
           {notice && <p className="delivery-success delivery-message" role="status">{notice}</p>}
-          {!online && <p className="delivery-offline-note">You’re offline. Showing the latest assignments loaded in this session. Actions need a connection.</p>}
+          {!online && <p className="delivery-offline-note" role="status">You’re offline. Showing the latest assignments loaded in this session. Actions need a connection.</p>}
 
           {tab === 'home' && (
             <div className="delivery-home">

@@ -1,3 +1,5 @@
+import { confirmAction } from "../../../shared-assets/confirm-action";
+import { requestErrorMessage, requestFetch } from "../../../shared-assets/request-state";
 import React, { useEffect, useLayoutEffect, useState, useMemo, useCallback, useRef, type FormEvent } from 'react';
 import '../customer.css';
 import '../../../shared-assets/medigo-card-background.css';
@@ -123,7 +125,7 @@ async function request<T>(path: string, token: string, options: RequestInit = {}
   const timeoutMs = path.includes('/auth/') ? 30000 : path.endsWith('/tracking-route') ? 25000 : 15000;
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const response = await fetch(`${apiUrl}${path}`, { ...options, headers, signal: controller.signal });
+    const response = await requestFetch(`${apiUrl}${path}`, { ...options, headers, signal: controller.signal });
     clearTimeout(timeoutId);
     const body = await response.json().catch(() => ({}));
     if (response.status === 429) {
@@ -132,7 +134,7 @@ async function request<T>(path: string, token: string, options: RequestInit = {}
         : 'Too many requests. Please wait before trying again.');
     }
     if (!response.ok) {
-      const rawMessage = Array.isArray(body.message) ? body.message.join(', ') : body.message || 'Request failed';
+      const rawMessage = requestErrorMessage(response.status, body.message);
       // Detect delivery-partner guard messages leaking to customer app — treat as stale/wrong token
       const isDeliveryGuardError = typeof rawMessage === 'string' && (
         rawMessage.toLowerCase().includes('delivery partner') ||
@@ -1374,7 +1376,7 @@ export default function CustomerPortal() {
       setGlobalError('Only an admin-approved final quotation can be accepted or rejected.');
       return;
     }
-    if (decision === 'CANCELLED' && !window.confirm('Are you sure you want to decline this quotation?')) return;
+    if (decision === 'CANCELLED' && !(await confirmAction('Are you sure you want to decline this quotation?'))) return;
     setBusy(true);
     setGlobalError('');
     try {

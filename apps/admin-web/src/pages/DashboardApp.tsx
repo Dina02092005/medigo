@@ -1,3 +1,4 @@
+import { requestErrorMessage, requestFetch } from "../../../shared-assets/request-state";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import AdminOperations from './AdminOperations';
 import AdminSignInPage from './AdminSignInPage';
@@ -264,14 +265,14 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const headers = new Headers(options.headers);
   if (!(options.body instanceof FormData)) headers.set('content-type', 'application/json');
   if (token) headers.set('authorization', `Bearer ${token}`);
-  const response = await fetch(`${apiUrl}${path}`, { ...options, headers });
-  if (response.status === 401 && token) {
+  const response = await requestFetch(`${apiUrl}${path}`, { ...options, headers });
+  if (response.status === 401 && token && storedAuthItem('medigo-token') === token && !path.startsWith('/auth/')) {
     clearStoredAuth();
     sessionStorage.setItem(sessionExpiredStorageKey, 'Your session expired. Please sign in again.');
     window.location.reload();
   }
   const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(Array.isArray(body.message) ? body.message.join(', ') : body.message || 'Request failed');
+  if (!response.ok) throw new Error(requestErrorMessage(response.status, body.message));
   return body as T;
 }
 
