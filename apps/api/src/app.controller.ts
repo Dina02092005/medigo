@@ -2124,6 +2124,14 @@ export class AppController {
   if(!partnerId)throw new NotFoundException('Delivery partner profile not found');
   return this.db.$transaction(async tx=>{
    await tx.$queryRaw`SELECT "id" FROM "DeliveryPartner" WHERE "id" = ${partnerId} FOR UPDATE`;
+   const partner=await tx.deliveryPartner.findUnique({where:{id:partnerId},select:{available:true}});
+   if(!dto.available&&partner?.available){
+    const ongoing=await tx.deliveryAssignment.findFirst({
+     where:{partnerId,active:true,status:{in:['ACCEPTED','ARRIVED_AT_PHARMACY','PICKED_UP']},order:{status:{notIn:['DELIVERED','CANCELLED','UNAVAILABLE']}}},
+     select:{id:true}
+    });
+    if(ongoing)throw new BadRequestException('Complete your active delivery before going offline.');
+   }
    const result=await tx.deliveryPartner.updateMany({where:{id:partnerId,active:true},data:{available:dto.available}});
    if(!result.count)throw new NotFoundException('Active delivery partner profile not found');
    await tx.auditLog.create({data:{actorId:principal(req).sub,action:dto.available?'DELIVERY_ONLINE':'DELIVERY_OFFLINE',resourceType:'DeliveryPartner',resourceId:partnerId}});

@@ -1,3 +1,6 @@
+import { useSyncExternalStore } from "react";
+import { hasSlowRequest, subscribeToSlowRequests } from "../../../shared-assets/request-state";
+import { requestErrorMessage, requestFetch } from "../../../shared-assets/request-state";
 import React, { useEffect, useState, useMemo, useRef, useCallback } from 'react';
 import {
   ActivityIndicator,
@@ -1327,20 +1330,13 @@ async function api<T>(path: string, token: string, options: RequestInit = {}): P
             currentApiBase = base;
             resolve(parsed as T);
           } else {
-            const message = Array.isArray(parsed?.message)
-              ? parsed.message.join(', ')
-              : parsed?.message || `Request failed (${xhr.status})`;
-            const error: any = new Error(message);
+            const error: any = new Error(requestErrorMessage(xhr.status, parsed?.message));
             error.status = xhr.status;
             reject(error);
           }
         };
-        xhr.onerror = () => {
-          reject(new Error('Network error while uploading file.'));
-        };
-        xhr.ontimeout = () => {
-          reject(new Error('Connection timed out while uploading.'));
-        };
+        xhr.onerror = () => reject(new Error('Could not reach Medigo. Check your connection and try again.'));
+        xhr.ontimeout = () => reject(new Error('This request timed out. Check your connection and try again.'));
         xhr.send(options.body as any);
       });
     }
@@ -1348,19 +1344,10 @@ async function api<T>(path: string, token: string, options: RequestInit = {}): P
     const headers = new Headers(options.headers);
     if (token) headers.set('authorization', `Bearer ${token}`);
     if (!isFormData) headers.set('content-type', 'application/json');
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    let response: Response;
-    try {
-      response = await fetch(`${base}${path}`, { ...options, headers, signal: controller.signal });
-      clearTimeout(timer);
-    } catch (err: any) {
-      clearTimeout(timer);
-      throw err;
-    }
+    const response = await requestFetch(`${base}${path}`, { ...options, headers }, timeoutMs);
     const body = await response.json().catch(() => ({}));
     if (!response.ok) {
-      const error: any = new Error(Array.isArray(body.message) ? body.message.join(', ') : body.message || 'Request failed');
+      const error: any = new Error(requestErrorMessage(response.status, body.message));
       error.status = response.status;
       throw error;
     }
@@ -1371,18 +1358,13 @@ async function api<T>(path: string, token: string, options: RequestInit = {}): P
   try {
     return await attempt(currentApiBase);
   } catch (firstErr: any) {
-    if (firstErr?.status) {
-      throw firstErr;
-    }
+    if (firstErr?.status) throw firstErr;
     for (const base of CANDIDATE_API_BASES) {
       if (base === currentApiBase) continue;
       try {
-        const result = await attempt(base);
-        return result;
+        return await attempt(base);
       } catch (err: any) {
-        if (err?.status) {
-          throw err;
-        }
+        if (err?.status) throw err;
       }
     }
     throw firstErr;
@@ -1977,7 +1959,10 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
   useEffect(() => {
     if (!token) return;
     let current = true;
+    let refreshing = false;
     const refreshOrders = async () => {
+      if (refreshing) return;
+      refreshing = true;
       try {
         const [orderRes, notifRes] = await Promise.all([
           api<{ data: Order[] }>('/orders?page=1&limit=50', token).catch(() => null),
@@ -1996,6 +1981,8 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
         }
       } catch {
         // Retain the last server-confirmed order state during network errors.
+      } finally {
+        refreshing = false;
       }
     };
     const timer = setInterval(() => void refreshOrders(), 5_000);
@@ -2094,7 +2081,7 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
       setDeliveryCode('');
       setDeliveryCodeOrderId('');
       setDeliveryCodeExpiry('');
-      setErrorNotice(cause instanceof Error ? cause.message : 'Could not request a delivery code. Please try again.');
+      setErrorNotice(cause instanceof Error ? cause.message : 'Could not get the delivery code. Try again.');
     }
   }
 
@@ -2659,17 +2646,12 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
         isDefault: true,
       };
 
-      try {
-        const created = await api<Address>('/customer/addresses', token, {
-          method: 'POST',
-          body: JSON.stringify(payload),
-        });
-        setSelectedAddress(created);
-        setSavedAddresses((prev) => [created, ...prev.filter((a) => a.id !== created.id)]);
-      } catch {
-        setSelectedAddress(payload);
-        setSavedAddresses((prev) => [payload, ...prev.filter((a) => a.id !== payload.id)]);
-      }
+      const created = await api<Address>('/customer/addresses', token, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      setSelectedAddress(created);
+      setSavedAddresses((prev) => [created, ...prev.filter((a) => a.id !== created.id)]);
 
       setShowAddressOnboarding(false);
       setSuccessNotice(`Delivery address set to "${payload.label}" (${payload.area}). Welcome to Medigo!`);
@@ -2714,6 +2696,8 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
 
       setAddressFormModal(false);
       setSuccessNotice(`Delivery address "${addrLabel}" saved.`);
+    } catch (cause) {
+      setErrorNotice(cause instanceof Error ? cause.message : 'Could not save the address. Try again.');
     } finally {
       setBusy(false);
     }
@@ -2722,28 +2706,28 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
   async function handleSetDefaultAddress(targetAddr: Address) {
     try {
       if (token) {
-        await api(`/customer/addresses/${targetAddr.id}/default`, token, { method: 'POST' }).catch(() => null);
+        await api(`/customer/addresses/${targetAddr.id}/default`, token, { method: 'POST' });
       }
       setSavedAddresses((prev) =>
         prev.map((a) => ({ ...a, isDefault: a.id === targetAddr.id }))
       );
       setSelectedAddress(targetAddr);
       setSuccessNotice(`"${targetAddr.label}" set as default delivery address.`);
-    } catch {
-      // ignore
+    } catch (cause) {
+      setErrorNotice(cause instanceof Error ? cause.message : 'Could not set the default address. Try again.');
     }
   }
 
   async function handleDeleteAddress(addrId: string) {
     try {
       if (token) {
-        await api(`/customer/addresses/${addrId}`, token, { method: 'DELETE' }).catch(() => null);
+        await api(`/customer/addresses/${addrId}`, token, { method: 'DELETE' });
       }
       setSavedAddresses((prev) => prev.filter((a) => a.id !== addrId));
       setSelectedAddress((current) => (current?.id === addrId ? savedAddresses.find((a) => a.id !== addrId) || null : current));
       setSuccessNotice('Delivery address removed.');
-    } catch {
-      // ignore
+    } catch (cause) {
+      setErrorNotice(cause instanceof Error ? cause.message : 'Could not remove the address. Try again.');
     }
   }
 
@@ -2963,6 +2947,7 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
       <View style={styles.safeArea}>
         <StatusBar barStyle="dark-content" />
 
+        <SlowConnectionNotice />
         {/* Top bar floats over ScrollView below (see Floating TopBar after ScrollView) */}
 
         {/* Global Floating Notices (overlay cleanly without breaking top green fade) */}
@@ -10446,3 +10431,11 @@ const styles = StyleSheet.create({
     color: '#0F172A',
   },
 });
+
+function SlowConnectionNotice() {
+  const slow = useSyncExternalStore(subscribeToSlowRequests, hasSlowRequest);
+  if (!slow) return null;
+  return <View style={{ paddingHorizontal: 12, paddingVertical: 6, backgroundColor: "#fff8e6" }}>
+    <Text accessibilityLiveRegion="polite" style={{ color: "#72591d", fontSize: 12 }}>This is taking longer than usual.</Text>
+  </View>;
+}

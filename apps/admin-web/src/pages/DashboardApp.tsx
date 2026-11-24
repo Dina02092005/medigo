@@ -1,3 +1,4 @@
+import { requestErrorMessage, requestFetch } from "../../../shared-assets/request-state";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import AdminOperations from './AdminOperations';
 import AdminSignInPage from './AdminSignInPage';
@@ -264,14 +265,14 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const headers = new Headers(options.headers);
   if (!(options.body instanceof FormData)) headers.set('content-type', 'application/json');
   if (token) headers.set('authorization', `Bearer ${token}`);
-  const response = await fetch(`${apiUrl}${path}`, { ...options, headers });
-  if (response.status === 401 && token) {
+  const response = await requestFetch(`${apiUrl}${path}`, { ...options, headers });
+  if (response.status === 401 && token && storedAuthItem('medigo-token') === token && !path.startsWith('/auth/')) {
     clearStoredAuth();
     sessionStorage.setItem(sessionExpiredStorageKey, 'Your session expired. Please sign in again.');
     window.location.reload();
   }
   const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(Array.isArray(body.message) ? body.message.join(', ') : body.message || 'Request failed');
+  if (!response.ok) throw new Error(requestErrorMessage(response.status, body.message));
   return body as T;
 }
 
@@ -1174,7 +1175,7 @@ function DashboardApp({ application }: { application: Role }) {
           <button type="button" className="primary" onClick={() => navigateToPage('Dashboard')}>Go to dashboard</button>
         </section>
           : selected ? <OrderDetails key={selected.id} application={application} darkMode={application === 'ADMIN' && adminDarkMode} order={selected} pharmacies={pharmacies} serviceAreas={serviceAreas} mutate={mutate} back={backFromOrder} download={downloadPrescription} onError={(message) => setError(message)} />
-          : application === 'ADMIN' && ['Manage pharmacy access', 'Manage delivery access'].includes(page) ? <PartnerAccessRequests role={page === 'Manage pharmacy access' ? 'PHARMACY' : 'DELIVERY'} registrations={registrations} onReview={reviewRegistration} onVerifyDocuments={verifyRegistrationDocuments} onOpenDocument={openRegistrationDocument} />
+          : application === 'ADMIN' && ['Manage pharmacy access', 'Manage delivery access'].includes(page) ? <PartnerAccessRequests role={page === 'Manage pharmacy access' ? 'PHARMACY' : 'DELIVERY'} registrations={registrations} onReview={reviewRegistration} onVerifyDocuments={verifyRegistrationDocuments} onOpenDocument={openRegistrationDocument} actionError={error} actionNotice={notice} />
           : application === 'ADMIN' && page === 'Dashboard' ? <AdminDashboardPage metrics={metrics} pharmacies={pharmacies.length} deliveryPartners={partners.length} navigate={navigateToPage} openOrders={openOrdersFromOverview} loadTopMedicines={loadTopMedicines} serviceAreas={serviceAreas} orders={orders} total={orderFilters.total} openOrder={openOrder} />
           : application === 'ADMIN' && page === 'Orders' ? <AdminOrdersPage navigate={navigateToPage} counts={adminWorkflowCounts} />
           : application === 'ADMIN' && page === 'Financials' ? <AdminFinancialsPage request={request} navigate={navigateToPage} overview={financialOverview} onOverviewChange={setFinancialOverview} />
@@ -1201,17 +1202,29 @@ function PartnerAccessRequests({
   onReview,
   onVerifyDocuments,
   onOpenDocument,
+  actionError,
+  actionNotice,
 }: {
   role: 'PHARMACY' | 'DELIVERY';
   registrations: Registration[];
   onReview: (id: string, decision: 'approve' | 'reject') => Promise<void>;
   onVerifyDocuments: (id: string) => Promise<void>;
   onOpenDocument: (id: string, documentType: 'identity' | 'pan' | 'driving-license') => Promise<void>;
+  actionError: string;
+  actionNotice: string;
 }) {
   const requests = registrations.filter((registration) => registration.role === role);
   const label = role === 'PHARMACY' ? 'pharmacy' : 'delivery partner';
   const applicationId = new URLSearchParams(window.location.search).get('applicationId');
   const [query, setQuery] = useState('');
+  const [pendingAction, setPendingAction] = useState<string | null>(null);
+  const [activeRequestId, setActiveRequestId] = useState<string | null>(null);
+  async function runAction(id: string, action: string, callback: () => Promise<void>) {
+    if (pendingAction) return;
+    setActiveRequestId(id);
+    setPendingAction(`${id}/${action}`);
+    try { await callback(); } finally { setPendingAction(null); }
+  }
   const normalizedQuery = query.trim().toLowerCase();
   const visibleRequests = requests.filter((item) => [
     item.name,
@@ -1235,6 +1248,8 @@ function PartnerAccessRequests({
       <div><span className="eyebrow">PARTNER ONBOARDING</span><h2>{label === 'pharmacy' ? 'Pharmacy access requests' : 'Delivery partner access requests'}</h2><p className="muted">Review and decide who can join the MediGo {label} network.</p></div>
       <span className="partner-access-count">{requests.length} pending</span>
     </header>
+    {!pendingAction && actionNotice && <p className="success" role="status">{actionNotice}</p>}
+    {!pendingAction && actionError && !requests.some((item) => item.id === activeRequestId) && <p className="error" role="alert">{actionError}</p>}
     {requests.length ? <>
       <div className="partner-access-toolbar">
         <label htmlFor="partner-access-search">Find an application</label>
@@ -1254,10 +1269,12 @@ function PartnerAccessRequests({
         {role === 'DELIVERY' ? item.documentsVerifiedAt ? 'Documents verified' : documentsUploaded ? 'Ready for verification' : 'Documents incomplete' : item.licenseRef ? 'License provided' : 'License pending · optional'}
       </span>
       <div className="partner-access-actions">
-        {role === 'DELIVERY' && !item.documentsVerifiedAt && <button className="quiet" disabled={!documentsUploaded} title={!documentsUploaded ? 'All three documents must be uploaded before verification.' : undefined} onClick={() => void onVerifyDocuments(item.id)}>Verify documents</button>}
-        <button className="primary" disabled={role === 'DELIVERY' && !item.documentsVerifiedAt} title={role === 'DELIVERY' && !item.documentsVerifiedAt ? 'Review and verify all three documents before approval.' : undefined} onClick={() => void onReview(item.id, 'approve')}>Approve</button>
-        <button className="quiet" onClick={() => void onReview(item.id, 'reject')}>Decline</button>
+        {role === 'DELIVERY' && !item.documentsVerifiedAt && <button className="quiet" disabled={!documentsUploaded || !!pendingAction} title={!documentsUploaded ? 'All three documents must be uploaded before verification.' : undefined} onClick={() => void runAction(item.id, 'verify', () => onVerifyDocuments(item.id))}>{pendingAction === `${item.id}/verify` ? 'Verifying…' : 'Verify documents'}</button>}
+        <button className="primary" disabled={!!pendingAction || (role === 'DELIVERY' && !item.documentsVerifiedAt)} aria-describedby={role === 'DELIVERY' && !item.documentsVerifiedAt ? `approval-help-${item.id}` : undefined} onClick={() => void runAction(item.id, 'approve', () => onReview(item.id, 'approve'))}>{pendingAction === `${item.id}/approve` ? 'Approving…' : 'Approve'}</button>
+        <button className="quiet" disabled={!!pendingAction} onClick={() => void runAction(item.id, 'reject', () => onReview(item.id, 'reject'))}>{pendingAction === `${item.id}/reject` ? 'Declining…' : 'Decline'}</button>
       </div>
+      {role === 'DELIVERY' && !item.documentsVerifiedAt && <p className="partner-access-action-feedback" id={`approval-help-${item.id}`}>{documentsUploaded ? 'Review the uploaded identity, PAN, and driving licence below, then select Verify documents to enable approval.' : 'Approval requires all three documents. The applicant must finish uploading them first.'}</p>}
+      {activeRequestId === item.id && !pendingAction && actionError && <p className="partner-access-action-feedback error" role="alert">{actionError}</p>}
       <details className="partner-access-review" open={item.id === applicationId}>
         <summary>Review application details <span>Submitted {new Date(item.createdAt).toLocaleDateString()}</span></summary>
         <div className="partner-access-review-grid">

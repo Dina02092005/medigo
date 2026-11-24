@@ -1,3 +1,4 @@
+import { requestErrorMessage, requestFetch } from "../../../shared-assets/request-state";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import '../portals.css';
 import '../earnings.css';
@@ -236,9 +237,9 @@ async function request<T>(path: string, token: string, options: RequestInit = {}
   const headers = new Headers(options.headers);
   if (token) headers.set('authorization', `Bearer ${token}`);
   if (!(options.body instanceof FormData)) headers.set('content-type', 'application/json');
-  const response = await fetch(`${apiUrl}${path}`, { ...options, headers });
+  const response = await requestFetch(`${apiUrl}${path}`, { ...options, headers });
   const body = await response.json().catch(() => ({}));
-  if (response.status === 401) {
+  if (response.status === 401 && token && localStorage.getItem(tokenKey) === token && !path.startsWith('/auth/')) {
     localStorage.removeItem(tokenKey);
     window.dispatchEvent(new CustomEvent('medigo:session-expired'));
     throw new Error('Your session has expired. Please sign in again.');
@@ -248,7 +249,7 @@ async function request<T>(path: string, token: string, options: RequestInit = {}
       ? 'Too many sign-in attempts. Please wait a minute before trying again.'
       : 'Too many requests. Please wait before trying again.');
   }
-  if (!response.ok) throw new Error(Array.isArray(body.message) ? body.message.join(', ') : body.message || 'Request failed');
+  if (!response.ok) throw new Error(requestErrorMessage(response.status, body.message));
   return body as T;
 }
 
@@ -912,6 +913,10 @@ export default function DeliveryPortal() {
 
   async function setAvailability(available: boolean) {
     if (!token || busy) return;
+    if (!available && profile?.available && hasOngoingDelivery) {
+      setError('Complete your active delivery before going offline.');
+      return;
+    }
     setBusy(true);
     setError('');
     setNotice('');
@@ -1406,6 +1411,11 @@ export default function DeliveryPortal() {
     return !isMyIgnored &&
       ['READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'READY', 'DELIVERY_ACCEPTED', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'IN_DELIVERY'].includes(order.status);
   }), [assignedOrders]);
+  const primaryActiveOrder = activeOrders[0] || null;
+  const hasOngoingDelivery = orders.some((order) =>
+    !['DELIVERED', 'CANCELLED', 'UNAVAILABLE'].includes(order.status)
+      && order.deliveryAssignments?.some((assignment) => assignment.active !== false && ['ACCEPTED', 'ARRIVED_AT_PHARMACY', 'PICKED_UP'].includes(assignment.status)),
+  );
 
   const visibleOrders = assignedOrders.filter((order) => {
     const assignments = order.deliveryAssignments || [];
@@ -1422,7 +1432,7 @@ export default function DeliveryPortal() {
           : order.status === historyStatus && !isMyIgnored;
       return matchesTerminal && matchesQuery && matchesDate && matchesStatus;
     }
-    if (isMyIgnored) return false;
+    if (isMyIgnored || terminalStatuses.includes(order.status)) return false;
     return filter === 'ALL' || (filter === 'HISTORY' ? terminalStatuses.includes(order.status) :
       filter === 'READY' ? ['READY', 'READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'DELIVERY_ACCEPTED'].includes(order.status) :
       ['PICKED_UP', 'OUT_FOR_DELIVERY', 'IN_DELIVERY'].includes(order.status));
@@ -1799,7 +1809,7 @@ export default function DeliveryPortal() {
           <div className={`delivery-content-inner${tab === 'support' ? ' delivery-content-inner-support' : ''}`} inert={registrationSetup && tab !== 'profile'}>
           {error && <p className="delivery-error delivery-message" role="alert">{error}<button onClick={() => void load()}>Retry</button></p>}
           {notice && <p className="delivery-success delivery-message" role="status">{notice}</p>}
-          {!online && <p className="delivery-offline-note">You’re offline. Showing the latest assignments loaded in this session. Actions need a connection.</p>}
+          {!online && <p className="delivery-offline-note" role="status">You’re offline. Showing the latest assignments loaded in this session. Actions need a connection.</p>}
 
           {tab === 'home' && (
             <div className="delivery-home">
@@ -1828,9 +1838,10 @@ export default function DeliveryPortal() {
                     <span>{profile?.available ? 'Online' : 'Offline'}</span>
                     <button
                       className={profile?.available ? 'delivery-toggle is-on' : 'delivery-toggle'}
-                      aria-label={profile?.available ? 'Go offline' : 'Go online'}
+                      aria-label={profile?.available ? hasOngoingDelivery ? 'Complete active delivery before going offline' : 'Go offline' : 'Go online'}
                       aria-pressed={!!profile?.available}
-                      disabled={busy || !profile?.active}
+                      disabled={busy || !profile?.active || (!!profile?.available && hasOngoingDelivery)}
+                      title={profile?.available && hasOngoingDelivery ? 'Complete your active delivery before going offline.' : undefined}
                       onClick={() => void setAvailability(!profile?.available)}
                     >
                       <i />
@@ -1848,7 +1859,7 @@ export default function DeliveryPortal() {
                 ))}
               </section>
               <div className="delivery-home-work">
-                <section className="delivery-panel">
+                {!primaryActiveOrder && <section className="delivery-panel">
                   <div className="delivery-panel-heading">
                     <div>
                       <h2>Available deliveries</h2>
@@ -1863,7 +1874,7 @@ export default function DeliveryPortal() {
                       ))}
                     </div>
                   </> : <div className="delivery-empty delivery-empty-no-art"><b>No new offers right now</b><p>We’ll show new delivery offers here as soon as they’re available.</p></div>}
-                </section>
+                </section>}
                 <section className="delivery-panel">
                   <div className="delivery-panel-heading">
                     <div>
@@ -1875,9 +1886,9 @@ export default function DeliveryPortal() {
                     <div className="delivery-empty">Loading your assignments…</div>
                   ) : activeOrders.length ? (
                     <div className="delivery-order-list">
-                      {activeOrders.slice(0, 2).map((order) => (
-                        <OrderCard key={order.id} order={order} busy={busy} tracking={trackingOrderId === order.id} onOpen={() => setSelectedOrderId(order.id)} onStatus={updateStatus} onTrack={startTracking} onDecision={decideAssignment} onStartOutForDelivery={startOutForDelivery} />
-                      ))}
+                      {primaryActiveOrder && (
+                        <OrderCard key={primaryActiveOrder.id} order={primaryActiveOrder} busy={busy} tracking={trackingOrderId === primaryActiveOrder.id} onOpen={() => setSelectedOrderId(primaryActiveOrder.id)} onStatus={updateStatus} onTrack={startTracking} onDecision={decideAssignment} onStartOutForDelivery={startOutForDelivery} />
+                      )}
                     </div>
                   ) : (
                     <div className="delivery-empty delivery-empty-no-art">
@@ -1899,50 +1910,16 @@ export default function DeliveryPortal() {
                   <p>Pickup, special handling, and handoff details for your assigned orders.</p>
                 </div>
               </div>
-              <section className="delivery-panel delivery-assignment-panel">
-                <div className="delivery-panel-heading">
-                  <div>
-                    <h2>Available deliveries</h2>
-                  </div>
-                  <span className="delivery-status">{availableOrders.length} available</span>
-                </div>
-                {loading && !orders.length ? (
-                  <div className="delivery-empty">Loading available deliveries…</div>
-                ) : availableOrders.length ? (
-                  <>
-                    {!profile?.available && <p className="delivery-profile-note">Go online to accept an available delivery.</p>}
-                    <div className="delivery-order-list delivery-assignment-orders">
-                      {availableOrders.map((order) => (
-                        <OrderCard key={order.id} order={order} busy={busy || !profile?.available} tracking={false} onOpen={() => setSelectedOrderId(order.id)} onStatus={updateStatus} onTrack={startTracking} onDecision={decideAssignment} onStartOutForDelivery={startOutForDelivery} />
-                      ))}
-                    </div>
-                  </>
-                ) : (
-                  <div className="delivery-empty delivery-assignment-empty">
-                    <b>No unclaimed deliveries</b>
-                    <p>Ready orders will appear here until another delivery partner accepts them.</p>
-                  </div>
-                )}
-              </section>
               <div className="delivery-page-heading delivery-assigned-heading">
                 <div>
-                  <h2>Accepted deliveries</h2>
+                  <h2>Active delivery</h2>
                 </div>
-              </div>
-              <div className="delivery-filter-row">
-                {(['ALL', 'READY', 'IN_DELIVERY'] as const).map((item) => (
-                  <button key={item} className={filter === item ? 'selected' : ''} onClick={() => setFilter(item)}>
-                    {item === 'ALL' ? 'All' : item === 'READY' ? 'Ready for pickup' : 'In progress'}
-                  </button>
-                ))}
               </div>
               {loading && !orders.length ? (
                 <div className="delivery-empty">Loading assignments…</div>
-              ) : visibleOrders.length ? (
+              ) : primaryActiveOrder ? (
                 <div className="delivery-order-list delivery-assignment-orders">
-                  {visibleOrders.map((order) => (
-                    <OrderCard key={order.id} order={order} busy={busy} tracking={trackingOrderId === order.id} onOpen={() => setSelectedOrderId(order.id)} onStatus={updateStatus} onTrack={startTracking} onDecision={decideAssignment} onStartOutForDelivery={startOutForDelivery} />
-                  ))}
+                  <OrderCard key={primaryActiveOrder.id} order={primaryActiveOrder} busy={busy} tracking={trackingOrderId === primaryActiveOrder.id} onOpen={() => setSelectedOrderId(primaryActiveOrder.id)} onStatus={updateStatus} onTrack={startTracking} onDecision={decideAssignment} onStartOutForDelivery={startOutForDelivery} />
                 </div>
               ) : (
                 <Empty title="No assignments in this view" copy="Assigned delivery work will appear here when available." />
