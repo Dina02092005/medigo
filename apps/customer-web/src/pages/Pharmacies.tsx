@@ -430,9 +430,11 @@ export const Pharmacies: React.FC<PharmaciesProps> = ({
         })}
       </div>
       {!filteredPharmacies.length && (
-        <p className="muted">
-          No active pharmacies are listed for {areaFilter === 'All' ? 'this location' : areaFilter}. Choose another area or update your delivery address.
-        </p>
+        <div className="empty-state-card" role="status">
+          <h3 className="empty-state-title">{searchQuery.trim() ? "No matching pharmacies" : "No active pharmacies in this area"}</h3>
+          <p className="empty-state-desc">{searchQuery.trim() ? <>No pharmacies match “{searchQuery.trim()}”. Try another keyword.</> : "Choose another area or update your delivery address."}</p>
+          {searchQuery.trim() && <button type="button" className="btn btn-secondary" onClick={() => setSearchQuery("")}>Clear search</button>}
+        </div>
       )}
     </div>
   );

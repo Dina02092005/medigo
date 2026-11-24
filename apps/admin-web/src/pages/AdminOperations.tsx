@@ -1,3 +1,4 @@
+import { confirmAction } from "../../../shared-assets/confirm-action";
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { formatOrderStatus, orderStatuses } from '../services/order-statuses';
 import { InlineIcon } from '../components/InlineIcon';
@@ -1014,7 +1015,7 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
   }
 
   async function verifyPharmacyLicense(record: DirectoryRecord) {
-    if (!window.confirm(`Confirm that you checked ${record.name}'s pharmacy license with an official source?`)) return;
+    if (!(await confirmAction(`Confirm that you checked ${record.name}'s pharmacy license with an official source?`))) return;
     setError('');
     try {
       await request(`/admin/pharmacies/${encodeURIComponent(record.id)}/verify-license`, { method: 'POST' });
@@ -1403,7 +1404,7 @@ function MedicineCatalog({ request, navigate }: { request: Request; navigate: (p
   }
 
   async function softDelete(medicine: Medicine) {
-    if (!window.confirm(`Are you sure you want to remove "${medicine.name}"? This will soft delete and deactivate it.`)) return;
+    if (!(await confirmAction(`Are you sure you want to remove "${medicine.name}"? This will soft delete and deactivate it.`))) return;
     setError('');
     try {
       await request(`/admin/medicines/${medicine.id}`, {

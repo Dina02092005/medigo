@@ -1,3 +1,4 @@
+import { requestErrorMessage, requestFetch } from "../../../shared-assets/request-state";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Outlet, useLocation, useMatch, useNavigate } from 'react-router-dom';
 import { createPortal } from 'react-dom';
@@ -287,14 +288,15 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const headers = new Headers(options.headers);
   if (!(options.body instanceof FormData)) headers.set('content-type', 'application/json');
   if (token) headers.set('authorization', `Bearer ${token}`);
-  const response = await fetch(`${apiUrl}${path}`, { ...options, headers });
+  const response = await requestFetch(`${apiUrl}${path}`, { ...options, headers });
   const isPublicAuthRequest = ['/auth/login', '/auth/signup'].includes(path) || path.startsWith('/auth/pharmacy-password-reset');
-  if (response.status === 401 && token && !isPublicAuthRequest) {
+  if (response.status === 401 && token && getPharmacyToken() === token && !isPublicAuthRequest) {
     clearPharmacyAuth();
+    sessionStorage.setItem('medigo-pharmacy-session-expired', 'Your session expired. Please sign in again.');
     window.location.reload();
   }
   const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(Array.isArray(body.message) ? body.message.join(', ') : body.message || 'Request failed');
+  if (!response.ok) throw new Error(requestErrorMessage(response.status, body.message));
   return body as T;
 }
 
@@ -377,7 +379,8 @@ function DashboardApp({ application }: { application: Role }) {
   const [notificationError, setNotificationError] = useState('');
   const [busy, setBusy] = useState(false);
   const [orderDetailsLoading, setOrderDetailsLoading] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(() => sessionStorage.getItem('medigo-pharmacy-session-expired') ?? '');
+  useEffect(() => { sessionStorage.removeItem('medigo-pharmacy-session-expired'); }, []);
   const [notice, setNotice] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [authMode, setAuthMode] = useState<'login' | 'register' | 'forgot'>(() => {
@@ -1497,8 +1500,8 @@ function DashboardApp({ application }: { application: Role }) {
         {application === 'ADMIN' && page !== 'Dashboard' && <p className="eyebrow">{page.toUpperCase()}</p>}
         {application === 'ADMIN' && page !== 'Dashboard' && <h1>{selected ? 'Order ' + selected.publicId : page}</h1>}
         {!selected && application === 'ADMIN' && page === 'Dashboard' && <p className="page-subtitle">Order activity and operational priorities at a glance.</p>}
-        {error && <p className="error">{error}</p>}
-        {notice && <p className="success">{notice}</p>}
+        {error && <p className="error" role="alert">{error}</p>}
+        {notice && <p className="success" role="status">{notice}</p>}
         {busy && <p className="muted">Loading...</p>}
         {selected ? (
           <OrderDetails key={selected.id} application={application} order={selected} pharmacies={pharmacies} mutate={mutate} back={() => handleBack(orderOriginPage)} download={downloadPrescription} view={viewPrescription} onError={(message) => setError(message)} />

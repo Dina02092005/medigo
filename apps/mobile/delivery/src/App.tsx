@@ -1,17 +1,31 @@
+import { useSyncExternalStore } from "react";
+import { hasSlowRequest, subscribeToSlowRequests } from "../../../shared-assets/request-state";
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Animated, Easing, Image, KeyboardAvoidingView, Linking, Modal, PanResponder, PermissionsAndroid, Platform, Pressable as NativePressable, SafeAreaView, ScrollView, StatusBar, StyleSheet, Switch, Text as NativeText, TextInput as NativeTextInput, useColorScheme, View as NativeView } from 'react-native';
+import { ActivityIndicator, Alert, Animated, Easing, Image, KeyboardAvoidingView, Linking, Modal, PanResponder, PermissionsAndroid, Platform, Pressable as NativePressable, ScrollView, StatusBar, StyleSheet, Switch, Text as NativeText, TextInput as NativeTextInput, useColorScheme, View as NativeView } from 'react-native';
 import NetInfo from '@react-native-community/netinfo';
-import { QueryClient, QueryClientProvider, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { QueryClient, QueryClientProvider, onlineManager, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as SecureStore from 'expo-secure-store';
 import * as Location from 'expo-location';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
+import * as Notifications from 'expo-notifications';
 import Constants from 'expo-constants';
 import { ApiError, api, apiBase } from './api';
 import { AppearancePanel, DeliveryProgress, SettingsRow } from './PartnerPanels';
 import { LOCATION_TASK } from './backgroundLocation';
+
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowAlert: true,
+    shouldShowBanner: true,
+    shouldShowList: true,
+    shouldPlaySound: true,
+    shouldSetBadge: false,
+  }),
+});
 
 const mascot = require('../assets/medigo-mascot.png');
 const transparentMascot = require('../assets/medigo-mascot-transparent.png');
@@ -238,11 +252,11 @@ export default function App() {
   const deviceScheme = useColorScheme();
   const [themeMode, setThemeMode] = useState<'system' | 'light' | 'dark'>('system');
   const darkMode = themeMode === 'system' ? deviceScheme === 'dark' : themeMode === 'dark';
-  return <QueryClientProvider client={queryClient}>
+  return <SafeAreaProvider><QueryClientProvider client={queryClient}>
     <DarkModeContext.Provider value={darkMode}>
       <DeliveryApp darkMode={darkMode} themeMode={themeMode} setThemeMode={setThemeMode} />
     </DarkModeContext.Provider>
-  </QueryClientProvider>;
+  </QueryClientProvider></SafeAreaProvider>;
 }
 
 function DeliveryApp({ darkMode, themeMode, setThemeMode }: {
@@ -338,6 +352,7 @@ function DeliveryApp({ darkMode, themeMode, setThemeMode }: {
   const screenOpacity = useRef(new Animated.Value(1)).current;
   const screenOffset = useRef(new Animated.Value(0)).current;
   const lastRegistrationStatus = useRef<{ token: string; status: string } | null>(null);
+  const seenDeliveryNotificationIds = useRef<{ token: string; ids: Set<string>; initialized: boolean }>({ token: '', ids: new Set(), initialized: false });
 
   useEffect(() => {
     Animated.sequence([
@@ -367,7 +382,9 @@ function DeliveryApp({ darkMode, themeMode, setThemeMode }: {
     return () => transition.stop();
   }, [screenOffset, screenOpacity, tab]);
   useEffect(() => NetInfo.addEventListener((state) => {
-    setNetworkConnected(state.isInternetReachable ?? state.isConnected);
+    const connected = state.isInternetReachable ?? state.isConnected;
+    setNetworkConnected(connected);
+    if (connected !== null) onlineManager.setOnline(connected);
   }), []);
 
   const ordersQuery = useQuery({
@@ -378,6 +395,49 @@ function DeliveryApp({ darkMode, themeMode, setThemeMode }: {
   });
   const profileQuery = useQuery({ queryKey: ['delivery-profile', token], queryFn: () => api<Profile>('/delivery/profile', token), enabled: !!token, refetchInterval: registrationSetup ? 30_000 : false });
   const notificationsQuery = useQuery({ queryKey: ['delivery-notifications', token], queryFn: () => api<{ data: DeliveryNotification[]; unreadCount: number }>('/delivery/notifications', token), enabled: !!token && !registrationSetup, refetchInterval: 10_000 });
+  useEffect(() => {
+    if (!token || registrationSetup || nursingMode) return;
+    void (async () => {
+      let permission = await Notifications.getPermissionsAsync();
+      if (!permission.granted && permission.canAskAgain) permission = await Notifications.requestPermissionsAsync();
+      if (Platform.OS === 'android') {
+        await Notifications.setNotificationChannelAsync('delivery-updates', {
+          name: 'Delivery updates',
+          importance: Notifications.AndroidImportance.HIGH,
+          vibrationPattern: [0, 250, 150, 250],
+          sound: 'default',
+        });
+      }
+    })().catch((cause) => console.warn('Could not enable delivery notifications', cause));
+  }, [token, registrationSetup, nursingMode]);
+  useEffect(() => {
+    if (!token || registrationSetup || nursingMode || !notificationsQuery.data) return;
+    let active = true;
+    const current = seenDeliveryNotificationIds.current;
+    if (current.token !== token) {
+      seenDeliveryNotificationIds.current = { token, ids: new Set(notificationsQuery.data.data.map((item) => item.id)), initialized: true };
+      return;
+    }
+    if (!current.initialized) {
+      current.ids = new Set(notificationsQuery.data.data.map((item) => item.id));
+      current.initialized = true;
+      return;
+    }
+    const added = notificationsQuery.data.data.filter((item) => !current.ids.has(item.id) && !item.readAt);
+    if (!added.length) return;
+    void (async () => {
+      const permission = await Notifications.getPermissionsAsync();
+      if (!active || !permission.granted) return;
+      for (const item of notificationsQuery.data.data) current.ids.add(item.id);
+      for (const item of added) {
+        await Notifications.scheduleNotificationAsync({
+          content: { title: item.title, body: item.message, data: { notificationId: item.id, resourceType: item.resourceType, resourceId: item.resourceId }, sound: 'default' },
+          trigger: Platform.OS === 'android' ? { channelId: 'delivery-updates' } : null,
+        });
+      }
+    })().catch((cause) => console.warn('Could not show delivery notification', cause));
+    return () => { active = false; };
+  }, [token, registrationSetup, nursingMode, notificationsQuery.data]);
   const clearNotificationMutation = useMutation({
     mutationFn: (id: string) => api<{ deleted: boolean }>(`/delivery/notifications/${encodeURIComponent(id)}`, token, { method: 'DELETE' }),
     onSuccess: (_result, id) => {
@@ -484,6 +544,10 @@ function DeliveryApp({ darkMode, themeMode, setThemeMode }: {
   }), [assignedOrders]);
   const primaryActiveOrder = activeOrders[0] || null;
   const activeDeliveryOrder = assignedOrders.find((order) => ['PICKED_UP', 'OUT_FOR_DELIVERY', 'IN_DELIVERY'].includes(order.status));
+  const hasOngoingDelivery = orders.some((order) =>
+    !['DELIVERED', 'CANCELLED', 'UNAVAILABLE'].includes(order.status)
+      && order.deliveryAssignments?.some((assignment) => assignment.active !== false && ['ACCEPTED', 'ARRIVED_AT_PHARMACY', 'PICKED_UP'].includes(assignment.status)),
+  );
   const historyOrders = useMemo(() => assignedOrders.filter((order) => {
     const assignments = order.deliveryAssignments || [];
     const hasLiveAssignment = assignments.some((assignment) => assignment.active !== false && ['ASSIGNED', 'ACCEPTED', 'ARRIVED_AT_PHARMACY', 'PICKED_UP'].includes(assignment.status));
@@ -557,7 +621,12 @@ function DeliveryApp({ darkMode, themeMode, setThemeMode }: {
   const currentSupportPage = Math.min(supportPage, supportPageCount);
   const visibleSupportTickets = filteredSupportTickets.slice((currentSupportPage - 1) * 4, currentSupportPage * 4);
   useEffect(() => { const cause = ordersQuery.error || profileQuery.error; if (cause instanceof ApiError && cause.status === 401) { setError('Your session expired. Sign in again.'); void signOut(); } else if (cause) setError(cause.message); }, [ordersQuery.error, profileQuery.error]);
-  useEffect(() => { if (!token) return; void Location.getForegroundPermissionsAsync().then((permission) => setLocationStatus(permission.granted ? 'Location permission allowed' : 'Location permission not granted')); }, [token]);
+  useEffect(() => {
+    if (!token || nursingMode) return;
+    void Promise.all([Location.getForegroundPermissionsAsync(), Location.hasServicesEnabledAsync()]).then(([permission, enabled]) => {
+      setLocationStatus(!permission.granted ? 'Location permission not granted' : enabled ? 'Location permission allowed · device location on' : 'Device location is turned off');
+    });
+  }, [token, nursingMode]);
 
   const normalizedEmail = email.trim().toLowerCase();
   const registrationErrors = {
@@ -910,7 +979,26 @@ function DeliveryApp({ darkMode, themeMode, setThemeMode }: {
       setProfilePhotoBusy(false);
     }
   }
-  const availabilityMutation = useMutation({ mutationFn: (available: boolean) => api<{ available: boolean }>('/delivery/availability', token, { method: 'PATCH', body: JSON.stringify({ available }) }), onSuccess: async (result) => { await cache.setQueryData(['delivery-profile', token], (old: Profile | undefined) => old ? { ...old, available: result.available } : old); setNotice(result.available ? 'You’re available for assignments.' : 'You’re offline and won’t receive new assignments.'); setError(''); }, onError: (cause) => setError(cause instanceof Error ? cause.message : 'Could not update availability') });
+  const availabilityMutation = useMutation({ mutationFn: async (available: boolean) => {
+    if (available) {
+      let notificationPermission = await Notifications.getPermissionsAsync();
+      if (!notificationPermission.granted && notificationPermission.canAskAgain) notificationPermission = await Notifications.requestPermissionsAsync();
+      if (!notificationPermission.granted) throw new Error('Allow notifications for MediGo Delivery in your phone settings before going online.');
+      let locationPermission = await Location.getForegroundPermissionsAsync();
+      if (!locationPermission.granted) locationPermission = await Location.requestForegroundPermissionsAsync();
+      if (!locationPermission.granted) throw new Error('Allow location access while using MediGo Delivery before going online.');
+      let servicesEnabled = await Location.hasServicesEnabledAsync();
+      if (!servicesEnabled && Platform.OS === 'android') {
+        try { await Location.enableNetworkProviderAsync(); } catch { /* The partner can enable device location and retry. */ }
+        servicesEnabled = await Location.hasServicesEnabledAsync();
+      }
+      if (!servicesEnabled) throw new Error('Turn on Location in your phone settings before going online.');
+      setLocationStatus('Location permission allowed · device location on');
+    } else if (profile?.available && hasOngoingDelivery) {
+      throw new Error('Complete your active delivery before going offline.');
+    }
+    return api<{ available: boolean }>('/delivery/availability', token, { method: 'PATCH', body: JSON.stringify({ available }) });
+  }, onSuccess: async (result) => { await cache.setQueryData(['delivery-profile', token], (old: Profile | undefined) => old ? { ...old, available: result.available } : old); setNotice(result.available ? 'You’re available for assignments.' : 'You’re offline and won’t receive new assignments.'); setError(''); }, onError: (cause) => setError(cause instanceof Error ? cause.message : 'Could not update availability') });
   const statusMutation = useMutation({ mutationFn: ({ order, status, failureReason, verificationCode }: { order: Order; status: 'DELIVERED' | 'FAILED_DELIVERY'; failureReason?: string; verificationCode?: string }) => api(`/orders/${order.id}/status`, token, { method: 'POST', body: JSON.stringify({ status, failureReason, verificationCode, note: status === 'DELIVERED' ? 'Customer handoff code verified' : undefined }) }), onSuccess: async (_data, variables) => { setNotice(variables.status === 'DELIVERED' ? 'Handoff code verified and delivery completed.' : 'Delivery issue reported and saved.'); await stopTracking(); setVerificationOrderId(''); setVerificationCodeInput(''); setVerificationError(''); setError(''); await cache.invalidateQueries({ queryKey: ['delivery-orders', token] }); }, onError: (cause, variables) => { const message = cause instanceof Error ? cause.message : 'The server did not confirm this action.'; if (variables.status === 'DELIVERED') setVerificationError(message); else setError(message); } });
   const arrivalMutation = useMutation({ mutationFn: (order: Order) => api(`/delivery/orders/${order.id}/arrive`, token, { method: 'POST', body: '{}' }), onSuccess: async () => { setNotice('Arrival at the pharmacy recorded. Confirm the package handover when staff gives you the sealed order.'); await cache.invalidateQueries({ queryKey: ['delivery-orders', token] }); }, onError: (cause) => setError(cause instanceof Error ? cause.message : 'Could not record pharmacy arrival.') });
 
@@ -1512,6 +1600,7 @@ function DeliveryApp({ darkMode, themeMode, setThemeMode }: {
         </View>
       </Modal>
       <ScrollView key={[tab, selected?.id, tab === 'profile' && settingsPage, tab === 'home' && showOffers].join('/')} contentContainerStyle={[styles.content, Platform.OS === 'android' && styles.androidContent, darkMode && styles.darkContent, { paddingBottom: 24 }]} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}>
+        <SlowConnectionNotice />
         {networkConnected === false && !registrationSetup && <View style={styles.offlineNotice} accessibilityRole="alert">
           <Text style={styles.offlineNoticeTitle}>You’re offline</Text>
           <Text style={styles.offlineNoticeText}>Showing the latest information available. Reconnect to accept offers or update deliveries.</Text>
@@ -1538,9 +1627,9 @@ function DeliveryApp({ darkMode, themeMode, setThemeMode }: {
                 <Image source={transparentMascot} style={styles.partnerMascot} resizeMode="contain" accessible={false} />
                 <View style={styles.availabilityCopy}>
                   <Text style={[styles.availabilityTitle, darkMode && styles.darkText]}>{profile?.available ? 'You’re online' : 'You’re offline'}</Text>
-                  <Text style={styles.body}>{profile?.available ? 'Available for delivery offers' : 'Go online to receive offers'}</Text>
+                  <Text style={styles.body}>{profile?.available ? hasOngoingDelivery ? 'Complete your active delivery before going offline' : 'Available for delivery offers' : 'Allow notifications and location, then turn on device Location to go online'}</Text>
                 </View>
-                <Switch accessibilityLabel={profile?.available ? 'Go offline' : 'Go online'} accessibilityState={{ checked: !!profile?.available, disabled: availabilityMutation.isPending || !profile?.active }} value={!!profile?.available} disabled={availabilityMutation.isPending || !profile?.active} onValueChange={(val) => availabilityMutation.mutate(val)} thumbColor="#fff" trackColor={{ false: '#a8c0c4', true: '#087d83' }} />
+                <Switch accessibilityLabel={profile?.available ? hasOngoingDelivery ? 'Complete active delivery before going offline' : 'Go offline' : 'Go online'} accessibilityState={{ checked: !!profile?.available, disabled: availabilityMutation.isPending || !profile?.active || (!!profile?.available && hasOngoingDelivery) }} value={!!profile?.available} disabled={availabilityMutation.isPending || !profile?.active || (!!profile?.available && hasOngoingDelivery)} onValueChange={(val) => availabilityMutation.mutate(val)} thumbColor="#fff" trackColor={{ false: '#a8c0c4', true: '#087d83' }} />
               </View>
               <Pressable accessibilityRole="button" onPress={() => setTab('earnings')} style={styles.monthRow}>
                 <NavigationIcon name="earnings" color={darkMode ? '#64d8cf' : C.green} />
@@ -1982,8 +2071,22 @@ function DeliveryApp({ darkMode, themeMode, setThemeMode }: {
             </>}
             {tab === 'profile' && registrationSetup && (registrationSubmitted || profile?.registrationRequired === false) && <>
               <Text style={styles.title}>{profile?.registrationStatus === 'APPROVED' ? 'Application approved' : profile?.registrationStatus === 'REJECTED' ? 'Application declined' : 'Application submitted'}</Text>
-              {profile?.registrationStatus === 'APPROVED' ? <Pressable accessibilityRole="button" style={styles.secondary} onPress={() => void signOut()}><Text style={styles.secondaryText}>Sign in to continue</Text></Pressable> : null}
-              {profile?.registrationStatus === 'REJECTED' ? <Text style={styles.error}>Contact MediGo support.</Text> : null}
+              <View style={[styles.card, darkMode && styles.darkCard]}>
+                <Image source={transparentMascot} style={styles.partnerMascot} resizeMode="contain" accessible={false} />
+                <Text style={styles.cardTitle}>{profile?.registrationStatus === 'APPROVED' ? 'You can start delivering' : profile?.registrationStatus === 'REJECTED' ? 'Your application was declined' : 'Awaiting admin review'}</Text>
+                <Text style={styles.body}>{profile?.registrationStatus === 'APPROVED'
+                  ? 'Sign in again to access delivery offers and availability.'
+                  : profile?.registrationStatus === 'REJECTED'
+                    ? 'Contact MediGo support for help with your application.'
+                    : 'Your application and documents have been received. Your delivery features will unlock after approval. You do not need to submit again.'}</Text>
+                {profileQuery.isError && <Text style={styles.error} accessibilityRole="alert">Your application is saved, but we could not refresh its review status. Check your connection and try again.</Text>}
+                <Pressable accessibilityRole="button" style={styles.secondary} disabled={profileQuery.isFetching} onPress={() => void profileQuery.refetch()}>
+                  <Text style={styles.secondaryText}>{profileQuery.isFetching ? 'Checking status…' : 'Refresh application status'}</Text>
+                </Pressable>
+                <Pressable accessibilityRole="button" style={styles.secondary} onPress={() => void signOut()}>
+                  <Text style={styles.secondaryText}>{profile?.registrationStatus === 'APPROVED' ? 'Sign in to continue' : 'Sign out'}</Text>
+                </Pressable>
+              </View>
             </>}
             {tab === 'profile' && registrationSetup && !registrationSubmitted && profile?.registrationRequired !== false && <>
               {registrationSetupForm}
@@ -3066,3 +3169,11 @@ const styles = StyleSheet.create({
   settlementNoteDark: { borderColor: '#28505a', backgroundColor: '#1a4549' },
   settlementNoteTitle: { color: C.ink, fontSize: 14, fontWeight: '800' },
 });
+
+function SlowConnectionNotice() {
+  const slow = useSyncExternalStore(subscribeToSlowRequests, hasSlowRequest);
+  if (!slow) return null;
+  return <View style={{ paddingHorizontal: 12, paddingVertical: 6, backgroundColor: "#fff8e6" }}>
+    <Text accessibilityLiveRegion="polite" style={{ color: "#72591d", fontSize: 12 }}>This is taking longer than usual.</Text>
+  </View>;
+}
