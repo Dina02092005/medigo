@@ -8972,3 +8972,16 @@
 .admin-skip-link:focus{top:12px}
 .admin-skip-link:focus-visible{outline:3px solid #26735c55;outline-offset:3px}
 .admin-live-delivery-map:focus-visible{outline:3px solid #26735c55;outline-offset:3px}
+
+.partner-access-actions button:disabled {
+  opacity: .45;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+.partner-access-action-feedback {
+  grid-column: 1 / -1;
+  margin: 8px 0;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}

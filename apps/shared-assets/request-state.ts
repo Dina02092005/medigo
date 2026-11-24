@@ -41,7 +41,9 @@ export async function requestFetch(url: string, options: RequestInit, timeoutMs 
   } catch (error) {
     if (timedOut) throw new Error('This request timed out. Check your connection and try again.');
     if (callerSignal?.aborted) throw error;
-    throw new Error('Couldn’t reach Medigo. Check your connection and try again.');
+    const failure = new Error('Couldn’t reach Medigo. Check your connection and try again.') as Error & { networkCause?: unknown };
+    failure.networkCause = error;
+    throw failure;
   } finally {
     clearTimeout(slowTimer);
     clearTimeout(timeout);

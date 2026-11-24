@@ -11,6 +11,8 @@ module.exports = ({ config }) => ({
     ...(config.plugins || []),
     'expo-document-picker',
     'expo-sharing',
+    'expo-notifications',
+    './plugins/withShortCmakePaths',
     ['expo-build-properties', { android: { usesCleartextTraffic: false } }],
     ['./plugins/withApiNetworkSecurity', { apiUrl }],
   ],

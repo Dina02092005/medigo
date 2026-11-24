@@ -913,6 +913,10 @@ export default function DeliveryPortal() {
 
   async function setAvailability(available: boolean) {
     if (!token || busy) return;
+    if (!available && profile?.available && hasOngoingDelivery) {
+      setError('Complete your active delivery before going offline.');
+      return;
+    }
     setBusy(true);
     setError('');
     setNotice('');
@@ -1408,6 +1412,10 @@ export default function DeliveryPortal() {
       ['READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'READY', 'DELIVERY_ACCEPTED', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'IN_DELIVERY'].includes(order.status);
   }), [assignedOrders]);
   const primaryActiveOrder = activeOrders[0] || null;
+  const hasOngoingDelivery = orders.some((order) =>
+    !['DELIVERED', 'CANCELLED', 'UNAVAILABLE'].includes(order.status)
+      && order.deliveryAssignments?.some((assignment) => assignment.active !== false && ['ACCEPTED', 'ARRIVED_AT_PHARMACY', 'PICKED_UP'].includes(assignment.status)),
+  );
 
   const visibleOrders = assignedOrders.filter((order) => {
     const assignments = order.deliveryAssignments || [];
@@ -1830,9 +1838,10 @@ export default function DeliveryPortal() {
                     <span>{profile?.available ? 'Online' : 'Offline'}</span>
                     <button
                       className={profile?.available ? 'delivery-toggle is-on' : 'delivery-toggle'}
-                      aria-label={profile?.available ? 'Go offline' : 'Go online'}
+                      aria-label={profile?.available ? hasOngoingDelivery ? 'Complete active delivery before going offline' : 'Go offline' : 'Go online'}
                       aria-pressed={!!profile?.available}
-                      disabled={busy || !profile?.active}
+                      disabled={busy || !profile?.active || (!!profile?.available && hasOngoingDelivery)}
+                      title={profile?.available && hasOngoingDelivery ? 'Complete your active delivery before going offline.' : undefined}
                       onClick={() => void setAvailability(!profile?.available)}
                     >
                       <i />
