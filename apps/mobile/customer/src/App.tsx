@@ -1,11 +1,12 @@
 import { useSyncExternalStore } from "react";
 import { hasSlowRequest, subscribeToSlowRequests } from "../../../shared-assets/request-state";
 import { requestErrorMessage, requestFetch } from "../../../shared-assets/request-state";
-import React, { useEffect, useState, useMemo, useRef, useCallback } from 'react';
+import React, { useEffect, useState, useMemo, useRef, useCallback, useContext } from 'react';
 import {
   ActivityIndicator,
   Alert,
   Animated,
+  AppState,
   BackHandler,
   Dimensions,
   Easing,
@@ -14,19 +15,26 @@ import {
   Linking,
   Modal,
   Platform,
+  Pressable as RNPressable,
   Switch,
   StatusBar as NativeStatusBar,
   StyleSheet,
+  Text as RNText,
+  View as RNView,
   useWindowDimensions,
 } from 'react-native';
-import { AnimatedView, DarkMode, View, Text, TextInput, ScrollView, Pressable, StatusBar } from './components/Appearance';
+import { AnimatedView, CUSTOMER_GREEN, DarkMode, View, Text, TextInput, ScrollView, Pressable, StatusBar } from './components/Appearance';
 import * as DocumentPicker from 'expo-document-picker';
+import * as Location from 'expo-location';
 import * as SecureStore from 'expo-secure-store';
 import Constants from 'expo-constants';
 import { CustomerTrackingMap } from './components/CustomerTrackingMap';
 import { OrderConfirmationAnimation } from './components/OrderConfirmationAnimation';
+import { MedigoAnimatedMascot } from './components/MedigoAnimatedMascot';
 import {
   House,
+  Storefront,
+  CloudRx,
   Building2,
   Pill,
   Search,
@@ -77,7 +85,6 @@ import {
 } from './components/Icons';
 
 const mascotLogo = require('../assets/medigo-mascot.png');
-const uploadBannerMascotLogo = require('../assets/medigo-mascot-transparent.png');
 const navIconHome = require('../assets/icons/nav-home.png');
 const navIconPharmacy = require('../assets/icons/nav-pharmacy.png');
 const navIconUpload = require('../assets/icons/nav-upload.png');
@@ -90,11 +97,16 @@ const homeBanner3 = require('../assets/banner/banner-3.jpg');
 const homeBanner4 = require('../assets/banner/banner-4.jpg');
 const BANNER_PHOTOS = [homeBanner1, homeBanner2, homeBanner3, homeBanner4];
 const homePills3D = require('../assets/home-pills-3d.png');
-const homeRider3D = require('../assets/home-rider-3d.png');
+const recentOrderTabletsImg = require('../assets/recent-order-tablets.png');
+const howStepUploadIcon = require('../assets/icons/how-upload.png');
+const howStepPharmacyIcon = require('../assets/icons/how-pharmacy.png');
+const howStepEstimateIcon = require('../assets/icons/how-estimate.png');
+const howStepPaymentIcon = require('../assets/icons/how-payment.png');
+const howStepDeliveryIcon = require('../assets/icons/how-delivery.png');
+const trackingScooter = require('../assets/tracking-scooter.png');
 const cartoonRiderImg = require('../assets/cartoon-rider-transparent.png');
 const cartoonDeliveryGuyImg = require('../assets/cartoon-delivery-guy-transparent.png');
 const deliveryTruckExact = require('../assets/icons/delivery-truck-exact.png');
-const deliveryRiderNodeImg = require('../assets/icons/delivery-rider-node.png');
 const welcomeSceneImg = require('../assets/welcome-scene.png');
 
 function Calendar({ size = 14, color = '#64748B' }: { size?: number; color?: string }) {
@@ -124,101 +136,63 @@ function Calendar({ size = 14, color = '#64748B' }: { size?: number; color?: str
 function RecentOrderMedicineImage() {
   return (
     <View style={styles.recentOrderMedicineImage} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <View style={styles.recentOrderMedicineBottle}>
-        <View style={styles.recentOrderMedicineCap} />
-        <Text style={styles.recentOrderMedicinePlus}>+</Text>
-      </View>
-      <View style={[styles.recentOrderMedicineCapsule, styles.recentOrderMedicineCapsuleOne]} />
-      <View style={[styles.recentOrderMedicineCapsule, styles.recentOrderMedicineCapsuleTwo]} />
+      <Image
+        source={recentOrderTabletsImg}
+        style={{ width: 46, height: 46 }}
+        resizeMode="contain"
+      />
     </View>
   );
 }
 
 function UploadRxBanner({ onPress }: { onPress: () => void }) {
-  const bob = useRef(new Animated.Value(0)).current;
-  const motion = useRef(new Animated.Value(0)).current;
-
-  useEffect(() => {
-    const bobLoop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(bob, {
-          toValue: 1,
-          duration: 720,
-          easing: Easing.inOut(Easing.sin),
-          useNativeDriver: true,
-        }),
-        Animated.timing(bob, {
-          toValue: 0,
-          duration: 720,
-          easing: Easing.inOut(Easing.sin),
-          useNativeDriver: true,
-        }),
-      ]),
-    );
-    const motionLoop = Animated.loop(
-      Animated.timing(motion, {
-        toValue: 1,
-        duration: 1250,
-        easing: Easing.linear,
-        useNativeDriver: true,
-      }),
-    );
-
-    bobLoop.start();
-    motionLoop.start();
-    return () => {
-      bobLoop.stop();
-      motionLoop.stop();
-    };
-  }, [bob, motion]);
-
-  const scooterTransform = [{ translateY: bob.interpolate({ inputRange: [0, 1], outputRange: [0, -3] }) }];
-  const firstLinesTransform = [{ translateX: motion.interpolate({ inputRange: [0, 1], outputRange: [72, -42] }) }];
-  const secondLinesTransform = [{ translateX: motion.interpolate({ inputRange: [0, 1], outputRange: [116, 2] }) }];
-  const firstLinesOpacity = motion.interpolate({ inputRange: [0, 0.12, 0.72, 1], outputRange: [0, 0.8, 0.8, 0] });
-  const secondLinesOpacity = motion.interpolate({ inputRange: [0, 0.18, 0.8, 1], outputRange: [0, 0.65, 0.65, 0] });
-
   return (
-    <Pressable
+    <RNPressable
       style={styles.homeUploadBanner}
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel="Medigo Care. Verified pharmacists and doorstep delivery. Upload prescription"
+      accessibilityLabel="Medigo Care. Verified pharmacists and doorstep delivery. Upload Rx"
     >
-      <View style={styles.homeUploadBannerAccent} pointerEvents="none" />
-      <View style={styles.homeUploadBannerContent}>
-        <Text style={styles.homeUploadBannerTitle} numberOfLines={1}>Medigo Care</Text>
-        <Text style={styles.homeUploadBannerSubtitle}>Verified pharmacists &amp; doorstep delivery!</Text>
-        <View style={styles.homeUploadBannerButton}>
-          <Camera size={18} color="#16A34A" />
-          <Text style={styles.homeUploadBannerButtonText}>Upload Rx</Text>
-          <ArrowRight size={17} color="#16A34A" />
-        </View>
-      </View>
-      <View style={styles.homeUploadBannerMotionArea}>
-        <View style={styles.homeUploadBannerSpeedClip} pointerEvents="none">
-          <AnimatedView
-            style={[styles.homeUploadBannerSpeedLines, { opacity: firstLinesOpacity, transform: firstLinesTransform }]}
-          >
-            <View style={[styles.homeUploadBannerSpeedLine, { width: 25 }]} />
-            <View style={[styles.homeUploadBannerSpeedLine, { width: 18 }]} />
-            <View style={[styles.homeUploadBannerSpeedLine, { width: 22 }]} />
-          </AnimatedView>
-          <AnimatedView
-            style={[styles.homeUploadBannerSpeedLines, { opacity: secondLinesOpacity, transform: secondLinesTransform }]}
-          >
-            <View style={[styles.homeUploadBannerSpeedLine, { width: 19 }]} />
-            <View style={[styles.homeUploadBannerSpeedLine, { width: 26 }]} />
-            <View style={[styles.homeUploadBannerSpeedLine, { width: 15 }]} />
-          </AnimatedView>
-        </View>
-        <Animated.Image
-          source={uploadBannerMascotLogo}
-          style={[styles.homeUploadBannerImage, { transform: scooterTransform }]}
-          resizeMode="contain"
+      <RNView style={styles.homeUploadBannerAccent} pointerEvents="none" />
+      <RNView style={styles.homeUploadBannerContent}>
+        <RNText style={styles.homeUploadBannerTitle} numberOfLines={1}>
+          Medigo Care
+        </RNText>
+        <RNText style={styles.homeUploadBannerSubtitle}>
+          Verified pharmacists &amp; doorstep{'\n'}delivery!
+        </RNText>
+        <RNView style={styles.homeUploadBannerButton}>
+          <RNView style={{ width: 17, height: 17, alignItems: 'center', justifyContent: 'center' }}>
+            <RNView style={{ width: 6, height: 2.2, backgroundColor: '#18422B', borderTopLeftRadius: 1, borderTopRightRadius: 1, marginBottom: -0.5 }} />
+            <RNView style={{ width: 15, height: 11, borderWidth: 1.7, borderColor: '#18422B', borderRadius: 3, alignItems: 'center', justifyContent: 'center' }}>
+              <RNView style={{ width: 5, height: 5, borderRadius: 2.5, borderWidth: 1.5, borderColor: '#18422B' }} />
+            </RNView>
+          </RNView>
+          <RNText style={styles.homeUploadBannerButtonText}>Upload Rx</RNText>
+          <RNView style={{ width: 15, height: 15, alignItems: 'center', justifyContent: 'center' }}>
+            <RNView style={{ width: 11, height: 1.7, backgroundColor: '#18422B', borderRadius: 1 }} />
+            <RNView
+              style={{
+                position: 'absolute',
+                right: 2,
+                width: 6,
+                height: 6,
+                borderTopWidth: 1.7,
+                borderRightWidth: 1.7,
+                borderColor: '#18422B',
+                transform: [{ rotate: '45deg' }],
+              }}
+            />
+          </RNView>
+        </RNView>
+      </RNView>
+      <RNView style={styles.homeUploadBannerMotionArea}>
+        <MedigoAnimatedMascot
+          width={140}
+          speedLineColor="#1a603e"
         />
-      </View>
-    </Pressable>
+      </RNView>
+    </RNPressable>
   );
 }
 
@@ -1526,23 +1500,25 @@ function HomeBannerCarousel({ onPress, isCompactScreen }: HomeBannerCarouselProp
     }
   };
 
+  const dark = useContext(DarkMode);
   return (
-    <Pressable
-      style={[styles.homeBlueCard, { paddingVertical: 0, paddingHorizontal: 0 }]}
-      onLayout={(e) => {
-        const w = e.nativeEvent.layout.width;
-        if (w > 0) {
-          setCardWidth(w);
-          cardWidthRef.current = w;
-        }
-      }}
-      onPress={handlePress}
-      onTouchStart={handleTouchStart}
-      onTouchMove={handleTouchMove}
-      onTouchEnd={handleTouchEnd}
-      accessibilityRole="button"
-      accessibilityLabel="Browse Partner Pharmacies Carousel"
-    >
+    <View style={{ gap: 10 }}>
+      <Pressable
+        style={[styles.homeBlueCard, { paddingVertical: 0, paddingHorizontal: 0 }]}
+        onLayout={(e) => {
+          const w = e.nativeEvent.layout.width;
+          if (w > 0) {
+            setCardWidth(w);
+            cardWidthRef.current = w;
+          }
+        }}
+        onPress={handlePress}
+        onTouchStart={handleTouchStart}
+        onTouchMove={handleTouchMove}
+        onTouchEnd={handleTouchEnd}
+        accessibilityRole="button"
+        accessibilityLabel="Browse Partner Pharmacies Carousel"
+      >
       {/* Slide 0: Original Blue Hero Banner with 3D Pills + Headline */}
       <AnimatedView
         style={[
@@ -1601,8 +1577,9 @@ function HomeBannerCarousel({ onPress, isCompactScreen }: HomeBannerCarouselProp
         );
       })}
 
-      {/* Indicator Dots */}
-      <DarkMode.Provider value={false}>
+      </Pressable>
+
+      {/* Indicator Dots cleanly below carousel */}
       <View style={styles.bannerDotsContainer} pointerEvents="box-none">
         {Array.from({ length: TOTAL_SLIDES }).map((_, dotIdx) => {
           const isActive = activeIdx === dotIdx;
@@ -1612,7 +1589,9 @@ function HomeBannerCarousel({ onPress, isCompactScreen }: HomeBannerCarouselProp
               hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }}
               style={[
                 styles.bannerDot,
-                isActive ? styles.bannerDotActive : styles.bannerDotInactive,
+                isActive
+                  ? styles.bannerDotActive
+                  : [styles.bannerDotInactive, dark && styles.bannerDotInactiveDark],
               ]}
               onPress={(e) => {
                 e?.stopPropagation?.();
@@ -1627,8 +1606,7 @@ function HomeBannerCarousel({ onPress, isCompactScreen }: HomeBannerCarouselProp
           );
         })}
       </View>
-      </DarkMode.Provider>
-    </Pressable>
+    </View>
   );
 }
 
@@ -1782,6 +1760,7 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
   const [approvedAlternatives, setApprovedAlternatives] = useState<Record<string, boolean>>({});
   const [activeCheckoutOrder, setActiveCheckoutOrder] = useState<Order | null>(null);
   const [activeTrackingOrder, setActiveTrackingOrder] = useState<Order | null>(null);
+  const [lastTrackedOrderId, setLastTrackedOrderId] = useState<string | null>(null);
   const [deliveryCode, setDeliveryCode] = useState('');
   const [deliveryCodeOrderId, setDeliveryCodeOrderId] = useState('');
   const [deliveryCodeExpiry, setDeliveryCodeExpiry] = useState('');
@@ -1810,7 +1789,12 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
   const [showAddressOnboarding, setShowAddressOnboarding] = useState(false);
   const [locationDetecting, setLocationDetecting] = useState(false);
   const [locationStatus, setLocationStatus] = useState('');
+  const [addrStreet, setAddrStreet] = useState('');
+  const [addrState, setAddrState] = useState('');
   const [addrLandmark, setAddrLandmark] = useState('');
+  const [addrLatitude, setAddrLatitude] = useState<number | null>(null);
+  const [addrLongitude, setAddrLongitude] = useState<number | null>(null);
+  const [addressOnboardingError, setAddressOnboardingError] = useState('');
 
   // Support State
   const [supportCategory, setSupportCategory] = useState('Estimate Clarification');
@@ -1985,8 +1969,18 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
         refreshing = false;
       }
     };
+    void refreshOrders();
     const timer = setInterval(() => void refreshOrders(), 5_000);
-    return () => { current = false; clearInterval(timer); };
+    const appStateSub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') {
+        void refreshOrders();
+      }
+    });
+    return () => {
+      current = false;
+      clearInterval(timer);
+      appStateSub.remove();
+    };
   }, [token]);
 
   async function loadData(authToken = token) {
@@ -1997,7 +1991,7 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
         api<{ data: Order[] }>('/orders?page=1&limit=50', authToken).catch(() => null),
         api<Medicine[]>('/medicines', authToken).catch(() => []),
         api<Pharmacy[]>('/pharmacies', authToken).catch(() => []),
-        api<Address[]>('/customer/addresses', authToken).catch(() => []),
+        api<Address[]>('/customer/addresses', authToken).catch(() => null),
         api<{ data: CustomerNotification[]; unreadCount: number }>('/customer/notifications', authToken).catch(() => ({ data: [], unreadCount: 0 })),
         api<{ customer: { id: string; name: string; phone: string; email?: string; avatarUrl?: string | null }; id?: string; userId?: string; email?: string; avatarUrl?: string | null }>('/customer/profile', authToken).catch(() => null),
       ]);
@@ -2039,26 +2033,31 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
         if (!selectedPharmacyId && mergedPharmacies[0]) setSelectedPharmacyId(mergedPharmacies[0].id);
       }
 
-      if (addrRes.length > 0) {
+      if (addrRes && addrRes.length > 0) {
         setSavedAddresses(addrRes);
         const def = addrRes.find((a) => a.isDefault) || addrRes[0];
         setSelectedAddress(def);
+        setShowAddressOnboarding(false);
         if (def.receiverName && !profileRes?.customer?.name) setName(def.receiverName);
         if (def.receiverPhone && !profileRes?.customer?.phone) setPhone(def.receiverPhone);
-      } else {
-        const fallbackAddr: Address = {
-          id: 'addr-default',
-          label: 'Home',
-          receiverName: name || 'Patient',
-          receiverPhone: phone || '9876543210',
-          line1: 'Flat 4B, Emerald Heights',
-          area: 'Adyar',
-          city: 'Chennai',
-          postalCode: '600020',
-          isDefault: true,
-        };
-        setSavedAddresses([fallbackAddr]);
-        setSelectedAddress(fallbackAddr);
+      } else if (addrRes && addrRes.length === 0) {
+        setSavedAddresses([]);
+        setSelectedAddress(null);
+        setAddrReceiverName(profileRes?.customer?.name || name || '');
+        setAddrReceiverPhone(profileRes?.customer?.phone || phone || '');
+        setAddrLabel('Home');
+        setAddrLine1('');
+        setAddrStreet('');
+        setAddrArea('');
+        setAddrCity('');
+        setAddrState('');
+        setAddrPostalCode('');
+        setAddrLandmark('');
+        setAddrLatitude(null);
+        setAddrLongitude(null);
+        setLocationStatus('');
+        setAddressOnboardingError('');
+        setShowAddressOnboarding(true);
       }
 
       if (notifRes.data && notifRes.data.length > 0) {
@@ -2116,18 +2115,39 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
       setAddrReceiverPhone(accPhone);
       setAddrLabel('Home');
       setAddrLine1('');
-      setAddrArea('Adyar');
-      setAddrCity('Chennai');
-      setAddrPostalCode('600020');
+      setAddrStreet('');
+      setAddrArea('');
+      setAddrCity('');
+      setAddrState('');
+      setAddrPostalCode('');
+      setAddrLandmark('');
+      setAddrLatitude(null);
+      setAddrLongitude(null);
       setLocationStatus('');
+      setAddressOnboardingError('');
       // Clean initial state for new user
+      setSavedAddresses([]);
+      setSelectedAddress(null);
       setOrders([]);
       setOrdersLoaded(true);
       setNotifications([]);
       setActiveEstimateOrder(null);
       setActiveTrackingOrder(null);
+      setLastTrackedOrderId(null);
       setShowAddressOnboarding(true);
-      setSuccessNotice('Account created successfully! Please set your delivery address.');
+      void Promise.all([
+        api<Medicine[]>('/medicines', newToken).catch(() => []),
+        api<Pharmacy[]>('/pharmacies', newToken).catch(() => []),
+      ]).then(([medRes, pharmRes]) => {
+        if (medRes.length > 0) setMedicines(medRes);
+        if (pharmRes.length > 0) {
+          const mergedPharmacies = [
+            ...pharmRes.map((p) => ({ ...p, isOpen: true, distance: '1.5 km away' })),
+            ...SAMPLE_PHARMACIES.filter((sp) => !pharmRes.some((p) => p.name === sp.name)),
+          ];
+          setPharmacies(mergedPharmacies);
+        }
+      });
     } else {
       // Existing user: check cached avatar for this user ID or from sessionUser
       const cached = sessionUser.id ? await safeStorage.getItem(`medigo_customer_avatar_${sessionUser.id}`) : '';
@@ -2149,6 +2169,9 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
     setOrders([]);
     setOrdersLoaded(false);
     setNotifications([]);
+    setActiveTrackingOrder(null);
+    setLastTrackedOrderId(null);
+    setShowAddressOnboarding(false);
     setActiveNav('dashboard');
     try {
       await safeStorage.deleteItem('medigo-token');
@@ -2566,83 +2589,130 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
     setActiveNav('request-review');
   }
 
-  // Mobile Geolocation Detection
-  function detectMobileLocation() {
+  // Mobile Geolocation Detection using device GPS & location permission
+  async function detectMobileLocation() {
     setLocationDetecting(true);
-    setLocationStatus('Accessing device GPS…');
+    setAddressOnboardingError('');
+    setLocationStatus('Requesting location permission…');
+    try {
+      const perm = await Location.requestForegroundPermissionsAsync();
+      if (perm.status !== 'granted') {
+        setLocationStatus('Location permission denied. You can enter your delivery address manually below.');
+        return;
+      }
 
-    const fallback = () => {
-      setTimeout(() => {
-        const detectedArea = 'Adyar';
-        const detectedLine1 = '12, Gandhi Street, Kasturba Nagar';
-        const detectedCity = 'Chennai';
-        const detectedPostalCode = '600020';
+      setLocationStatus('Detecting your GPS location…');
+      let pos = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.Balanced,
+      }).catch(() => null);
 
-        setAddrArea(detectedArea);
-        setAddrLine1(detectedLine1);
-        setAddrCity(detectedCity);
-        setAddrPostalCode(detectedPostalCode);
-        setLocationStatus(`Location detected: ${detectedArea}, ${detectedCity} (${detectedPostalCode})`);
-        setLocationDetecting(false);
-      }, 700);
-    };
+      if (!pos) {
+        pos = await Location.getLastKnownPositionAsync().catch(() => null);
+      }
 
-    if (typeof navigator !== 'undefined' && navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition(
-        async (pos) => {
-          const lat = pos.coords.latitude;
-          const lng = pos.coords.longitude;
-          try {
-            const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}`, {
-              headers: { Accept: 'application/json' },
-            });
-            if (res.ok) {
-              const data = await res.json();
-              const addr = data.address || {};
-              const detectedArea = addr.suburb || addr.neighbourhood || addr.residential || addr.city_district || 'Adyar';
-              const detectedStreet = addr.road || addr.pedestrian || addr.building || `${detectedArea} Main Road`;
-              const detectedPincode = addr.postcode || '600020';
-              const detectedCity = addr.city || addr.town || addr.state_district || 'Chennai';
+      if (!pos) {
+        setLocationStatus('Unable to get GPS signal. Please enter your delivery address manually below.');
+        return;
+      }
 
-              setAddrArea(detectedArea);
-              setAddrLine1(detectedStreet);
-              setAddrPostalCode(detectedPincode);
-              setAddrCity(detectedCity);
-              setLocationStatus(`Location detected: ${detectedArea}, ${detectedCity} (${detectedPincode})`);
-              setLocationDetecting(false);
-              return;
-            }
-          } catch {
-            // fallback
+      const lat = pos.coords.latitude;
+      const lng = pos.coords.longitude;
+      setAddrLatitude(lat);
+      setAddrLongitude(lng);
+
+      let houseNo = '';
+      let streetName = '';
+      let areaName = '';
+      let cityName = '';
+      let stateName = '';
+      let pinCode = '';
+
+      try {
+        const geocoded = await Location.reverseGeocodeAsync({ latitude: lat, longitude: lng });
+        const g = geocoded?.[0];
+        if (g) {
+          houseNo = g.streetNumber || (g.name && g.name !== g.street ? g.name : '') || '';
+          streetName = g.street || '';
+          areaName = g.district || g.subregion || '';
+          cityName = g.city || g.subregion || '';
+          stateName = g.region || '';
+          pinCode = g.postalCode || '';
+        }
+      } catch {
+        // Fallback to OpenStreetMap Nominatim reverse geocoding
+      }
+
+      if (!areaName || !cityName || !pinCode) {
+        try {
+          const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}`, {
+            headers: { Accept: 'application/json' },
+          });
+          if (res.ok) {
+            const data = await res.json();
+            const addr = data.address || {};
+            houseNo = houseNo || addr.house_number || '';
+            streetName = streetName || addr.road || addr.pedestrian || addr.residential || '';
+            areaName = areaName || addr.suburb || addr.neighbourhood || addr.city_district || '';
+            cityName = cityName || addr.city || addr.town || addr.village || addr.state_district || '';
+            stateName = stateName || addr.state || '';
+            pinCode = pinCode || addr.postcode || '';
           }
-          fallback();
-        },
-        () => fallback(),
-        { timeout: 4000 }
+        } catch {
+          // Retain whatever native geocoder detected
+        }
+      }
+
+      if (houseNo) setAddrLine1(houseNo);
+      if (streetName) setAddrStreet(streetName);
+      if (areaName) setAddrArea(areaName);
+      if (cityName) setAddrCity(cityName);
+      if (stateName) setAddrState(stateName);
+      if (pinCode) setAddrPostalCode(pinCode.replace(/[^0-9]/g, '').slice(0, 6) || pinCode);
+
+      const summary = [areaName, cityName, pinCode].filter(Boolean).join(', ');
+      setLocationStatus(
+        summary
+          ? `Location detected: ${summary}. Review or edit details below.`
+          : 'GPS coordinates detected. Please confirm your house, street, area, and PIN code below.'
       );
-    } else {
-      fallback();
+    } catch {
+      setLocationStatus('Could not detect GPS location automatically. Please enter your address manually below.');
+    } finally {
+      setLocationDetecting(false);
     }
   }
 
-  // Save Onboarding Address
+  // Save Onboarding Address & Navigate to Home
   async function handleSaveOnboardingAddress() {
-    if (!addrLine1.trim() || !addrArea.trim() || !addrCity.trim()) {
-      Alert.alert('Incomplete Fields', 'Please enter house/flat, area, and city.');
+    const house = addrLine1.trim();
+    const street = addrStreet.trim();
+    const area = addrArea.trim();
+    const city = addrCity.trim();
+    const stateVal = addrState.trim();
+    const pin = addrPostalCode.trim();
+
+    if (!house || !street || !area || !city || !stateVal || !pin) {
+      setAddressOnboardingError('Please enter house number, street, area, city, state, and PIN code.');
       return;
     }
+
+    setAddressOnboardingError('');
     setBusy(true);
     try {
-      const payload: Address = {
-        id: `addr-${Date.now()}`,
+      const combinedLine1 = house && street ? `${house}, ${street}` : house || street;
+      const payload = {
         label: addrLabel.trim() || 'Home',
         receiverName: addrReceiverName.trim() || name || 'Patient',
-        receiverPhone: addrReceiverPhone.trim() || phone || '9876543210',
-        line1: addrLine1.trim(),
-        area: addrArea.trim(),
-        city: addrCity.trim(),
-        postalCode: addrPostalCode.trim() || '600020',
+        receiverPhone: addrReceiverPhone.trim() || phone || undefined,
+        line1: combinedLine1,
+        street,
+        area,
+        city,
+        state: stateVal,
+        postalCode: pin,
         landmark: addrLandmark.trim() || undefined,
+        latitude: addrLatitude ?? undefined,
+        longitude: addrLongitude ?? undefined,
         isDefault: true,
       };
 
@@ -2654,9 +2724,10 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
       setSavedAddresses((prev) => [created, ...prev.filter((a) => a.id !== created.id)]);
 
       setShowAddressOnboarding(false);
-      setSuccessNotice(`Delivery address set to "${payload.label}" (${payload.area}). Welcome to Medigo!`);
-    } catch {
-      Alert.alert('Error', 'Failed to save address.');
+      setActiveNav('dashboard');
+      setSuccessNotice(`Delivery address saved (${created.area}, ${created.city}). Welcome to Medigo!`);
+    } catch (cause) {
+      setAddressOnboardingError(cause instanceof Error ? cause.message : 'Failed to save address. Please try again.');
     } finally {
       setBusy(false);
     }
@@ -2894,32 +2965,109 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
     };
     const activePaid = orders.filter(isActivePaidOrder);
     return (
-      activePaid.find((o) => ['IN_DELIVERY', 'OUT_FOR_DELIVERY', 'PICKED_UP'].includes((o.status || '').toUpperCase())) ||
+      activePaid.find((o) => {
+        const st = (o.status || '').toUpperCase();
+        const assignSt = (o.deliveryAssignments?.[0]?.status || '').toUpperCase();
+        return ['IN_DELIVERY', 'OUT_FOR_DELIVERY', 'PICKED_UP'].includes(st) || ['PICKED_UP', 'OUT_FOR_DELIVERY', 'IN_DELIVERY', 'IN_TRANSIT'].includes(assignSt);
+      }) ||
       activePaid.find((o) => ['READY', 'READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'DELIVERY_ACCEPTED'].includes((o.status || '').toUpperCase())) ||
       activePaid[0]
     );
   }, [orders]);
+
+  useEffect(() => {
+    if (liveDeliveryOrder?.id) {
+      setLastTrackedOrderId(liveDeliveryOrder.id);
+    }
+  }, [liveDeliveryOrder?.id]);
+
   const targetTrackingOrder = useMemo(() => {
-    return liveDeliveryOrder;
-  }, [liveDeliveryOrder, orders]);
+    if (liveDeliveryOrder) return liveDeliveryOrder;
+    if (lastTrackedOrderId) {
+      const completedTracked = orders.find(
+        (o) =>
+          o.id === lastTrackedOrderId &&
+          ['DELIVERED', 'COMPLETED'].includes((o.status || '').toUpperCase().trim()),
+      );
+      if (completedTracked) return completedTracked;
+    }
+    return undefined;
+  }, [liveDeliveryOrder, lastTrackedOrderId, orders]);
+
+  const trackedOrderPollId =
+    activeNav === 'order-tracking'
+      ? activeTrackingOrder?.id || targetTrackingOrder?.id
+      : activeNav === 'dashboard'
+        ? targetTrackingOrder?.id
+        : undefined;
+
+  useEffect(() => {
+    if (!token || !trackedOrderPollId) return;
+    let current = true;
+    let fetching = false;
+    const syncTrackedOrder = async () => {
+      if (fetching) return;
+      fetching = true;
+      try {
+        const latestOrder = await api<Order>(`/orders/${trackedOrderPollId}`, token);
+        if (!current || !latestOrder?.id) return;
+        setOrders((prev) => {
+          const idx = prev.findIndex((o) => o.id === latestOrder.id);
+          if (idx === -1) return prev;
+          const existing = prev[idx];
+          const existingAssign = existing.deliveryAssignments?.[0];
+          const latestAssign = latestOrder.deliveryAssignments?.[0];
+          if (
+            existing.status === latestOrder.status &&
+            existing.paymentStatus === latestOrder.paymentStatus &&
+            (existingAssign?.status || '') === (latestAssign?.status || '') &&
+            (existingAssign?.partner?.name || '') === (latestAssign?.partner?.name || '') &&
+            (existingAssign?.locations?.[0]?.recordedAt || '') === (latestAssign?.locations?.[0]?.recordedAt || '')
+          ) {
+            return prev;
+          }
+          const next = [...prev];
+          next[idx] = latestOrder;
+          return next;
+        });
+        setActiveTrackingOrder((active) => (active?.id === latestOrder.id ? latestOrder : active));
+      } catch {
+        // Retain last verified server snapshot during transient errors.
+      } finally {
+        fetching = false;
+      }
+    };
+    void syncTrackedOrder();
+    const timer = setInterval(() => void syncTrackedOrder(), 2_500);
+    return () => {
+      current = false;
+      clearInterval(timer);
+    };
+  }, [token, trackedOrderPollId]);
+
   const estimateReadyOrder = orders.find((o) => isQuotationReady(o));
   const clarificationOrder = orders.find((o) => o.clarificationRequired);
-  const deliveryProgressStep = targetTrackingOrder
-    ? ({
-        CONFIRMED: 2,
-        PAYMENT_SUCCESSFUL: 2,
-        APPROVED: 2,
-        PREPARING: 2,
-        WAITING_FOR_DELIVERY_PARTNER: 2,
-        DELIVERY_ACCEPTED: 3,
-        READY: 3,
-        READY_FOR_PICKUP: 3,
-        PICKED_UP: 4,
-        IN_DELIVERY: 4,
-        OUT_FOR_DELIVERY: 4,
-        DELIVERED: 5,
-      }[(targetTrackingOrder.status || '').toUpperCase()] ?? 2)
-    : 2;
+  const deliveryProgressStep = useMemo(() => {
+    if (!targetTrackingOrder) return 1;
+    const st = (targetTrackingOrder.status || '').toUpperCase().trim();
+    const assignSt = (targetTrackingOrder.deliveryAssignments?.[0]?.status || '').toUpperCase().trim();
+    if (['DELIVERED', 'COMPLETED'].includes(st) || ['DELIVERED', 'COMPLETED'].includes(assignSt)) {
+      return 4;
+    }
+    if (
+      ['PICKED_UP', 'IN_DELIVERY', 'OUT_FOR_DELIVERY'].includes(st) ||
+      ['PICKED_UP', 'IN_DELIVERY', 'OUT_FOR_DELIVERY', 'IN_TRANSIT', 'STARTED', 'ARRIVED_AT_CUSTOMER'].includes(assignSt)
+    ) {
+      return 3;
+    }
+    if (
+      ['PREPARING', 'WAITING_FOR_DELIVERY_PARTNER', 'READY', 'READY_FOR_PICKUP', 'DELIVERY_ACCEPTED'].includes(st) ||
+      ['ASSIGNED', 'ACCEPTED'].includes(assignSt)
+    ) {
+      return 2;
+    }
+    return 1;
+  }, [targetTrackingOrder]);
 
   if (splashVisible) {
     return <SplashScreen onFinish={() => setSplashVisible(false)} />;
@@ -2927,14 +3075,210 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
 
   if (!token) {
     return (
-      <View style={styles.welcomeRoot}>
-        {Platform.OS === 'ios' ? (
-          <View style={{ flex: 0, backgroundColor: '#DCF0E5' }} />
-        ) : null}
-        <View style={styles.welcomeRoot}>
-          <StatusBar barStyle="dark-content" />
-          <AuthScreen onLoginSuccess={handleLoginSuccess} />
-        </View>
+      <DarkMode.Provider value={false}>
+        <RNView style={styles.welcomeRoot}>
+          {Platform.OS === 'ios' ? (
+            <RNView style={{ flex: 0, backgroundColor: '#DCECE3' }} />
+          ) : null}
+          <RNView style={styles.welcomeRoot}>
+            <NativeStatusBar barStyle="dark-content" />
+            <AuthScreen onLoginSuccess={handleLoginSuccess} />
+          </RNView>
+        </RNView>
+      </DarkMode.Provider>
+    );
+  }
+
+  if (showAddressOnboarding) {
+    const setupTopPad = (Platform.OS === 'android' ? NativeStatusBar.currentHeight || 28 : 20) + 12;
+    return (
+      <View style={styles.appRoot}>
+        <StatusBar barStyle={dark ? 'light-content' : 'dark-content'} />
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          style={styles.appRoot}
+        >
+          <ScrollView
+            style={styles.appRoot}
+            contentContainerStyle={{
+              paddingTop: setupTopPad,
+              paddingHorizontal: horizontalPad,
+              paddingBottom: 36,
+              alignItems: 'center',
+            }}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+          >
+            <View style={{ width: '100%', maxWidth: maxContentWidth || 540, gap: 16 }}>
+              <View style={styles.onboardingHeaderCard}>
+                <View style={styles.onboardingPinCircle}>
+                  <MapPin size={28} color={CUSTOMER_GREEN} />
+                </View>
+                <Text style={styles.onboardingTitle}>Delivery Location Setup</Text>
+                <Text style={styles.onboardingSubtitle}>
+                  Tell us where your medicines should be delivered so nearby pharmacies can serve you.
+                </Text>
+              </View>
+
+              <Pressable
+                style={[styles.onboardingDetectBtn, locationDetecting && { opacity: 0.7 }]}
+                disabled={locationDetecting}
+                onPress={() => void detectMobileLocation()}
+                accessibilityRole="button"
+                accessibilityLabel="Detect My Location"
+              >
+                <Navigation size={20} color={CUSTOMER_GREEN} />
+                <Text style={styles.onboardingDetectBtnText}>
+                  {locationDetecting ? 'Detecting Location…' : 'Detect My Location'}
+                </Text>
+              </Pressable>
+
+              {locationStatus ? (
+                <View style={styles.locationBanner}>
+                  <CheckCircle2 size={18} color={CUSTOMER_GREEN} />
+                  <Text style={styles.onboardingStatusText}>{locationStatus}</Text>
+                </View>
+              ) : null}
+
+              {addressOnboardingError ? (
+                <View style={styles.onboardingErrorBox}>
+                  <Text style={styles.onboardingErrorText}>{addressOnboardingError}</Text>
+                </View>
+              ) : null}
+
+              <View style={styles.onboardingFormCard}>
+                <View style={{ gap: 6 }}>
+                  <Text style={styles.onboardingLabel}>Address Label (e.g. Home, Parents)</Text>
+                  <View style={{ flexDirection: 'row', gap: 8, marginBottom: 2 }}>
+                    {['Home', 'Parents', 'Office'].map((tag) => {
+                      const active = (addrLabel || 'Home').toLowerCase() === tag.toLowerCase();
+                      return (
+                        <Pressable
+                          key={tag}
+                          style={[styles.onboardingLabelChip, active && styles.onboardingLabelChipActive]}
+                          onPress={() => setAddrLabel(tag)}
+                        >
+                          <Text style={[styles.onboardingLabelChipText, active && styles.onboardingLabelChipTextActive]}>
+                            {tag}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                  <TextInput
+                    style={styles.onboardingInput}
+                    placeholder="Home"
+                    value={addrLabel}
+                    onChangeText={setAddrLabel}
+                  />
+                </View>
+
+                <View style={{ gap: 6 }}>
+                  <Text style={styles.onboardingLabel}>House / Flat Number *</Text>
+                  <TextInput
+                    style={styles.onboardingInput}
+                    placeholder="e.g. No. 14 / Flat 2B"
+                    value={addrLine1}
+                    onChangeText={(val) => {
+                      setAddrLine1(val);
+                      if (addressOnboardingError) setAddressOnboardingError('');
+                    }}
+                  />
+                </View>
+
+                <View style={{ gap: 6 }}>
+                  <Text style={styles.onboardingLabel}>Street Name *</Text>
+                  <TextInput
+                    style={styles.onboardingInput}
+                    placeholder="e.g. 2nd Main Road, Gandhi Nagar"
+                    value={addrStreet}
+                    onChangeText={(val) => {
+                      setAddrStreet(val);
+                      if (addressOnboardingError) setAddressOnboardingError('');
+                    }}
+                  />
+                </View>
+
+                <View style={{ gap: 6 }}>
+                  <Text style={styles.onboardingLabel}>Area / Locality *</Text>
+                  <TextInput
+                    style={styles.onboardingInput}
+                    placeholder="e.g. Adyar"
+                    value={addrArea}
+                    onChangeText={(val) => {
+                      setAddrArea(val);
+                      if (addressOnboardingError) setAddressOnboardingError('');
+                    }}
+                  />
+                </View>
+
+                <View style={{ flexDirection: 'row', gap: 10 }}>
+                  <View style={{ flex: 1, gap: 6 }}>
+                    <Text style={styles.onboardingLabel}>City *</Text>
+                    <TextInput
+                      style={styles.onboardingInput}
+                      placeholder="e.g. Chennai"
+                      value={addrCity}
+                      onChangeText={(val) => {
+                        setAddrCity(val);
+                        if (addressOnboardingError) setAddressOnboardingError('');
+                      }}
+                    />
+                  </View>
+                  <View style={{ flex: 1, gap: 6 }}>
+                    <Text style={styles.onboardingLabel}>State *</Text>
+                    <TextInput
+                      style={styles.onboardingInput}
+                      placeholder="e.g. Tamil Nadu"
+                      value={addrState}
+                      onChangeText={(val) => {
+                        setAddrState(val);
+                        if (addressOnboardingError) setAddressOnboardingError('');
+                      }}
+                    />
+                  </View>
+                </View>
+
+                <View style={{ gap: 6 }}>
+                  <Text style={styles.onboardingLabel}>PIN Code *</Text>
+                  <TextInput
+                    style={styles.onboardingInput}
+                    placeholder="e.g. 600020"
+                    keyboardType="numeric"
+                    maxLength={6}
+                    value={addrPostalCode}
+                    onChangeText={(val) => {
+                      setAddrPostalCode(val.replace(/[^0-9]/g, ''));
+                      if (addressOnboardingError) setAddressOnboardingError('');
+                    }}
+                  />
+                </View>
+
+                <View style={{ gap: 6 }}>
+                  <Text style={styles.onboardingLabel}>Landmark (Optional)</Text>
+                  <TextInput
+                    style={styles.onboardingInput}
+                    placeholder="e.g. Near Apollo Pharmacy / Bus Stop"
+                    value={addrLandmark}
+                    onChangeText={setAddrLandmark}
+                  />
+                </View>
+              </View>
+
+              <Pressable
+                style={[styles.onboardingSaveBtn, busy && { opacity: 0.7 }]}
+                disabled={busy}
+                onPress={() => void handleSaveOnboardingAddress()}
+                accessibilityRole="button"
+                accessibilityLabel="Save and Continue"
+              >
+                <Text style={styles.onboardingSaveBtnText}>
+                  {busy ? 'Saving Address…' : 'Save & Continue'}
+                </Text>
+              </Pressable>
+            </View>
+          </ScrollView>
+        </KeyboardAvoidingView>
       </View>
     );
   }
@@ -3221,15 +3565,13 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
                   />
 
                   {/* Card 2: Medigo Care prescription upload banner */}
-                  <DarkMode.Provider value={false}>
-                    <UploadRxBanner onPress={() => setActiveNav('upload-rx')} />
-                  </DarkMode.Provider>
+                  <UploadRxBanner onPress={() => setActiveNav('upload-rx')} />
 
                   {ordersLoaded && orders.length === 0 ? (
                     <View style={styles.howItWorksCard}>
                       <View style={styles.howItWorksHeader}>
                         <View style={styles.howItWorksHeaderIcon}>
-                          <ClipboardList size={21} color="#FFFFFF" />
+                          <ClipboardList size={17} color="#FFFFFF" />
                         </View>
                         <View style={styles.howItWorksHeaderCopy}>
                           <Text style={styles.howItWorksTitle}>How Medigo Works</Text>
@@ -3237,115 +3579,129 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
                         </View>
                       </View>
 
-                      <ScrollView
-                        horizontal
-                        nestedScrollEnabled
-                        showsHorizontalScrollIndicator
-                        style={styles.howItWorksScroll}
-                        contentContainerStyle={styles.howItWorksSteps}
-                      >
+                      <View style={styles.howItWorksSteps}>
                         {[
-                          { label: 'Upload\nPrescription', Icon: FileUp },
-                          { label: 'Pharmacy\nReview', Icon: Building2 },
-                          { label: 'Receive &\nApprove\nEstimate', Icon: ClipboardList },
-                          { label: 'Complete\nPayment', Icon: CreditCard },
-                          { label: 'Medicine\nDelivery', Icon: Truck },
-                        ].map(({ label, Icon }, index) => (
+                          { label: 'Upload\nRx', icon: howStepUploadIcon },
+                          { label: 'Pharmacy\nReview', icon: howStepPharmacyIcon },
+                          { label: 'Approve\nEstimate', icon: howStepEstimateIcon },
+                          { label: 'Make\nPayment', icon: howStepPaymentIcon },
+                          { label: 'Medicine\nDelivery', icon: howStepDeliveryIcon },
+                        ].map(({ label, icon }, index) => (
                           <React.Fragment key={label}>
                             <View style={styles.howItWorksStep}>
-                              <View style={styles.howItWorksStepIcon}>
-                                <Icon size={23} color="#111827" />
+                              <View
+                                style={[
+                                  styles.howItWorksStepIcon,
+                                  dark && styles.howItWorksStepIconDark,
+                                ]}
+                              >
+                                <Image
+                                  source={icon}
+                                  style={styles.howItWorksStepImg}
+                                  resizeMode="contain"
+                                />
                               </View>
                               <Text style={styles.howItWorksStepLabel}>{label}</Text>
                             </View>
-                            {index < 4 ? <ArrowRight size={15} color="#111827" /> : null}
+                            {index < 4 ? (
+                              <RNView style={styles.howItWorksArrowWrap}>
+                                <ArrowRight size={11} color={CUSTOMER_GREEN} />
+                              </RNView>
+                            ) : null}
                           </React.Fragment>
                         ))}
-                      </ScrollView>
+                      </View>
                     </View>
                   ) : null}
 
-                  {/* Card 3: Track Your Order Card (Exact Match to User Reference Design) */}
+                  {/* Card 3: Track Your Delivery Card (4-Step Timeline + Rider Mascot) */}
                   {targetTrackingOrder ? (
                     <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`Track your delivery ${targetTrackingOrder.publicId}`}
                       style={styles.deliveryTrackCard}
                       onPress={() => {
                         setActiveTrackingOrder(targetTrackingOrder);
                         setActiveNav('order-tracking');
                       }}
                     >
-                      <View style={styles.deliveryTrackInner}>
-                        {/* Left: Mascot 3D Delivery Guy on Green Scooter */}
+                      <View style={styles.deliveryTrackTopRow}>
                         <Image
-                          source={homeRider3D}
+                          source={trackingScooter}
                           style={styles.deliveryTrackMascot}
                           resizeMode="contain"
                         />
-
-                        {/* Center: Title & 3-Step Progress Timeline */}
-                        <View style={styles.deliveryTrackCenter}>
+                        <View style={styles.deliveryTrackHeaderText}>
                           <Text numberOfLines={1} style={styles.deliveryTrackTitle}>
-                            Track Your Order
+                            Track Your Delivery
                           </Text>
+                          <Text numberOfLines={1} style={styles.deliveryTrackSub}>
+                            Order #{targetTrackingOrder.publicId}
+                          </Text>
+                        </View>
+                        <View style={[styles.deliveryTrackActionBtn, dark && styles.deliveryTrackActionBtnDark]}>
+                          <ChevronRight size={19} color={CUSTOMER_GREEN} />
+                        </View>
+                      </View>
 
-                          <View style={styles.deliveryTrackStepper}>
-                            {/* Step 1: Placed / Confirmed */}
-                            <View style={styles.deliveryTrackStepDone}>
-                              <Check size={11} color="#FFFFFF" />
-                            </View>
-
-                            {/* Line 1 */}
-                            <View
-                              style={[
-                                styles.deliveryTrackLine,
-                                deliveryProgressStep >= 2
-                                  ? styles.deliveryTrackLineDone
-                                  : styles.deliveryTrackLinePending,
-                              ]}
-                            />
-
-                            {/* Step 2: Preparing / Partner Assigned */}
-                            <View
-                              style={[
-                                styles.deliveryTrackStepDone,
-                                deliveryProgressStep < 2 && styles.deliveryTrackStepPending,
-                              ]}
-                            >
-                              <Check
-                                size={11}
-                                color={deliveryProgressStep >= 2 ? '#FFFFFF' : '#94A3B8'}
-                              />
-                            </View>
-
-                            {/* Line 2 */}
-                            <View
-                              style={[
-                                styles.deliveryTrackLine,
-                                deliveryProgressStep >= 4
-                                  ? styles.deliveryTrackLineDone
-                                  : styles.deliveryTrackLinePending,
-                              ]}
-                            />
-
-                            {/* Step 3: Out for Delivery (Rider Node) */}
-                            <View
-                              style={[
-                                styles.deliveryTrackRiderNode,
-                                deliveryProgressStep >= 4 && styles.deliveryTrackRiderNodeActive,
-                              ]}
-                            >
-                              <Image
-                                source={deliveryRiderNodeImg}
-                                style={{ width: 22, height: 22 }}
-                                resizeMode="contain"
-                              />
-                            </View>
+                      {/* 4-Step Horizontal Delivery Stepper: Confirmed -> Packed -> Out for Delivery -> Delivered */}
+                      <View style={styles.deliveryStepperWrap}>
+                        <View style={styles.deliveryStepperTrackRow}>
+                          {/* Step 1: Confirmed */}
+                          <View style={[styles.deliveryStepCircleDone, dark && { backgroundColor: CUSTOMER_GREEN }]}>
+                            <Check size={12} color="#FFFFFF" />
                           </View>
+
+                          <View style={[styles.deliveryStepBar, deliveryProgressStep >= 2 ? styles.deliveryStepBarDone : (dark ? styles.deliveryStepBarPendingDark : styles.deliveryStepBarPending)]} />
+
+                          {/* Step 2: Packed */}
+                          {deliveryProgressStep >= 2 ? (
+                            <View style={[styles.deliveryStepCircleDone, dark && { backgroundColor: CUSTOMER_GREEN }]}>
+                              <Check size={12} color="#FFFFFF" />
+                            </View>
+                          ) : (
+                            <View style={[styles.deliveryStepCirclePending, dark && styles.deliveryStepCirclePendingDark]} />
+                          )}
+
+                          <View style={[styles.deliveryStepBar, deliveryProgressStep >= 3 ? styles.deliveryStepBarDone : (dark ? styles.deliveryStepBarPendingDark : styles.deliveryStepBarPending)]} />
+
+                          {/* Step 3: Out for Delivery */}
+                          {deliveryProgressStep >= 4 ? (
+                            <View style={[styles.deliveryStepCircleDone, dark && { backgroundColor: CUSTOMER_GREEN }]}>
+                              <Check size={12} color="#FFFFFF" />
+                            </View>
+                          ) : deliveryProgressStep >= 3 ? (
+                            <View style={[styles.deliveryStepCircleActiveOuter, dark && { borderColor: CUSTOMER_GREEN, backgroundColor: '#1B1B1B' }]}>
+                              <View style={[styles.deliveryStepCircleActiveInner, dark && { backgroundColor: CUSTOMER_GREEN }]} />
+                            </View>
+                          ) : (
+                            <View style={[styles.deliveryStepCirclePending, dark && styles.deliveryStepCirclePendingDark]} />
+                          )}
+
+                          <View style={[styles.deliveryStepBar, deliveryProgressStep >= 4 ? styles.deliveryStepBarDone : (dark ? styles.deliveryStepBarPendingDark : styles.deliveryStepBarPending)]} />
+
+                          {/* Step 4: Delivered */}
+                          {deliveryProgressStep >= 4 ? (
+                            <View style={[styles.deliveryStepCircleDone, dark && { backgroundColor: CUSTOMER_GREEN }]}>
+                              <Check size={12} color="#FFFFFF" />
+                            </View>
+                          ) : (
+                            <View style={[styles.deliveryStepCirclePending, dark && styles.deliveryStepCirclePendingDark]} />
+                          )}
                         </View>
 
-                        {/* Right: Circular Green Chevron Button */}
-                        <View style={styles.deliveryTrackActionBtn}>
-                          <ChevronRight size={22} color="#FFFFFF" />
+                        <View style={styles.deliveryStepperLabelsRow}>
+                          <Text style={[styles.deliveryStepLabel, dark && { color: '#D1D5DB' }]}>Confirmed</Text>
+                          <Text style={[styles.deliveryStepLabel, dark && { color: '#D1D5DB' }]}>Packed</Text>
+                          <Text
+                            style={[
+                              styles.deliveryStepLabel,
+                              deliveryProgressStep >= 3 && deliveryProgressStep < 4 && styles.deliveryStepLabelActive,
+                            ]}
+                          >
+                            Out for{'\n'}Delivery
+                          </Text>
+                          <Text style={[styles.deliveryStepLabel, deliveryProgressStep >= 4 && styles.deliveryStepLabelActive, dark && deliveryProgressStep < 4 && { color: '#9CA3AF' }]}>Delivered</Text>
                         </View>
                       </View>
                     </Pressable>
@@ -3361,20 +3717,14 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
                 ]}
               >
 
-                {estimateReadyOrder && !isPaymentConfirmed(estimateReadyOrder) ? <View style={styles.actionAlertWarning}>
-                  <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
-                    <View style={styles.alertIconBoxWarning}>
-                      <AlertTriangle size={20} color="#d97706" />
+                {estimateReadyOrder && !isPaymentConfirmed(estimateReadyOrder) ? <View style={[styles.actionAlertWarning, dark && styles.actionAlertWarningDark]}>
+                  <View style={styles.alertCardTopRow}>
+                    <View style={[styles.alertIconBoxWarning, dark && styles.alertIconBoxWarningDark]}>
+                      <AlertTriangle size={20} color="#EAB308" />
                     </View>
                     <View style={{ flex: 1 }}>
-                      <View style={styles.alertHeaderRow}>
-                        <Text style={styles.alertTitle}>
-                          Estimate ready for approval · {estimateReadyOrder.publicId}
-                        </Text>
-                        <View style={styles.amberBadge}>
-                          <Text style={styles.amberBadgeText}>AWAITING APPROVAL</Text>
-                        </View>
-                      </View>
+                      <Text style={styles.alertTitle}>Estimate ready for approval</Text>
+                      <Text style={styles.alertTitleOrderId}>{estimateReadyOrder.publicId}</Text>
                       <Text style={styles.alertDesc}>
                         {estimateReadyOrder.pharmacyAssignments?.[0]?.pharmacy?.name || 'Your pharmacy'} has sent a quotation
                         {getOrderPayableTotal(estimateReadyOrder) > 0 ? ` of ₹${getOrderPayableTotal(estimateReadyOrder).toFixed(2)}` : ''}.
@@ -3389,7 +3739,7 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
                     }}
                   >
                     <Text style={styles.btnAlertActionAmberText}>Review Estimate</Text>
-                    <ArrowRight size={14} color="#FFFFFF" />
+                    <ArrowRight size={16} color="#FFFFFF" />
                   </Pressable>
                 </View> : null}
 
@@ -3585,7 +3935,7 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
                 {/* Compact Location Strip */}
                 <View style={[styles.locationContextCard, { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 8, paddingHorizontal: 11 }]}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
-                    <View style={[styles.locationIconBox, dark && { backgroundColor: '#1B1B1B', borderWidth: 1, borderColor: '#4BB66A' }, { width: 30, height: 30, alignItems: 'center', justifyContent: 'center', padding: 0 }]}>
+                    <View style={[styles.locationIconBox, dark && { backgroundColor: '#1B1B1B', borderWidth: 1, borderColor: CUSTOMER_GREEN }, { width: 30, height: 30, alignItems: 'center', justifyContent: 'center', padding: 0 }]}>
                       <MapPin size={15} color="#166534" />
                     </View>
                     <Text numberOfLines={1} style={[styles.deliveringToTitle, { flex: 1, fontSize: 13 }]}>
@@ -6085,7 +6435,7 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
           style={[styles.topGradientWrapper, { transform: [{ translateY: navTranslateY }] }]}
         >
           <View pointerEvents="box-none" style={[styles.topBar, { paddingHorizontal: horizontalPad }]}>
-            {/* Left: Floating 2-bar Squircle Menu Button */}
+            {/* Left: Floating 2-bar Black Squircle Menu Button */}
             <Pressable
               style={[styles.menuSquircleBtn, dark && styles.darkNavigationSurface]}
               onPress={() => setMobileDrawerOpen(true)}
@@ -6093,12 +6443,12 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
               accessibilityLabel="Open navigation menu"
               accessibilityRole="button"
             >
-              <View pointerEvents="none" style={[styles.menuBar, dark && styles.darkMenuStroke]} />
-              <View pointerEvents="none" style={[styles.menuBar, dark && styles.darkMenuStroke]} />
+              <RNView pointerEvents="none" style={[styles.menuBar, dark && styles.darkMenuStroke]} />
+              <RNView pointerEvents="none" style={[styles.menuBar, dark && styles.darkMenuStroke]} />
             </Pressable>
 
             <View style={styles.topBarBrand} accessibilityLabel="Medigo Healthcare and Pharmacy">
-              <Text isNavTitle style={styles.topBarBrandName}>MEDIGO</Text>
+              <RNText style={[styles.topBarBrandName, { color: dark ? '#FFFFFF' : CUSTOMER_GREEN }]}>MEDIGO</RNText>
               <Text numberOfLines={1} style={styles.topBarBrandSubtitle}>HEALTHCARE &amp; PHARMACY</Text>
             </View>
 
@@ -6111,13 +6461,9 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
                 accessibilityLabel={`Notifications${unreadNotifCount ? `, ${unreadNotifCount} unread` : ''}`}
                 accessibilityRole="button"
               >
-                <Bell size={20} color="#1E293B" />
+                <Bell size={20} color={dark ? '#FFFFFF' : '#1E293B'} />
                 {unreadNotifCount > 0 ? (
-                  <View pointerEvents="none" style={styles.notificationBadgeCorner}>
-                    <Text style={styles.notificationBadgeText}>
-                      {unreadNotifCount > 99 ? '99+' : unreadNotifCount}
-                    </Text>
-                  </View>
+                  <View pointerEvents="none" style={styles.notificationDotGreen} />
                 ) : null}
               </Pressable>
             </View>
@@ -6125,53 +6471,27 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
         </AnimatedView>
 
         {/* =========================================================================
-          4. FLOATING PILL BOTTOM NAVIGATION BAR (Smooth Disappear on Scroll Down, Reappear on Scroll Up)
+          4. FLOATING PILL BOTTOM NAVIGATION BAR
           ========================================================================= */}
         <AnimatedView
           pointerEvents="box-none"
           style={[styles.bottomNavFloatWrap, { transform: [{ translateY: bottomNavTranslateY }] }]}
         >
-          <View style={[styles.bottomNav, dark && styles.darkNavigationSurface, isCompactScreen && { paddingHorizontal: 6 }]}>
-            {[
-              { nav: 'dashboard' as NavItem, label: 'Home', image: navIconHome },
-              { nav: 'pharmacies' as NavItem, label: 'Pharmacy', image: navIconPharmacy },
-              { nav: 'upload-rx' as NavItem, label: 'Upload Rx', image: navIconUpload },
-              { nav: 'orders' as NavItem, label: 'Orders', image: navIconOrders, badge: quotationReadyCount },
-              { nav: 'profile' as NavItem, label: 'Profile', image: navIconProfile },
-            ].map((tab) => {
-              if (tab.nav === 'upload-rx') {
-                const isUploadActive = activeNav === 'upload-rx';
-                return (
-                  <Pressable
-                    key={tab.nav}
-                    style={styles.bottomNavUploadBtn}
-                    onPress={() => setActiveNav('upload-rx')}
-                    accessibilityLabel="Upload prescription"
-                    accessibilityRole="button"
-                  >
-                    <View style={[styles.bottomNavUploadImgWrap, isUploadActive && styles.bottomNavUploadImgWrapActive]}>
-                      <Image
-                        source={tab.image}
-                        style={styles.bottomNavUploadImg}
-                        resizeMode="contain"
-                      />
-                    </View>
-                    <Text
-                      numberOfLines={1}
-                      style={[
-                        styles.bottomNavUploadLabel,
-                        isCompactScreen && { fontSize: 10 },
-                        isUploadActive && styles.bottomNavLabelActive,
-                      ]}
-                    >
-                      {tab.label}
-                    </Text>
-                  </Pressable>
-                );
-              }
+          <View style={[styles.bottomNav, dark && styles.darkBottomNavSurface, isCompactScreen && { paddingHorizontal: 6 }]}>
+            {(
+              [
+                { nav: 'dashboard' as NavItem, label: 'Home', Icon: House },
+                { nav: 'pharmacies' as NavItem, label: 'Pharmacy', Icon: Storefront },
+                { nav: 'upload-rx' as NavItem, label: 'Upload Rx', Icon: CloudRx },
+                { nav: 'orders' as NavItem, label: 'Orders', Icon: Package, badge: quotationReadyCount },
+                { nav: 'profile' as NavItem, label: 'Profile', Icon: UserRound },
+              ] as const
+            ).map((tab) => {
               const isActive =
                 activeNav === tab.nav ||
                 (tab.nav === 'orders' && (activeNav === 'order-tracking' || activeNav === 'requests' || activeNav === 'estimate-review'));
+              const activeStroke = CUSTOMER_GREEN;
+              const inactiveStroke = dark ? '#D1D5DB' : '#146C43';
               return (
                 <Pressable
                   key={tab.nav}
@@ -6182,16 +6502,12 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
                   accessibilityState={{ selected: isActive }}
                 >
                   <View style={styles.bottomNavIconSlot}>
-                    <Image
-                      source={tab.image}
-                      style={[
-                        styles.bottomNavIconImg,
-                        isCompactScreen && { width: 26, height: 26 },
-                        isActive ? styles.bottomNavIconImgActive : styles.bottomNavIconImgInactive,
-                      ]}
-                      resizeMode="contain"
-                    />
-                    {tab.badge && tab.badge > 0 ? (
+                    {tab.nav === 'dashboard' ? (
+                      <House size={22} color={isActive ? activeStroke : inactiveStroke} filled={isActive} />
+                    ) : (
+                      <tab.Icon size={22} color={isActive ? activeStroke : inactiveStroke} />
+                    )}
+                    {'badge' in tab && tab.badge && tab.badge > 0 ? (
                       <View style={styles.bottomNavBadge}>
                         <Text style={styles.bottomNavBadgeText}>{tab.badge > 9 ? '9+' : tab.badge}</Text>
                       </View>
@@ -6199,10 +6515,11 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
                   </View>
                   <Text
                     numberOfLines={1}
+                    isNavTitle={isActive}
                     style={[
                       styles.bottomNavLabel,
                       isCompactScreen && { fontSize: 10 },
-                      isActive && styles.bottomNavLabelActive,
+                      isActive ? styles.bottomNavLabelActive : (dark ? { color: '#D1D5DB' } : null),
                     ]}
                   >
                     {tab.label}
@@ -6467,153 +6784,6 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
           </View>
         </Modal>
 
-        {/* Address Onboarding Modal (After Registration / Location Asking Flow) */}
-        <Modal visible={showAddressOnboarding} animationType="slide" transparent>
-          <View style={styles.modalOverlay}>
-            <View style={[styles.modalSheet, { maxHeight: '92%' }]}>
-              <View style={{ alignItems: 'center', padding: 18, borderBottomWidth: 1, borderBottomColor: '#D9E2DC' }}>
-                <View style={{ width: 50, height: 50, borderRadius: 25, backgroundColor: '#EBF5EE', alignItems: 'center', justifyContent: 'center', marginBottom: 8 }}>
-                  <MapPin size={24} color="#146C43" />
-                </View>
-                <Text style={{ fontSize: 18, fontWeight: '900', color: '#104D35' }}>Set Delivery Address</Text>
-                <Text style={{ fontSize: 12.5, color: '#66716B', textAlign: 'center', marginTop: 4, paddingHorizontal: 10 }}>
-                  Add where you'd like your medicines delivered so we can connect you with licensed local pharmacies.
-                </Text>
-              </View>
-
-              <ScrollView style={{ padding: 16 }}>
-                {/* Option 1: Use My Location (GPS Auto-Detection) */}
-                <Pressable
-                  style={styles.btnUseLocation}
-                  disabled={locationDetecting}
-                  onPress={detectMobileLocation}
-                >
-                  <Navigation size={18} color="#146C43" />
-                  <Text style={styles.btnUseLocationText}>
-                    {locationDetecting ? 'Detecting GPS Location…' : 'Use My Current Location'}
-                  </Text>
-                </Pressable>
-
-                {locationStatus ? (
-                  <View style={styles.locationBanner}>
-                    <CheckCircle2 size={16} color="#166534" />
-                    <Text style={styles.locationBannerText}>{locationStatus}</Text>
-                  </View>
-                ) : null}
-
-                {/* Option 2: Written Column / Manual Address Fields */}
-                <View style={{ gap: 10 }}>
-                  <View style={{ gap: 4 }}>
-                    <Text style={styles.fieldLabel}>Address Label</Text>
-                    <TextInput
-                      style={styles.textInput}
-                      placeholder="e.g. Home, Office, Clinic"
-                      value={addrLabel}
-                      onChangeText={setAddrLabel}
-                    />
-                  </View>
-
-                  <View style={{ gap: 4 }}>
-                    <Text style={styles.fieldLabel}>House / Flat / Street Name *</Text>
-                    <TextInput
-                      style={styles.textInput}
-                      placeholder="e.g. Flat 4B, Emerald Residency"
-                      value={addrLine1}
-                      onChangeText={setAddrLine1}
-                    />
-                  </View>
-
-                  <View style={{ gap: 4 }}>
-                    <Text style={styles.fieldLabel}>Locality / Area *</Text>
-                    <TextInput
-                      style={styles.textInput}
-                      placeholder="e.g. Adyar"
-                      value={addrArea}
-                      onChangeText={setAddrArea}
-                    />
-                    {/* Quick Area Pills */}
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexDirection: 'row', marginTop: 6 }}>
-                      <View style={{ flexDirection: 'row', gap: 6, paddingVertical: 2 }}>
-                        {['Adyar', 'Besant Nagar', 'Mylapore', 'T. Nagar', 'Anna Nagar', 'Velachery', 'Guindy'].map((areaName) => (
-                          <Pressable
-                            key={areaName}
-                            style={[
-                              styles.areaQuickPill,
-                              addrArea.toLowerCase() === areaName.toLowerCase() && styles.areaQuickPillActive,
-                            ]}
-                            onPress={() => setAddrArea(areaName)}
-                          >
-                            <Text
-                              style={[
-                                styles.areaQuickPillText,
-                                addrArea.toLowerCase() === areaName.toLowerCase() && styles.areaQuickPillTextActive,
-                              ]}
-                            >
-                              {areaName}
-                            </Text>
-                          </Pressable>
-                        ))}
-                      </View>
-                    </ScrollView>
-                  </View>
-
-                  <View style={{ gap: 4 }}>
-                    <Text style={styles.fieldLabel}>Street Name / Landmark (Optional)</Text>
-                    <TextInput
-                      style={styles.textInput}
-                      placeholder="e.g. Near Apollo Pharmacy, 1st Cross Rd"
-                      value={addrLandmark}
-                      onChangeText={setAddrLandmark}
-                    />
-                  </View>
-
-                  <View style={{ flexDirection: 'row', gap: 10 }}>
-                    <View style={{ flex: 1, gap: 4 }}>
-                      <Text style={styles.fieldLabel}>City</Text>
-                      <TextInput style={styles.textInput} value={addrCity} onChangeText={setAddrCity} />
-                    </View>
-                    <View style={{ flex: 1, gap: 4 }}>
-                      <Text style={styles.fieldLabel}>PIN Code</Text>
-                      <TextInput
-                        style={styles.textInput}
-                        value={addrPostalCode}
-                        onChangeText={setAddrPostalCode}
-                        keyboardType="numeric"
-                      />
-                    </View>
-                  </View>
-
-                  <View style={{ flexDirection: 'row', gap: 10 }}>
-                    <View style={{ flex: 1, gap: 4 }}>
-                      <Text style={styles.fieldLabel}>Receiver Name</Text>
-                      <TextInput style={styles.textInput} value={addrReceiverName} onChangeText={setAddrReceiverName} />
-                    </View>
-                    <View style={{ flex: 1, gap: 4 }}>
-                      <Text style={styles.fieldLabel}>Receiver Mobile</Text>
-                      <TextInput
-                        style={styles.textInput}
-                        value={addrReceiverPhone}
-                        onChangeText={setAddrReceiverPhone}
-                        keyboardType="phone-pad"
-                      />
-                    </View>
-                  </View>
-
-                  <Pressable
-                    style={[styles.btnPrimarySolid, { marginTop: 12, marginBottom: 24 }]}
-                    disabled={busy}
-                    onPress={handleSaveOnboardingAddress}
-                  >
-                    <Text style={styles.btnPrimarySolidText}>
-                      {busy ? 'Saving Address…' : 'Save Address & Continue to Dashboard →'}
-                    </Text>
-                  </Pressable>
-                </View>
-              </ScrollView>
-            </View>
-          </View>
-        </Modal>
-
         {/* Logout Confirmation Modal */}
         <Modal visible={logoutConfirmModal} animationType="fade" transparent>
           <View style={styles.modalOverlayCenter}>
@@ -6654,46 +6824,60 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
 
 function SplashScreen({ onFinish }: { onFinish: () => void }) {
   const { width } = Dimensions.get('window');
-  const scooterX = useRef(new Animated.Value(-width * 0.9)).current;
-  const splashOpacity = useRef(new Animated.Value(1)).current;
+  const scooterX = useRef(new Animated.Value(-(width * 0.7 + 140))).current;
+  const titleOpacity = useRef(new Animated.Value(0)).current;
+  const taglineOpacity = useRef(new Animated.Value(0)).current;
+  const onFinishRef = useRef(onFinish);
+  onFinishRef.current = onFinish;
 
   useEffect(() => {
-    const fallbackTimer = setTimeout(() => {
-      onFinish();
-    }, 2200);
+    let completed = false;
+    const finishOnce = () => {
+      if (completed) return;
+      completed = true;
+      onFinishRef.current();
+    };
+
+    const fallbackTimer = setTimeout(finishOnce, 3850);
 
     Animated.sequence([
       Animated.timing(scooterX, {
         toValue: 0,
-        duration: 900,
+        duration: 1550,
+        easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
       }),
-      Animated.delay(800),
-      Animated.timing(splashOpacity, {
-        toValue: 0,
-        duration: 350,
+      Animated.timing(titleOpacity, {
+        toValue: 1,
+        duration: 550,
+        easing: Easing.out(Easing.quad),
         useNativeDriver: true,
       }),
-    ]).start(() => onFinish());
+      Animated.timing(taglineOpacity, {
+        toValue: 1,
+        duration: 550,
+        easing: Easing.out(Easing.quad),
+        useNativeDriver: true,
+      }),
+      Animated.delay(750),
+    ]).start(() => finishOnce());
 
     return () => clearTimeout(fallbackTimer);
-  }, []);
+  }, [scooterX, taglineOpacity, titleOpacity]);
 
   return (
-    <AnimatedView style={[styles.splashContainer, { opacity: splashOpacity }]}>
-      <StatusBar barStyle="light-content" />
-      <View
-        pointerEvents="none"
-        style={{ position: 'absolute', top: 0, left: 0, right: 0, height: '38%' }}
-      >
-        <SmoothGradientBackdrop bands={AUTH_GRADIENT_BANDS} baseColor="#FFFFFF" />
-      </View>
-      <AnimatedView style={{ transform: [{ translateX: scooterX }] }}>
+    <RNView style={styles.splashContainer}>
+      <NativeStatusBar barStyle="dark-content" />
+      <Animated.View style={{ transform: [{ translateX: scooterX }] }}>
         <Image source={mascotLogo} style={styles.splashMascot} resizeMode="contain" />
-      </AnimatedView>
-      <Text style={styles.splashBrand}>MEDIGO</Text>
-      <Text style={styles.splashTagline}>Your Health, Delivered with Care.</Text>
-    </AnimatedView>
+      </Animated.View>
+      <Animated.View style={{ opacity: titleOpacity, alignItems: 'center' }}>
+        <RNText style={styles.splashBrand}>MEDIGO</RNText>
+      </Animated.View>
+      <Animated.View style={{ opacity: taglineOpacity, alignItems: 'center' }}>
+        <RNText style={styles.splashTagline}>Your Health, Delivered with Care.</RNText>
+      </Animated.View>
+    </RNView>
   );
 }
 
@@ -6839,7 +7023,7 @@ function AuthScreen({ onLoginSuccess }: { onLoginSuccess: (token: string, user: 
               phone: signupRes.user?.phone || `+91${cleanPhone.slice(-10)}`,
               email: normalizedEmail,
             };
-            onLoginSuccess(signupRes.accessToken, registeredUser, false);
+            onLoginSuccess(signupRes.accessToken, registeredUser, true);
             return;
           }
 
@@ -6925,82 +7109,96 @@ function AuthScreen({ onLoginSuccess }: { onLoginSuccess: (token: string, user: 
   }
 
   if (authStep === 'welcome') {
+    const topSafePad = (Platform.OS === 'android' ? NativeStatusBar.currentHeight || 28 : 20) + 18;
+    const domeSize = Math.round(windowWidth * 2.5);
+    const sceneHeight = Math.min(Math.round(windowWidth * (352 / 469)), Math.round(windowHeight * 0.34));
     return (
-      <View style={styles.welcomeRoot}>
-        <StatusBar barStyle="dark-content" />
-        {/* Top Pastel Mint Brand & 3D Pharmacy/Rider Illustration */}
-        <View
-          style={[
-            styles.welcomeTopSection,
-            { paddingTop: (Platform.OS === 'android' ? NativeStatusBar.currentHeight || 28 : 20) + 22 },
-          ]}
-        >
-          <View style={styles.welcomeLogoCircle}>
-            <Image source={mascotLogo} style={styles.welcomeLogoImg} resizeMode="contain" />
-          </View>
-          <Text style={styles.welcomeBrandTitle}>MEDIGO</Text>
-          <Text style={styles.welcomeBrandSub}>Fast &amp; Safe Medicine Delivery</Text>
+      <RNView style={styles.welcomeRoot}>
+        <NativeStatusBar barStyle="dark-content" />
+        {/* Top Pastel Mint Brand & Full-Bleed 3D Pharmacy/Rider Illustration */}
+        <RNView style={[styles.welcomeTopSection, { paddingTop: topSafePad }]}>
+          <RNView style={styles.welcomeBrandHeader}>
+            <RNView style={styles.welcomeLogoCircle}>
+              <Image source={mascotLogo} style={styles.welcomeLogoImg} resizeMode="contain" />
+            </RNView>
+            <RNText style={styles.welcomeBrandTitle}>MEDIGO</RNText>
+            <RNText style={styles.welcomeBrandSub}>Fast &amp; Safe Medicine Delivery</RNText>
+          </RNView>
 
-          <View style={styles.welcomeSceneWrap}>
+          <RNView style={[styles.welcomeSceneWrap, { height: sceneHeight }]}>
             <Image
               source={welcomeSceneImg}
-              style={styles.welcomeSceneImg}
-              resizeMode="contain"
+              style={{ width: windowWidth, height: sceneHeight }}
+              resizeMode="cover"
             />
-          </View>
-        </View>
+          </RNView>
+        </RNView>
 
-        {/* Bottom Curved White Sheet matching reference Image 2 */}
-        <View style={styles.welcomeBottomSheet}>
-          <Text style={styles.welcomeHeading}>WELCOME</Text>
-          <Text style={styles.welcomeSubtitle}>
-            Get your medicines delivered to your doorstep{'\n'}Fast, reliable, and convenient
-          </Text>
+        {/* Bottom Curved Dome White Sheet matching uploaded reference */}
+        <RNView style={styles.welcomeSheetOuter}>
+          <RNView style={styles.welcomeDomeMask} pointerEvents="none">
+            <RNView
+              style={[
+                styles.welcomeDomeCircle,
+                {
+                  width: domeSize,
+                  height: domeSize,
+                  borderRadius: domeSize / 2,
+                },
+              ]}
+            />
+          </RNView>
+          <RNView style={styles.welcomeBottomSheet}>
+            <RNText style={styles.welcomeHeading}>WELCOME</RNText>
+            <RNText style={styles.welcomeSubtitle}>
+              Get your medicines delivered to your doorstep{'\n'}Fast, reliable, and convenient
+            </RNText>
 
-          <View style={styles.welcomeBtnStack}>
-            <Pressable
-              style={styles.welcomeBtnBlack}
-              onPress={() => {
-                setMode('login');
-                setError('');
-                setNotice('');
-                setAuthStep('form');
-              }}
-              accessibilityRole="button"
-              accessibilityLabel="Login"
-            >
-              <Text style={styles.welcomeBtnBlackText}>Login</Text>
-            </Pressable>
+            <RNView style={styles.welcomeBtnStack}>
+              <RNPressable
+                style={styles.welcomeBtnBlack}
+                onPress={() => {
+                  setMode('login');
+                  setError('');
+                  setNotice('');
+                  setAuthStep('form');
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="Login"
+              >
+                <RNText style={styles.welcomeBtnBlackText}>Login</RNText>
+              </RNPressable>
 
-            <Pressable
-              style={styles.welcomeBtnOutline}
-              onPress={() => {
-                setMode('register');
-                setError('');
-                setNotice('');
-                setAuthStep('form');
-              }}
-              accessibilityRole="button"
-              accessibilityLabel="Sign Up"
-            >
-              <Text style={styles.welcomeBtnOutlineText}>Sign Up</Text>
-            </Pressable>
-          </View>
-        </View>
-      </View>
+              <RNPressable
+                style={styles.welcomeBtnOutline}
+                onPress={() => {
+                  setMode('register');
+                  setError('');
+                  setNotice('');
+                  setAuthStep('form');
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="Sign Up"
+              >
+                <RNText style={styles.welcomeBtnOutlineText}>Sign Up</RNText>
+              </RNPressable>
+            </RNView>
+          </RNView>
+        </RNView>
+      </RNView>
     );
   }
 
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.welcomeRoot}>
-      <StatusBar barStyle="dark-content" />
+      <NativeStatusBar barStyle="dark-content" />
       <ScrollView
         contentContainerStyle={styles.authScrollMint}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
         {/* Top Pastel Mint Header matching Welcome screen */}
-        <View
+        <RNView
           style={[
             styles.authMintHeader,
             {
@@ -7009,7 +7207,7 @@ function AuthScreen({ onLoginSuccess }: { onLoginSuccess: (token: string, user: 
             },
           ]}
         >
-          <Pressable
+          <RNPressable
             style={styles.authBackPill}
             onPress={() => {
               setError('');
@@ -7017,17 +7215,29 @@ function AuthScreen({ onLoginSuccess }: { onLoginSuccess: (token: string, user: 
               setAuthStep('welcome');
             }}
           >
-            <Text style={styles.authBackPillText}>← Back</Text>
-          </Pressable>
-          <View style={styles.welcomeLogoCircleSm}>
+            <RNText style={styles.authBackPillText}>← Back</RNText>
+          </RNPressable>
+          <RNView style={styles.welcomeLogoCircleSm}>
             <Image source={mascotLogo} style={styles.welcomeLogoImgSm} resizeMode="contain" />
-          </View>
-          <Text style={[styles.welcomeBrandTitle, { fontSize: 26, marginTop: 10 }]}>MEDIGO</Text>
-          <Text style={styles.welcomeBrandSub}>Fast &amp; Safe Medicine Delivery</Text>
-        </View>
+          </RNView>
+          <RNText style={[styles.welcomeBrandTitle, { fontSize: 27, marginTop: 10 }]}>MEDIGO</RNText>
+          <RNText style={styles.welcomeBrandSub}>Fast &amp; Safe Medicine Delivery</RNText>
+        </RNView>
 
-        <View style={[styles.authCurvedSheet, { paddingHorizontal: horizontalPad }]}>
-          <View style={[styles.authCenterCard, isCompactScreen && { padding: 14 }]}>
+        <RNView style={styles.welcomeDomeMask} pointerEvents="none">
+          <RNView
+            style={[
+              styles.welcomeDomeCircle,
+              {
+                width: Math.round(windowWidth * 2.5),
+                height: Math.round(windowWidth * 2.5),
+                borderRadius: Math.round(windowWidth * 1.25),
+              },
+            ]}
+          />
+        </RNView>
+        <RNView style={[styles.authCurvedSheet, { paddingHorizontal: horizontalPad }]}>
+          <RNView style={[styles.authCenterCard, isCompactScreen && { padding: 14 }]}>
 
             <View style={styles.authToggleRow}>
               <Pressable
@@ -7328,8 +7538,8 @@ function AuthScreen({ onLoginSuccess }: { onLoginSuccess: (token: string, user: 
                 </Text>
               </Pressable>
             </View>
-          </View>
-        </View>
+          </RNView>
+        </RNView>
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -7505,33 +7715,33 @@ const styles = StyleSheet.create({
     elevation: 20,
   },
   darkNavigationSurface: {
-    backgroundColor: '#101010',
-    borderColor: '#454545',
-  },
-  darkMenuStroke: {
-    backgroundColor: 'rgb(245, 245, 245)',
+    backgroundColor: '#141715',
+    borderColor: '#252B27',
   },
   menuSquircleBtn: {
     width: 44,
     height: 44,
     borderRadius: 15,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.85)',
-    backgroundColor: 'rgba(255, 255, 255, 0.94)',
+    borderColor: 'rgba(229, 231, 235, 0.9)',
+    backgroundColor: '#FFFFFF',
     justifyContent: 'center',
     alignItems: 'center',
-    gap: 4.5,
+    gap: 5.5,
     shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.14,
-    shadowRadius: 12,
-    elevation: 25,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    elevation: 8,
     zIndex: 10000,
   },
+  darkMenuStroke: {
+    backgroundColor: '#FFFFFF',
+  },
   menuBar: {
-    width: 18,
-    height: 2.4,
-    backgroundColor: '#1E293B',
+    width: 17,
+    height: 2.3,
+    backgroundColor: '#000000',
     borderRadius: 2,
   },
   navSearchBtn: {
@@ -7644,8 +7854,8 @@ const styles = StyleSheet.create({
   dashboardVerifiedBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 9, paddingVertical: 6, borderRadius: 14, backgroundColor: '#EAF4ED' },
   dashboardVerifiedText: { fontSize: 10.5, fontWeight: '700', color: '#000000' },
   topBarBrand: { flex: 1, alignItems: 'center', justifyContent: 'center', minWidth: 0, paddingHorizontal: 2 },
-  topBarBrandName: { fontSize: 14, fontWeight: '900', color: '#16764D', letterSpacing: 0.8, lineHeight: 16 },
-  topBarBrandSubtitle: { fontSize: 6, fontWeight: '800', color: '#66716B', letterSpacing: 0.2, lineHeight: 9, textAlign: 'center', flexShrink: 1 },
+  topBarBrandName: { fontSize: 21, fontWeight: '900', color: '#146C43', letterSpacing: 1.0, lineHeight: 24 },
+  topBarBrandSubtitle: { fontSize: 8.5, fontWeight: '800', color: '#66716B', letterSpacing: 0.45, lineHeight: 11, textAlign: 'center', flexShrink: 1 },
   topBarLeft: { flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 },
   hamburgerBtn: {
     padding: 6,
@@ -8037,19 +8247,57 @@ const styles = StyleSheet.create({
   heroSecondaryButtonText: { color: '#000000', fontSize: 11.5, fontWeight: '800' },
 
   // Alerts
-  actionAlertWarning: { backgroundColor: '#fffdf0', borderWidth: 1, borderColor: '#fde68a', borderRadius: 16, padding: 14 },
-  alertIconBoxWarning: { width: 38, height: 38, borderRadius: 10, backgroundColor: '#fef3c7', alignItems: 'center', justifyContent: 'center' },
+  actionAlertWarning: {
+    backgroundColor: '#FFFDF0',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    borderRadius: 20,
+    padding: 16,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  actionAlertWarningDark: {
+    backgroundColor: '#141715',
+    borderColor: '#252B27',
+  },
+  alertCardTopRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  alertIconBoxWarning: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#FEF3C7',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  alertIconBoxWarningDark: {
+    backgroundColor: '#2E2A14',
+  },
   actionAlertDanger: { backgroundColor: '#fff5f5', borderWidth: 1, borderColor: '#fecaca', borderRadius: 16, padding: 14 },
   alertIconBoxDanger: { width: 38, height: 38, borderRadius: 10, backgroundColor: '#fee2e2', alignItems: 'center', justifyContent: 'center' },
-  alertHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 4 },
-  alertTitle: { fontSize: 13, fontWeight: '800', color: '#111827', flex: 1 },
-  amberBadge: { backgroundColor: '#fef3c7', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
-  amberBadgeText: { color: '#b45309', fontSize: 9.5, fontWeight: '700' },
+  alertHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
+  alertTitleGroup: { flexDirection: 'row', alignItems: 'center', gap: 7, flex: 1, minWidth: 180 },
+  alertTitle: { fontSize: 15, fontWeight: '800', color: '#111827', lineHeight: 20 },
+  alertTitleOrderId: { fontSize: 15, fontWeight: '800', color: '#111827', marginTop: 2, lineHeight: 20 },
+  amberBadge: { backgroundColor: '#FCE8D5', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
+  amberBadgeText: { color: '#9A5B25', fontSize: 9.5, fontWeight: '700' },
   redBadge: { backgroundColor: '#fee2e2', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
   redBadgeText: { color: '#b91c1c', fontSize: 9.5, fontWeight: '700' },
-  alertDesc: { fontSize: 11.5, color: '#4A5568', marginTop: 4, lineHeight: 16 },
-  btnAlertActionAmber: { backgroundColor: '#d97706', borderRadius: 10, paddingVertical: 12, paddingHorizontal: 16, marginTop: 12, alignItems: 'center', justifyContent: 'center' },
-  btnAlertActionAmberText: { color: '#FFFFFF', fontSize: 13.5, fontWeight: '700' },
+  alertDesc: { fontSize: 12.5, color: '#64748B', marginTop: 6, lineHeight: 18 },
+  btnAlertActionAmber: {
+    backgroundColor: '#4AB66A',
+    borderRadius: 14,
+    paddingVertical: 13,
+    paddingHorizontal: 16,
+    marginTop: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  btnAlertActionAmberText: { color: '#FFFFFF', fontSize: 14.5, fontWeight: '700' },
   btnAlertActionRed: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: '#C53030', borderRadius: 8, paddingVertical: 8, paddingHorizontal: 12, marginTop: 10 },
   btnAlertActionRedText: { color: '#FFFFFF', fontSize: 12, fontWeight: '800' },
 
@@ -8313,43 +8561,47 @@ const styles = StyleSheet.create({
   // Floating Pill Bottom Navigation Bar
   bottomNavFloatWrap: {
     position: 'absolute',
-    bottom: 24,
-    left: 8,
-    right: 8,
+    bottom: 18,
+    left: 14,
+    right: 14,
     alignItems: 'center',
     zIndex: 50,
   },
   bottomNav: {
     width: '100%',
-    maxWidth: 520,
-    height: 74,
-    borderRadius: 37,
-    backgroundColor: 'rgba(255, 255, 255, 0.97)',
+    maxWidth: 540,
+    height: 68,
+    borderRadius: 34,
+    backgroundColor: 'rgba(255, 255, 255, 0.98)',
     borderWidth: 1,
-    borderColor: 'rgba(226, 232, 240, 0.92)',
+    borderColor: '#E5E7EB',
     flexDirection: 'row',
     justifyContent: 'space-around',
     alignItems: 'center',
-    paddingHorizontal: 6,
+    paddingHorizontal: 10,
     shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.14,
-    shadowRadius: 20,
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.12,
+    shadowRadius: 18,
     elevation: 14,
   },
-  bottomNavBtn: { flex: 1, flexBasis: 0, minWidth: 0, height: '100%', alignItems: 'center' },
-  bottomNavIconSlot: { position: 'absolute', top: 12, height: 30, alignItems: 'center', justifyContent: 'center' },
+  darkBottomNavSurface: {
+    backgroundColor: '#141715',
+    borderColor: '#252B27',
+  },
+  bottomNavBtn: { flex: 1, flexBasis: 0, minWidth: 0, height: '100%', alignItems: 'center', justifyContent: 'center', gap: 4 },
+  bottomNavIconSlot: { height: 24, alignItems: 'center', justifyContent: 'center', position: 'relative' },
   bottomNavIconImg: { width: 28, height: 28 },
   bottomNavIconImgActive: { transform: [{ scale: 1.1 }], opacity: 1 },
   bottomNavIconImgInactive: { opacity: 0.82 },
   bottomNavBadge: {
     position: 'absolute',
     top: -4,
-    right: -7,
+    right: -10,
     minWidth: 16,
     height: 16,
     borderRadius: 8,
-    backgroundColor: '#EF4444',
+    backgroundColor: '#4AB66A',
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 3,
@@ -8357,8 +8609,8 @@ const styles = StyleSheet.create({
     borderColor: '#FFFFFF',
   },
   bottomNavBadgeText: { color: '#FFFFFF', fontSize: 9, fontWeight: '900' },
-  bottomNavLabel: { position: 'absolute', bottom: 12, fontSize: 11, lineHeight: 14, color: '#64748B', fontWeight: '600' },
-  bottomNavLabelActive: { color: '#0F172A', fontWeight: '800' },
+  bottomNavLabel: { fontSize: 11, lineHeight: 14, color: '#64748B', fontWeight: '600' },
+  bottomNavLabelActive: { color: '#4AB66A', fontWeight: '700' },
   bottomNavUploadBtn: { flex: 1, flexBasis: 0, minWidth: 0, height: '100%', alignItems: 'center', overflow: 'visible' },
   bottomNavUploadImgWrap: {
     position: 'absolute',
@@ -8758,32 +9010,25 @@ const styles = StyleSheet.create({
     zIndex: 2,
   },
   bannerDotsContainer: {
-    position: 'absolute',
-    bottom: 10,
-    left: 0,
-    right: 0,
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
     gap: 6,
-    zIndex: 10,
   },
   bannerDot: {
-    height: 6,
-    borderRadius: 3,
+    height: 7,
+    borderRadius: 3.5,
   },
   bannerDotActive: {
-    width: 20,
-    backgroundColor: '#FFFFFF',
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.4,
-    shadowRadius: 2,
-    elevation: 2,
+    width: 14,
+    backgroundColor: '#4AB66A',
   },
   bannerDotInactive: {
-    width: 6,
-    backgroundColor: 'rgba(255, 255, 255, 0.55)',
+    width: 7,
+    backgroundColor: '#D1D5DB',
+  },
+  bannerDotInactiveDark: {
+    backgroundColor: '#374151',
   },
   homeBlueCard: {
     backgroundColor: '#0284C7',
@@ -8901,31 +9146,35 @@ const styles = StyleSheet.create({
   },
 
   homeUploadBanner: {
-    minHeight: 172,
+    minHeight: 168,
     borderRadius: 24,
     paddingVertical: 18,
     paddingLeft: 20,
-    paddingRight: 12,
+    paddingRight: 10,
     flexDirection: 'row',
     alignItems: 'center',
     overflow: 'hidden',
-    backgroundColor: '#0EAE56',
-    borderWidth: 1,
-    borderColor: '#0B984B',
-    shadowColor: '#08783B',
+    backgroundColor: '#52AB69',
+    shadowColor: '#0F172A',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.18,
+    shadowOpacity: 0.12,
     shadowRadius: 10,
-    elevation: 2,
+    elevation: 4,
+  },
+  homeUploadBannerDark: {
+    backgroundColor: '#52AB69',
   },
   homeUploadBannerAccent: {
     position: 'absolute',
-    right: -22,
-    top: -70,
-    width: 230,
-    height: 230,
-    borderRadius: 115,
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    right: -48,
+    top: -48,
+    bottom: -48,
+    width: 255,
+    borderRadius: 150,
+    backgroundColor: 'rgba(255, 255, 255, 0.13)',
+  },
+  homeUploadBannerAccentDark: {
+    backgroundColor: 'rgba(255, 255, 255, 0.13)',
   },
   homeUploadBannerContent: {
     flex: 1,
@@ -8935,61 +9184,48 @@ const styles = StyleSheet.create({
   },
   homeUploadBannerTitle: {
     color: '#FFFFFF',
-    fontSize: 22,
+    fontSize: 23,
     fontWeight: '900',
     letterSpacing: -0.4,
   },
   homeUploadBannerSubtitle: {
-    color: '#F0FFF5',
-    fontSize: 13,
-    lineHeight: 18,
+    color: 'rgba(255, 255, 255, 0.94)',
+    fontSize: 13.5,
+    lineHeight: 19,
+    fontWeight: '500',
     marginTop: 5,
-    maxWidth: 220,
+    maxWidth: 215,
   },
   homeUploadBannerButton: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
-    marginTop: 12,
-    paddingHorizontal: 15,
-    paddingVertical: 10,
-    borderRadius: 24,
+    gap: 9,
+    marginTop: 15,
+    paddingHorizontal: 18,
+    paddingVertical: 11,
+    borderRadius: 999,
     backgroundColor: '#FFFFFF',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 4,
+    elevation: 2,
   },
   homeUploadBannerButtonText: {
-    color: '#111827',
-    fontSize: 13,
+    color: '#18422B',
+    fontSize: 14.5,
     fontWeight: '800',
   },
   homeUploadBannerMotionArea: {
-    width: 128,
-    height: 116,
+    width: 140,
+    height: 114,
     marginLeft: 2,
     position: 'relative',
+    alignItems: 'center',
+    justifyContent: 'center',
     overflow: 'visible',
     zIndex: 1,
-  },
-  homeUploadBannerSpeedClip: {
-    ...StyleSheet.absoluteFill,
-    overflow: 'hidden',
-  },
-  homeUploadBannerSpeedLines: {
-    position: 'absolute',
-    left: 0,
-    top: 39,
-    gap: 7,
-    zIndex: 0,
-  },
-  homeUploadBannerSpeedLine: {
-    height: 2,
-    borderRadius: 1,
-    backgroundColor: '#FFFFFF',
-    opacity: 0.72,
-  },
-  homeUploadBannerImage: {
-    width: 128,
-    height: 116,
   },
   homeFeatureLinks: {
     flexDirection: 'column',
@@ -9075,26 +9311,27 @@ const styles = StyleSheet.create({
 
   howItWorksCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 20,
+    borderRadius: 18,
     borderWidth: 1,
     borderColor: '#E5E7EB',
-    padding: 16,
+    paddingVertical: 13,
+    paddingHorizontal: 14,
     shadowColor: '#111827',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.08,
-    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
     elevation: 2,
   },
   howItWorksHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 11,
+    gap: 10,
   },
   howItWorksHeaderIcon: {
-    width: 38,
-    height: 38,
-    borderRadius: 12,
-    backgroundColor: '#111827',
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: '#4AB66A',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -9104,54 +9341,186 @@ const styles = StyleSheet.create({
   },
   howItWorksTitle: {
     color: '#111111',
-    fontSize: 20,
-    fontWeight: '900',
-    letterSpacing: -0.3,
+    fontSize: 16,
+    fontWeight: '800',
+    letterSpacing: -0.2,
   },
   howItWorksSubtitle: {
     color: '#4B5563',
-    fontSize: 13,
-    lineHeight: 18,
-    marginTop: 2,
-  },
-  howItWorksScroll: {
-    marginTop: 16,
-    marginHorizontal: -4,
+    fontSize: 11.5,
+    lineHeight: 16,
+    marginTop: 1,
   },
   howItWorksSteps: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    gap: 6,
-    paddingHorizontal: 4,
-    paddingBottom: 2,
+    justifyContent: 'space-between',
+    marginTop: 13,
+    gap: 2,
   },
   howItWorksStep: {
-    width: 68,
+    flex: 1,
+    minWidth: 0,
     alignItems: 'center',
   },
   howItWorksStepIcon: {
-    width: 46,
-    height: 46,
-    borderRadius: 15,
-    backgroundColor: '#FFFFFF',
+    width: 44,
+    height: 44,
+    borderRadius: 13,
+    backgroundColor: '#F0FDF4',
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: '#DCFCE7',
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#111827',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 5,
-    elevation: 1,
+  },
+  howItWorksStepIconDark: {
+    backgroundColor: 'rgba(74, 182, 106, 0.14)',
+    borderColor: 'rgba(74, 182, 106, 0.35)',
+  },
+  howItWorksStepImg: {
+    width: 34,
+    height: 34,
+  },
+  howItWorksArrowWrap: {
+    paddingTop: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   howItWorksStepLabel: {
-    minHeight: 48,
-    marginTop: 7,
+    marginTop: 6,
     color: '#111111',
-    fontSize: 12,
-    lineHeight: 15,
+    fontSize: 10,
+    lineHeight: 12.5,
     fontWeight: '700',
     textAlign: 'center',
+  },
+
+  onboardingHeaderCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    paddingVertical: 18,
+    paddingHorizontal: 18,
+    alignItems: 'center',
+  },
+  onboardingPinCircle: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: '#ECFDF5',
+    borderWidth: 1,
+    borderColor: '#BBF7D0',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 10,
+  },
+  onboardingTitle: {
+    fontSize: 22,
+    fontWeight: '900',
+    color: '#111827',
+    textAlign: 'center',
+  },
+  onboardingSubtitle: {
+    fontSize: 14,
+    lineHeight: 20,
+    color: '#4B5563',
+    textAlign: 'center',
+    marginTop: 6,
+  },
+  onboardingDetectBtn: {
+    minHeight: 54,
+    borderRadius: 16,
+    backgroundColor: '#ECFDF5',
+    borderWidth: 1.5,
+    borderColor: '#4AB66A',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    paddingHorizontal: 16,
+  },
+  onboardingDetectBtnText: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#111827',
+  },
+  onboardingStatusText: {
+    flex: 1,
+    fontSize: 13.5,
+    lineHeight: 19,
+    fontWeight: '600',
+    color: '#111827',
+  },
+  onboardingErrorBox: {
+    backgroundColor: '#FEE2E2',
+    borderWidth: 1,
+    borderColor: '#FCA5A5',
+    borderRadius: 12,
+    padding: 12,
+  },
+  onboardingErrorText: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#B91C1C',
+  },
+  onboardingFormCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    padding: 16,
+    gap: 14,
+  },
+  onboardingLabel: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#111827',
+  },
+  onboardingLabelChip: {
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 999,
+    backgroundColor: '#F3F4F6',
+    borderWidth: 1,
+    borderColor: '#D1D5DB',
+  },
+  onboardingLabelChipActive: {
+    backgroundColor: '#4AB66A',
+    borderColor: '#4AB66A',
+  },
+  onboardingLabelChipText: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#111827',
+  },
+  onboardingLabelChipTextActive: {
+    color: '#FFFFFF',
+  },
+  onboardingInput: {
+    minHeight: 48,
+    backgroundColor: '#F9FAFB',
+    borderWidth: 1,
+    borderColor: '#D1D5DB',
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    fontSize: 15.5,
+    color: '#111827',
+  },
+  onboardingSaveBtn: {
+    minHeight: 54,
+    borderRadius: 16,
+    backgroundColor: '#4AB66A',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 20,
+    marginTop: 4,
+  },
+  onboardingSaveBtnText: {
+    color: '#FFFFFF',
+    fontSize: 16.5,
+    fontWeight: '800',
   },
 
   homeMintCard: {
@@ -9253,100 +9622,111 @@ const styles = StyleSheet.create({
   },
 
   // =========================================================================
-  // NEW WELCOME & LOGIN PAGE DESIGN (Matching Image 2 Reference)
+  // NEW WELCOME & LOGIN PAGE DESIGN (Exact Match to Uploaded Reference)
   // =========================================================================
   welcomeRoot: {
     flex: 1,
-    backgroundColor: '#DCF0E5',
+    backgroundColor: '#DCECE3',
   },
   welcomeTopSection: {
-    flex: 1.15,
+    flex: 1,
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: '#DCF0E5',
-    paddingHorizontal: 16,
+    backgroundColor: '#DCECE3',
+  },
+  welcomeBrandHeader: {
+    alignItems: 'center',
+    paddingHorizontal: 20,
   },
   welcomeLogoCircle: {
-    width: 92,
-    height: 92,
-    borderRadius: 46,
+    width: 96,
+    height: 96,
+    borderRadius: 48,
     backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: '#0F172A',
     shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.12,
+    shadowOpacity: 0.14,
     shadowRadius: 16,
-    elevation: 8,
+    elevation: 9,
   },
   welcomeLogoImg: {
-    width: 68,
-    height: 68,
-  },
-  welcomeLogoCircleSm: {
     width: 72,
     height: 72,
-    borderRadius: 36,
+  },
+  welcomeLogoCircleSm: {
+    width: 76,
+    height: 76,
+    borderRadius: 38,
     backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: '#0F172A',
     shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.1,
+    shadowOpacity: 0.12,
     shadowRadius: 12,
     elevation: 6,
   },
   welcomeLogoImgSm: {
-    width: 52,
-    height: 52,
+    width: 56,
+    height: 56,
   },
   welcomeBrandTitle: {
-    fontSize: 32,
+    fontSize: 34,
     fontWeight: '900',
-    color: '#0B0F0D',
-    letterSpacing: 1.2,
+    color: '#000000',
+    letterSpacing: 1.0,
     marginTop: 14,
   },
   welcomeBrandSub: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#26382E',
-    marginTop: 2,
+    fontSize: 15,
+    fontWeight: '500',
+    color: '#1F2937',
+    marginTop: 3,
   },
   welcomeSceneWrap: {
     width: '100%',
-    flex: 1,
     alignItems: 'center',
     justifyContent: 'flex-end',
-    marginTop: 8,
+    overflow: 'hidden',
+    marginBottom: -26,
   },
   welcomeSceneImg: {
     width: '100%',
-    height: 235,
+    height: 260,
+  },
+  welcomeSheetOuter: {
+    width: '100%',
+    backgroundColor: 'transparent',
+  },
+  welcomeDomeMask: {
+    width: '100%',
+    height: 36,
+    overflow: 'hidden',
+    alignItems: 'center',
+    backgroundColor: 'transparent',
+  },
+  welcomeDomeCircle: {
+    backgroundColor: '#FFFFFF',
   },
   welcomeBottomSheet: {
     backgroundColor: '#FFFFFF',
-    borderTopLeftRadius: 40,
-    borderTopRightRadius: 40,
-    paddingTop: 32,
+    marginTop: -1,
+    paddingTop: 10,
     paddingBottom: 38,
     paddingHorizontal: 28,
     alignItems: 'center',
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: -4 },
-    shadowOpacity: 0.06,
-    shadowRadius: 14,
-    elevation: 10,
   },
   welcomeHeading: {
-    fontSize: 30,
+    fontSize: 31,
     fontWeight: '900',
-    color: '#0B0F0D',
-    letterSpacing: 0.8,
+    color: '#000000',
+    letterSpacing: 0.6,
   },
   welcomeSubtitle: {
-    fontSize: 14,
-    color: '#374151',
+    fontSize: 14.5,
+    color: '#1F2937',
     textAlign: 'center',
     lineHeight: 21,
     marginTop: 10,
@@ -9354,54 +9734,54 @@ const styles = StyleSheet.create({
   },
   welcomeBtnStack: {
     width: '100%',
-    maxWidth: 320,
+    maxWidth: 310,
     gap: 14,
   },
   welcomeBtnBlack: {
     width: '100%',
     height: 52,
     borderRadius: 26,
-    backgroundColor: '#0B0F0D',
+    backgroundColor: '#000000',
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: '#000000',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.18,
+    shadowOpacity: 0.16,
     shadowRadius: 8,
     elevation: 4,
   },
   welcomeBtnBlackText: {
     color: '#FFFFFF',
     fontSize: 16,
-    fontWeight: '800',
+    fontWeight: '700',
   },
   welcomeBtnOutline: {
     width: '100%',
     height: 52,
     borderRadius: 26,
     backgroundColor: '#FFFFFF',
-    borderWidth: 1.8,
-    borderColor: '#0B0F0D',
+    borderWidth: 1.6,
+    borderColor: '#000000',
     alignItems: 'center',
     justifyContent: 'center',
   },
   welcomeBtnOutlineText: {
-    color: '#0B0F0D',
+    color: '#000000',
     fontSize: 16,
-    fontWeight: '800',
+    fontWeight: '700',
   },
   authScrollMint: {
     flexGrow: 1,
-    backgroundColor: '#DCF0E5',
+    backgroundColor: '#DCECE3',
   },
   authMintHeader: {
     alignItems: 'center',
-    paddingBottom: 22,
-    backgroundColor: '#DCF0E5',
+    paddingBottom: 14,
+    backgroundColor: '#DCECE3',
   },
   authBackPill: {
     alignSelf: 'flex-start',
-    backgroundColor: 'rgba(255, 255, 255, 0.85)',
+    backgroundColor: 'rgba(255, 255, 255, 0.88)',
     borderRadius: 18,
     paddingHorizontal: 14,
     paddingVertical: 7,
@@ -9410,14 +9790,13 @@ const styles = StyleSheet.create({
   authBackPillText: {
     fontSize: 13,
     fontWeight: '800',
-    color: '#0F172A',
+    color: '#000000',
   },
   authCurvedSheet: {
     flex: 1,
     backgroundColor: '#FFFFFF',
-    borderTopLeftRadius: 36,
-    borderTopRightRadius: 36,
-    paddingTop: 22,
+    marginTop: -1,
+    paddingTop: 12,
     paddingBottom: 34,
   },
 
@@ -9451,6 +9830,15 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderWidth: 1.5,
     borderColor: '#FFFFFF',
+  },
+  notificationDotGreen: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#4AB66A',
   },
 
   // Top-Left Menu Sheet (Image 4 Style)
@@ -9603,7 +9991,8 @@ const styles = StyleSheet.create({
   },
   menuSheetPromoSub: {
     fontSize: 12.5,
-    color: 'rgba(220, 252, 231, 0.85)',
+    color: '#FFFFFF',
+    opacity: 0.9,
     marginTop: 4,
     marginBottom: 16,
     maxWidth: '70%',
@@ -9647,93 +10036,132 @@ const styles = StyleSheet.create({
     color: '#0F172A',
   },
 
-  // Delivery Tracking Card (Reference Design)
+  // Delivery Tracking Card (4-Step Timeline Reference Design)
   deliveryTrackCard: {
-    backgroundColor: '#F0FDF4',
-    borderRadius: 22,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
     borderWidth: 1,
-    borderColor: '#DCFCE7',
+    borderColor: '#E5E7EB',
     paddingVertical: 14,
     paddingHorizontal: 16,
-    shadowColor: '#059669',
+    shadowColor: '#000000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.06,
     shadowRadius: 8,
     elevation: 2,
   },
-  deliveryTrackInner: {
+  deliveryTrackTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
   },
-  deliveryTrackMascot: {
-    width: 72,
-    height: 60,
-  },
-  deliveryTrackCenter: {
+  deliveryTrackHeaderText: {
     flex: 1,
-    justifyContent: 'center',
+    gap: 2,
+  },
+  deliveryTrackMascot: {
+    width: 60,
+    height: 48,
   },
   deliveryTrackTitle: {
-    fontSize: 16,
+    fontSize: 16.5,
     fontWeight: '800',
-    color: '#0F172A',
+    color: '#111827',
     letterSpacing: -0.2,
   },
-  deliveryTrackStepper: {
+  deliveryTrackSub: {
+    fontSize: 12.5,
+    fontWeight: '500',
+    color: '#64748B',
+  },
+  deliveryTrackActionBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#E8F6EE',
+    borderWidth: 1,
+    borderColor: '#C6E8D5',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  deliveryTrackActionBtnDark: {
+    backgroundColor: 'rgba(74, 182, 106, 0.16)',
+    borderColor: 'rgba(74, 182, 106, 0.45)',
+  },
+  deliveryStepperWrap: {
+    marginTop: 14,
+    gap: 6,
+  },
+  deliveryStepperTrackRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginTop: 8,
-    width: '100%',
+    paddingHorizontal: 14,
   },
-  deliveryTrackStepDone: {
+  deliveryStepCircleDone: {
     width: 22,
     height: 22,
     borderRadius: 11,
-    backgroundColor: '#10B981',
+    backgroundColor: '#4AB66A',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  deliveryTrackStepPending: {
-    backgroundColor: '#E2E8F0',
+  deliveryStepCirclePending: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 1.5,
+    borderColor: '#D1D5DB',
+    backgroundColor: '#FFFFFF',
   },
-  deliveryTrackLine: {
+  deliveryStepCirclePendingDark: {
+    borderColor: '#4B5563',
+    backgroundColor: '#141715',
+  },
+  deliveryStepCircleActiveOuter: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    borderWidth: 2.5,
+    borderColor: '#4AB66A',
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  deliveryStepCircleActiveInner: {
+    width: 11,
+    height: 11,
+    borderRadius: 5.5,
+    backgroundColor: '#4AB66A',
+  },
+  deliveryStepBar: {
     flex: 1,
-    height: 3,
-    borderRadius: 1.5,
-    marginHorizontal: 3,
+    height: 2.5,
   },
-  deliveryTrackLineDone: {
-    backgroundColor: '#10B981',
+  deliveryStepBarDone: {
+    backgroundColor: '#4AB66A',
   },
-  deliveryTrackLinePending: {
-    backgroundColor: '#E2E8F0',
+  deliveryStepBarPending: {
+    backgroundColor: '#E5E7EB',
   },
-  deliveryTrackRiderNode: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: '#E2E8F0',
-    alignItems: 'center',
-    justifyContent: 'center',
+  deliveryStepBarPendingDark: {
+    backgroundColor: '#2D3330',
   },
-  deliveryTrackRiderNodeActive: {
-    backgroundColor: '#DCFCE7',
-    borderWidth: 2,
-    borderColor: '#10B981',
+  deliveryStepperLabelsRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
   },
-  deliveryTrackActionBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: '#10B981',
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#10B981',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 4,
-    elevation: 3,
+  deliveryStepLabel: {
+    flex: 1,
+    fontSize: 11,
+    fontWeight: '500',
+    color: '#64748B',
+    textAlign: 'center',
+    lineHeight: 14,
+  },
+  deliveryStepLabelActive: {
+    color: '#4AB66A',
+    fontWeight: '700',
   },
 
   // Recent Orders Section (Reference Design)

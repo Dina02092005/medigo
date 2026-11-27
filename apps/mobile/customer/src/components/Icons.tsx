@@ -1,15 +1,58 @@
-import React from 'react';
-import { useIconColor } from './Appearance';
+import React, { useContext } from 'react';
+import { DarkMode, useIconColor } from './Appearance';
 import { View, Text, StyleSheet } from 'react-native';
 
 interface IconProps {
   size?: number;
   color?: string;
+  filled?: boolean;
 }
 
-export function House({ size = 18, color: baseColor = '#146C43' }: IconProps) {
+export function House({ size = 18, color: baseColor = '#146C43', filled = false }: IconProps) {
   const color = useIconColor(baseColor);
+  const dark = useContext(DarkMode);
   const s = size;
+  if (filled) {
+    return (
+      <View style={{ width: s, height: s, alignItems: 'center', justifyContent: 'center' }}>
+        {/* Solid Filled Roof */}
+        <View
+          style={{
+            width: 0,
+            height: 0,
+            borderLeftWidth: s * 0.48,
+            borderRightWidth: s * 0.48,
+            borderBottomWidth: s * 0.38,
+            borderLeftColor: 'transparent',
+            borderRightColor: 'transparent',
+            borderBottomColor: color,
+          }}
+        />
+        {/* Solid Filled House Body with arched doorway cutout */}
+        <View
+          style={{
+            width: s * 0.72,
+            height: s * 0.46,
+            backgroundColor: color,
+            borderBottomLeftRadius: 3,
+            borderBottomRightRadius: 3,
+            alignItems: 'center',
+            justifyContent: 'flex-end',
+          }}
+        >
+          <View
+            style={{
+              width: s * 0.24,
+              height: s * 0.27,
+              backgroundColor: dark ? '#141715' : '#FFFFFF',
+              borderTopLeftRadius: s * 0.12,
+              borderTopRightRadius: s * 0.12,
+            }}
+          />
+        </View>
+      </View>
+    );
+  }
   return (
     <View style={{ width: s, height: s, alignItems: 'center', justifyContent: 'center' }}>
       {/* Roof */}
@@ -38,6 +81,102 @@ export function House({ size = 18, color: baseColor = '#146C43' }: IconProps) {
         }}
       >
         <View style={{ width: s * 0.22, height: s * 0.25, backgroundColor: color }} />
+      </View>
+    </View>
+  );
+}
+
+export function Storefront({ size = 22, color: baseColor = '#146C43' }: IconProps) {
+  const color = useIconColor(baseColor);
+  const s = size;
+  return (
+    <View style={{ width: s, height: s, alignItems: 'center', justifyContent: 'center' }}>
+      {/* Awning Top */}
+      <View
+        style={{
+          width: s * 0.84,
+          height: s * 0.26,
+          borderWidth: 1.6,
+          borderColor: color,
+          borderTopLeftRadius: 3,
+          borderTopRightRadius: 3,
+          flexDirection: 'row',
+          justifyContent: 'space-evenly',
+          alignItems: 'center',
+        }}
+      >
+        <View style={{ width: 1.3, height: '100%', backgroundColor: color }} />
+        <View style={{ width: 1.3, height: '100%', backgroundColor: color }} />
+      </View>
+      {/* Shop Body */}
+      <View
+        style={{
+          width: s * 0.74,
+          height: s * 0.5,
+          borderWidth: 1.6,
+          borderTopWidth: 0,
+          borderColor: color,
+          borderBottomLeftRadius: 2,
+          borderBottomRightRadius: 2,
+          alignItems: 'center',
+          justifyContent: 'flex-end',
+        }}
+      >
+        <View
+          style={{
+            width: s * 0.34,
+            height: s * 0.26,
+            borderWidth: 1.4,
+            borderBottomWidth: 0,
+            borderColor: color,
+            borderTopLeftRadius: 2,
+            borderTopRightRadius: 2,
+          }}
+        />
+      </View>
+    </View>
+  );
+}
+
+export function CloudRx({ size = 22, color: baseColor = '#146C43' }: IconProps) {
+  const color = useIconColor(baseColor);
+  const dark = useContext(DarkMode);
+  const surfaceBg = dark ? '#141715' : '#FFFFFF';
+  const s = size;
+  return (
+    <View style={{ width: s, height: s, alignItems: 'center', justifyContent: 'center' }}>
+      {/* Cloud Outline Pill Base */}
+      <View
+        style={{
+          width: s * 0.94,
+          height: s * 0.64,
+          borderRadius: s * 0.32,
+          borderWidth: 1.6,
+          borderColor: color,
+          alignItems: 'center',
+          justifyContent: 'center',
+          marginTop: s * 0.1,
+        }}
+      >
+        {/* Top Cloud Bump seamlessly covering base border line */}
+        <View
+          style={{
+            position: 'absolute',
+            top: -s * 0.18,
+            left: s * 0.18,
+            width: s * 0.44,
+            height: s * 0.26,
+            borderTopLeftRadius: s * 0.22,
+            borderTopRightRadius: s * 0.22,
+            borderWidth: 1.6,
+            borderBottomWidth: 0,
+            borderColor: color,
+            backgroundColor: surfaceBg,
+          }}
+        />
+        <Text style={{ fontSize: s * 0.35, fontWeight: '900', color, letterSpacing: -0.4, lineHeight: s * 0.4 }}>
+          Rx
+        </Text>
       </View>
     </View>
   );

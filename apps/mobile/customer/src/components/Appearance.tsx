@@ -3,7 +3,7 @@ import * as RN from 'react-native';
 
 export const DarkMode = createContext(false);
 type Role = 'surface' | 'ink' | 'border';
-const CUSTOMER_GREEN = '#4BB66A';
+export const CUSTOMER_GREEN = '#4AB66A';
 
 function isCustomerGreen(value: unknown) {
   if (typeof value !== 'string') return false;
@@ -21,13 +21,16 @@ function nightColor(value: unknown, role: Role) {
   const [r, g, b] = [0, 2, 4].map(i => parseInt(hex.slice(i, i + 2), 16));
   const low = Math.min(r, g, b);
   const high = Math.max(r, g, b);
-  const isGreen = g > r * 1.12 && g > b * 1.08;
+  const isGreen = (g - Math.max(r, b)) >= 16 && g > r * 1.12 && g > b * 1.08;
   const isOrange = r > g * 1.6 && g > b * 1.4;
   if (isGreen || isOrange) {
-    if (isGreen) return CUSTOMER_GREEN;
-    if (role === 'surface') return isGreen ? '#164B31' : '#16A34A';
-    if (role === 'border') return '#34D399';
-    return '#4ADE80';
+    if (role === 'surface' && isGreen && low >= 180) {
+      return 'rgba(74, 182, 106, 0.16)';
+    }
+    if (role === 'border' && isGreen && low >= 180) {
+      return 'rgba(74, 182, 106, 0.45)';
+    }
+    return CUSTOMER_GREEN;
   }
   if (role === 'border') return low > 140 ? '#454545' : value;
   if (role === 'surface') {
@@ -74,24 +77,33 @@ export interface ThemedTextProps extends RN.TextProps {
 
 export function Text({ style, isNavTitle, ...props }: ThemedTextProps) {
   const dark = useContext(DarkMode);
-
-  if (dark) {
-    return <RN.Text {...props} style={[themedStyle(style, true), { color: '#FFFFFF' }]} />;
-  }
-
-  // White mode: Use ONLY black colour for text; leave the title in nav in green, rest black
   const flat = RN.StyleSheet.flatten(style);
   const isNav = Boolean(
     isNavTitle ||
     (flat as any)?.isNavTitle ||
     (flat?.letterSpacing === 0.8 && flat?.fontSize === 14 && flat?.fontWeight === '900')
   );
-
   const colorStr = typeof flat?.color === 'string' ? flat.color.toUpperCase() : '';
+
+  if (dark) {
+    const isHighlightGreen =
+      isNav ||
+      colorStr === '#1EA65B' ||
+      colorStr === '#22C55E' ||
+      colorStr === '#16A34A' ||
+      colorStr === '#4BB66A' ||
+      colorStr === '#4AB66A';
+    const isMutedGray =
+      colorStr === '#64748B' || colorStr === '#6B7280' || colorStr === '#9CA3AF' || colorStr === '#4B5563' || colorStr === '#66716B';
+    const darkTextColor = isHighlightGreen ? CUSTOMER_GREEN : isMutedGray ? '#9CA3AF' : '#FFFFFF';
+    return <RN.Text {...props} style={[themedStyle(style, true), { color: darkTextColor }]} />;
+  }
+
+  // White mode: Use ONLY black colour for text; leave the title in nav in green, rest black
   const isWhiteButtonText = colorStr === '#FFFFFF' || colorStr === '#FFF' || colorStr === 'WHITE';
 
-  // Title in nav remains green (#146C43); white button text on solid buttons remains white; everything else is strictly BLACK (#000000)
-  const textColor = isNav ? '#146C43' : isWhiteButtonText ? '#FFFFFF' : '#000000';
+  // Title in nav remains green (#4AB66A); white button text on solid buttons remains white; everything else is strictly BLACK (#000000)
+  const textColor = isNav ? CUSTOMER_GREEN : isWhiteButtonText ? '#FFFFFF' : '#000000';
 
   return (
     <RN.Text
