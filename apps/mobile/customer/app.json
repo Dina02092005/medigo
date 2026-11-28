@@ -5,8 +5,13 @@
         "version": "0.1.0",
         "orientation": "portrait",
         "scheme": "medigo-customer",
+        "icon": "./assets/icon.png",
         "android": {
-            "package": "com.medigo.customer"
+            "package": "com.medigo.customer",
+            "adaptiveIcon": {
+                "foregroundImage": "./assets/icon.png",
+                "backgroundColor": "#ADEB04"
+            }
         },
         "plugins": [
             "expo-secure-store",
