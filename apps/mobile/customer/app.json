@@ -10,7 +10,7 @@
             "package": "com.medigo.customer",
             "adaptiveIcon": {
                 "foregroundImage": "./assets/icon.png",
-                "backgroundColor": "#ADEB04"
+                "backgroundColor": "#96D000"
             }
         },
         "plugins": [

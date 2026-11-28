@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import {
   Dimensions,
   Image,
@@ -17,7 +17,6 @@ import Animated, {
   useSharedValue,
   withDelay,
   withRepeat,
-  withSequence,
   withTiming,
   type SharedValue,
 } from 'react-native-reanimated';
@@ -38,6 +37,18 @@ const mascotLeftEyeImg = require('../../assets/splash/mascot-left-eye.png');
 const mascotRightEyeImg = require('../../assets/splash/mascot-right-eye.png');
 const mascotMouthImg = require('../../assets/splash/mascot-mouth.png');
 
+export function preloadSplashAssets() {
+  try {
+    Image.resolveAssetSource(scooterBodyImg);
+    Image.resolveAssetSource(mascotTorsoImg);
+    Image.resolveAssetSource(mascotLeftEyeImg);
+    Image.resolveAssetSource(mascotRightEyeImg);
+    Image.resolveAssetSource(mascotMouthImg);
+  } catch {
+    // Local require assets already bundled inline in release mode.
+  }
+}
+
 export interface SplashScreenProps {
   onFinish: () => void;
 }
@@ -47,11 +58,11 @@ const VB_X = 95;
 const VB_Y = 205;
 const VB_W = 875;
 const VB_H = 705;
-const CHASSIS_W = 1021;
-const CHASSIS_H = 1024;
 const BRAND_DARK_GREEN = '#1A5D3A';
 
-// Exact sliced face component bounding boxes inside the 1021x1024 layer space
+// Tight-cropped layer boxes inside the 1021x1024 asset space (all within positive view bounds)
+const SCOOTER_BODY_BOX = { x: 150, y: 468, w: 810, h: 378 };
+const MASCOT_TORSO_BOX = { x: 468, y: 214, w: 302, h: 414 };
 const LEFT_EYE_BOX = { x: 616, y: 328, w: 39, h: 31 };
 const RIGHT_EYE_BOX = { x: 678, y: 348, w: 39, h: 33 };
 const MOUTH_BOX = { x: 618, y: 376, w: 71, h: 47 };
@@ -60,10 +71,8 @@ const HIP_PIVOT = { x: 572, y: 608 };
 // Scooter frame pivot for braking nose-dive and suspension settle
 const FRAME_PIVOT = { x: 635, y: 805 };
 
-const BRAND_LETTERS = ['M', 'E', 'D', 'I', 'G', 'O'] as const;
 const TAGLINE_TEXT = 'Your Health, Delivered with Care.';
-const TAGLINE_CLIP_WIDTH = 280;
-const TOTAL_SPLASH_DURATION_MS = 10000;
+const TOTAL_SPLASH_DURATION_MS = 3500;
 
 interface SpeedLineSpec {
   id: string;
@@ -101,8 +110,8 @@ const SMOKE_PUFFS: SmokePuffSpec[] = [
 
 interface SparkleSpec {
   id: string;
-  xRatio: number; // relative to mascotW (0 = mascot left, 1 = mascot right)
-  yRatio: number; // relative to mascotH
+  xRatio: number;
+  yRatio: number;
   size: number;
   phaseOffset: number;
   color: string;
@@ -189,10 +198,10 @@ function WheelLayer({
 
   const spinStyle = useAnimatedStyle(() => {
     const t = timelineMs.value;
-    // Rotate continuously during 1000..2950ms decelerating cleanly to complete stop at 3000ms
-    const u = Math.max(0, Math.min(1, (t - 1000) / 1950));
+    // Rotate continuously during 0..1240ms entry, stopping cleanly as braking finishes
+    const u = Math.max(0, Math.min(1, t / 1240));
     const eased = cubicOut(u);
-    const deg = eased * 1440;
+    const deg = eased * 1080;
     return {
       transform: [{ rotate: `${deg}deg` }],
     };
@@ -257,13 +266,8 @@ function AnimatedSpeedStreak({
 
   const lineStyle = useAnimatedStyle(() => {
     const t = timelineMs.value;
-    // Fade in 1050..1280, sustain 1280..2350, gradually dissolve 2350..2980
-    const fadeEnv = interpolate(
-      t,
-      [1000, 1280, 2350, 2980],
-      [0, 1, 1, 0],
-      Extrapolation.CLAMP,
-    );
+    // Active during fast entry 0..1200ms, smoothly dissolving over 1100..1500ms
+    const fadeEnv = interpolate(t, [0, 120, 1080, 1500], [0, 1, 1, 0], Extrapolation.CLAMP);
     const phase = (loopPhase.value + spec.phaseOffset) % 1;
     const localOp = interpolate(phase, [0, 0.35, 1], [0.85, 0.55, 0]);
     return {
@@ -308,17 +312,12 @@ function AnimatedSmokeParticle({
 
   const puffStyle = useAnimatedStyle(() => {
     const t = timelineMs.value;
-    const envelope = interpolate(
-      t,
-      [1020, 1250, 2350, 2980],
-      [0, 1, 1, 0],
-      Extrapolation.CLAMP,
-    );
+    const envelope = interpolate(t, [0, 120, 1080, 1520], [0, 1, 1, 0], Extrapolation.CLAMP);
     const p = (loopPhase.value + spec.phaseOffset) % 1;
     const tx = p * spec.dx;
     const ty = p * spec.dy;
     const puffScale = 0.45 + p * 0.85;
-    const localOp = interpolate(p, [0, 0.25, 1], [0, 0.78, 0]);
+    const localOp = interpolate(p, [0, 0.25, 1], [0, 0.8, 0]);
     return {
       opacity: envelope * localOp,
       transform: [{ translateX: tx }, { translateY: ty }, { scale: puffScale }],
@@ -365,11 +364,12 @@ function AnimatedSparkle({
 
   const sparkleStyle = useAnimatedStyle(() => {
     const t = timelineMs.value;
-    const env = interpolate(t, [5480, 5880, 9350, 9850], [0, 1, 1, 0], Extrapolation.CLAMP);
+    // Active during 2200..3000ms and softly fading in transition 3000..3450ms
+    const env = interpolate(t, [2180, 2380, 3000, 3420], [0, 1, 1, 0], Extrapolation.CLAMP);
     const p = (twinklePhase.value + spec.phaseOffset) % 1;
     const wave = 0.5 + 0.5 * Math.sin(p * Math.PI * 2);
     const sc = 0.45 + wave * 0.72;
-    const op = env * (0.22 + wave * 0.78);
+    const op = env * (0.25 + wave * 0.75);
     const rot = (wave - 0.5) * 14;
     return {
       opacity: op,
@@ -402,50 +402,22 @@ function AnimatedSparkle({
   );
 }
 
-function AnimatedBrandLetter({
-  char,
-  index,
-  timelineMs,
-}: {
-  char: string;
-  index: number;
-  timelineMs: SharedValue<number>;
-}) {
-  const letterStyle = useAnimatedStyle(() => {
-    const t = timelineMs.value;
-    // Stagger across 3000..4450ms smoothly
-    const start = 3000 + index * 155;
-    const end = start + 560;
-    const u = cubicOut(Math.max(0, Math.min(1, (t - start) / (end - start))));
-    return {
-      opacity: u,
-      transform: [
-        { translateY: (1 - u) * 16 },
-        { scale: 0.92 + u * 0.08 },
-      ],
-    };
-  });
-
-  return (
-    <Animated.Text style={[styles.brandLetter, letterStyle]}>
-      {char}
-    </Animated.Text>
-  );
-}
-
-export function SplashScreen({ onFinish }: SplashScreenProps) {
+export const SplashScreen = React.memo(function SplashScreen({ onFinish }: SplashScreenProps) {
   const { width: windowWidth, height: windowHeight } = Dimensions.get('window');
   const mascotW = Math.min(198, Math.max(168, Math.round(windowWidth * 0.47)));
   const mascotH = Math.round((mascotW * VB_H) / VB_W);
   const scale = mascotW / VB_W;
+  const taglineClipWidth = Math.min(290, windowWidth - 32);
 
-  const offscreenStartX = -(windowWidth * 0.56 + mascotW * 0.62);
+  const offscreenStartX = -(windowWidth * 0.54 + mascotW * 0.58);
   const frameOx = (FRAME_PIVOT.x - VB_X) * scale - mascotW / 2;
   const frameOy = (FRAME_PIVOT.y - VB_Y) * scale - mascotH / 2;
   const hipOx = (HIP_PIVOT.x - VB_X) * scale - mascotW / 2;
   const hipOy = (HIP_PIVOT.y - VB_Y) * scale - mascotH / 2;
 
-  // Primary synchronized 10-second timeline shared value + lightweight UI loops
+  const onFinishRef = useRef(onFinish);
+  onFinishRef.current = onFinish;
+
   const timelineMs = useSharedValue(0);
   const motionLoop = useSharedValue(0);
   const twinkleLoop = useSharedValue(0);
@@ -457,18 +429,17 @@ export function SplashScreen({ onFinish }: SplashScreenProps) {
     const triggerDone = () => {
       if (done) return;
       done = true;
-      onFinish();
+      onFinishRef.current();
     };
 
-    const safetyTimer = setTimeout(triggerDone, TOTAL_SPLASH_DURATION_MS + 400);
+    const safetyTimer = setTimeout(triggerDone, TOTAL_SPLASH_DURATION_MS + 250);
 
-    motionLoop.value = withDelay(
-      950,
-      withRepeat(withTiming(1, { duration: 480, easing: Easing.linear }), 5, false),
-    );
+    // Wheel & smoke loops active across 0..1600ms entry+braking
+    motionLoop.value = withRepeat(withTiming(1, { duration: 400, easing: Easing.linear }), 4, false);
+    // Twinkle loop active across 2150..3500ms
     twinkleLoop.value = withDelay(
-      5450,
-      withRepeat(withTiming(1, { duration: 1850, easing: Easing.linear }), -1, false),
+      2150,
+      withRepeat(withTiming(1, { duration: 750, easing: Easing.linear }), 2, false),
     );
 
     timelineMs.value = withTiming(
@@ -487,51 +458,51 @@ export function SplashScreen({ onFinish }: SplashScreenProps) {
       cancelAnimation(motionLoop);
       cancelAnimation(twinkleLoop);
     };
-  }, [motionLoop, onFinish, timelineMs, twinkleLoop]);
+  }, [motionLoop, timelineMs, twinkleLoop]);
 
-  // 10s smooth root fade out at 9450..10000ms
+  // Smooth transition to Home or Login across 3000..3500ms
   const rootFadeStyle = useAnimatedStyle(() => {
-    const op = interpolate(timelineMs.value, [9450, 10000], [1, 0], Extrapolation.CLAMP);
+    const op = interpolate(timelineMs.value, [3050, 3500], [1, 0], Extrapolation.CLAMP);
     return { opacity: op };
   });
 
-  // Gentle ambient cloud drift across sky (0..10s)
+  // Gentle cloud drift immediately from frame 0 across 0..3500ms
   const cloudDriftStyle = useAnimatedStyle(() => {
-    const x = interpolate(timelineMs.value, [0, 10000], [-10, 14], Extrapolation.CLAMP);
+    const x = interpolate(timelineMs.value, [0, 3500], [-8, 12], Extrapolation.CLAMP);
     return { transform: [{ translateX: x }] };
   });
 
-  // Subtle decorative leaves breeze sway in bottom-right corner
+  // Gentle breeze sway on bottom-right corner decorative leaves
   const leafSwayStyle = useAnimatedStyle(() => {
-    const angle = Math.sin((timelineMs.value / 10000) * Math.PI * 5) * 2.2;
+    const angle = Math.sin((timelineMs.value / 3500) * Math.PI * 2.5) * 2.0;
     return {
       transform: [{ translateY: 20 }, { rotate: `${angle}deg` }, { translateY: -20 }],
     };
   });
 
-  // Horizontal entry 1000..2950ms (decelerating smoothly to dead center)
+  // 0..1200ms scooter entry from outside left edge to exact horizontal center (0)
   const scooterDriveStyle = useAnimatedStyle(() => {
     const t = timelineMs.value;
-    const u = Math.max(0, Math.min(1, (t - 1000) / 1950));
+    const u = Math.max(0, Math.min(1, t / 1200));
     const decel = cubicOut(u);
     return {
       transform: [{ translateX: offscreenStartX * (1 - decel) }],
     };
   });
 
-  // Independent scooter chassis brake nose-dive & suspension settle (2550..3350ms -> stationary after)
+  // 1200..1600ms scooter braking nose-dive & suspension settling (stationary afterwards)
   const chassisPitchStyle = useAnimatedStyle(() => {
     const t = timelineMs.value;
     const dropY = interpolate(
       t,
-      [1000, 2550, 2880, 3140, 3350],
-      [0, 0, 2.8 * scale * 4.5, -1.0 * scale * 4.5, 0],
+      [0, 1080, 1260, 1440, 1600],
+      [0, 0, 2.8 * scale * 4.5, -0.9 * scale * 4.5, 0],
       Extrapolation.CLAMP,
     );
     const pitchDeg = interpolate(
       t,
-      [1000, 2550, 2880, 3140, 3350],
-      [0, 0, 2.4, -0.7, 0],
+      [0, 1080, 1260, 1440, 1600],
+      [0, 0, 2.5, -0.7, 0],
       Extrapolation.CLAMP,
     );
     return {
@@ -546,13 +517,13 @@ export function SplashScreen({ onFinish }: SplashScreenProps) {
     };
   });
 
-  // Independent mascot lean forward while driving & inertia settle on braking
+  // Independent mascot rider forward lean during 0..1200ms drive and inertia settle 1200..1600ms
   const mascotLeanStyle = useAnimatedStyle(() => {
     const t = timelineMs.value;
     const leanDeg = interpolate(
       t,
-      [1000, 1450, 2520, 2880, 3150, 3380],
-      [0, 4.2, 4.2, 6.2, -1.2, 0],
+      [0, 220, 1080, 1260, 1450, 1600],
+      [2.5, 4.4, 4.4, 6.2, -1.2, 0],
       Extrapolation.CLAMP,
     );
     return {
@@ -566,26 +537,19 @@ export function SplashScreen({ onFinish }: SplashScreenProps) {
     };
   });
 
-  // Eyes natural double blink at ~6.15s and ~7.95s (in 5.5..10s final animation)
+  // Natural blinking in 2200..3000ms final showcase
   const eyesBlinkStyle = useAnimatedStyle(() => {
     const t = timelineMs.value;
-    const b1 = interpolate(t, [6050, 6140, 6240, 6340], [1, 0.14, 0.14, 1], Extrapolation.CLAMP);
-    const b2 = interpolate(t, [7880, 7970, 8070, 8170], [1, 0.14, 0.14, 1], Extrapolation.CLAMP);
-    const scaleY = Math.min(b1, b2);
+    const blink = interpolate(t, [2380, 2450, 2530, 2610], [1, 0.14, 0.14, 1], Extrapolation.CLAMP);
     return {
-      transform: [{ scaleY }],
+      transform: [{ scaleY: blink }],
     };
   });
 
-  // Subtle cheerful smiling swell during 5.5..10s
+  // Subtle cheerful smiling swell during 2200..3000ms
   const mouthSmileStyle = useAnimatedStyle(() => {
     const t = timelineMs.value;
-    const pulse = interpolate(
-      t,
-      [5600, 6300, 6900, 7700, 8300, 9100],
-      [1, 1.09, 1.02, 1.08, 1.02, 1],
-      Extrapolation.CLAMP,
-    );
+    const pulse = interpolate(t, [2220, 2520, 2850, 3000], [1, 1.09, 1.04, 1], Extrapolation.CLAMP);
     return {
       transform: [
         { scaleX: pulse },
@@ -595,16 +559,28 @@ export function SplashScreen({ onFinish }: SplashScreenProps) {
     };
   });
 
-  // Left-to-right tagline wipe reveal across 4500..5500ms
-  const taglineWipeStyle = useAnimatedStyle(() => {
-    const u = easeInOutQuad((timelineMs.value - 4500) / 1000);
+  // 1600..1980ms MEDIGO brand wordmark reveal with upward settle
+  const brandRevealStyle = useAnimatedStyle(() => {
+    const u = cubicOut((timelineMs.value - 1600) / 380);
     return {
-      width: u * TAGLINE_CLIP_WIDTH,
+      opacity: u,
+      transform: [
+        { translateY: (1 - u) * 14 },
+        { scale: 0.95 + u * 0.05 },
+      ],
+    };
+  });
+
+  // 1780..2200ms left-to-right wipe reveal of tagline directly under MEDIGO
+  const taglineWipeStyle = useAnimatedStyle(() => {
+    const u = easeInOutQuad((timelineMs.value - 1780) / 420);
+    return {
+      width: u * taglineClipWidth,
       opacity: u > 0.01 ? 1 : 0,
     };
   });
 
-  // Headlight conical golden beam turning on across 4550..5450ms and glowing softly through 10s
+  // 2200..3000ms soft golden conical headlight beam extending rightward
   const beamW = Math.round(windowWidth * 0.38);
   const beamH = Math.round(mascotH * 0.42);
   const beamLeft = (824 - VB_X) * scale - 4;
@@ -612,13 +588,12 @@ export function SplashScreen({ onFinish }: SplashScreenProps) {
 
   const headlightBeamStyle = useAnimatedStyle(() => {
     const t = timelineMs.value;
-    const extend = easeInOutQuad((t - 4550) / 880);
-    const steadyPulse =
-      t >= 5500 ? 0.92 + 0.08 * Math.sin(((t - 5500) / 1400) * Math.PI * 2) : 1;
-    const op = extend * steadyPulse;
+    const extend = easeInOutQuad((t - 2200) / 360);
+    const fadeOut = interpolate(t, [3000, 3420], [1, 0], Extrapolation.CLAMP);
+    const pulse = t >= 2560 ? 0.92 + 0.08 * Math.sin(((t - 2560) / 420) * Math.PI * 2) : 1;
     const sx = 0.15 + 0.85 * extend;
     return {
-      opacity: op,
+      opacity: extend * fadeOut * pulse,
       transform: [
         { translateX: -beamW / 2 },
         { scaleX: sx },
@@ -627,10 +602,10 @@ export function SplashScreen({ onFinish }: SplashScreenProps) {
     };
   });
 
-  // Vertical horizon anchors
-  const landscapeTop = Math.round(windowHeight * 0.34);
+  // Center entire group vertically and align city skyline + hillside beneath tires
   const skylineHeight = Math.round(windowHeight * 0.19);
   const valleyHeight = Math.round(windowHeight * 0.34);
+  const landscapeTop = Math.round(windowHeight * 0.5) - skylineHeight + Math.round(28 * scale);
 
   return (
     <Animated.View style={[styles.container, rootFadeStyle]}>
@@ -650,7 +625,7 @@ export function SplashScreen({ onFinish }: SplashScreenProps) {
         </Svg>
       </View>
 
-      {/* Light-green upper sky clouds drifting gently */}
+      {/* Light-green upper sky clouds */}
       <Animated.View
         pointerEvents="none"
         style={[
@@ -665,7 +640,6 @@ export function SplashScreen({ onFinish }: SplashScreenProps) {
         ]}
       >
         <Svg width={windowWidth + 40} height={110}>
-          {/* Left wispy puffy cloud */}
           <G transform={`translate(${Math.round(windowWidth * 0.08)}, 26)`}>
             <Path
               d="M12 30 H88 C95 30 98 20 89 17 C87 7 75 2 65 8 C58 -3 40 -2 34 10 C22 8 11 16 14 25 C8 26 8 30 12 30 Z"
@@ -673,7 +647,6 @@ export function SplashScreen({ onFinish }: SplashScreenProps) {
               opacity={0.92}
             />
           </G>
-          {/* Right wispy puffy cloud */}
           <G transform={`translate(${Math.round(windowWidth * 0.68)}, 6)`}>
             <Path
               d="M10 26 H82 C88 26 91 18 83 15 C81 6 69 2 60 8 C53 -1 38 0 33 10 C23 9 14 16 16 22 C10 23 7 26 10 26 Z"
@@ -695,7 +668,6 @@ export function SplashScreen({ onFinish }: SplashScreenProps) {
           height: skylineHeight + valleyHeight,
         }}
       >
-        {/* City skyline silhouettes */}
         <Svg width={windowWidth} height={skylineHeight}>
           {SKYLINE_BUILDINGS.map((b, idx) => {
             const bx = b.x * windowWidth;
@@ -719,7 +691,6 @@ export function SplashScreen({ onFinish }: SplashScreenProps) {
           })}
         </Svg>
 
-        {/* Curved flowing green hill landscape beneath skyline */}
         <View style={{ marginTop: -24 }}>
           <Svg width={windowWidth} height={valleyHeight}>
             <Defs>
@@ -737,7 +708,7 @@ export function SplashScreen({ onFinish }: SplashScreenProps) {
         </View>
       </View>
 
-      {/* Bottom-right small decorative hillock & botanical leaf sprig */}
+      {/* Bottom-right decorative hillock & botanical leaf sprig */}
       <Animated.View
         pointerEvents="none"
         style={[
@@ -752,10 +723,8 @@ export function SplashScreen({ onFinish }: SplashScreenProps) {
         ]}
       >
         <Svg width={140} height={150} viewBox="0 0 140 150">
-          {/* Soft curved corner hillocks */}
           <Path d="M18 150 Q55 96 140 112 L140 150 Z" fill="#A9D6B6" opacity={0.75} />
           <Path d="M64 150 Q98 112 140 124 L140 150 Z" fill="#68B07B" opacity={0.85} />
-          {/* Curved botanical stem + dark-green leaves */}
           <Path
             d="M124 148 Q112 102 96 58"
             stroke="#1A5D3A"
@@ -772,7 +741,7 @@ export function SplashScreen({ onFinish }: SplashScreenProps) {
         </Svg>
       </Animated.View>
 
-      {/* Center composition: Layered Scooter + Mascot + Brand Wordmark + Tagline */}
+      {/* Vertically and horizontally centered single group: Scooter + MEDIGO + Tagline */}
       <View style={styles.centerStage}>
         <Animated.View
           style={[
@@ -784,7 +753,6 @@ export function SplashScreen({ onFinish }: SplashScreenProps) {
             scooterDriveStyle,
           ]}
         >
-          {/* Independent Layer: Animated Grey Smoke Particles behind rear wheel */}
           {SMOKE_PUFFS.map((puff) => (
             <AnimatedSmokeParticle
               key={puff.id}
@@ -795,7 +763,6 @@ export function SplashScreen({ onFinish }: SplashScreenProps) {
             />
           ))}
 
-          {/* Independent Layer: Thin Green Speed Lines behind scooter */}
           {SPEED_LINES.map((line) => (
             <AnimatedSpeedStreak
               key={line.id}
@@ -806,7 +773,6 @@ export function SplashScreen({ onFinish }: SplashScreenProps) {
             />
           ))}
 
-          {/* Independent Layer: Soft Golden Headlight Cone extending right */}
           <Animated.View
             pointerEvents="none"
             style={[
@@ -836,9 +802,7 @@ export function SplashScreen({ onFinish }: SplashScreenProps) {
             </Svg>
           </Animated.View>
 
-          {/* Independent Layer Group: Scooter Body & Wheels pitching slightly on brake settle */}
           <Animated.View style={[{ width: mascotW, height: mascotH }, chassisPitchStyle]}>
-            {/* Independent Layer: Rear Wheel */}
             <WheelLayer
               cx={464}
               cy={818}
@@ -853,7 +817,6 @@ export function SplashScreen({ onFinish }: SplashScreenProps) {
               timelineMs={timelineMs}
             />
 
-            {/* Independent Layer: Front Wheel */}
             <WheelLayer
               cx={839}
               cy={808}
@@ -868,34 +831,33 @@ export function SplashScreen({ onFinish }: SplashScreenProps) {
               timelineMs={timelineMs}
             />
 
-            {/* Independent Layer: Scooter Chassis, Seated Leg & Medical Box */}
             <Image
               source={scooterBodyImg}
+              fadeDuration={0}
               style={{
                 position: 'absolute',
-                left: -VB_X * scale,
-                top: -VB_Y * scale,
-                width: CHASSIS_W * scale,
-                height: CHASSIS_H * scale,
+                left: (SCOOTER_BODY_BOX.x - VB_X) * scale,
+                top: (SCOOTER_BODY_BOX.y - VB_Y) * scale,
+                width: SCOOTER_BODY_BOX.w * scale,
+                height: SCOOTER_BODY_BOX.h * scale,
               }}
               resizeMode="contain"
             />
 
-            {/* Independent Layer: Leaning Mascot Rider & Animated Facial Expression */}
             <Animated.View style={[{ width: mascotW, height: mascotH }, mascotLeanStyle]}>
               <Image
                 source={mascotTorsoImg}
+                fadeDuration={0}
                 style={{
                   position: 'absolute',
-                  left: -VB_X * scale,
-                  top: -VB_Y * scale,
-                  width: CHASSIS_W * scale,
-                  height: CHASSIS_H * scale,
+                  left: (MASCOT_TORSO_BOX.x - VB_X) * scale,
+                  top: (MASCOT_TORSO_BOX.y - VB_Y) * scale,
+                  width: MASCOT_TORSO_BOX.w * scale,
+                  height: MASCOT_TORSO_BOX.h * scale,
                 }}
                 resizeMode="contain"
               />
 
-              {/* Independent Layer: Left Eye (blinks during final phase) */}
               <Animated.View
                 style={[
                   {
@@ -910,12 +872,12 @@ export function SplashScreen({ onFinish }: SplashScreenProps) {
               >
                 <Image
                   source={mascotLeftEyeImg}
+                  fadeDuration={0}
                   style={{ width: '100%', height: '100%' }}
                   resizeMode="contain"
                 />
               </Animated.View>
 
-              {/* Independent Layer: Right Eye (blinks during final phase) */}
               <Animated.View
                 style={[
                   {
@@ -930,12 +892,12 @@ export function SplashScreen({ onFinish }: SplashScreenProps) {
               >
                 <Image
                   source={mascotRightEyeImg}
+                  fadeDuration={0}
                   style={{ width: '100%', height: '100%' }}
                   resizeMode="contain"
                 />
               </Animated.View>
 
-              {/* Independent Layer: Mouth (subtle smile pulse during final phase) */}
               <Animated.View
                 style={[
                   {
@@ -950,6 +912,7 @@ export function SplashScreen({ onFinish }: SplashScreenProps) {
               >
                 <Image
                   source={mascotMouthImg}
+                  fadeDuration={0}
                   style={{ width: '100%', height: '100%' }}
                   resizeMode="contain"
                 />
@@ -957,7 +920,6 @@ export function SplashScreen({ onFinish }: SplashScreenProps) {
             </Animated.View>
           </Animated.View>
 
-          {/* Independent Layer: 8 Golden 4-Pointed Twinkling Sparkles */}
           {SPARKLES.map((sp) => (
             <AnimatedSparkle
               key={sp.id}
@@ -970,22 +932,13 @@ export function SplashScreen({ onFinish }: SplashScreenProps) {
           ))}
         </Animated.View>
 
-        {/* Independent Layer: Progressive upward reveal of bold black MEDIGO title */}
-        <View style={styles.brandRow}>
-          {BRAND_LETTERS.map((ch, idx) => (
-            <AnimatedBrandLetter
-              key={`letter-${ch}-${idx}`}
-              char={ch}
-              index={idx}
-              timelineMs={timelineMs}
-            />
-          ))}
-        </View>
+        <Animated.View style={[styles.brandWrap, brandRevealStyle]}>
+          <Text style={styles.brandWordmark}>MEDIGO</Text>
+        </Animated.View>
 
-        {/* Independent Layer: Left-to-right wipe reveal of tagline */}
-        <View style={styles.taglineTrack}>
+        <View style={[styles.taglineTrack, { width: taglineClipWidth }]}>
           <Animated.View style={[styles.taglineClip, taglineWipeStyle]}>
-            <Text numberOfLines={1} style={styles.splashTagline}>
+            <Text numberOfLines={1} style={[styles.splashTagline, { width: taglineClipWidth }]}>
               {TAGLINE_TEXT}
             </Text>
           </Animated.View>
@@ -993,7 +946,7 @@ export function SplashScreen({ onFinish }: SplashScreenProps) {
       </View>
     </Animated.View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   container: {
@@ -1012,23 +965,20 @@ const styles = StyleSheet.create({
   centerStage: {
     alignItems: 'center',
     justifyContent: 'center',
-    paddingBottom: 24,
   },
-  brandRow: {
-    flexDirection: 'row',
+  brandWrap: {
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 8,
-    minHeight: 38,
+    marginTop: 6,
   },
-  brandLetter: {
-    fontSize: 31,
+  brandWordmark: {
+    fontSize: 34,
     fontWeight: '900',
-    color: '#0D1B12',
-    letterSpacing: 2.2,
+    color: '#000000',
+    letterSpacing: 1.0,
+    textAlign: 'center',
   },
   taglineTrack: {
-    width: TAGLINE_CLIP_WIDTH,
     alignItems: 'center',
     marginTop: 4,
     minHeight: 20,
@@ -1038,7 +988,6 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   splashTagline: {
-    width: TAGLINE_CLIP_WIDTH,
     textAlign: 'center',
     fontSize: 13.5,
     fontWeight: '500',
