@@ -31,6 +31,7 @@ import Constants from 'expo-constants';
 import { CustomerTrackingMap } from './components/CustomerTrackingMap';
 import { OrderConfirmationAnimation } from './components/OrderConfirmationAnimation';
 import { MedigoAnimatedMascot } from './components/MedigoAnimatedMascot';
+import { SplashScreen } from './components/SplashScreen';
 import {
   House,
   Storefront,
@@ -1843,8 +1844,8 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
   useEffect(() => {
     const handleHardwareBackPress = () => {
       console.log('[BackHandler] hardwareBackPress fired, activeNav =', activeNav, 'history =', JSON.stringify(navHistoryRef.current));
-      // 0. If order confirmation animation is running, prevent back navigation completely
-      if (orderConfirmationOrder) {
+      // 0. If splash screen or order confirmation animation is running, prevent back navigation completely
+      if (splashVisible || orderConfirmationOrder) {
         return true;
       }
       // 1. Dismiss any open modal / drawer first
@@ -1909,6 +1910,7 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
     const backSubscription = BackHandler.addEventListener('hardwareBackPress', handleHardwareBackPress);
     return () => backSubscription.remove();
   }, [
+    splashVisible,
     activeNav,
     orderConfirmationOrder,
     logoutConfirmModal,
@@ -2106,7 +2108,7 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
         await safeStorage.deleteItem(`medigo_customer_avatar_${sessionUser.id}`);
       }
       await safeStorage.deleteItem('medigo_customer_avatar');
-      const accName = sessionUser.name || name || 'Patient';
+      const accName = sessionUser.name || name || 'User';
       const accPhone = sessionUser.phone || phone || '';
       setName(accName);
       if (accPhone) setPhone(accPhone);
@@ -2702,7 +2704,7 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
       const combinedLine1 = house && street ? `${house}, ${street}` : house || street;
       const payload = {
         label: addrLabel.trim() || 'Home',
-        receiverName: addrReceiverName.trim() || name || 'Patient',
+        receiverName: addrReceiverName.trim() || name || 'User',
         receiverPhone: addrReceiverPhone.trim() || phone || undefined,
         line1: combinedLine1,
         street,
@@ -3069,10 +3071,7 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
     return 1;
   }, [targetTrackingOrder]);
 
-  if (splashVisible) {
-    return <SplashScreen onFinish={() => setSplashVisible(false)} />;
-  }
-
+  const renderMainContent = () => {
   if (!token) {
     return (
       <DarkMode.Provider value={false}>
@@ -3093,7 +3092,7 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
     const setupTopPad = (Platform.OS === 'android' ? NativeStatusBar.currentHeight || 28 : 20) + 12;
     return (
       <View style={styles.appRoot}>
-        <StatusBar barStyle={dark ? 'light-content' : 'dark-content'} />
+        {!splashVisible && <StatusBar barStyle={dark ? 'light-content' : 'dark-content'} />}
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           style={styles.appRoot}
@@ -3289,7 +3288,7 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
         <View style={{ flex: 0, backgroundColor: '#F6F8FA' }} />
       ) : null}
       <View style={styles.safeArea}>
-        <StatusBar barStyle="dark-content" />
+        {!splashVisible && <StatusBar barStyle="dark-content" />}
 
         <SlowConnectionNotice />
         {/* Top bar floats over ScrollView below (see Floating TopBar after ScrollView) */}
@@ -3389,7 +3388,7 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text numberOfLines={1} style={styles.menuSheetUserHi}>
-                      Hi, {(name || (email ? email.split('@')[0] : 'Patient')).split(' ')[0]}
+                      Hi, {(name || (email ? email.split('@')[0] : 'User')).split(' ')[0]}
                     </Text>
                     <Text style={styles.menuSheetUserSub}>View your profile</Text>
                   </View>
@@ -3891,7 +3890,7 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
                   </Pressable>
                 </View>
 
-                {/* Patient Support Helpline Card */}
+                {/* User Support Helpline Card */}
                 <View style={[styles.whiteCard, { backgroundColor: '#F4FAF6', borderColor: '#CDE6D6' }]}>
                   <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
                     <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: '#EBF5EE', alignItems: 'center', justifyContent: 'center' }}>
@@ -3899,11 +3898,11 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
                     </View>
                     <View style={{ flex: 1 }}>
                       <Text style={{ fontSize: 11, fontWeight: '800', color: '#146C43', textTransform: 'uppercase', letterSpacing: 0.5 }}>
-                        PATIENT SUPPORT HELPLINE
+                        USER SUPPORT HELPLINE
                       </Text>
                       <Text style={{ fontSize: 15, fontWeight: '900', color: '#104D35' }}>1800-MEDIGO (1800-633-446)</Text>
                       <Text style={{ fontSize: 11.5, color: '#66716B', marginTop: 2 }}>
-                        Connect with a licensed pharmacist for dosage or substitution guidance. Free service for Medigo patients.
+                        Connect with a licensed pharmacist for dosage or substitution guidance. Free service for Medigo users.
                       </Text>
                     </View>
                   </View>
@@ -4060,7 +4059,7 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
                     </View>
                     <View style={{ flex: 1 }}>
                       <Text numberOfLines={1} style={styles.addressLineName}>
-                        {(selectedAddress || savedAddresses[0] || DEFAULT_ADDRESSES[0])?.label || 'Home'} · {(selectedAddress || savedAddresses[0] || DEFAULT_ADDRESSES[0])?.receiverName || name || 'Patient'}
+                        {(selectedAddress || savedAddresses[0] || DEFAULT_ADDRESSES[0])?.label || 'Home'} · {(selectedAddress || savedAddresses[0] || DEFAULT_ADDRESSES[0])?.receiverName || name || 'User'}
                       </Text>
                       <Text numberOfLines={1} style={styles.metaLineText}>
                         {(selectedAddress || savedAddresses[0] || DEFAULT_ADDRESSES[0])?.line1}, {(selectedAddress || savedAddresses[0] || DEFAULT_ADDRESSES[0])?.area}, {(selectedAddress || savedAddresses[0] || DEFAULT_ADDRESSES[0])?.city}
@@ -4228,7 +4227,7 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
                       <Text style={styles.linkText}>Change Address</Text>
                     </Pressable>
                   </View>
-                  <Text style={styles.addressLineName}>{(selectedAddress || savedAddresses[0] || DEFAULT_ADDRESSES[0])?.label || 'Home'} · {(selectedAddress || savedAddresses[0] || DEFAULT_ADDRESSES[0])?.receiverName || name || 'Patient'}</Text>
+                  <Text style={styles.addressLineName}>{(selectedAddress || savedAddresses[0] || DEFAULT_ADDRESSES[0])?.label || 'Home'} · {(selectedAddress || savedAddresses[0] || DEFAULT_ADDRESSES[0])?.receiverName || name || 'User'}</Text>
                   <Text style={styles.metaLineText}>
                     {selectedAddress?.line1}, {selectedAddress?.area}, {selectedAddress?.city} {selectedAddress?.postalCode}
                   </Text>
@@ -6059,12 +6058,12 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
           )}
 
           {/* =========================================================================
-            VIEW 14: HELP & PATIENT SUPPORT
+            VIEW 14: HELP & USER SUPPORT
             ========================================================================= */}
           {activeNav === 'support' && (
             <View>
               <ScreenGradientHeader
-                title="Patient Help & Support Center"
+                title="User Help & Support Center"
                 subtitle="Have questions about prescription clarity, medicine quotes, or delivery status? Reach our dedicated healthcare team."
                 horizontalPad={horizontalPad}
                 compact={isCompactScreen}
@@ -6207,14 +6206,14 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
                 </Pressable>
 
                 <Text numberOfLines={1} style={styles.profileHeroName}>
-                  {name || (email ? email.split('@')[0] : 'Medigo Patient')}
+                  {name || (email ? email.split('@')[0] : 'Medigo User')}
                 </Text>
                 <Text numberOfLines={1} style={styles.profileHeroEmail}>
-                  {email || 'patient@medigo.app'}
+                  {email || 'user@medigo.app'}
                 </Text>
 
                 <View style={styles.profileHeroMetaRow}>
-                  <Text style={styles.profileHeroMetaText}>Medigo Patient</Text>
+                  <Text style={styles.profileHeroMetaText}>Medigo User</Text>
                   <Text style={styles.profileHeroMetaDot}>·</Text>
                   <MapPin size={12} color="#D97706" />
                   <Text numberOfLines={1} style={styles.profileHeroMetaText}>
@@ -6589,7 +6588,7 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
                       {[
                         'Issued by a qualified, registered medical practitioner',
                         "Shows doctor's clinic/hospital header and registration number",
-                        'Patient name and issue date are legible',
+                        'User name and issue date are legible',
                         'Issued within the statutory 3-month validity period',
                       ].map((item) => <View key={item} style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
                         <Check size={13} color="#166534" />
@@ -6789,7 +6788,7 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
           <View style={styles.modalOverlayCenter}>
             <View style={styles.confirmBox}>
               <Text style={styles.confirmTitle}>Sign Out Confirmation</Text>
-              <Text style={styles.confirmDesc}>Are you sure you want to sign out of your Medigo patient account?</Text>
+              <Text style={styles.confirmDesc}>Are you sure you want to sign out of your Medigo user account?</Text>
               <View style={{ flexDirection: 'row', gap: 10, marginTop: 16 }}>
                 <Pressable style={[styles.btnSecondary, { flex: 1 }]} onPress={() => setLogoutConfirmModal(false)}>
                   <Text style={styles.btnSecondaryText}>Cancel</Text>
@@ -6816,67 +6815,28 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
       </View>
     </View>
   );
-}
-
-// =========================================================================
-// STARTUP ANIMATED SPLASH SCREEN (Matching customer-web splash)
-// =========================================================================
-
-function SplashScreen({ onFinish }: { onFinish: () => void }) {
-  const { width } = Dimensions.get('window');
-  const scooterX = useRef(new Animated.Value(-(width * 0.7 + 140))).current;
-  const titleOpacity = useRef(new Animated.Value(0)).current;
-  const taglineOpacity = useRef(new Animated.Value(0)).current;
-  const onFinishRef = useRef(onFinish);
-  onFinishRef.current = onFinish;
-
-  useEffect(() => {
-    let completed = false;
-    const finishOnce = () => {
-      if (completed) return;
-      completed = true;
-      onFinishRef.current();
-    };
-
-    const fallbackTimer = setTimeout(finishOnce, 3850);
-
-    Animated.sequence([
-      Animated.timing(scooterX, {
-        toValue: 0,
-        duration: 1550,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }),
-      Animated.timing(titleOpacity, {
-        toValue: 1,
-        duration: 550,
-        easing: Easing.out(Easing.quad),
-        useNativeDriver: true,
-      }),
-      Animated.timing(taglineOpacity, {
-        toValue: 1,
-        duration: 550,
-        easing: Easing.out(Easing.quad),
-        useNativeDriver: true,
-      }),
-      Animated.delay(750),
-    ]).start(() => finishOnce());
-
-    return () => clearTimeout(fallbackTimer);
-  }, [scooterX, taglineOpacity, titleOpacity]);
+  };
 
   return (
-    <RNView style={styles.splashContainer}>
-      <NativeStatusBar barStyle="dark-content" />
-      <Animated.View style={{ transform: [{ translateX: scooterX }] }}>
-        <Image source={mascotLogo} style={styles.splashMascot} resizeMode="contain" />
-      </Animated.View>
-      <Animated.View style={{ opacity: titleOpacity, alignItems: 'center' }}>
-        <RNText style={styles.splashBrand}>MEDIGO</RNText>
-      </Animated.View>
-      <Animated.View style={{ opacity: taglineOpacity, alignItems: 'center' }}>
-        <RNText style={styles.splashTagline}>Your Health, Delivered with Care.</RNText>
-      </Animated.View>
+    <RNView style={{ flex: 1 }}>
+      <RNView style={{ flex: 1, zIndex: 1, elevation: 0 }}>
+        {renderMainContent()}
+      </RNView>
+      {splashVisible ? (
+        <RNView
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            zIndex: 99999,
+            elevation: 999,
+          }}
+        >
+          <SplashScreen onFinish={() => setSplashVisible(false)} />
+        </RNView>
+      ) : null}
     </RNView>
   );
 }
@@ -8643,12 +8603,6 @@ const styles = StyleSheet.create({
   confirmBox: { width: '85%', backgroundColor: '#FFFFFF', borderRadius: 14, padding: 20 },
   confirmTitle: { fontSize: 16, fontWeight: '800', color: '#111827' },
   confirmDesc: { fontSize: 13, color: '#66716B', marginTop: 6, lineHeight: 18 },
-
-  // Splash
-  splashContainer: { flex: 1, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
-  splashMascot: { width: 140, height: 140, marginBottom: 16 },
-  splashBrand: { fontSize: 28, fontWeight: '900', color: '#000000', letterSpacing: 2 },
-  splashTagline: { fontSize: 13, color: '#66716B', marginTop: 4 },
 
   // Auth Screen
   authContainer: { flex: 1, backgroundColor: '#FFFFFF' },
