@@ -23,6 +23,7 @@ import {
   View as RNView,
   useWindowDimensions,
 } from 'react-native';
+import { SafeAreaProvider, SafeAreaView, initialWindowMetrics } from 'react-native-safe-area-context';
 import { AnimatedView, CUSTOMER_GREEN, DarkMode, View, Text, TextInput, ScrollView, Pressable, StatusBar } from './components/Appearance';
 import * as DocumentPicker from 'expo-document-picker';
 import * as Location from 'expo-location';
@@ -1611,6 +1612,8 @@ function HomeBannerCarousel({ onPress, isCompactScreen }: HomeBannerCarouselProp
   );
 }
 
+const TOP_BAR_MIN_HEIGHT = 60;
+
 export default function App() {
   const [dark, setDark] = useState<boolean | null>(null);
   useEffect(() => {
@@ -1618,12 +1621,14 @@ export default function App() {
   }, []);
   if (dark === null) return null;
   return (
-    <DarkMode.Provider value={dark}>
-      <CustomerApp dark={dark} onDarkChange={value => {
-        setDark(value);
-        void safeStorage.setItem('medigo-dark-mode', String(value));
-      }} />
-    </DarkMode.Provider>
+    <SafeAreaProvider initialMetrics={initialWindowMetrics}>
+      <DarkMode.Provider value={dark}>
+        <CustomerApp dark={dark} onDarkChange={value => {
+          setDark(value);
+          void safeStorage.setItem('medigo-dark-mode', String(value));
+        }} />
+      </DarkMode.Provider>
+    </SafeAreaProvider>
   );
 }
 
@@ -1633,6 +1638,7 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
   const isWideScreen = windowWidth >= 640;
   const horizontalPad = isWideScreen ? 24 : isCompactScreen ? 14 : 18;
   const maxContentWidth = isWideScreen ? 720 : undefined;
+  const [topBarHeight, setTopBarHeight] = useState(TOP_BAR_MIN_HEIGHT);
 
   const [splashVisible, setSplashVisible] = useState(true);
   const [token, setToken] = useState('');
@@ -1691,7 +1697,7 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
       isNavHidden.current = true;
       Animated.parallel([
         Animated.timing(navTranslateY, {
-          toValue: -110,
+          toValue: -(topBarHeight + 24),
           duration: 240,
           useNativeDriver: true,
         }),
@@ -1926,6 +1932,13 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
   const [busy, setBusy] = useState(false);
   const [errorNotice, setErrorNotice] = useState('');
   const [successNotice, setSuccessNotice] = useState('');
+
+  useEffect(() => {
+    if (!successNotice) return;
+
+    const timer = setTimeout(() => setSuccessNotice(''), 5_000);
+    return () => clearTimeout(timer);
+  }, [successNotice]);
 
   const selectedPharmacy = useMemo(() => {
     return pharmacies.find((p) => p.id === selectedPharmacyId) || pharmacies[0] || SAMPLE_PHARMACIES[0];
@@ -3283,24 +3296,18 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
   }
 
   return (
-    <View style={styles.appRoot}>
-      {Platform.OS === 'ios' ? (
-        <View style={{ flex: 0, backgroundColor: '#F6F8FA' }} />
-      ) : null}
-      <View style={styles.safeArea}>
+    <SafeAreaView style={[styles.appRoot, dark && { backgroundColor: '#000000' }]}>
+      <View style={styles.appShell}>
         {!splashVisible && <StatusBar barStyle="dark-content" />}
 
-        <SlowConnectionNotice />
-        {/* Top bar floats over ScrollView below (see Floating TopBar after ScrollView) */}
-
-        {/* Global Floating Notices (overlay cleanly without breaking top green fade) */}
+        {/* Global floating notices sit below the top navigation. */}
         {(successNotice || errorNotice) ? (
           <View
             pointerEvents="box-none"
             style={[
               styles.floatingNoticeContainer,
               {
-                top: (Platform.OS === 'android' ? (NativeStatusBar.currentHeight || 28) : 0) + 64,
+                top: topBarHeight + 4,
                 left: horizontalPad,
                 right: horizontalPad,
               },
@@ -3531,12 +3538,13 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
           3. MAIN SCROLLABLE CONTENT BODY (15 Views Matching Web)
           ========================================================================= */}
         <ScrollView
-          contentContainerStyle={styles.contentBody}
+          contentContainerStyle={[styles.contentBody, { paddingTop: topBarHeight }]}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
           onScroll={handleScroll}
           scrollEventThrottle={16}
         >
+          <SlowConnectionNotice />
           {/* =========================================================================
             VIEW 1: DASHBOARD (Smooth Green Gradient Header fading cleanly to White)
             ========================================================================= */}
@@ -6043,9 +6051,9 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
                         }
                       }}
                     >
-                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <Text style={{ fontSize: 13.5, fontWeight: '800', color: '#111827' }}>{notif.title}</Text>
-                        <Text style={{ fontSize: 11, color: '#8F9A94' }}>
+                      <View style={styles.notificationCardHeader}>
+                        <Text style={styles.notificationCardTitle}>{notif.title}</Text>
+                        <Text style={styles.notificationCardTime}>
                           {new Date(notif.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                         </Text>
                       </View>
@@ -6430,8 +6438,8 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
           3B. FLOATING TOP ACTION BUTTONS (Smooth Disappear on Scroll Down, Reappear on Scroll Up)
           ========================================================================= */}
         <AnimatedView
-          pointerEvents="box-none"
-          style={[styles.topGradientWrapper, { transform: [{ translateY: navTranslateY }] }]}
+          onLayout={({ nativeEvent }) => setTopBarHeight(nativeEvent.layout.height)}
+          style={[styles.topNavFloatWrap, { transform: [{ translateY: navTranslateY }] }]}
         >
           <View pointerEvents="box-none" style={[styles.topBar, { paddingHorizontal: horizontalPad }]}>
             {/* Left: Floating 2-bar Black Squircle Menu Button */}
@@ -6813,7 +6821,7 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
           />
         )}
       </View>
-    </View>
+    </SafeAreaView>
   );
   };
 
@@ -7514,25 +7522,24 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#F6F8FA',
   },
-  safeArea: {
+  appShell: {
     flex: 1,
+    overflow: 'hidden',
     backgroundColor: '#F6F8FA',
   },
   contentBody: {
-    paddingTop: (Platform.OS === 'android' ? (NativeStatusBar.currentHeight || 28) : 44) + 60,
     paddingBottom: 156,
     backgroundColor: '#F6F8FA',
     flexGrow: 1,
   },
-  topGradientWrapper: {
+  topNavFloatWrap: {
     position: 'absolute',
     top: 0,
     left: 0,
     right: 0,
     zIndex: 9999,
     elevation: 20,
-    backgroundColor: 'transparent',
-    paddingTop: Platform.OS === 'android' ? (NativeStatusBar.currentHeight || 28) : 44,
+    backgroundColor: '#F6F8FA',
   },
   dashboardHeroGradientWrap: {
     paddingTop: 12,
@@ -7663,10 +7670,9 @@ const styles = StyleSheet.create({
   pageHeading: { fontSize: 22, fontWeight: '900', color: '#111827', letterSpacing: -0.3, marginBottom: 4 },
   pageSubheading: { fontSize: 13, color: '#66716B', lineHeight: 18, marginBottom: 12 },
 
-  // TopBar (Transparent Floating Overlay)
+  // TopBar
   topBar: {
-    minHeight: 60,
-    backgroundColor: 'transparent',
+    minHeight: TOP_BAR_MIN_HEIGHT,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -7809,8 +7815,8 @@ const styles = StyleSheet.create({
   dashboardBrandLogo: { width: 46, height: 46 },
   dashboardBrandName: { fontSize: 18, fontWeight: '900', letterSpacing: 1.1, color: '#111827' },
   dashboardBrandSubtitle: { fontSize: 8, fontWeight: '700', letterSpacing: 0.6, color: '#66716B', marginTop: 2 },
-  dashboardGreetingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  dashboardGreeting: { fontSize: 19, fontWeight: '800', color: '#111827', letterSpacing: -0.2 },
+  dashboardGreetingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  dashboardGreeting: { flexShrink: 1, fontSize: 19, fontWeight: '800', color: '#111827', letterSpacing: -0.2 },
   dashboardVerifiedBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 9, paddingVertical: 6, borderRadius: 14, backgroundColor: '#EAF4ED' },
   dashboardVerifiedText: { fontSize: 10.5, fontWeight: '700', color: '#000000' },
   topBarBrand: { flex: 1, alignItems: 'center', justifyContent: 'center', minWidth: 0, paddingHorizontal: 2 },
@@ -8279,6 +8285,9 @@ const styles = StyleSheet.create({
 
   // White Card
   whiteCard: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#D9E2DC', borderRadius: 16, padding: 18 },
+  notificationCardHeader: { flexDirection: 'row', alignItems: 'baseline', gap: 10 },
+  notificationCardTitle: { flex: 1, minWidth: 0, fontSize: 13.5, fontWeight: '800', color: '#111827' },
+  notificationCardTime: { flexShrink: 0, fontSize: 11, color: '#8F9A94' },
   cardHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
   cardHeaderTitle: { fontSize: 14, fontWeight: '800', color: '#111827' },
   linkText: { fontSize: 12, fontWeight: '700', color: '#000000' },
@@ -8532,7 +8541,7 @@ const styles = StyleSheet.create({
     maxWidth: 540,
     height: 68,
     borderRadius: 34,
-    backgroundColor: 'rgba(255, 255, 255, 0.98)',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: '#E5E7EB',
     flexDirection: 'row',
@@ -8546,8 +8555,9 @@ const styles = StyleSheet.create({
     elevation: 14,
   },
   darkBottomNavSurface: {
-    backgroundColor: '#141715',
-    borderColor: '#252B27',
+    backgroundColor: '#262626',
+    borderColor: '#3A3A3A',
+    shadowColor: '#000000',
   },
   bottomNavBtn: { flex: 1, flexBasis: 0, minWidth: 0, height: '100%', alignItems: 'center', justifyContent: 'center', gap: 4 },
   bottomNavIconSlot: { height: 24, alignItems: 'center', justifyContent: 'center', position: 'relative' },
