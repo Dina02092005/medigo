@@ -23,7 +23,7 @@ import {
   View as RNView,
   useWindowDimensions,
 } from 'react-native';
-import { SafeAreaProvider, SafeAreaView, initialWindowMetrics } from 'react-native-safe-area-context';
+import { SafeAreaProvider, initialWindowMetrics, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AnimatedView, CUSTOMER_GREEN, DarkMode, View, Text, TextInput, ScrollView, Pressable, StatusBar } from './components/Appearance';
 import * as DocumentPicker from 'expo-document-picker';
 import * as Location from 'expo-location';
@@ -1697,11 +1697,17 @@ function CustomerApp({
   onDarkChange: (value: boolean) => void;
 }) {
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const topSafeInset = Math.max(
+    insets.top,
+    Platform.OS === 'android' ? NativeStatusBar.currentHeight || 28 : 44,
+  );
+  const bottomSafeInset = insets.bottom;
   const isCompactScreen = windowWidth < 365;
   const isWideScreen = windowWidth >= 640;
   const horizontalPad = isWideScreen ? 24 : isCompactScreen ? 14 : 18;
   const maxContentWidth = isWideScreen ? 720 : undefined;
-  const [topBarHeight, setTopBarHeight] = useState(TOP_BAR_MIN_HEIGHT);
+  const [topBarHeight, setTopBarHeight] = useState(topSafeInset + TOP_BAR_MIN_HEIGHT);
 
   const [token, setToken] = useState(initialToken);
   const [user, setUser] = useState<User>({
@@ -3355,7 +3361,7 @@ function CustomerApp({
   }
 
   return (
-    <SafeAreaView style={[styles.appRoot, dark && { backgroundColor: '#000000' }]}>
+    <View style={[styles.appRoot, dark && { backgroundColor: '#000000' }]}>
       <View style={styles.appShell}>
         {!splashVisible && <StatusBar barStyle="dark-content" />}
 
@@ -3597,7 +3603,10 @@ function CustomerApp({
           3. MAIN SCROLLABLE CONTENT BODY (15 Views Matching Web)
           ========================================================================= */}
         <ScrollView
-          contentContainerStyle={[styles.contentBody, { paddingTop: topBarHeight }]}
+          contentContainerStyle={[
+            styles.contentBody,
+            { paddingTop: topBarHeight, paddingBottom: 156 + bottomSafeInset },
+          ]}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
           onScroll={handleScroll}
@@ -6474,8 +6483,12 @@ function CustomerApp({
           3B. FLOATING TOP ACTION BUTTONS (Smooth Disappear on Scroll Down, Reappear on Scroll Up)
           ========================================================================= */}
         <AnimatedView
+          pointerEvents="box-none"
           onLayout={({ nativeEvent }) => setTopBarHeight(nativeEvent.layout.height)}
-          style={[styles.topNavFloatWrap, { transform: [{ translateY: navTranslateY }] }]}
+          style={[
+            styles.topNavFloatWrap,
+            { paddingTop: topSafeInset, transform: [{ translateY: navTranslateY }] },
+          ]}
         >
           <View pointerEvents="box-none" style={[styles.topBar, { paddingHorizontal: horizontalPad }]}>
             {/* Left: Floating 2-bar Black Squircle Menu Button */}
@@ -6518,7 +6531,13 @@ function CustomerApp({
           ========================================================================= */}
         <AnimatedView
           pointerEvents="box-none"
-          style={[styles.bottomNavFloatWrap, { transform: [{ translateY: bottomNavTranslateY }] }]}
+          style={[
+            styles.bottomNavFloatWrap,
+            {
+              bottom: Math.max(18, bottomSafeInset + 4),
+              transform: [{ translateY: bottomNavTranslateY }],
+            },
+          ]}
         >
           <View style={[styles.bottomNav, dark && styles.darkBottomNavSurface, isCompactScreen && { paddingHorizontal: 6 }]}>
             {(
@@ -6857,7 +6876,7 @@ function CustomerApp({
           />
         )}
       </View>
-    </SafeAreaView>
+    </View>
   );
   };
 
@@ -7555,7 +7574,12 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     zIndex: 9999,
-    backgroundColor: '#F6F8FA',
+    backgroundColor: 'transparent',
+    borderBottomWidth: 0,
+    shadowColor: 'transparent',
+    shadowOpacity: 0,
+    shadowRadius: 0,
+    elevation: 0,
   },
   dashboardHeroGradientWrap: {
     paddingTop: 12,
@@ -7660,11 +7684,17 @@ const styles = StyleSheet.create({
   // TopBar
   topBar: {
     minHeight: TOP_BAR_MIN_HEIGHT,
+    backgroundColor: 'transparent',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingVertical: 8,
     zIndex: 9999,
+    borderBottomWidth: 0,
+    shadowColor: 'transparent',
+    shadowOpacity: 0,
+    shadowRadius: 0,
+    elevation: 0,
   },
   darkNavigationSurface: {
     backgroundColor: '#141715',
@@ -9744,15 +9774,15 @@ const styles = StyleSheet.create({
     height: 44,
     borderRadius: 15,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.85)',
-    backgroundColor: 'rgba(255, 255, 255, 0.94)',
+    borderColor: 'rgba(229, 231, 235, 0.9)',
+    backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.14,
-    shadowRadius: 12,
-    elevation: 25,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    elevation: 8,
     zIndex: 10000,
   },
   notificationBadgeCorner: {
