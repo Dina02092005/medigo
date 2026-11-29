@@ -23,7 +23,7 @@ import {
   View as RNView,
   useWindowDimensions,
 } from 'react-native';
-import { SafeAreaProvider, SafeAreaView, initialWindowMetrics } from 'react-native-safe-area-context';
+import { SafeAreaProvider, initialWindowMetrics, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AnimatedView, CUSTOMER_GREEN, DarkMode, View, Text, TextInput, ScrollView, Pressable, StatusBar } from './components/Appearance';
 import * as DocumentPicker from 'expo-document-picker';
 import * as Location from 'expo-location';
@@ -32,7 +32,7 @@ import Constants from 'expo-constants';
 import { CustomerTrackingMap } from './components/CustomerTrackingMap';
 import { OrderConfirmationAnimation } from './components/OrderConfirmationAnimation';
 import { MedigoAnimatedMascot } from './components/MedigoAnimatedMascot';
-import { SplashScreen } from './components/SplashScreen';
+import { SplashScreen, preloadSplashAssets } from './components/SplashScreen';
 import {
   House,
   Storefront,
@@ -1615,33 +1615,101 @@ function HomeBannerCarousel({ onPress, isCompactScreen }: HomeBannerCarouselProp
 const TOP_BAR_MIN_HEIGHT = 60;
 
 export default function App() {
-  const [dark, setDark] = useState<boolean | null>(null);
-  useEffect(() => {
-    void safeStorage.getItem('medigo-dark-mode').then(value => setDark(value === 'true'));
+  const [dark, setDark] = useState(false);
+  const [initialToken, setInitialToken] = useState('');
+  const [storageReady, setStorageReady] = useState(false);
+  const [splashVisible, setSplashVisible] = useState(true);
+
+  const handleSplashFinish = useCallback(() => {
+    setSplashVisible(false);
   }, []);
-  if (dark === null) return null;
+
+  const handleDarkChange = useCallback((value: boolean) => {
+    setDark(value);
+    void safeStorage.setItem('medigo-dark-mode', String(value));
+  }, []);
+
+  useEffect(() => {
+    preloadSplashAssets();
+    // Yield ~150ms so SplashScreen renders and decodes its tiny PNG layers uncontested before mounting heavy Home assets
+    const minFrameYield = new Promise<void>((resolve) => setTimeout(resolve, 150));
+    void Promise.all([
+      safeStorage.getItem('medigo-dark-mode').catch(() => null),
+      safeStorage.getItem('medigo-token').catch(() => ''),
+      minFrameYield,
+    ]).then(([savedDark, savedToken]) => {
+      setDark(savedDark === 'true');
+      setInitialToken(savedToken || '');
+      setStorageReady(true);
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!splashVisible) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => true);
+    return () => sub.remove();
+  }, [splashVisible]);
+
   return (
     <SafeAreaProvider initialMetrics={initialWindowMetrics}>
-      <DarkMode.Provider value={dark}>
-        <CustomerApp dark={dark} onDarkChange={value => {
-          setDark(value);
-          void safeStorage.setItem('medigo-dark-mode', String(value));
-        }} />
-      </DarkMode.Provider>
+      <RNView style={{ flex: 1 }}>
+        <RNView style={{ flex: 1, zIndex: 1, elevation: 0 }}>
+          {storageReady ? (
+            <DarkMode.Provider value={dark}>
+              <CustomerApp
+                dark={dark}
+                initialToken={initialToken}
+                splashVisible={splashVisible}
+                onDarkChange={handleDarkChange}
+              />
+            </DarkMode.Provider>
+          ) : null}
+        </RNView>
+        {splashVisible ? (
+          <RNView
+            style={{
+              position: 'absolute',
+              top: 0,
+              left: 0,
+              right: 0,
+              bottom: 0,
+              zIndex: 99999,
+              elevation: 999,
+            }}
+          >
+            <SplashScreen onFinish={handleSplashFinish} />
+          </RNView>
+        ) : null}
+      </RNView>
     </SafeAreaProvider>
   );
 }
 
-function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (value: boolean) => void }) {
+function CustomerApp({
+  dark,
+  initialToken,
+  splashVisible,
+  onDarkChange,
+}: {
+  dark: boolean;
+  initialToken: string;
+  splashVisible: boolean;
+  onDarkChange: (value: boolean) => void;
+}) {
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const topSafeInset = Math.max(
+    insets.top,
+    Platform.OS === 'android' ? NativeStatusBar.currentHeight || 28 : 44,
+  );
+  const bottomSafeInset = insets.bottom;
   const isCompactScreen = windowWidth < 365;
   const isWideScreen = windowWidth >= 640;
   const horizontalPad = isWideScreen ? 24 : isCompactScreen ? 14 : 18;
   const maxContentWidth = isWideScreen ? 720 : undefined;
-  const [topBarHeight, setTopBarHeight] = useState(TOP_BAR_MIN_HEIGHT);
+  const [topBarHeight, setTopBarHeight] = useState(topSafeInset + TOP_BAR_MIN_HEIGHT);
 
-  const [splashVisible, setSplashVisible] = useState(true);
-  const [token, setToken] = useState('');
+  const [token, setToken] = useState(initialToken);
   const [user, setUser] = useState<User>({
     id: '',
     role: '',
@@ -1945,12 +2013,9 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
   }, [pharmacies, selectedPharmacyId]);
 
   useEffect(() => {
-    void safeStorage.getItem('medigo-token').then((saved) => {
-      if (saved) {
-        setToken(saved);
-        void loadData(saved);
-      }
-    });
+    if (initialToken) {
+      void loadData(initialToken);
+    }
   }, []);
 
   // Partner acceptance is performed in a separate app. Keep customer order
@@ -3093,7 +3158,7 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
             <RNView style={{ flex: 0, backgroundColor: '#DCECE3' }} />
           ) : null}
           <RNView style={styles.welcomeRoot}>
-            <NativeStatusBar barStyle="dark-content" />
+            {!splashVisible && <NativeStatusBar barStyle="dark-content" />}
             <AuthScreen onLoginSuccess={handleLoginSuccess} />
           </RNView>
         </RNView>
@@ -3296,7 +3361,7 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
   }
 
   return (
-    <SafeAreaView style={[styles.appRoot, dark && { backgroundColor: '#000000' }]}>
+    <View style={[styles.appRoot, dark && { backgroundColor: '#000000' }]}>
       <View style={styles.appShell}>
         {!splashVisible && <StatusBar barStyle="dark-content" />}
 
@@ -3538,7 +3603,10 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
           3. MAIN SCROLLABLE CONTENT BODY (15 Views Matching Web)
           ========================================================================= */}
         <ScrollView
-          contentContainerStyle={[styles.contentBody, { paddingTop: topBarHeight }]}
+          contentContainerStyle={[
+            styles.contentBody,
+            { paddingTop: topBarHeight, paddingBottom: 156 + bottomSafeInset },
+          ]}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
           onScroll={handleScroll}
@@ -4701,21 +4769,10 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
             <View>
               <ScreenGradientHeader
                 title="Review Estimate"
-                subtitle="Review the pharmacy prices and any proposed alternatives."
+                subtitle={`Order ${activeEstimateOrder.publicId} · Review the pharmacy prices and any proposed alternatives.`}
                 horizontalPad={horizontalPad}
                 compact={isCompactScreen}
                 maxContentWidth={maxContentWidth}
-                topSlot={
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                    <Pressable onPress={() => setActiveNav('requests')}>
-                      <Text style={styles.headerLinkDark}>My Requests</Text>
-                    </Pressable>
-                    <Text style={styles.headerCrumbSepDark}>/</Text>
-                    <Text style={styles.headerCrumbSepDark}>{activeEstimateOrder.publicId}</Text>
-                    <Text style={styles.headerCrumbSepDark}>/</Text>
-                    <Text style={styles.headerCrumbCurrentDark}>Estimate Review</Text>
-                  </View>
-                }
                 badgeSlot={
                   <View style={styles.amberBadge}>
                     <Text style={styles.amberBadgeText}>Awaiting Approval</Text>
@@ -5079,14 +5136,9 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
                         maxContentWidth ? { maxWidth: maxContentWidth } : null,
                       ]}
                     >
-                      <Pressable
-                        style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}
-                        onPress={() => setActiveNav('orders')}
-                      >
-                        <Text style={styles.headerLinkDark}>← My Orders</Text>
-                        <Text style={styles.headerCrumbSepDark}>/</Text>
-                        <Text style={styles.headerCrumbCurrentDark}>{activeTrackingOrder.publicId}</Text>
-                      </Pressable>
+                      <Text style={[styles.screenGradientHeading, isCompactScreen && { fontSize: 19.5 }]}>
+                        Order {activeTrackingOrder.publicId}
+                      </Text>
                       <View style={styles.headerStatusBadgeDark}>
                         <Text style={styles.headerStatusBadgeDarkText}>{activeTrackingOrder.status.replaceAll('_', ' ')}</Text>
                       </View>
@@ -6180,15 +6232,8 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
                 maxContentWidth ? { maxWidth: maxContentWidth, alignSelf: 'center', width: '100%' } : null,
               ]}
             >
-              {/* Top Back Button + Bold "Profile" Title */}
+              {/* Bold "Profile" Title */}
               <View style={styles.profileTopHeader}>
-                <Pressable
-                  style={styles.profileBackCircle}
-                  onPress={() => setActiveNav('dashboard')}
-                  accessibilityLabel="Back to Home"
-                >
-                  <Text style={styles.profileBackArrow}>←</Text>
-                </Pressable>
                 <Text style={styles.profilePageTitle}>Profile</Text>
               </View>
 
@@ -6438,8 +6483,12 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
           3B. FLOATING TOP ACTION BUTTONS (Smooth Disappear on Scroll Down, Reappear on Scroll Up)
           ========================================================================= */}
         <AnimatedView
+          pointerEvents="box-none"
           onLayout={({ nativeEvent }) => setTopBarHeight(nativeEvent.layout.height)}
-          style={[styles.topNavFloatWrap, { transform: [{ translateY: navTranslateY }] }]}
+          style={[
+            styles.topNavFloatWrap,
+            { paddingTop: topSafeInset, transform: [{ translateY: navTranslateY }] },
+          ]}
         >
           <View pointerEvents="box-none" style={[styles.topBar, { paddingHorizontal: horizontalPad }]}>
             {/* Left: Floating 2-bar Black Squircle Menu Button */}
@@ -6482,7 +6531,13 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
           ========================================================================= */}
         <AnimatedView
           pointerEvents="box-none"
-          style={[styles.bottomNavFloatWrap, { transform: [{ translateY: bottomNavTranslateY }] }]}
+          style={[
+            styles.bottomNavFloatWrap,
+            {
+              bottom: Math.max(18, bottomSafeInset + 4),
+              transform: [{ translateY: bottomNavTranslateY }],
+            },
+          ]}
         >
           <View style={[styles.bottomNav, dark && styles.darkBottomNavSurface, isCompactScreen && { paddingHorizontal: 6 }]}>
             {(
@@ -6821,32 +6876,11 @@ function CustomerApp({ dark, onDarkChange }: { dark: boolean; onDarkChange: (val
           />
         )}
       </View>
-    </SafeAreaView>
+    </View>
   );
   };
 
-  return (
-    <RNView style={{ flex: 1 }}>
-      <RNView style={{ flex: 1, zIndex: 1, elevation: 0 }}>
-        {renderMainContent()}
-      </RNView>
-      {splashVisible ? (
-        <RNView
-          style={{
-            position: 'absolute',
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            zIndex: 99999,
-            elevation: 999,
-          }}
-        >
-          <SplashScreen onFinish={() => setSplashVisible(false)} />
-        </RNView>
-      ) : null}
-    </RNView>
-  );
+  return renderMainContent();
 }
 
 // =========================================================================
@@ -6859,6 +6893,17 @@ function AuthScreen({ onLoginSuccess }: { onLoginSuccess: (token: string, user: 
   const horizontalPad = windowWidth >= 640 ? 28 : isCompactScreen ? 14 : 20;
   const headerTopPad = Math.max(18, Math.min(34, Math.round(windowHeight * 0.03)));
   const [authStep, setAuthStep] = useState<'welcome' | 'form'>('welcome');
+
+  useEffect(() => {
+    if (authStep !== 'form') return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      setError('');
+      setNotice('');
+      setAuthStep('welcome');
+      return true;
+    });
+    return () => sub.remove();
+  }, [authStep]);
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -7175,16 +7220,7 @@ function AuthScreen({ onLoginSuccess }: { onLoginSuccess: (token: string, user: 
             },
           ]}
         >
-          <RNPressable
-            style={styles.authBackPill}
-            onPress={() => {
-              setError('');
-              setNotice('');
-              setAuthStep('welcome');
-            }}
-          >
-            <RNText style={styles.authBackPillText}>← Back</RNText>
-          </RNPressable>
+
           <RNView style={styles.welcomeLogoCircleSm}>
             <Image source={mascotLogo} style={styles.welcomeLogoImgSm} resizeMode="contain" />
           </RNView>
@@ -7538,8 +7574,12 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     zIndex: 9999,
-    elevation: 20,
-    backgroundColor: '#F6F8FA',
+    backgroundColor: 'transparent',
+    borderBottomWidth: 0,
+    shadowColor: 'transparent',
+    shadowOpacity: 0,
+    shadowRadius: 0,
+    elevation: 0,
   },
   dashboardHeroGradientWrap: {
     paddingTop: 12,
@@ -7611,36 +7651,7 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     fontWeight: '700',
   },
-  headerLinkWhite: {
-    fontSize: 13,
-    color: '#FFFFFF',
-    fontWeight: '800',
-  },
-  headerLinkDark: {
-    fontSize: 13,
-    color: '#000000',
-    fontWeight: '800',
-  },
-  headerCrumbSep: {
-    fontSize: 13,
-    color: 'rgba(255, 255, 255, 0.82)',
-    fontWeight: '600',
-  },
-  headerCrumbSepDark: {
-    fontSize: 13,
-    color: '#94A3B8',
-    fontWeight: '600',
-  },
-  headerCrumbCurrent: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: '#FFFFFF',
-  },
-  headerCrumbCurrentDark: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: '#0F172A',
-  },
+
   headerStatusBadgeDark: {
     backgroundColor: '#E2E8F0',
     borderRadius: 12,
@@ -7673,12 +7684,17 @@ const styles = StyleSheet.create({
   // TopBar
   topBar: {
     minHeight: TOP_BAR_MIN_HEIGHT,
+    backgroundColor: 'transparent',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingVertical: 8,
     zIndex: 9999,
-    elevation: 20,
+    borderBottomWidth: 0,
+    shadowColor: 'transparent',
+    shadowOpacity: 0,
+    shadowRadius: 0,
+    elevation: 0,
   },
   darkNavigationSurface: {
     backgroundColor: '#141715',
@@ -9743,19 +9759,7 @@ const styles = StyleSheet.create({
     paddingBottom: 14,
     backgroundColor: '#DCECE3',
   },
-  authBackPill: {
-    alignSelf: 'flex-start',
-    backgroundColor: 'rgba(255, 255, 255, 0.88)',
-    borderRadius: 18,
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    marginBottom: 6,
-  },
-  authBackPillText: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: '#000000',
-  },
+
   authCurvedSheet: {
     flex: 1,
     backgroundColor: '#FFFFFF',
@@ -9770,15 +9774,15 @@ const styles = StyleSheet.create({
     height: 44,
     borderRadius: 15,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.85)',
-    backgroundColor: 'rgba(255, 255, 255, 0.94)',
+    borderColor: 'rgba(229, 231, 235, 0.9)',
+    backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.14,
-    shadowRadius: 12,
-    elevation: 25,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    elevation: 8,
     zIndex: 10000,
   },
   notificationBadgeCorner: {
@@ -10633,27 +10637,7 @@ const styles = StyleSheet.create({
     gap: 10,
     marginBottom: 2,
   },
-  profileBackCircle: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: '#E5E7EB',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 3,
-    elevation: 1,
-  },
-  profileBackArrow: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: '#0F172A',
-    marginTop: -2,
-  },
+
   profilePageTitle: {
     fontSize: 24,
     fontWeight: '900',
