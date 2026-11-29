@@ -87,8 +87,7 @@ import { Notifications } from './Notifications';
 import { Help } from './Help';
 import { Profile } from './Profile';
 import { PrescriptionSuccess } from './PrescriptionSuccess';
-import pharmacyShopIcon from '../assets/pharmacy-shop.png';
-import deliveryTruckExact from '../assets/delivery-truck-exact.png';
+import { OrderConfirmationAnimation } from '../components/OrderConfirmationAnimation';
 
 const apiUrl = import.meta.env.VITE_API_URL || '/api';
 const tokenKey = 'medigo_customer_token';
@@ -498,6 +497,43 @@ export default function CustomerPortal() {
   const checkoutInFlight = useRef(false);
   const requestInFlight = useRef(false);
   const requestIdempotencyKeyRef = useRef<string | null>(null);
+  const [orderConfirmationState, setOrderConfirmationState] = useState<{
+    order: Order;
+    leaving: boolean;
+  } | null>(null);
+  const confirmedOrderIdsRef = useRef<Set<string>>(new Set());
+  const pendingConfirmationRef = useRef<{ order: Order; notice: string } | null>(null);
+  const confirmationDismissTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (confirmationDismissTimerRef.current !== null) {
+        window.clearTimeout(confirmationDismissTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleOrderConfirmationComplete = useCallback(() => {
+    const pending = pendingConfirmationRef.current;
+    if (!pending) {
+      setOrderConfirmationState(null);
+      return;
+    }
+    pendingConfirmationRef.current = null;
+    setActiveTrackingOrder(pending.order);
+    setActiveCheckoutOrder(null);
+    setActiveEstimateOrder(null);
+    setGlobalNotice(pending.notice);
+    setActiveNav('order-tracking', pending.order.publicId, true);
+    setOrderConfirmationState((prev) => (prev ? { ...prev, leaving: true } : null));
+    if (confirmationDismissTimerRef.current !== null) {
+      window.clearTimeout(confirmationDismissTimerRef.current);
+    }
+    confirmationDismissTimerRef.current = window.setTimeout(() => {
+      confirmationDismissTimerRef.current = null;
+      setOrderConfirmationState(null);
+    }, 320);
+  }, [setActiveNav]);
 
   // Sync valid order for checkout (only after customer accepted Admin's final quotation and before payment succeeds)
   useEffect(() => {
@@ -535,10 +571,20 @@ export default function CustomerPortal() {
     if (activeNav === 'order-tracking') {
       if (routeState.param) {
         const targeted = orders.find((o) => o.publicId === routeState.param || o.id === routeState.param) || null;
-        setActiveTrackingOrder(targeted && isOrderTrackable(targeted) ? targeted : null);
+        if (targeted) {
+          setActiveTrackingOrder(isOrderTrackable(targeted) || targeted.status === 'DELIVERED' ? targeted : null);
+        } else {
+          setActiveTrackingOrder((prev) =>
+            prev &&
+            (prev.publicId === routeState.param || prev.id === routeState.param) &&
+            (isOrderTrackable(prev) || prev.status === 'DELIVERED')
+              ? prev
+              : null
+          );
+        }
         return;
       }
-      if (activeTrackingOrder && isOrderTrackable(activeTrackingOrder)) return;
+      if (activeTrackingOrder && (isOrderTrackable(activeTrackingOrder) || activeTrackingOrder.status === 'DELIVERED')) return;
       const fallback =
         orders.find((o) => isOrderTrackable(o)) ||
         (!token ? SAMPLE_ORDERS[2] : null);
@@ -1612,15 +1658,23 @@ export default function CustomerPortal() {
         return;
       }
 
+      const confirmationNotice =
+        paymentMethod === 'ONLINE'
+          ? 'Payment successful! Order tracking is now active and the pharmacy has started preparing your medicines.'
+          : 'Cash on Delivery confirmed! Order tracking is now active and the pharmacy has started preparing your medicines.';
+
+      if (!confirmedOrderIdsRef.current.has(updatedOrder.id)) {
+        confirmedOrderIdsRef.current.add(updatedOrder.id);
+        pendingConfirmationRef.current = { order: updatedOrder, notice: confirmationNotice };
+        setOrderConfirmationState({ order: updatedOrder, leaving: false });
+        return;
+      }
+
       setActiveTrackingOrder(updatedOrder);
       setActiveCheckoutOrder(null);
       setActiveEstimateOrder(null);
-      setGlobalNotice(
-        paymentMethod === 'ONLINE'
-          ? 'Payment successful! Order tracking is now active and the pharmacy has started preparing your medicines.'
-          : 'Cash on Delivery confirmed! Order tracking is now active and the pharmacy has started preparing your medicines.'
-      );
-      setActiveNav('order-tracking', updatedOrder.publicId);
+      setGlobalNotice(confirmationNotice);
+      setActiveNav('order-tracking', updatedOrder.publicId, true);
     } catch (cause: any) {
       setGlobalError(cause instanceof Error ? cause.message : 'Could not complete checkout.');
     } finally {
@@ -2084,8 +2138,8 @@ export default function CustomerPortal() {
               </div>
 
               <div className="auth-trust-badge">
-                <div className="auth-trust-badge-icon" aria-hidden="true" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                  <img src={deliveryTruckExact} alt="Quick Delivery" style={{ width: 22, height: 14, objectFit: 'contain' }} />
+                <div className="auth-trust-badge-icon" aria-hidden="true">
+                  <Truck size={20} strokeWidth={2.2} />
                 </div>
                 <div className="auth-trust-badge-text">
                   <span className="badge-lead">Quick &amp; Reliable</span>
@@ -2829,7 +2883,7 @@ export default function CustomerPortal() {
               }}
               onProceedToPayment={handleProceedToPayment}
               onTrackOrder={(ord) => {
-                if (!isOrderTrackable(ord)) {
+                if (!isOrderTrackable(ord) && ord.status !== 'DELIVERED') {
                   handleProceedToPayment(ord);
                   return;
                 }
@@ -2988,7 +3042,7 @@ export default function CustomerPortal() {
               onConfirmCheckout={handleConfirmCheckout}
               onCancelRequest={handleCancelRequest}
               onTrackOrder={(ord) => {
-                if (!isOrderTrackable(ord)) {
+                if (!isOrderTrackable(ord) && ord.status !== 'DELIVERED') {
                   handleProceedToPayment(ord);
                   return;
                 }
@@ -3014,7 +3068,7 @@ export default function CustomerPortal() {
               onNavigate={setActiveNav}
               onBack={() => handleBack("dashboard")}
               onTrackOrder={(ord) => {
-                if (!isOrderTrackable(ord)) {
+                if (!isOrderTrackable(ord) && ord.status !== 'DELIVERED') {
                   handleProceedToPayment(ord);
                   return;
                 }
@@ -3529,7 +3583,7 @@ export default function CustomerPortal() {
           className={`bottom-nav-item ${activeNav === 'pharmacies' ? 'active' : ''}`}
           onClick={() => setActiveNav('pharmacies')}
         >
-          <img src={pharmacyShopIcon} alt="Partner Shops" style={{ width: 20, height: 20, objectFit: 'contain' }} />
+          <Building2 size={20} />
           <span>Partner Shops</span>
         </button>
         <button
@@ -3558,6 +3612,16 @@ export default function CustomerPortal() {
           <span>Profile</span>
         </button>
       </nav>
+
+      {orderConfirmationState && (
+        <OrderConfirmationAnimation
+          key={orderConfirmationState.order.id}
+          visible={Boolean(orderConfirmationState)}
+          leaving={orderConfirmationState.leaving}
+          orderId={orderConfirmationState.order.publicId || orderConfirmationState.order.id}
+          onComplete={handleOrderConfirmationComplete}
+        />
+      )}
     </div>
   );
 }

@@ -31,6 +31,7 @@ import * as SecureStore from 'expo-secure-store';
 import Constants from 'expo-constants';
 import { CustomerTrackingMap } from './components/CustomerTrackingMap';
 import { OrderConfirmationAnimation } from './components/OrderConfirmationAnimation';
+import { FloatingBottomNav } from './components/FloatingBottomNav';
 import { MedigoAnimatedMascot } from './components/MedigoAnimatedMascot';
 import { SplashScreen, preloadSplashAssets } from './components/SplashScreen';
 import {
@@ -1723,13 +1724,24 @@ function CustomerApp({
   const [dismissedMenuBanner, setDismissedMenuBanner] = useState(false);
 
   // Top & Bottom Navigation Bar Hide/Show On Scroll Animation
+  const mainScrollRef = useRef<any>(null);
   const navTranslateY = useRef(new Animated.Value(0)).current;
   const bottomNavTranslateY = useRef(new Animated.Value(0)).current;
+  const brandOpacity = useRef(new Animated.Value(1)).current;
+  const brandTranslateY = useRef(new Animated.Value(0)).current;
   const lastScrollY = useRef(0);
   const scrollDirection = useRef<'up' | 'down' | null>(null);
   const directionAnchorY = useRef(0);
   const isNavHidden = useRef(false);
+  const isBrandVisible = useRef(true);
   const navVisibilityAnim = useRef<Animated.CompositeAnimation | null>(null);
+  const brandVisibilityAnim = useRef<Animated.CompositeAnimation | null>(null);
+
+  // Smooth Tab / Screen Switching Transition
+  const prevNavRef = useRef<NavItem>(activeNav);
+  const tabTransitionOpacity = useRef(new Animated.Value(1)).current;
+  const tabTransitionTranslateX = useRef(new Animated.Value(0)).current;
+  const tabTransitionAnim = useRef<Animated.CompositeAnimation | null>(null);
 
   const animateNavVisibility = useCallback(
     (hide: boolean) => {
@@ -1762,16 +1774,110 @@ function CustomerApp({
     [bottomNavTranslateY, bottomSafeInset, navTranslateY, topBarHeight],
   );
 
+  const animateBrandVisibility = useCallback(
+    (visible: boolean) => {
+      if (isBrandVisible.current === visible) return;
+      isBrandVisible.current = visible;
+      brandVisibilityAnim.current?.stop();
+
+      const anim = Animated.parallel([
+        Animated.timing(brandOpacity, {
+          toValue: visible ? 1 : 0,
+          duration: visible ? 200 : 150,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }),
+        Animated.timing(brandTranslateY, {
+          toValue: visible ? 0 : -14,
+          duration: visible ? 200 : 150,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }),
+      ]);
+
+      brandVisibilityAnim.current = anim;
+      anim.start(({ finished }) => {
+        if (finished && brandVisibilityAnim.current === anim) {
+          brandVisibilityAnim.current = null;
+        }
+      });
+    },
+    [brandOpacity, brandTranslateY],
+  );
+
   useEffect(() => {
     navVisibilityAnim.current?.stop();
     navVisibilityAnim.current = null;
+    brandVisibilityAnim.current?.stop();
+    brandVisibilityAnim.current = null;
     isNavHidden.current = false;
+    isBrandVisible.current = true;
     navTranslateY.setValue(0);
     bottomNavTranslateY.setValue(0);
+    brandOpacity.setValue(1);
+    brandTranslateY.setValue(0);
     lastScrollY.current = 0;
     scrollDirection.current = null;
     directionAnchorY.current = 0;
-  }, [activeNav, bottomNavTranslateY, navTranslateY]);
+    mainScrollRef.current?.scrollTo?.({ y: 0, animated: false });
+  }, [activeNav, bottomNavTranslateY, brandOpacity, brandTranslateY, navTranslateY]);
+
+  useEffect(() => {
+    const prevNav = prevNavRef.current;
+    if (prevNav === activeNav) return;
+    prevNavRef.current = activeNav;
+
+    const TAB_INDEX: Partial<Record<NavItem, number>> = {
+      dashboard: 0,
+      pharmacies: 1,
+      'upload-rx': 2,
+      'request-review': 2,
+      orders: 3,
+      'order-tracking': 3,
+      requests: 3,
+      'estimate-review': 3,
+      checkout: 3,
+      profile: 4,
+    };
+    const prevIdx = TAB_INDEX[prevNav];
+    const nextIdx = TAB_INDEX[activeNav];
+    const initialShift =
+      prevIdx !== undefined && nextIdx !== undefined && prevIdx !== nextIdx
+        ? nextIdx > prevIdx
+          ? 18
+          : -18
+        : 0;
+
+    tabTransitionAnim.current?.stop();
+    tabTransitionOpacity.setValue(0.18);
+    tabTransitionTranslateX.setValue(initialShift);
+
+    const anim = Animated.parallel([
+      Animated.timing(tabTransitionOpacity, {
+        toValue: 1,
+        duration: 210,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(tabTransitionTranslateX, {
+        toValue: 0,
+        duration: 230,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+    ]);
+
+    tabTransitionAnim.current = anim;
+    anim.start(({ finished }) => {
+      if (finished && tabTransitionAnim.current === anim) {
+        tabTransitionAnim.current = null;
+      }
+    });
+
+    return () => {
+      anim.stop();
+    };
+  }, [activeNav, tabTransitionOpacity, tabTransitionTranslateX]);
 
   const handleScroll = (event: any) => {
     const rawY = event?.nativeEvent?.contentOffset?.y ?? 0;
@@ -1782,16 +1888,22 @@ function CustomerApp({
         ? Math.max(0, contentHeight - layoutHeight)
         : Number.POSITIVE_INFINITY;
 
-    // Clamp to scrollable bounds so top/bottom overscroll bounce never flickers the header
+    // Clamp to scrollable bounds so top/bottom overscroll bounce never flickers header elements
     const currentY = Math.max(0, Math.min(rawY, maxScrollY));
 
-    // At the top of the page, always ensure the header and bottom bar are visible
+    // Only at the top of the page should MEDIGO logo & tagline reappear alongside the buttons
     if (currentY <= 8) {
       lastScrollY.current = currentY;
       scrollDirection.current = null;
       directionAnchorY.current = currentY;
+      animateBrandVisibility(true);
       animateNavVisibility(false);
       return;
+    }
+
+    // Keep MEDIGO logo and tagline hidden whenever scrolled away from the top to avoid content overlap
+    if (currentY > 12) {
+      animateBrandVisibility(false);
     }
 
     const delta = currentY - lastScrollY.current;
@@ -1807,7 +1919,7 @@ function CustomerApp({
         scrollDirection.current = 'down';
         directionAnchorY.current = prevY;
       }
-      // Hide based on cumulative downward scroll offset, regardless of scroll speed
+      // Hide menu and notification buttons based on cumulative downward offset regardless of speed
       if (currentY - directionAnchorY.current >= 10) {
         animateNavVisibility(true);
       }
@@ -1816,7 +1928,7 @@ function CustomerApp({
         scrollDirection.current = 'up';
         directionAnchorY.current = prevY;
       }
-      // Reappear on cumulative upward scroll offset (small hysteresis prevents jitter flicker)
+      // Reappear only the menu & notification buttons (and bottom bar) on upward scroll; logo stays hidden until top
       if (directionAnchorY.current - currentY >= 8) {
         animateNavVisibility(false);
       }
@@ -3631,6 +3743,7 @@ function CustomerApp({
           3. MAIN SCROLLABLE CONTENT BODY (15 Views Matching Web)
           ========================================================================= */}
         <ScrollView
+          {...({ ref: mainScrollRef } as any)}
           contentContainerStyle={[
             styles.contentBody,
             { paddingTop: topBarHeight, paddingBottom: 156 + bottomSafeInset },
@@ -3641,6 +3754,12 @@ function CustomerApp({
           scrollEventThrottle={16}
         >
           <SlowConnectionNotice />
+          <Animated.View
+            style={{
+              opacity: tabTransitionOpacity,
+              transform: [{ translateX: tabTransitionTranslateX }],
+            }}
+          >
           {/* =========================================================================
             VIEW 1: DASHBOARD (Smooth Green Gradient Header fading cleanly to White)
             ========================================================================= */}
@@ -6505,6 +6624,7 @@ function CustomerApp({
               </Modal>
             </View>
           )}
+          </Animated.View>
         </ScrollView>
 
         {/* =========================================================================
@@ -6531,10 +6651,20 @@ function CustomerApp({
               <RNView pointerEvents="none" style={[styles.menuBar, dark && styles.darkMenuStroke]} />
             </Pressable>
 
-            <View style={styles.topBarBrand} accessibilityLabel="Medigo Healthcare and Pharmacy">
+            <Animated.View
+              pointerEvents="none"
+              style={[
+                styles.topBarBrand,
+                {
+                  opacity: brandOpacity,
+                  transform: [{ translateY: brandTranslateY }],
+                },
+              ]}
+              accessibilityLabel="Medigo Healthcare and Pharmacy"
+            >
               <RNText style={[styles.topBarBrandName, { color: dark ? '#FFFFFF' : CUSTOMER_GREEN }]}>MEDIGO</RNText>
               <Text numberOfLines={1} style={styles.topBarBrandSubtitle}>HEALTHCARE &amp; PHARMACY</Text>
-            </View>
+            </Animated.View>
 
             {/* Right: Floating Notifications Squircle Button */}
             <View pointerEvents="box-none" style={styles.topBarActions}>
@@ -6557,68 +6687,21 @@ function CustomerApp({
         {/* =========================================================================
           4. FLOATING PILL BOTTOM NAVIGATION BAR
           ========================================================================= */}
-        <AnimatedView
-          pointerEvents="box-none"
-          style={[
-            styles.bottomNavFloatWrap,
-            {
-              bottom: Math.max(18, bottomSafeInset + 4),
-              transform: [{ translateY: bottomNavTranslateY }],
-            },
-          ]}
-        >
-          <View style={[styles.bottomNav, dark && styles.darkBottomNavSurface, isCompactScreen && { paddingHorizontal: 6 }]}>
-            {(
-              [
-                { nav: 'dashboard' as NavItem, label: 'Home', Icon: House },
-                { nav: 'pharmacies' as NavItem, label: 'Pharmacy', Icon: Storefront },
-                { nav: 'upload-rx' as NavItem, label: 'Upload Rx', Icon: CloudRx },
-                { nav: 'orders' as NavItem, label: 'Orders', Icon: Package, badge: quotationReadyCount },
-                { nav: 'profile' as NavItem, label: 'Profile', Icon: UserRound },
-              ] as const
-            ).map((tab) => {
-              const isActive =
-                activeNav === tab.nav ||
-                (tab.nav === 'orders' && (activeNav === 'order-tracking' || activeNav === 'requests' || activeNav === 'estimate-review'));
-              const activeStroke = CUSTOMER_GREEN;
-              const inactiveStroke = dark ? '#D1D5DB' : '#146C43';
-              return (
-                <Pressable
-                  key={tab.nav}
-                  style={styles.bottomNavBtn}
-                  onPress={() => setActiveNav(tab.nav)}
-                  accessibilityRole="button"
-                  accessibilityLabel={tab.label}
-                  accessibilityState={{ selected: isActive }}
-                >
-                  <View style={styles.bottomNavIconSlot}>
-                    {tab.nav === 'dashboard' ? (
-                      <House size={22} color={isActive ? activeStroke : inactiveStroke} filled={isActive} />
-                    ) : (
-                      <tab.Icon size={22} color={isActive ? activeStroke : inactiveStroke} />
-                    )}
-                    {'badge' in tab && tab.badge && tab.badge > 0 ? (
-                      <View style={styles.bottomNavBadge}>
-                        <Text style={styles.bottomNavBadgeText}>{tab.badge > 9 ? '9+' : tab.badge}</Text>
-                      </View>
-                    ) : null}
-                  </View>
-                  <Text
-                    numberOfLines={1}
-                    isNavTitle={isActive}
-                    style={[
-                      styles.bottomNavLabel,
-                      isCompactScreen && { fontSize: 10 },
-                      isActive ? styles.bottomNavLabelActive : (dark ? { color: '#D1D5DB' } : null),
-                    ]}
-                  >
-                    {tab.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        </AnimatedView>
+        <FloatingBottomNav
+          activeNav={activeNav}
+          dark={dark}
+          isCompactScreen={isCompactScreen}
+          bottomSafeInset={bottomSafeInset}
+          translateY={bottomNavTranslateY}
+          quotationReadyCount={quotationReadyCount}
+          onSelectTab={(tab) => {
+            if (tab === activeNav) {
+              mainScrollRef.current?.scrollTo?.({ y: 0, animated: true });
+              return;
+            }
+            setActiveNav(tab);
+          }}
+        />
 
         {/* =========================================================================
           MODALS

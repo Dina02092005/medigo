@@ -7131,3 +7131,237 @@ body,
   background-color: #132A26 !important;
   border-color: #0D9488 !important;
 }
+
+/* ============================================================================
+   ORDER CONFIRMATION FULL-SCREEN ANIMATION (MATCHES MOBILE CUSTOMER APP)
+   ============================================================================ */
+
+.medigo-order-confirm-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background-color: #059669;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 28px;
+  overflow: hidden;
+  animation: medigoConfirmBgIn 300ms ease-out both;
+}
+
+.medigo-order-confirm-overlay--leaving {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 320ms ease-out;
+}
+
+.medigo-order-confirm-center {
+  position: relative;
+  width: 220px;
+  height: 220px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.medigo-order-confirm-ripple-outer {
+  position: absolute;
+  width: 104px;
+  height: 104px;
+  border-radius: 9999px;
+  border: 2.5px solid #FFFFFF;
+  pointer-events: none;
+  animation: medigoConfirmRippleOuter 900ms cubic-bezier(0.22, 1, 0.36, 1) 180ms both;
+}
+
+.medigo-order-confirm-ripple-inner {
+  position: absolute;
+  width: 96px;
+  height: 96px;
+  border-radius: 9999px;
+  border: 1.5px solid #D1FAE5;
+  pointer-events: none;
+  animation: medigoConfirmRippleInner 750ms cubic-bezier(0.22, 1, 0.36, 1) 180ms both;
+}
+
+.medigo-order-confirm-particle {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  border-radius: 9999px;
+  pointer-events: none;
+  animation: medigoConfirmParticle 700ms ease-out 420ms both;
+}
+
+.medigo-order-confirm-circle {
+  position: relative;
+  width: 92px;
+  height: 92px;
+  border-radius: 9999px;
+  background-color: #FFFFFF;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.16);
+  z-index: 2;
+  animation: medigoConfirmCircleSpring 560ms cubic-bezier(0.22, 1, 0.36, 1) 0ms both;
+}
+
+.medigo-order-confirm-stem1 {
+  animation: medigoConfirmStrokeDraw 170ms cubic-bezier(0.25, 0.1, 0.25, 1) 260ms both;
+}
+
+.medigo-order-confirm-stem2 {
+  animation: medigoConfirmStrokeDraw 250ms cubic-bezier(0.25, 0.1, 0.25, 1) 430ms both;
+}
+
+.medigo-order-confirm-text {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  margin-top: 4px;
+  animation: medigoConfirmTextIn 400ms ease-out 520ms both;
+}
+
+.medigo-order-confirm-title {
+  margin: 0 0 12px;
+  font-size: 27px;
+  font-weight: 900;
+  color: #FFFFFF;
+  letter-spacing: -0.4px;
+  line-height: 1.2;
+}
+
+.medigo-order-confirm-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background-color: rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.34);
+  color: #FFFFFF;
+  font-size: 13.5px;
+  font-weight: 700;
+  padding: 6px 16px;
+  border-radius: 999px;
+  margin-bottom: 14px;
+  letter-spacing: 0.3px;
+}
+
+.medigo-order-confirm-subtitle {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 20px;
+  font-weight: 500;
+  color: #D1FAE5;
+  max-width: 320px;
+}
+
+@keyframes medigoConfirmBgIn {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes medigoConfirmCircleSpring {
+  0% {
+    opacity: 0;
+    transform: scale(0);
+  }
+  42% {
+    opacity: 1;
+    transform: scale(1.13);
+  }
+  66% {
+    opacity: 1;
+    transform: scale(0.95);
+  }
+  84% {
+    opacity: 1;
+    transform: scale(1.03);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes medigoConfirmRippleOuter {
+  0% {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  2% {
+    opacity: 0.5;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.85);
+  }
+}
+
+@keyframes medigoConfirmRippleInner {
+  0% {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  2% {
+    opacity: 0.4;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.5);
+  }
+}
+
+@keyframes medigoConfirmStrokeDraw {
+  0% {
+    opacity: 0;
+    stroke-dashoffset: 1.2;
+  }
+  2% {
+    opacity: 1;
+    stroke-dashoffset: 1.2;
+  }
+  100% {
+    opacity: 1;
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes medigoConfirmParticle {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.4);
+  }
+  6% {
+    opacity: 0.95;
+    transform: translate(-50%, -50%) scale(0.6);
+  }
+  52% {
+    opacity: 0.75;
+    transform: translate(calc(-50% + var(--tx) * 0.65), calc(-50% + var(--ty) * 0.65)) scale(1.2);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--tx)), calc(-50% + var(--ty))) scale(0);
+  }
+}
+
+@keyframes medigoConfirmTextIn {
+  0% {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}

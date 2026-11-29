@@ -1,7 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import type { Pharmacy, Address, NavItem } from '../types';
-import pharmacyShopIcon from '../assets/pharmacy-shop.png';
-import deliveryTruckExact from '../assets/delivery-truck-exact.png';
 import {
   Building2,
   MapPin,
@@ -182,7 +180,7 @@ export const Pharmacies: React.FC<PharmaciesProps> = ({
                 Delivery Speed
               </div>
               <div style={{ fontSize: 15, fontWeight: 700, color: isExpress ? 'var(--color-success-text)' : 'var(--color-text-primary)', display: 'flex', alignItems: 'center', gap: 6 }}>
-                <img src={deliveryTruckExact} alt="Delivery Truck" style={{ width: 18, height: 11, objectFit: 'contain' }} />
+                <Truck size={16} color={isExpress ? 'var(--color-success-text)' : 'var(--color-primary)'} />
                 <span>{isExpress ? 'Express 30-min Delivery' : 'Standard 45–60 min Delivery'}</span>
               </div>
             </div>
@@ -327,11 +325,10 @@ export const Pharmacies: React.FC<PharmaciesProps> = ({
                 <div style={{ display: 'flex', alignItems: 'flex-start', gap: 14, marginBottom: 14 }}>
                   <div
                     style={{
-                      width: 36,
-                      height: 36,
-                      borderRadius: 10,
-                      backgroundColor: '#E8F5EE',
-                      border: '1px solid #D1FAE5',
+                      width: 48,
+                      height: 48,
+                      borderRadius: 12,
+                      backgroundColor: 'var(--color-primary-light)',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
@@ -343,7 +340,7 @@ export const Pharmacies: React.FC<PharmaciesProps> = ({
                     {pharm.logoUrl ? (
                       <img src={pharm.logoUrl} alt={pharm.name} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
                     ) : (
-                      <img src={pharmacyShopIcon} alt={pharm.name} style={{ width: 20, height: 20, objectFit: 'contain' }} />
+                      <Building2 size={24} />
                     )}
                   </div>
                   <div>
@@ -404,7 +401,7 @@ export const Pharmacies: React.FC<PharmaciesProps> = ({
                       gap: 6,
                     }}
                   >
-                    <img src={deliveryTruckExact} alt="Delivery Truck" style={{ width: 16, height: 10, objectFit: 'contain' }} />
+                    <Truck size={13} color={isExpress ? 'var(--color-success-text)' : 'var(--color-text-secondary)'} />
                     <span>{isExpress ? 'Express 30-min Delivery Area' : 'Standard 45–60 min Delivery'}</span>
                   </div>
                 </div>
