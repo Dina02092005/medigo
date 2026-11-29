@@ -258,36 +258,55 @@ export function OrderConfirmationAnimation({
             { transform: [{ scale: circleScale }] },
           ]}
         >
-          {/* Continuous Green Tick Drawing */}
+          {/* Continuous Green Checkmark Drawing (L rotated -45deg = exact crisp ✓) */}
           <View style={styles.tickBox}>
-            {/* Stem 1 (Short down stroke: length 22px, angled at 45 deg) */}
-            <Animated.View
-              style={[
-                styles.tickStem1,
-                {
-                  transform: [
-                    { translateX: -8 },
-                    { translateY: 4 },
-                    { rotate: '45deg' },
-                    { scaleY: tickStem1 },
-                  ],
-                },
-              ]}
-            />
-            {/* Stem 2 (Long up stroke: length 44px, angled at -45 deg) */}
-            <Animated.View
-              style={[
-                styles.tickStem2,
-                {
-                  transform: [
-                    { translateX: 9 },
-                    { translateY: -2 },
-                    { rotate: '-45deg' },
-                    { scaleY: tickStem2 },
-                  ],
-                },
-              ]}
-            />
+            <View style={styles.tickLFrame}>
+              <Animated.View
+                style={[
+                  styles.tickStartCap,
+                  {
+                    opacity: tickStem1.interpolate({
+                      inputRange: [0, 0.08, 1],
+                      outputRange: [0, 1, 1],
+                    }),
+                  },
+                ]}
+              />
+              <View style={styles.tickStem1Mask}>
+                <Animated.View
+                  style={[
+                    styles.tickStem1,
+                    {
+                      transform: [
+                        {
+                          translateY: tickStem1.interpolate({
+                            inputRange: [0, 1],
+                            outputRange: [-16, 0],
+                          }),
+                        },
+                      ],
+                    },
+                  ]}
+                />
+              </View>
+              <View style={styles.tickStem2Mask}>
+                <Animated.View
+                  style={[
+                    styles.tickStem2,
+                    {
+                      transform: [
+                        {
+                          translateX: tickStem2.interpolate({
+                            inputRange: [0, 1],
+                            outputRange: [-29, 0],
+                          }),
+                        },
+                      ],
+                    },
+                  ]}
+                />
+              </View>
+            </View>
           </View>
         </Animated.View>
       </View>
@@ -378,23 +397,51 @@ const styles = StyleSheet.create({
     }),
   },
   tickBox: {
-    width: 50,
-    height: 50,
+    width: 56,
+    height: 56,
     justifyContent: 'center',
     alignItems: 'center',
-    position: 'relative',
   },
-  tickStem1: {
+  tickLFrame: {
+    width: 29,
+    height: 16,
+    position: 'relative',
+    transform: [{ translateY: -4 }, { rotate: '-45deg' }],
+  },
+  tickStartCap: {
     position: 'absolute',
+    left: 0,
+    top: 0,
     width: 5,
-    height: 20,
+    height: 5,
     borderRadius: 2.5,
     backgroundColor: '#059669',
   },
-  tickStem2: {
+  tickStem1Mask: {
     position: 'absolute',
+    left: 0,
+    top: 0,
     width: 5,
-    height: 38,
+    height: 16,
+    overflow: 'hidden',
+  },
+  tickStem1: {
+    width: 5,
+    height: 16,
+    borderRadius: 2.5,
+    backgroundColor: '#059669',
+  },
+  tickStem2Mask: {
+    position: 'absolute',
+    left: 0,
+    bottom: 0,
+    width: 29,
+    height: 5,
+    overflow: 'hidden',
+  },
+  tickStem2: {
+    width: 29,
+    height: 5,
     borderRadius: 2.5,
     backgroundColor: '#059669',
   },

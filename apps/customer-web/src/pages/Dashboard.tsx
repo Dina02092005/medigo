@@ -1,6 +1,4 @@
 import React from 'react';
-import pharmacyShopIcon from '../assets/pharmacy-shop.png';
-import deliveryTruckExact from '../assets/delivery-truck-exact.png';
 import cartoonDeliveryGuyImg from '../assets/cartoon-delivery-guy-transparent.png';
 import {
   formatRequiredStatus,
@@ -226,8 +224,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
             <div className="live-delivery-card">
               <div className="live-delivery-header">
                 <div className="live-delivery-title-group">
-                  <div className="live-delivery-icon-box" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <img src={deliveryTruckExact} alt="Delivery Truck" style={{ width: 22, height: 14, objectFit: 'contain' }} />
+                  <div className="live-delivery-icon-box">
+                    <Truck size={20} />
                   </div>
                   <div>
                     <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: 'var(--color-text-primary)' }}>
@@ -323,11 +321,11 @@ export const Dashboard: React.FC<DashboardProps> = ({
                   className="dashboard-partner-shop-card themed-card"
                 >
                   <div className="dashboard-partner-card-inner">
-                    <div className="dashboard-partner-logo" style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: '#E8F5EE', border: '1px solid #D1FAE5', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    <div className="dashboard-partner-logo">
                       {pharm.logoUrl ? (
-                        <img src={pharm.logoUrl} alt={pharm.name} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+                        <img src={pharm.logoUrl} alt={pharm.name} />
                       ) : (
-                        <img src={pharmacyShopIcon} alt={pharm.name} style={{ width: 20, height: 20, objectFit: 'contain' }} />
+                        <Building2 size={24} />
                       )}
                     </div>
                     <div className="dashboard-partner-copy">
@@ -475,7 +473,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                         style={{ flex: 1, padding: '5px 10px', fontSize: 11.5, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 4 }}
                         onClick={() => onTrackOrder(ord)}
                       >
-                        <img src={deliveryTruckExact} alt="Track" style={{ width: 14, height: 9, objectFit: 'contain' }} />
+                        <Truck size={12} />
                         <span>Track</span>
                       </button>
                     ) : (
