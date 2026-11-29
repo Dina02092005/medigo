@@ -1726,73 +1726,101 @@ function CustomerApp({
   const navTranslateY = useRef(new Animated.Value(0)).current;
   const bottomNavTranslateY = useRef(new Animated.Value(0)).current;
   const lastScrollY = useRef(0);
+  const scrollDirection = useRef<'up' | 'down' | null>(null);
+  const directionAnchorY = useRef(0);
   const isNavHidden = useRef(false);
+  const navVisibilityAnim = useRef<Animated.CompositeAnimation | null>(null);
+
+  const animateNavVisibility = useCallback(
+    (hide: boolean) => {
+      if (isNavHidden.current === hide) return;
+      isNavHidden.current = hide;
+      navVisibilityAnim.current?.stop();
+
+      const anim = Animated.parallel([
+        Animated.timing(navTranslateY, {
+          toValue: hide ? -(topBarHeight + 24) : 0,
+          duration: 220,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }),
+        Animated.timing(bottomNavTranslateY, {
+          toValue: hide ? 130 + bottomSafeInset : 0,
+          duration: 220,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }),
+      ]);
+
+      navVisibilityAnim.current = anim;
+      anim.start(({ finished }) => {
+        if (finished && navVisibilityAnim.current === anim) {
+          navVisibilityAnim.current = null;
+        }
+      });
+    },
+    [bottomNavTranslateY, bottomSafeInset, navTranslateY, topBarHeight],
+  );
 
   useEffect(() => {
+    navVisibilityAnim.current?.stop();
+    navVisibilityAnim.current = null;
     isNavHidden.current = false;
     navTranslateY.setValue(0);
     bottomNavTranslateY.setValue(0);
     lastScrollY.current = 0;
-  }, [activeNav]);
+    scrollDirection.current = null;
+    directionAnchorY.current = 0;
+  }, [activeNav, bottomNavTranslateY, navTranslateY]);
 
   const handleScroll = (event: any) => {
-    const currentScrollY = event.nativeEvent.contentOffset.y;
-    const diff = currentScrollY - lastScrollY.current;
+    const rawY = event?.nativeEvent?.contentOffset?.y ?? 0;
+    const contentHeight = event?.nativeEvent?.contentSize?.height ?? 0;
+    const layoutHeight = event?.nativeEvent?.layoutMeasurement?.height ?? 0;
+    const maxScrollY =
+      contentHeight > 0 && layoutHeight > 0
+        ? Math.max(0, contentHeight - layoutHeight)
+        : Number.POSITIVE_INFINITY;
 
-    // At the top of the page, both navbars should be fully visible
-    if (currentScrollY <= 25) {
-      if (isNavHidden.current) {
-        isNavHidden.current = false;
-        Animated.parallel([
-          Animated.timing(navTranslateY, {
-            toValue: 0,
-            duration: 220,
-            useNativeDriver: true,
-          }),
-          Animated.timing(bottomNavTranslateY, {
-            toValue: 0,
-            duration: 220,
-            useNativeDriver: true,
-          }),
-        ]).start();
-      }
-      lastScrollY.current = Math.max(0, currentScrollY);
+    // Clamp to scrollable bounds so top/bottom overscroll bounce never flickers the header
+    const currentY = Math.max(0, Math.min(rawY, maxScrollY));
+
+    // At the top of the page, always ensure the header and bottom bar are visible
+    if (currentY <= 8) {
+      lastScrollY.current = currentY;
+      scrollDirection.current = null;
+      directionAnchorY.current = currentY;
+      animateNavVisibility(false);
       return;
     }
 
-    // When the user scrolls down, smoothly hide: top navbar slides up, bottom bar slides down
-    if (diff > 8 && currentScrollY > 50 && !isNavHidden.current) {
-      isNavHidden.current = true;
-      Animated.parallel([
-        Animated.timing(navTranslateY, {
-          toValue: -(topBarHeight + 24),
-          duration: 240,
-          useNativeDriver: true,
-        }),
-        Animated.timing(bottomNavTranslateY, {
-          toValue: 130,
-          duration: 240,
-          useNativeDriver: true,
-        }),
-      ]).start();
-    } else if (diff < -4 && isNavHidden.current) {
-      // When the user scrolls back up, smoothly bring both back into view
-      isNavHidden.current = false;
-      Animated.parallel([
-        Animated.timing(navTranslateY, {
-          toValue: 0,
-          duration: 240,
-          useNativeDriver: true,
-        }),
-        Animated.timing(bottomNavTranslateY, {
-          toValue: 0,
-          duration: 240,
-          useNativeDriver: true,
-        }),
-      ]).start();
+    const delta = currentY - lastScrollY.current;
+    // Defer lastScrollY update on sub-pixel movement so slow drags still accumulate offset
+    if (Math.abs(delta) < 0.5) {
+      return;
     }
+    const prevY = lastScrollY.current;
+    lastScrollY.current = currentY;
 
-    lastScrollY.current = currentScrollY;
+    if (delta > 0) {
+      if (scrollDirection.current !== 'down') {
+        scrollDirection.current = 'down';
+        directionAnchorY.current = prevY;
+      }
+      // Hide based on cumulative downward scroll offset, regardless of scroll speed
+      if (currentY - directionAnchorY.current >= 10) {
+        animateNavVisibility(true);
+      }
+    } else {
+      if (scrollDirection.current !== 'up') {
+        scrollDirection.current = 'up';
+        directionAnchorY.current = prevY;
+      }
+      // Reappear on cumulative upward scroll offset (small hysteresis prevents jitter flicker)
+      if (directionAnchorY.current - currentY >= 8) {
+        animateNavVisibility(false);
+      }
+    }
   };
 
   useEffect(() => {
