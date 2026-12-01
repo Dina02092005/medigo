@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import * as path from 'node:path';
 import { APP_GUARD } from '@nestjs/core';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
@@ -18,7 +19,14 @@ import { DeliveryDispatchService } from './delivery-dispatch.service';
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
-      envFilePath: ['../../.env', '../.env', '.env', '.env.local'],
+      envFilePath: [
+        path.resolve(__dirname, '../../../.env'),
+        path.resolve(__dirname, '../../../../.env'),
+        '../../.env',
+        '../.env',
+        '.env',
+        '.env.local',
+      ],
       validate: (rawEnv) => {
         const env = { ...rawEnv };
         if (!env.ONBOARDING_DATA_KEY && env.NODE_ENV !== 'production') {

@@ -471,6 +471,88 @@ function isOrderCancellable(order?: Order | null): boolean {
   return !['DELIVERED', 'CANCELLED', 'CUSTOMER_REJECTED', 'ADMIN_REJECTED', 'PHARMACY_UNAVAILABLE', 'UNAVAILABLE', 'OUT_FOR_DELIVERY', 'IN_DELIVERY', 'PICKED_UP'].includes(status);
 }
 
+function getOrderTimestampMs(order?: Order | null): number {
+  if (!order?.createdAt) return 0;
+  const ms = new Date(order.createdAt).getTime();
+  return Number.isFinite(ms) ? ms : 0;
+}
+
+function sortOrdersByNewest(list: Order[]): Order[] {
+  return list
+    .map((order, index) => ({ order, index, ts: getOrderTimestampMs(order) }))
+    .sort((a, b) => (b.ts !== a.ts ? b.ts - a.ts : a.index - b.index))
+    .map((entry) => entry.order);
+}
+
+function getOrderMilestoneProgress(order?: Order | null): number {
+  if (!order) return 1;
+  const st = (order.status || '').toUpperCase().trim();
+  const latestAssign = order.deliveryAssignments?.[0];
+  const assignSt = (latestAssign?.status || '').toUpperCase().trim();
+
+  // 7. Delivered
+  if (
+    st === 'DELIVERED' ||
+    st === 'COMPLETED' ||
+    assignSt === 'DELIVERED' ||
+    assignSt === 'COMPLETED'
+  ) {
+    return 7;
+  }
+
+  // 6. Out for Delivery
+  if (
+    st === 'OUT_FOR_DELIVERY' ||
+    st === 'IN_DELIVERY' ||
+    ['OUT_FOR_DELIVERY', 'IN_DELIVERY', 'IN_TRANSIT', 'STARTED', 'ARRIVED_AT_CUSTOMER'].includes(assignSt)
+  ) {
+    return 6;
+  }
+
+  // 5. Package Picked Up
+  if (st === 'PICKED_UP' || assignSt === 'PICKED_UP') {
+    return 5;
+  }
+
+  // 4. Delivery Partner Assigned / Accepted
+  const hasAssignedPartner = Boolean(
+    ['ASSIGNED', 'ACCEPTED', 'ARRIVED_AT_PHARMACY'].includes(assignSt) ||
+      ((assignSt === '' || !['REJECTED', 'EXPIRED', 'CANCELLED'].includes(assignSt)) &&
+        (latestAssign?.partner?.id || latestAssign?.partner?.name)),
+  );
+  if (
+    st === 'DELIVERY_ACCEPTED' ||
+    (['READY', 'READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'PREPARING'].includes(st) &&
+      hasAssignedPartner &&
+      ['ACCEPTED', 'ARRIVED_AT_PHARMACY', 'ASSIGNED', ''].includes(assignSt) &&
+      st !== 'PREPARING') ||
+    (st === 'PREPARING' && ['ACCEPTED', 'ARRIVED_AT_PHARMACY'].includes(assignSt))
+  ) {
+    return 4;
+  }
+
+  // 3. Ready for Pickup
+  if (['READY', 'READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER'].includes(st)) {
+    return 3;
+  }
+
+  // 2. Pharmacy Preparing Order
+  if (st === 'PREPARING') {
+    return 2;
+  }
+
+  // 1. Order Confirmed
+  return 1;
+}
+
+function getDeliveryPhaseStep(order?: Order | null): 1 | 2 | 3 | 4 {
+  const milestone = getOrderMilestoneProgress(order);
+  if (milestone >= 7) return 4;
+  if (milestone >= 5) return 3;
+  if (milestone >= 2) return 2;
+  return 1;
+}
+
 function formatShortDate(dateStr?: string): string {
   if (!dateStr) return '';
   const d = new Date(dateStr);
@@ -2173,7 +2255,7 @@ function CustomerApp({
           api<{ data: CustomerNotification[]; unreadCount: number }>('/customer/notifications', token).catch(() => null),
         ]);
         if (current && orderRes?.data) {
-          const latestOrders = orderRes.data;
+          const latestOrders = sortOrdersByNewest(orderRes.data);
           setOrders(latestOrders);
           setOrdersLoaded(true);
           setActiveTrackingOrder((active) => active ? latestOrders.find((order) => order.id === active.id) || active : active);
@@ -2239,8 +2321,12 @@ function CustomerApp({
 
       // Only classify an account as new after the backend confirms its order history.
       if (orderRes) {
-        setOrders(orderRes.data || []);
+        const fetchedOrders = sortOrdersByNewest(orderRes.data || []);
+        setOrders(fetchedOrders);
         setOrdersLoaded(true);
+        setActiveTrackingOrder((active) => active ? fetchedOrders.find((order) => order.id === active.id) || active : active);
+        setActiveEstimateOrder((active) => active ? fetchedOrders.find((order) => order.id === active.id) || active : active);
+        setActiveCheckoutOrder((active) => active ? fetchedOrders.find((order) => order.id === active.id) || active : active);
       }
 
       if (medRes.length > 0) {
@@ -3172,28 +3258,35 @@ function CustomerApp({
     });
   }, [pharmacies, pharmacyAreaFilter, pharmacySearchQuery]);
 
+  const sortedOrders = useMemo(() => sortOrdersByNewest(orders), [orders]);
   const unreadNotifCount = notifications.filter((n) => !n.readAt).length;
-  const quotationReadyCount = orders.filter((o) => isQuotationReady(o)).length;
-  const pendingActionCount = orders.filter((o) => isQuotationReady(o) || needsCustomerPayment(o) || o.clarificationRequired).length;
+  const quotationReadyCount = sortedOrders.filter((o) => isQuotationReady(o)).length;
+  const pendingActionCount = sortedOrders.filter((o) => isQuotationReady(o) || needsCustomerPayment(o) || o.clarificationRequired).length;
   const liveDeliveryOrder = useMemo(() => {
     const isActivePaidOrder = (o: Order) => {
       const st = (o.status || '').toUpperCase().trim();
-      if (['DELIVERED', 'COMPLETED', 'CANCELLED', 'CUSTOMER_REJECTED', 'ADMIN_REJECTED', 'PHARMACY_UNAVAILABLE', 'UNAVAILABLE'].includes(st)) {
+      const assignSt = (o.deliveryAssignments?.[0]?.status || '').toUpperCase().trim();
+      if (
+        [
+          'DELIVERED',
+          'COMPLETED',
+          'CANCELLED',
+          'FAILED_DELIVERY',
+          'REFUNDED',
+          'REFUND_PENDING',
+          'CUSTOMER_REJECTED',
+          'ADMIN_REJECTED',
+          'PHARMACY_UNAVAILABLE',
+          'UNAVAILABLE',
+        ].includes(st) ||
+        ['DELIVERED', 'COMPLETED'].includes(assignSt)
+      ) {
         return false;
       }
       return isPaymentConfirmed(o);
     };
-    const activePaid = orders.filter(isActivePaidOrder);
-    return (
-      activePaid.find((o) => {
-        const st = (o.status || '').toUpperCase();
-        const assignSt = (o.deliveryAssignments?.[0]?.status || '').toUpperCase();
-        return ['IN_DELIVERY', 'OUT_FOR_DELIVERY', 'PICKED_UP'].includes(st) || ['PICKED_UP', 'OUT_FOR_DELIVERY', 'IN_DELIVERY', 'IN_TRANSIT'].includes(assignSt);
-      }) ||
-      activePaid.find((o) => ['READY', 'READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'DELIVERY_ACCEPTED'].includes((o.status || '').toUpperCase())) ||
-      activePaid[0]
-    );
-  }, [orders]);
+    return sortedOrders.find(isActivePaidOrder);
+  }, [sortedOrders]);
 
   useEffect(() => {
     if (liveDeliveryOrder?.id) {
@@ -3204,7 +3297,7 @@ function CustomerApp({
   const targetTrackingOrder = useMemo(() => {
     if (liveDeliveryOrder) return liveDeliveryOrder;
     if (lastTrackedOrderId) {
-      const completedTracked = orders.find(
+      const completedTracked = sortedOrders.find(
         (o) =>
           o.id === lastTrackedOrderId &&
           ['DELIVERED', 'COMPLETED'].includes((o.status || '').toUpperCase().trim()),
@@ -3212,7 +3305,7 @@ function CustomerApp({
       if (completedTracked) return completedTracked;
     }
     return undefined;
-  }, [liveDeliveryOrder, lastTrackedOrderId, orders]);
+  }, [liveDeliveryOrder, lastTrackedOrderId, sortedOrders]);
 
   const trackedOrderPollId =
     activeNav === 'order-tracking'
@@ -3240,6 +3333,8 @@ function CustomerApp({
           if (
             existing.status === latestOrder.status &&
             existing.paymentStatus === latestOrder.paymentStatus &&
+            (existing.statusHistory?.length || 0) === (latestOrder.statusHistory?.length || 0) &&
+            (existing.deliveryAssignments?.length || 0) === (latestOrder.deliveryAssignments?.length || 0) &&
             (existingAssign?.status || '') === (latestAssign?.status || '') &&
             (existingAssign?.partner?.name || '') === (latestAssign?.partner?.name || '') &&
             (existingAssign?.locations?.[0]?.recordedAt || '') === (latestAssign?.locations?.[0]?.recordedAt || '')
@@ -3265,29 +3360,9 @@ function CustomerApp({
     };
   }, [token, trackedOrderPollId]);
 
-  const estimateReadyOrder = orders.find((o) => isQuotationReady(o));
-  const clarificationOrder = orders.find((o) => o.clarificationRequired);
-  const deliveryProgressStep = useMemo(() => {
-    if (!targetTrackingOrder) return 1;
-    const st = (targetTrackingOrder.status || '').toUpperCase().trim();
-    const assignSt = (targetTrackingOrder.deliveryAssignments?.[0]?.status || '').toUpperCase().trim();
-    if (['DELIVERED', 'COMPLETED'].includes(st) || ['DELIVERED', 'COMPLETED'].includes(assignSt)) {
-      return 4;
-    }
-    if (
-      ['PICKED_UP', 'IN_DELIVERY', 'OUT_FOR_DELIVERY'].includes(st) ||
-      ['PICKED_UP', 'IN_DELIVERY', 'OUT_FOR_DELIVERY', 'IN_TRANSIT', 'STARTED', 'ARRIVED_AT_CUSTOMER'].includes(assignSt)
-    ) {
-      return 3;
-    }
-    if (
-      ['PREPARING', 'WAITING_FOR_DELIVERY_PARTNER', 'READY', 'READY_FOR_PICKUP', 'DELIVERY_ACCEPTED'].includes(st) ||
-      ['ASSIGNED', 'ACCEPTED'].includes(assignSt)
-    ) {
-      return 2;
-    }
-    return 1;
-  }, [targetTrackingOrder]);
+  const estimateReadyOrder = sortedOrders.find((o) => isQuotationReady(o));
+  const clarificationOrder = sortedOrders.find((o) => o.clarificationRequired);
+  const deliveryProgressStep = useMemo(() => getDeliveryPhaseStep(targetTrackingOrder), [targetTrackingOrder]);
 
   const renderMainContent = () => {
   if (!token) {
@@ -3997,7 +4072,7 @@ function CustomerApp({
 
 
                 {/* Recent Orders Section for customers with existing order history */}
-                {orders.length > 0 ? <View style={styles.recentOrdersSection}>
+                {sortedOrders.length > 0 ? <View style={styles.recentOrdersSection}>
                   <View style={styles.recentOrdersHeaderRow}>
                     <View style={styles.recentOrdersTitleGroup}>
                       <RotateCcw size={18} color="#0F172A" />
@@ -4009,10 +4084,10 @@ function CustomerApp({
                   </View>
 
                   <View style={{ gap: 10 }}>
-                    {orders.slice(0, 2).map((ord) => {
+                    {sortedOrders.slice(0, 2).map((ord) => {
                       const isQuoteReady = isQuotationReady(ord);
                       const needsPay = needsCustomerPayment(ord);
-                      const isDelivered = (ord.status || '').toUpperCase() === 'DELIVERED';
+                      const isDelivered = getOrderMilestoneProgress(ord) === 7;
                       const statusLabel = isDelivered
                         ? 'Delivered'
                         : isQuoteReady
@@ -5240,7 +5315,15 @@ function CustomerApp({
             VIEW 9: LIVE DELIVERY TRACKING
             ========================================================================= */}
           {activeNav === 'order-tracking' && (() => {
-            const trackedOrder: Order | undefined = activeTrackingOrder || orders.find((o) => !['DELIVERED', 'CANCELLED'].includes(o.status)) || orders[0];
+            const resolvedActiveOrder = activeTrackingOrder
+              ? sortedOrders.find((o) => o.id === activeTrackingOrder.id) || activeTrackingOrder
+              : undefined;
+            const trackedOrder: Order | undefined =
+              resolvedActiveOrder ||
+              targetTrackingOrder ||
+              liveDeliveryOrder ||
+              sortedOrders.find((o) => isOrderTrackable(o) || getOrderMilestoneProgress(o) === 7) ||
+              sortedOrders[0];
             if (!trackedOrder) {
               return (
                 <View style={{ padding: 32, alignItems: 'center', gap: 14 }}>
@@ -5263,13 +5346,10 @@ function CustomerApp({
                 : '12, Gandhi Street, Adyar, Chennai';
               const customerName = activeTrackingOrder.address?.receiverName || 'Priya Raman';
 
-              const getPhaseWeights = (status: string) => {
-                if (status === 'DELIVERED') return 4;
-                if (['IN_DELIVERY', 'PICKED_UP'].includes(status)) return 3;
-                if (['PREPARING', 'READY', 'ASSIGNED'].includes(status)) return 2;
-                return 1;
-              };
-              const currentPhase = getPhaseWeights(activeTrackingOrder.status);
+              const milestoneWeight = getOrderMilestoneProgress(activeTrackingOrder);
+              const currentPhase = getDeliveryPhaseStep(activeTrackingOrder);
+              const isDeliveredOrder = milestoneWeight === 7;
+              const isOutForDeliveryOrder = milestoneWeight >= 5 && milestoneWeight < 7;
 
               const hasDeliveryCode = deliveryCodeOrderId === activeTrackingOrder.id && Boolean(deliveryCode);
               const deliveryOtp = hasDeliveryCode ? deliveryCode : '';
@@ -5375,19 +5455,19 @@ function CustomerApp({
                       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
                         <View style={{ flex: 1 }}>
                           <Text style={{ fontSize: 24, fontWeight: '900', color: '#0F172A', letterSpacing: -0.4 }}>
-                            {!partner.name && activeTrackingOrder.status !== 'DELIVERED'
-                              ? 'Finding a Delivery Partner'
-                              : activeTrackingOrder.status === 'DELIVERED'
-                                ? 'Delivered'
-                                : ['IN_DELIVERY', 'OUT_FOR_DELIVERY', 'PICKED_UP'].includes(activeTrackingOrder.status)
+                            {isDeliveredOrder
+                              ? 'Delivered'
+                              : !partner.name
+                                ? 'Finding a Delivery Partner'
+                                : isOutForDeliveryOrder
                                   ? 'Order is on the way'
                                   : 'Order is being prepared'}
                           </Text>
                           <Text style={{ fontSize: 13, color: '#475569', marginTop: 4, lineHeight: 18 }}>
-                            {!partner.name && activeTrackingOrder.status !== 'DELIVERED'
-                              ? 'Your order is being prepared while we find a delivery partner.'
-                              : activeTrackingOrder.status === 'DELIVERED'
-                                ? 'Your medicine package was safely delivered to your doorstep.'
+                            {isDeliveredOrder
+                              ? 'Your medicine package was safely delivered to your doorstep.'
+                              : !partner.name
+                                ? 'Your order is being prepared while we find a delivery partner.'
                                 : `We’ll show ${partner.name || 'your delivery partner'}’s latest GPS location and road-route ETA.`}
                           </Text>
                         </View>
@@ -5495,9 +5575,11 @@ function CustomerApp({
                           </View>
                           <Text style={styles.metaLineText}>Vehicle: {partner.vehicle || 'Not provided'}</Text>
                           <Text style={[styles.metaLineText, { color: '#146C43', fontWeight: '700', marginTop: 2 }]}>
-                            Status: {['IN_DELIVERY', 'OUT_FOR_DELIVERY', 'PICKED_UP'].includes(activeTrackingOrder.status)
+                            Status: {isOutForDeliveryOrder
                               ? 'On the way to your delivery address'
-                              : activeTrackingOrder.status.replaceAll('_', ' ').toLowerCase()}
+                              : isDeliveredOrder
+                                ? 'Delivered safely'
+                                : activeTrackingOrder.status.replaceAll('_', ' ').toLowerCase()}
                           </Text>
                         </View>
                       </View>
@@ -5724,16 +5806,7 @@ function CustomerApp({
                               IN_DELIVERY: 6,
                               DELIVERED: 7,
                             };
-                            const currentWeight =
-                              activeTrackingOrder.status === 'DELIVERED'
-                                ? 7
-                                : activeTrackingOrder.status === 'IN_DELIVERY'
-                                  ? 6
-                                  : activeTrackingOrder.status === 'PREPARING'
-                                    ? 2
-                                    : activeTrackingOrder.status === 'READY'
-                                      ? (activeTrackingOrder.deliveryAssignments?.length ? 4 : 3)
-                                      : 1;
+                            const currentWeight = milestoneWeight;
                             const thisWeight = stepWeights[step.key] || 1;
                             const isDone = currentWeight >= thisWeight;
                             const isCurrent = currentWeight === thisWeight;
@@ -5875,16 +5948,18 @@ function CustomerApp({
 
                 {/* Orders List */}
                 <View style={{ gap: 14 }}>
-                  {orders
+                  {sortedOrders
                     .filter((o) => {
-                      if (orderHistoryFilter === 'ACTIVE') return ['CONFIRMED', 'PREPARING', 'READY', 'READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'DELIVERY_ACCEPTED', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'IN_DELIVERY'].includes(o.status) || isQuotationReady(o) || needsCustomerPayment(o);
-                      if (orderHistoryFilter === 'DELIVERED') return o.status === 'DELIVERED';
-                      if (orderHistoryFilter === 'CANCELLED') return ['CANCELLED', 'CUSTOMER_REJECTED', 'ADMIN_REJECTED', 'UNAVAILABLE', 'PHARMACY_UNAVAILABLE'].includes(o.status);
+                      const normStatus = (o.status || '').toUpperCase().trim();
+                      if (orderHistoryFilter === 'ACTIVE') return ['CONFIRMED', 'PAYMENT_SUCCESSFUL', 'PREPARING', 'READY', 'READY_FOR_PICKUP', 'WAITING_FOR_DELIVERY_PARTNER', 'DELIVERY_ACCEPTED', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'IN_DELIVERY'].includes(normStatus) || isQuotationReady(o) || needsCustomerPayment(o);
+                      if (orderHistoryFilter === 'DELIVERED') return getOrderMilestoneProgress(o) === 7;
+                      if (orderHistoryFilter === 'CANCELLED') return ['CANCELLED', 'CUSTOMER_REJECTED', 'ADMIN_REJECTED', 'UNAVAILABLE', 'PHARMACY_UNAVAILABLE'].includes(normStatus);
                       return true;
                     })
                     .map((ord) => {
                       const isQuoteReady = isQuotationReady(ord);
                       const needsPay = needsCustomerPayment(ord);
+                      const isDeliveredOrderCard = getOrderMilestoneProgress(ord) === 7;
                       const payableAmt = getOrderPayableTotal(ord);
                       const totalQty = ord.items?.reduce((sum, it) => sum + (it.quantity || 1), 0) || ord.items?.length || 1;
                       const pharmacyName = ord.pharmacyAssignments?.[0]?.pharmacy?.name || 'Apollo Pharmacy';
@@ -5905,7 +5980,7 @@ function CustomerApp({
                               <View style={styles.orderBadgeQuoteReady}>
                                 <Text style={styles.orderBadgeQuoteReadyText}>QUOTATION READY</Text>
                               </View>
-                            ) : ord.status === 'DELIVERED' ? (
+                            ) : isDeliveredOrderCard ? (
                               <View style={styles.orderBadgeDelivered}>
                                 <Text style={styles.orderBadgeDeliveredText}>DELIVERED</Text>
                               </View>
@@ -5956,7 +6031,7 @@ function CustomerApp({
                             <Text numberOfLines={1} style={styles.orderCardItemsDesc}>
                               {isQuoteReady
                                 ? `Pharmacist verified Rx · ${ord.items?.length || 3} medicines quoted`
-                                : ord.status === 'DELIVERED'
+                                : isDeliveredOrderCard
                                 ? (ord.paymentMethod === 'COD' && ord.paymentStatus !== 'PAID'
                                   ? 'Delivered safely - Cash on Delivery - Payment Pending'
                                   : `Delivered safely - Paid via ${ord.paymentMethod === 'ONLINE' ? 'UPI' : 'Cash'}`)

@@ -1,6 +1,6 @@
 # ninja log v5
 11159	22894	8175539734373343	rnsvg_autolinked_build/CMakeFiles/react_codegen_rnsvg.dir/7c753c57407840c48c866c6ba256b7f0/jni/react/renderer/components/rnsvg/ShadowNodes.cpp.o	500fa702393cfe6d
-18	189	0	D:/projects/ak/medigo/.c/RelWithDebInfo/68312e2c/arm64-v8a/CMakeFiles/cmake.verify_globs	e8562db3d144d4a8
+7	119	0	D:/projects/ak/medigo/.c/RelWithDebInfo/68312e2c/arm64-v8a/CMakeFiles/cmake.verify_globs	e8562db3d144d4a8
 33	5408	8175539554974036	rnreanimated_autolinked_build/CMakeFiles/react_codegen_rnreanimated.dir/828f113118b0059fe3fc5d66f6db9c80/components/rnreanimated/States.cpp.o	dc271ee3da269f67
 36	11744	8175539622340359	rnreanimated_autolinked_build/CMakeFiles/react_codegen_rnreanimated.dir/07e1782b978816a2aa9f1a1349d07a42/renderer/components/rnreanimated/Props.cpp.o	5dbd8f0cc202a9f0
 35314	35747	8175539862971601	D:/projects/ak/medigo/apps/mobile/customer/android/app/build/intermediates/cxx/RelWithDebInfo/68312e2c/obj/arm64-v8a/libreact_codegen_rnsvg.so	ebcba99b19bd55ca
@@ -40,8 +40,7 @@
 11017	35314	8175539858379196	rnsvg_autolinked_build/CMakeFiles/react_codegen_rnsvg.dir/932bd241345b6d8ce3a68a88ace9297e/codegen/jni/react/renderer/components/rnsvg/Props.cpp.o	4e5bc1393ae6e99
 20342	23704	8175878344070399	D:/projects/ak/medigo/apps/mobile/customer/android/app/build/intermediates/cxx/RelWithDebInfo/68312e2c/obj/arm64-v8a/libappmodules.so	f182d3438577ce82
 37	6921	8175878182336564	safeareacontext_autolinked_build/CMakeFiles/react_codegen_safeareacontext.dir/4eea206282e01ae2dc1b9b957bf27740/ComponentDescriptors.cpp.o	d14fbbc37981e883
-1612	3362	8176326690276576	build.ninja	ee075ae57e1f868e
+1612	3362	8178137637508240	build.ninja	ee075ae57e1f868e
 31	6045	8175878173205002	safeareacontext_autolinked_build/CMakeFiles/react_codegen_safeareacontext.dir/7810b46059343a9aae36a760c9dc3744/RNCSafeAreaViewState.cpp.o	5201bd8214e37a16
 35	6719	8175878180313347	safeareacontext_autolinked_build/CMakeFiles/react_codegen_safeareacontext.dir/1ec4f4cda6f3228a2a2ea2b357e77691/components/safeareacontext/Props.cpp.o	381e0cf8289512ee
-1	24	0	D:/projects/ak/medigo/.c/RelWithDebInfo/68312e2c/arm64-v8a/CMakeFiles/cmake.verify_globs	e8562db3d144d4a8
-4	164	0	D:/projects/ak/medigo/.c/RelWithDebInfo/68312e2c/arm64-v8a/CMakeFiles/cmake.verify_globs	e8562db3d144d4a8
+1	26	0	D:/projects/ak/medigo/.c/RelWithDebInfo/68312e2c/arm64-v8a/CMakeFiles/cmake.verify_globs	e8562db3d144d4a8
