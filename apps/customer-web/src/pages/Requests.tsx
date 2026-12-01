@@ -28,6 +28,7 @@ import {
   Clock,
   ShieldCheck,
 } from '../components/Icons';
+import AnimatedContent from '../components/AnimatedContent';
 
 export interface RequestsProps {
   orders: Order[];
@@ -1237,9 +1238,17 @@ export const Requests: React.FC<RequestsProps> = ({
               !['CANCELLED', 'CUSTOMER_REJECTED', 'ADMIN_REJECTED', 'PHARMACY_UNAVAILABLE', 'UNAVAILABLE', 'FAILED_DELIVERY', 'DELIVERED'].includes(reqOrd.status);
 
             return (
-              <div
-                key={reqOrd.id}
-                className={`request-list-card ${isEstimateReady ? 'estimate-ready' : ''}`}
+              <AnimatedContent
+                key={`${requestFilter}-${reqOrd.id}`}
+                distance={18}
+                duration={0.46}
+                ease="power2.out"
+                threshold={0.02}
+                trigger="scroll"
+                once
+              >
+                <div
+                  className={`request-list-card ${isEstimateReady ? 'estimate-ready' : ''}`}
                 style={{
                   backgroundColor: 'var(--color-card)',
                   border: isEstimateReady ? '2px solid #f59e0b' : '1px solid var(--color-border)',
@@ -1352,6 +1361,7 @@ export const Requests: React.FC<RequestsProps> = ({
                   )}
                 </div>
               </div>
+              </AnimatedContent>
             );
           })}
         </div>

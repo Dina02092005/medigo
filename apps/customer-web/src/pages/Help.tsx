@@ -4,6 +4,7 @@ import {
   MessageCircle,
   CheckCircle2,
 } from '../components/Icons';
+import AnimatedContent from '../components/AnimatedContent';
 
 export interface HelpProps {
   supportCategory: string;
@@ -25,7 +26,13 @@ export const Help: React.FC<HelpProps> = ({
   onSubmitTicket,
 }) => {
   return (
-    <div style={{ width: '100%', margin: 0 }}>
+    <AnimatedContent
+      distance={22}
+      duration={0.5}
+      stagger={0.08}
+      trigger="mount"
+      style={{ width: '100%', margin: 0 }}
+    >
       <div className="page-header-row">
         <div>
           <h1 className="page-heading">Patient Help & Support Center</h1>
@@ -145,7 +152,7 @@ export const Help: React.FC<HelpProps> = ({
           </div>
         </div>
       </div>
-    </div>
+    </AnimatedContent>
   );
 };
 

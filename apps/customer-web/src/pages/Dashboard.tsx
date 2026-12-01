@@ -33,6 +33,7 @@ import {
   NavShopIcon,
 } from '../components/Icons';
 import { MedigoAnimatedMascot } from '../components/MedigoAnimatedMascot';
+import AnimatedContent from '../components/AnimatedContent';
 
 export interface DashboardProps {
   name?: string;
@@ -135,7 +136,14 @@ export const Dashboard: React.FC<DashboardProps> = ({
   return (
     <div>
       {/* Healthcare Hero Banner */}
-      <div className="dashboard-hero-card">
+      <AnimatedContent
+        className="dashboard-hero-card"
+        distance={24}
+        duration={0.6}
+        scale={0.985}
+        ease="power3.out"
+        trigger="mount"
+      >
         <div className="dashboard-hero-content">
           <div className="dashboard-hero-tag">
             <ShieldCheck size={13} />
@@ -159,7 +167,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
         <div className="dashboard-hero-mascot">
           <MedigoAnimatedMascot className="hero-mascot-img" />
         </div>
-      </div>
+      </AnimatedContent>
 
       {/* TWO-COLUMN DASHBOARD HIERARCHY */}
       <div className="dashboard-two-column">
@@ -167,6 +175,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
         <div className="dashboard-left-col">
           {/* CRITICAL ATTENTION: Estimate Ready for Approval Alert */}
           {pendingEstimate && (
+            <AnimatedContent distance={20} duration={0.5} delay={0.08} trigger="mount">
             <div className="action-alert-card action-alert-warning">
               <div className="alert-card-left">
                 <div className="alert-card-icon-box warning">
@@ -217,10 +226,12 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 </button>
               </div>
             </div>
+            </AnimatedContent>
           )}
 
           {/* LIVE MEDICINE DELIVERY TRACKER */}
           {inDeliveryOrder && (
+            <AnimatedContent distance={20} duration={0.5} delay={0.1} trigger="mount">
             <div className="live-delivery-card">
               <div className="live-delivery-header">
                 <div className="live-delivery-title-group">
@@ -287,6 +298,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 </button>
               </div>
             </div>
+            </AnimatedContent>
           )}
 
           {/* OUR PARTNER MEDICAL SHOPS SECTION (INFORMATIONAL ONLY) */}
@@ -314,7 +326,16 @@ export const Dashboard: React.FC<DashboardProps> = ({
               </button>
             </div>
 
-            <div className="dashboard-partner-grid">
+            <AnimatedContent
+              key={`dash-partners-${safePharmacies.length > 0 ? 'loaded' : 'empty'}`}
+              className="dashboard-partner-grid"
+              distance={26}
+              duration={0.55}
+              stagger={0.08}
+              threshold={0.05}
+              trigger="scroll"
+              once
+            >
               {safePharmacies.map((pharm) => (
                 <div
                   key={pharm.id}
@@ -346,12 +367,19 @@ export const Dashboard: React.FC<DashboardProps> = ({
                   </div>
                 </div>
               ))}
-            </div>
+            </AnimatedContent>
           </div>
         </div>
 
         {/* Right Column: Selected Pharmacy, Recent Orders, Helpline */}
-        <div className="dashboard-right-col">
+        <AnimatedContent
+          className="dashboard-right-col"
+          distance={24}
+          duration={0.55}
+          stagger={0.09}
+          delay={0.08}
+          trigger="mount"
+        >
           {/* Selected Pharmacy Quick Summary */}
           <div className="right-summary-card">
             <div className="right-card-header">
@@ -518,7 +546,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
               </button>
             </div>
           </div>
-        </div>
+        </AnimatedContent>
       </div>
 
     </div>

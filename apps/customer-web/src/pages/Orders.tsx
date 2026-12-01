@@ -24,6 +24,7 @@ import {
   Shield,
   PawPrint,
 } from '../components/Icons';
+import AnimatedContent from '../components/AnimatedContent';
 
 export interface OrdersProps {
   orders: Order[];
@@ -709,7 +710,16 @@ export const Orders: React.FC<OrdersProps> = ({
         /* Orders List */
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           {filteredOrders.map((ord) => (
-            <div key={ord.id} className="order-history-card" style={{ backgroundColor: 'var(--color-card)', border: '1px solid var(--color-border)', borderRadius: 14, padding: 20 }}>
+            <AnimatedContent
+              key={`${orderHistoryFilter}-${ord.id}`}
+              distance={18}
+              duration={0.46}
+              ease="power2.out"
+              threshold={0.02}
+              trigger="scroll"
+              once
+            >
+              <div className="order-history-card" style={{ backgroundColor: 'var(--color-card)', border: '1px solid var(--color-border)', borderRadius: 14, padding: 20 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12, marginBottom: 12 }}>
                 <div>
                   <div className="order-card-header-identity" style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 4 }}>
@@ -795,6 +805,7 @@ export const Orders: React.FC<OrdersProps> = ({
                 </div>
               </div>
             </div>
+            </AnimatedContent>
           ))}
         </div>
       )}
