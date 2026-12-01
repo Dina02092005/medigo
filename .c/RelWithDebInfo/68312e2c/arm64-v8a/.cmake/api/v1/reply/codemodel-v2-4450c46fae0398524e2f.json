@@ -132,42 +132,42 @@
 				{
 					"directoryIndex" : 0,
 					"id" : "appmodules::@6890427a1f51a3e7e1df",
-					"jsonFile" : "target-appmodules-RelWithDebInfo-1ceda22b49a9d2b28733.json",
+					"jsonFile" : "target-appmodules-RelWithDebInfo-21fc4415e783e4f26210.json",
 					"name" : "appmodules",
 					"projectIndex" : 0
 				},
 				{
 					"directoryIndex" : 1,
 					"id" : "react_codegen_RNMapsSpecs::@5748abef1962d24942ec",
-					"jsonFile" : "target-react_codegen_RNMapsSpecs-RelWithDebInfo-49057f6a2ddbeca713b8.json",
+					"jsonFile" : "target-react_codegen_RNMapsSpecs-RelWithDebInfo-b63510e3cd1df93ef099.json",
 					"name" : "react_codegen_RNMapsSpecs",
 					"projectIndex" : 0
 				},
 				{
 					"directoryIndex" : 2,
 					"id" : "react_codegen_rnreanimated::@8afabad14bfffa3f8b9a",
-					"jsonFile" : "target-react_codegen_rnreanimated-RelWithDebInfo-5c1b5968375dd39495c7.json",
+					"jsonFile" : "target-react_codegen_rnreanimated-RelWithDebInfo-ba36310d1b6c4c812a96.json",
 					"name" : "react_codegen_rnreanimated",
 					"projectIndex" : 0
 				},
 				{
 					"directoryIndex" : 4,
 					"id" : "react_codegen_rnsvg::@4f40eb209d0c0b4a3b65",
-					"jsonFile" : "target-react_codegen_rnsvg-RelWithDebInfo-c360e0fef4bd2bc2c916.json",
+					"jsonFile" : "target-react_codegen_rnsvg-RelWithDebInfo-422bf7b034e253a961ff.json",
 					"name" : "react_codegen_rnsvg",
 					"projectIndex" : 0
 				},
 				{
 					"directoryIndex" : 5,
 					"id" : "react_codegen_rnworklets::@68f58d84d4754f193387",
-					"jsonFile" : "target-react_codegen_rnworklets-RelWithDebInfo-89026607a9bea9d89155.json",
+					"jsonFile" : "target-react_codegen_rnworklets-RelWithDebInfo-61e8bddac4de320a3641.json",
 					"name" : "react_codegen_rnworklets",
 					"projectIndex" : 0
 				},
 				{
 					"directoryIndex" : 3,
 					"id" : "react_codegen_safeareacontext::@7984cd80db47aa7b952a",
-					"jsonFile" : "target-react_codegen_safeareacontext-RelWithDebInfo-d0754ab8e612aa3fac4f.json",
+					"jsonFile" : "target-react_codegen_safeareacontext-RelWithDebInfo-fe5f2bb2e48fc0532372.json",
 					"name" : "react_codegen_safeareacontext",
 					"projectIndex" : 0
 				}
@@ -177,7 +177,7 @@
 	"kind" : "codemodel",
 	"paths" : 
 	{
-		"build" : "D:/projects/ak/medigo/.c/RelWithDebInfo/68312e2c/armeabi-v7a",
+		"build" : "D:/projects/ak/medigo/.c/RelWithDebInfo/68312e2c/arm64-v8a",
 		"source" : "D:/projects/ak/medigo/node_modules/react-native/ReactAndroid/cmake-utils/default-app-setup"
 	},
 	"version" : 

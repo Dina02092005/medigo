@@ -1,4 +1,4 @@
-import { HttpException, HttpStatus, Injectable, Logger, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
+import { HttpException, HttpStatus, Injectable, Logger, OnModuleInit, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Prisma, PrismaClient } from '@prisma/client';
 import * as nodemailer from 'nodemailer';
@@ -13,8 +13,17 @@ type MessageResult = {
   errors?: string[];
 };
 
+type SentMailInfo = {
+  messageId?: string;
+  accepted?: Array<string | { address?: string }>;
+  rejected?: Array<string | { address?: string }>;
+  rejectedErrors?: Array<{ code?: unknown; responseCode?: unknown; response?: unknown; message?: unknown }>;
+  pending?: Array<string | { address?: string }>;
+  response?: string;
+};
+
 @Injectable()
-export class PartnerMessagingService {
+export class PartnerMessagingService implements OnModuleInit {
   private readonly logger = new Logger(PartnerMessagingService.name);
 
   constructor(
@@ -22,12 +31,23 @@ export class PartnerMessagingService {
     private readonly jwt: JwtService,
   ) {}
 
+  onModuleInit() {
+    if (!this.isSmtpConfigured()) {
+      this.logger.warn('SMTP is not fully configured; outbound verification emails will fail until SMTP_* variables are set.');
+      return;
+    }
+    const { host, port, secure, user, from } = this.getSmtpConfigSummary();
+    this.logger.log(
+      `SMTP configured (host=${host}, port=${port}, secure=${secure}, user=${user}, from=${from}, passwordConfigured=true)`,
+    );
+  }
+
   isSmtpConfigured(): boolean {
     return Boolean(
       process.env.SMTP_HOST?.trim() &&
       process.env.SMTP_PORT?.trim() &&
       process.env.SMTP_USER?.trim() &&
-      process.env.SMTP_PASSWORD?.trim() &&
+      process.env.SMTP_PASSWORD?.length &&
       process.env.SMTP_FROM?.trim()
     );
   }
@@ -61,51 +81,52 @@ export class PartnerMessagingService {
     });
 
     if (!this.isSmtpConfigured()) {
-      if (process.env.NODE_ENV === 'production') {
-        await this.db.$executeRaw(Prisma.sql`
-          DELETE FROM "EmailVerification"
-          WHERE "email" = ${normalizedEmail}
-            AND "purpose" = ${purpose}
-            AND "tokenHash" = ${this.hashOtp(otp)}
-        `);
-        throw new ServiceUnavailableException('SMTP service is not configured');
-      }
-      this.logger.log(`[Development OTP] Verification code for ${normalizedEmail} (${purpose}): ${otp}`);
-      return;
+      await this.deletePendingOtp(normalizedEmail, purpose, otp);
+      this.logger.error(`Email OTP delivery aborted for ${normalizedEmail} (${purpose}): SMTP service is not configured`);
+      throw new ServiceUnavailableException('SMTP service is not configured');
     }
 
     try {
-      await this.createSmtpTransport().sendMail({
-        from: this.required('SMTP_FROM'),
-        to: normalizedEmail,
-        subject: 'Your MediGo verification code',
-        text: `Your MediGo verification code is ${otp}. It expires in 5 minutes. If you did not request this code, you can ignore this email.`,
-        html: `<p>Your MediGo verification code is:</p><p style="font-size:28px;font-weight:bold;letter-spacing:6px">${otp}</p><p>This code expires in 5 minutes. If you did not request it, you can ignore this email.</p>`,
-      });
+      const info = await this.sendAndVerifyMail(
+        {
+          from: this.required('SMTP_FROM').trim(),
+          to: normalizedEmail,
+          subject: 'Your MediGo verification code',
+          text: `Your MediGo verification code is ${otp}. It expires in 5 minutes. If you did not request this code, you can ignore this email.`,
+          html: `<p>Your MediGo verification code is:</p><p style="font-size:28px;font-weight:bold;letter-spacing:6px">${otp}</p><p>This code expires in 5 minutes. If you did not request it, you can ignore this email.</p>`,
+        },
+        `OTP:${purpose}`,
+      );
+      return {
+        messageId: info?.messageId,
+        accepted: this.formatAddressList(info?.accepted),
+        rejected: this.formatAddressList(info?.rejected),
+        response: info?.response,
+      };
     } catch (error) {
-      const failure = error as { code?: unknown; responseCode?: unknown };
+      await this.deletePendingOtp(normalizedEmail, purpose, otp);
+      const failure = error as {
+        code?: unknown;
+        command?: unknown;
+        responseCode?: unknown;
+        response?: unknown;
+        rejected?: unknown;
+      };
       const code = typeof failure?.code === 'string' ? failure.code : 'UNKNOWN';
+      const command = typeof failure?.command === 'string' ? failure.command : 'UNKNOWN';
       const responseCode = typeof failure?.responseCode === 'number' ? failure.responseCode : undefined;
-      const errorMsg = error instanceof Error ? error.message : String(error);
+      const smtpResponse = typeof failure?.response === 'string' ? failure.response : 'none';
+      const rejected = Array.isArray(failure?.rejected) ? failure.rejected.map(String).join(',') : 'none';
+      const safeMessage = error instanceof Error ? error.message : String(error);
 
-      if (process.env.NODE_ENV !== 'production') {
-        this.logger.warn(
-          `[Development Fallback] SMTP delivery failed (${errorMsg}). Verification code for ${normalizedEmail} (${purpose}): ${otp}`,
-        );
-        return;
-      }
+      this.logger.error(
+        `Email OTP delivery failed for ${normalizedEmail} (${purpose}) via ${process.env.SMTP_HOST?.trim() || 'unknown'}:${process.env.SMTP_PORT?.trim() || '?'} [code=${code}, command=${command}, responseCode=${responseCode ?? 'none'}, rejected=${rejected}, response="${smtpResponse}", error="${safeMessage}"]`,
+      );
 
-      await this.db.$executeRaw(Prisma.sql`
-        DELETE FROM "EmailVerification"
-        WHERE "email" = ${normalizedEmail}
-          AND "purpose" = ${purpose}
-          AND "tokenHash" = ${this.hashOtp(otp)}
-      `);
-      this.logger.error(`Email OTP delivery failed (code=${code}, responseCode=${responseCode ?? 'none'})`);
       if (code === 'EAUTH' || responseCode === 535) {
         throw new ServiceUnavailableException('Email delivery authentication failed. Please contact support.');
       }
-      if (code === 'EENVELOPE' || responseCode === 550 || responseCode === 553) {
+      if (code === 'EENVELOPE' || responseCode === 550 || responseCode === 553 || rejected !== 'none') {
         throw new ServiceUnavailableException('The email provider rejected this address or sender. Check the address or contact support.');
       }
       throw new ServiceUnavailableException('Email delivery is temporarily unavailable. Please retry shortly or contact support.');
@@ -181,10 +202,13 @@ export class PartnerMessagingService {
     try {
       await this.sendApprovalEmail(input);
       return { email: 'sent' };
-    } catch {
+    } catch (error) {
+      this.logger.error(
+        `Registration approval email failed for ${input.email}: ${error instanceof Error ? error.message : String(error)}`,
+      );
       return {
         email: 'failed',
-        errors: ['Email delivery failed; check Gmail SMTP configuration and delivery status.'],
+        errors: ['Email delivery failed; check SMTP configuration and delivery status.'],
       };
     }
   }
@@ -194,50 +218,136 @@ export class PartnerMessagingService {
     email: string;
   }): Promise<MessageResult> {
     try {
-      await this.createSmtpTransport().sendMail({
-        from: this.required('SMTP_FROM'),
-        to: input.email,
-        subject: 'Your MediGo delivery partner application was declined',
-        text: `Hello ${input.name},\n\nYour MediGo delivery partner application was not approved. Please contact MediGo support if you need assistance.\n\nMediGo`,
-        html: `<p>Hello ${this.escapeHtml(input.name)},</p><p>Your MediGo delivery partner application was not approved. Please contact MediGo support if you need assistance.</p><p>MediGo</p>`,
-      });
+      if (!this.isSmtpConfigured()) {
+        throw new ServiceUnavailableException('SMTP service is not configured');
+      }
+      await this.sendAndVerifyMail(
+        {
+          from: this.required('SMTP_FROM').trim(),
+          to: input.email.trim().toLowerCase(),
+          subject: 'Your MediGo delivery partner application was declined',
+          text: `Hello ${input.name},\n\nYour MediGo delivery partner application was not approved. Please contact MediGo support if you need assistance.\n\nMediGo`,
+          html: `<p>Hello ${this.escapeHtml(input.name)},</p><p>Your MediGo delivery partner application was not approved. Please contact MediGo support if you need assistance.</p><p>MediGo</p>`,
+        },
+        'REGISTRATION_REJECTED',
+      );
       return { email: 'sent' };
-    } catch {
+    } catch (error) {
+      this.logger.error(
+        `Registration rejection email failed for ${input.email}: ${error instanceof Error ? error.message : String(error)}`,
+      );
       return {
         email: 'failed',
-        errors: ['Email delivery failed; check Gmail SMTP configuration and delivery status.'],
+        errors: ['Email delivery failed; check SMTP configuration and delivery status.'],
       };
     }
   }
 
   private async sendApprovalEmail(input: { name: string; role: string; email: string }) {
     if (!this.isSmtpConfigured()) {
-      if (process.env.NODE_ENV !== 'production') {
-        this.logger.log(`[Development Notice] SMTP not configured. Skipped sending approval email to ${input.email}`);
-        return;
-      }
       throw new ServiceUnavailableException('SMTP service is not configured');
     }
     const role = input.role === 'PHARMACY' ? 'pharmacy' : 'delivery partner';
     const portalUrl = process.env.PUBLIC_BASE_URL || '';
-    await this.createSmtpTransport().sendMail({
-      from: this.required('SMTP_FROM'),
-      to: input.email,
-      subject: 'Your MediGo registration is approved',
-      text: `Hello ${input.name},\n\nYour MediGo ${role} registration has been approved. You can now sign in${portalUrl ? ` at ${portalUrl}` : ''}.\n\nMediGo`,
-      html: `<p>Hello ${this.escapeHtml(input.name)},</p><p>Your MediGo ${role} registration has been approved. You can now sign in${portalUrl ? ` at <a href="${this.escapeHtml(portalUrl)}">${this.escapeHtml(portalUrl)}</a>` : ''}.</p><p>MediGo</p>`,
-    });
+    await this.sendAndVerifyMail(
+      {
+        from: this.required('SMTP_FROM').trim(),
+        to: input.email.trim().toLowerCase(),
+        subject: 'Your MediGo registration is approved',
+        text: `Hello ${input.name},\n\nYour MediGo ${role} registration has been approved. You can now sign in${portalUrl ? ` at ${portalUrl}` : ''}.\n\nMediGo`,
+        html: `<p>Hello ${this.escapeHtml(input.name)},</p><p>Your MediGo ${role} registration has been approved. You can now sign in${portalUrl ? ` at <a href="${this.escapeHtml(portalUrl)}">${this.escapeHtml(portalUrl)}</a>` : ''}.</p><p>MediGo</p>`,
+      },
+      'REGISTRATION_APPROVED',
+    );
+  }
+
+  private async sendAndVerifyMail(
+    mailOptions: { from: string; to: string; subject: string; text: string; html: string },
+    context: string,
+  ): Promise<SentMailInfo> {
+    const info = (await this.createSmtpTransport().sendMail(mailOptions)) as SentMailInfo | undefined;
+    const accepted = this.formatAddressList(info?.accepted);
+    const rejected = this.formatAddressList(info?.rejected);
+    const hasRecipientArrays = Array.isArray(info?.accepted) || Array.isArray(info?.rejected);
+
+    if (rejected.length > 0 || (hasRecipientArrays && accepted.length === 0)) {
+      const firstRejection = info?.rejectedErrors?.[0];
+      const err = new Error(
+        typeof firstRejection?.message === 'string'
+          ? firstRejection.message
+          : `SMTP server rejected recipient(s): ${rejected.join(', ') || mailOptions.to}`,
+      ) as Error & {
+        code?: unknown;
+        responseCode?: unknown;
+        response?: unknown;
+        rejected?: string[];
+      };
+      err.code = firstRejection?.code ?? 'EENVELOPE';
+      err.responseCode = firstRejection?.responseCode;
+      err.response = firstRejection?.response ?? info?.response;
+      err.rejected = rejected.length > 0 ? rejected : [mailOptions.to];
+      throw err;
+    }
+
+    this.logger.log(
+      `Email accepted (${context}) to=${mailOptions.to} messageId=${info?.messageId || 'n/a'} accepted=[${accepted.join(', ') || mailOptions.to}] rejected=[${rejected.join(', ')}] response="${info?.response || 'ok'}"`,
+    );
+    return info || {};
+  }
+
+  private formatAddressList(list?: Array<string | { address?: string }>): string[] {
+    if (!Array.isArray(list)) return [];
+    return list
+      .map((entry) => (typeof entry === 'string' ? entry : entry?.address || ''))
+      .map((value) => value.trim())
+      .filter(Boolean);
+  }
+
+  private async deletePendingOtp(email: string, purpose: VerificationPurpose, otp: string) {
+    try {
+      await this.db.$executeRaw(Prisma.sql`
+        DELETE FROM "EmailVerification"
+        WHERE "email" = ${email}
+          AND "purpose" = ${purpose}
+          AND "tokenHash" = ${this.hashOtp(otp)}
+      `);
+    } catch (cleanupError) {
+      this.logger.warn(
+        `Unable to clean up undelivered EmailVerification record for ${email} (${purpose}): ${cleanupError instanceof Error ? cleanupError.message : String(cleanupError)}`,
+      );
+    }
+  }
+
+  private getSmtpConfigSummary() {
+    const host = this.required('SMTP_HOST').trim();
+    const port = Number(this.required('SMTP_PORT').trim());
+    if (!Number.isInteger(port) || port < 1 || port > 65535) {
+      throw new ServiceUnavailableException('SMTP_PORT must be a valid TCP port');
+    }
+    const secureRaw = process.env.SMTP_SECURE?.trim().toLowerCase();
+    const secure = secureRaw !== undefined && secureRaw !== '' ? secureRaw === 'true' : port === 465;
+    return {
+      host,
+      port,
+      secure,
+      user: this.required('SMTP_USER').trim(),
+      from: this.required('SMTP_FROM').trim(),
+    };
   }
 
   private createSmtpTransport() {
+    const { host, port, secure, user } = this.getSmtpConfigSummary();
     return nodemailer.createTransport({
-      host: this.required('SMTP_HOST'),
-      port: Number(this.required('SMTP_PORT')),
-      secure: process.env.SMTP_SECURE === 'true',
+      host,
+      port,
+      secure,
       auth: {
-        user: this.required('SMTP_USER'),
+        user,
         pass: this.required('SMTP_PASSWORD'),
       },
+      connectionTimeout: 15_000,
+      greetingTimeout: 15_000,
+      socketTimeout: 20_000,
     });
   }
 
