@@ -1,9 +1,9 @@
 import { confirmAction } from "../../../shared-assets/confirm-action";
 import { requestErrorMessage, requestFetch } from "../../../shared-assets/request-state";
 import React, { useEffect, useLayoutEffect, useState, useMemo, useCallback, useRef, type FormEvent } from 'react';
+import { gsap } from 'gsap';
 import '../customer.css';
 import '../../../shared-assets/medigo-card-background.css';
-import Dock, { type DockItemData } from '../components/Dock';
 import {
   type Session,
   type Medicine,
@@ -88,9 +88,12 @@ import { Help } from './Help';
 import { Profile } from './Profile';
 import { PrescriptionSuccess } from './PrescriptionSuccess';
 import { OrderConfirmationAnimation } from '../components/OrderConfirmationAnimation';
+import AnimatedContent from '../components/AnimatedContent';
+import SwipeToast from '../components/SwipeToast';
 
 const apiUrl = import.meta.env.VITE_API_URL || '/api';
 const tokenKey = 'medigo_customer_token';
+let hasPlayedNavbarEntrance = false;
 
 export function resolveAvatarUrl(url?: string | null): string {
   if (!url) return '';
@@ -183,16 +186,24 @@ export default function CustomerPortal() {
   const activeNav = routeState.nav;
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [topbarHidden, setTopbarHidden] = useState(false);
+  const [isScrolled, setIsScrolled] = useState(false);
   const lastScrollTopRef = useRef(0);
+  const mainViewportRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setTopbarHidden(false);
+    setIsScrolled(false);
+    setMobileDrawerOpen(false);
     lastScrollTopRef.current = 0;
+    if (mainViewportRef.current) {
+      mainViewportRef.current.scrollTop = 0;
+    }
   }, [activeNav]);
 
   const handleContentScroll = (e: React.UIEvent<HTMLElement>) => {
     const currentScrollTop = e.currentTarget.scrollTop;
     const diff = currentScrollTop - lastScrollTopRef.current;
+    setIsScrolled(currentScrollTop > 12);
     if (currentScrollTop <= 15) {
       setTopbarHidden(false);
     } else if (diff > 8 && currentScrollTop > 60) {
@@ -359,6 +370,59 @@ export default function CustomerPortal() {
       return () => clearTimeout(timer);
     }
   }, [splashVisible]);
+
+  const floatingNavRef = useRef<HTMLElement | null>(null);
+  const [navbarEntering, setNavbarEntering] = useState(() => !hasPlayedNavbarEntrance);
+  const isPortalNavbarVisible = !splashVisible && activeNav !== 'login' && activeNav !== 'register';
+
+  useLayoutEffect(() => {
+    if (!navbarEntering || !isPortalNavbarVisible) return undefined;
+    const navEl = floatingNavRef.current;
+    if (!navEl) return undefined;
+
+    const reduceMotion =
+      typeof window !== 'undefined' &&
+      (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false);
+
+    if (reduceMotion) {
+      hasPlayedNavbarEntrance = true;
+      setNavbarEntering(false);
+      return undefined;
+    }
+
+    const ctx = gsap.context(() => {
+      const tl = gsap.timeline({
+        onComplete: () => {
+          hasPlayedNavbarEntrance = true;
+          setNavbarEntering(false);
+          gsap.set(navEl, { clearProps: 'transform,opacity' });
+        },
+      });
+
+      tl.fromTo(
+        navEl,
+        { y: -26, scale: 0.986 },
+        {
+          y: 0,
+          scale: 1,
+          duration: 0.72,
+          ease: 'back.out(1.12)',
+        },
+        0
+      ).fromTo(
+        navEl,
+        { opacity: 0 },
+        {
+          opacity: 1,
+          duration: 0.42,
+          ease: 'power2.out',
+        },
+        0
+      );
+    }, navEl);
+
+    return () => ctx.revert();
+  }, [navbarEntering, isPortalNavbarVisible]);
 
   const [email, setEmail] = useState(() => {
     const saved = localStorage.getItem('medigo_customer_email');
@@ -621,6 +685,9 @@ export default function CustomerPortal() {
   const [busy, setBusy] = useState(false);
   const [globalNotice, setGlobalNotice] = useState('');
   const [globalError, setGlobalError] = useState('');
+  const seenNotifIdsRef = useRef<Set<string>>(new Set());
+  const notifsSeededRef = useRef(false);
+  const [liveToastNotifs, setLiveToastNotifs] = useState<CustomerNotification[]>([]);
 
   // Handle Session Expiration Gracefully
   const handleSessionExpired = useCallback((customMsg?: string) => {
@@ -639,6 +706,9 @@ export default function CustomerPortal() {
     setEmailVerificationToken('');
     setRegistrationEmailSent('');
     setRegistrationOtp('');
+    seenNotifIdsRef.current.clear();
+    notifsSeededRef.current = false;
+    setLiveToastNotifs([]);
     setOrders(SAMPLE_ORDERS);
     setNotifications(SAMPLE_NOTIFICATIONS);
     setGlobalError(customMsg || 'Your session has expired or is invalid. Please sign in again.');
@@ -678,7 +748,20 @@ export default function CustomerPortal() {
       });
     }
     if (notifRes?.data) {
-      setNotifications(notifRes.data);
+      const incoming = notifRes.data;
+      if (notifsSeededRef.current) {
+        const freshUnread = incoming.filter((n) => !seenNotifIdsRef.current.has(n.id) && !n.readAt);
+        if (freshUnread.length > 0) {
+          setLiveToastNotifs((prev) => {
+            const existingIds = new Set(prev.map((item) => item.id));
+            const uniqueFresh = freshUnread.filter((n) => !existingIds.has(n.id));
+            return [...prev, ...uniqueFresh].slice(-3);
+          });
+        }
+      }
+      incoming.forEach((n) => seenNotifIdsRef.current.add(n.id));
+      notifsSeededRef.current = true;
+      setNotifications(incoming);
     }
   }, [token]);
 
@@ -687,6 +770,55 @@ export default function CustomerPortal() {
     const timer = window.setInterval(() => void refreshLiveState(), 10_000);
     return () => window.clearInterval(timer);
   }, [token, refreshLiveState]);
+
+  const handleSelectNotification = useCallback(async (notif: CustomerNotification) => {
+    if (!notif.readAt) {
+      const nowIso = new Date().toISOString();
+      setNotifications((prev) => prev.map((n) => (n.id === notif.id ? { ...n, readAt: nowIso } : n)));
+      if (token && !notif.id.startsWith('notif-')) {
+        void request(`/customer/notifications/${notif.id}/read`, token, { method: 'PATCH', body: '{}' }).catch(() => {});
+      }
+    }
+    let ord = notif.orderId
+      ? orders.find((o) => o.id === notif.orderId)
+      : orders.find((o) => notif.message && notif.message.includes(o.publicId));
+    if (notif.orderId && token) {
+      try {
+        const loadedOrder = await request<Order>(`/orders/${notif.orderId}`, token);
+        ord = loadedOrder;
+        setOrders((prev) => [loadedOrder, ...prev.filter((o) => o.id !== loadedOrder.id)]);
+      } catch (error) {
+        setGlobalError(error instanceof Error ? error.message : 'Could not load the order for this notification.');
+        return;
+      }
+    }
+    if (ord) {
+      if (isAwaitingCustomerQuotationReview(ord)) {
+        setActiveEstimateOrder(ord);
+        setActiveNav('estimate-review', ord.publicId);
+        return;
+      }
+      if (needsCustomerPayment(ord)) {
+        setActiveEstimateOrder(ord);
+        setActiveCheckoutOrder(ord);
+        setActiveNav('checkout');
+        return;
+      }
+      if (isOrderTrackable(ord)) {
+        setActiveTrackingOrder(ord);
+        setActiveNav('order-tracking', ord.publicId);
+        return;
+      }
+      setActiveEstimateOrder(ord);
+      setActiveNav('request-detail', ord.publicId);
+      return;
+    }
+    if (notif.targetNav && notif.targetNav !== 'order-tracking') {
+      setActiveNav(notif.targetNav);
+    } else {
+      setActiveNav('requests');
+    }
+  }, [orders, token, setActiveNav]);
 
 
 
@@ -703,14 +835,14 @@ export default function CustomerPortal() {
     setGlobalError('');
   }, [activeNav]);
 
-  // Auto-dismiss notices after 3.5 seconds
+  // Auto-dismiss auth screen inline notices; inside the portal SwipeToast handles the fuse timer
   useEffect(() => {
-    if (!globalNotice) return;
+    if (!globalNotice || (activeNav !== 'login' && activeNav !== 'register')) return;
     const timer = setTimeout(() => {
       setGlobalNotice('');
-    }, 3500);
+    }, 4000);
     return () => clearTimeout(timer);
-  }, [globalNotice]);
+  }, [globalNotice, activeNav]);
 
   async function loadData() {
     setBusy(true);
@@ -785,8 +917,11 @@ export default function CustomerPortal() {
 
       // For authenticated accounts: use THEIR real orders and notifications
       if (token) {
+        const loadedNotifs = notifRes.data || [];
+        seenNotifIdsRef.current = new Set(loadedNotifs.map((n) => n.id));
+        notifsSeededRef.current = true;
         setOrders(orderRes.data || []);
-        setNotifications(notifRes.data || []);
+        setNotifications(loadedNotifs);
       } else {
         setOrders(SAMPLE_ORDERS);
         setNotifications(SAMPLE_NOTIFICATIONS);
@@ -1140,6 +1275,9 @@ export default function CustomerPortal() {
     setRegistrationOtp('');
     setRegistrationEmailSent('');
     setEmailVerificationToken('');
+    seenNotifIdsRef.current.clear();
+    notifsSeededRef.current = false;
+    setLiveToastNotifs([]);
     setGlobalNotice('');
     setGlobalError('');
     setOrders(SAMPLE_ORDERS);
@@ -2095,7 +2233,13 @@ export default function CustomerPortal() {
         {/* Main Horizon Canvas: Left Content, Center 3D Bike Scene, Right Card */}
         <div className="auth-stage">
           {/* 1. Left Hero & Presentation Section */}
-          <section className="auth-left-content">
+          <AnimatedContent
+            className="auth-left-content"
+            distance={24}
+            duration={0.55}
+            stagger={0.07}
+            trigger="mount"
+          >
             {/* Top MediGo Brand Logo Bar */}
             <div className="auth-brand-badge-wrap">
               <div className="auth-brand-logo-icon">
@@ -2157,19 +2301,34 @@ export default function CustomerPortal() {
                 </div>
               </div>
             </div>
-          </section>
+          </AnimatedContent>
 
           {/* 2. Center 3D Delivery Scene (Scooter Rider + Phone + Bag + Medicines) */}
-          <div className="auth-center-artwork">
+          <AnimatedContent
+            className="auth-center-artwork"
+            direction="horizontal"
+            reverse
+            distance={32}
+            duration={0.7}
+            delay={0.12}
+            scale={0.96}
+            trigger="mount"
+          >
             <img
               src="/login-3d-scene-transparent.png"
               alt="3D Medicine Express Courier Illustration"
               className="auth-3d-scene-img"
             />
-          </div>
+          </AnimatedContent>
 
           {/* 3. Right Floating White Login/Register Card */}
-          <div className={`auth-card-wrap${authMode === 'register' ? ' is-registration' : ''}`}>
+          <AnimatedContent
+            className={`auth-card-wrap${authMode === 'register' ? ' is-registration' : ''}`}
+            distance={28}
+            duration={0.6}
+            delay={0.08}
+            trigger="mount"
+          >
             <div className={`auth-card${authMode === 'register' ? ' is-registration' : ''}`}>
               <div className="auth-card-tag">
                 {authMode === 'login' ? 'L O G I N' : 'R E G I S T E R'}
@@ -2546,321 +2705,379 @@ export default function CustomerPortal() {
                 )}
               </div>
             </div>
-          </div>
+          </AnimatedContent>
         </div>
       </div>
     );
   }
 
-  // Authenticated Layout Shell (Strictly matching desktop & mobile responsive rules)
+  const primaryNavItems: Array<{
+    key: NavItem;
+    label: string;
+    fullLabel: string;
+    className: string;
+    icon: React.ReactNode;
+    active: boolean;
+    badge?: number;
+  }> = [
+    {
+      key: 'dashboard',
+      label: 'Dashboard',
+      fullLabel: 'Dashboard',
+      className: 'nav-dashboard',
+      icon: <NavHomeIcon size={18} />,
+      active: activeNav === 'dashboard',
+    },
+    {
+      key: 'requests',
+      label: 'Requests',
+      fullLabel: 'My Requests',
+      className: 'nav-requests',
+      icon: <NavRequestsIcon size={18} />,
+      badge: pendingActionCount > 0 ? pendingActionCount : undefined,
+      active:
+        activeNav === 'requests' ||
+        activeNav === 'request-detail' ||
+        activeNav === 'estimate-review' ||
+        activeNav === 'request-review' ||
+        activeNav === 'prescription-success' ||
+        activeNav === 'checkout',
+    },
+    {
+      key: 'orders',
+      label: 'Orders',
+      fullLabel: 'My Orders',
+      className: 'nav-orders',
+      icon: <NavOrdersIcon size={18} />,
+      active: activeNav === 'orders' || activeNav === 'order-tracking',
+    },
+    {
+      key: 'payments',
+      label: 'Payments',
+      fullLabel: 'Payments & Receipts',
+      className: 'nav-payments',
+      icon: <NavPaymentsIcon size={18} />,
+      active: activeNav === 'payments',
+    },
+    {
+      key: 'support',
+      label: 'Support',
+      fullLabel: 'Help & Support',
+      className: 'nav-support',
+      icon: <NavSupportIcon size={18} />,
+      active: activeNav === 'support',
+    },
+    {
+      key: 'pharmacies',
+      label: 'Pharmacies',
+      fullLabel: 'Partner Shops',
+      className: 'nav-pharmacies',
+      icon: <NavShopIcon size={18} />,
+      active: activeNav === 'pharmacies' || activeNav === 'pharmacy-detail',
+    },
+  ];
+
+  // Authenticated Layout Shell (Full-width canvas with sticky floating horizontal navbar)
   return (
     <div className="medigo-app-layout">
-      {/* 1. FIXED LEFT SIDEBAR */}
-      <aside className={`medigo-sidebar ${mobileDrawerOpen ? 'drawer-open' : ''}`}>
-        <div className="sidebar-header" onClick={() => { setActiveNav('dashboard'); setMobileDrawerOpen(false); }}>
-          <img src="/medigo-logo.png" alt="Medigo" className="sidebar-brand-logo" />
-          <div>
-            <div className="sidebar-brand-title">MEDIGO</div>
-            <div className="sidebar-brand-sub">HEALTHCARE &amp; PHARMACY</div>
-          </div>
-          <button
-            type="button"
-            className="sidebar-close-btn"
-            aria-label="Close navigation menu"
-            onClick={(event) => { event.stopPropagation(); setMobileDrawerOpen(false); }}
+      {/* FULL-WIDTH SCROLLABLE VIEWPORT WITH STICKY FLOATING NAVBAR */}
+      <div
+        ref={mainViewportRef}
+        className="medigo-main-viewport"
+        onScroll={handleContentScroll}
+      >
+        {/* Sticky Floating Rounded Pill Horizontal Navbar */}
+        <div className={`medigo-floating-nav-wrap${isScrolled ? ' is-scrolled' : ''}`}>
+          <header
+            ref={floatingNavRef}
+            className={`medigo-floating-nav${navbarEntering ? ' floating-nav--entering' : ''}`}
+            role="banner"
           >
-            <X size={21} />
-          </button>
-        </div>
-
-        <Dock
-          variant="sidebar"
-          position="left"
-          theme={theme}
-          ariaLabel="Primary navigation"
-          className="sidebar-nav"
-          tiles={false}
-          baseItemSize={20}
-          magnification={24}
-          distance={140}
-          rowHeight={44}
-          gap={6}
-          roundness={0.56}
-          spring={{ mass: 0.1, stiffness: 160, damping: 12 }}
-          bounce
-          showIndicators={false}
-          showBadges
-          items={[
-            {
-              icon: <NavHomeIcon size={19} />,
-              label: 'Dashboard',
-              className: 'nav-dashboard',
-              active: activeNav === 'dashboard',
-              onClick: () => { setActiveNav('dashboard'); setMobileDrawerOpen(false); },
-            },
-            {
-              icon: <NavRequestsIcon size={19} />,
-              label: 'My Requests',
-              className: 'nav-requests',
-              badge: pendingActionCount > 0 ? pendingActionCount : undefined,
-              active:
-                activeNav === 'requests' ||
-                activeNav === 'request-detail' ||
-                activeNav === 'estimate-review' ||
-                activeNav === 'request-review' ||
-                activeNav === 'prescription-success' ||
-                activeNav === 'checkout',
-              onClick: () => { setActiveNav('requests'); setMobileDrawerOpen(false); },
-            },
-            {
-              icon: <NavOrdersIcon size={19} />,
-              label: 'My Orders',
-              className: 'nav-orders',
-              active: activeNav === 'orders' || activeNav === 'order-tracking',
-              onClick: () => { setActiveNav('orders'); setMobileDrawerOpen(false); },
-            },
-            {
-              icon: <NavPaymentsIcon size={19} />,
-              label: 'Payments & Receipts',
-              className: 'nav-payments',
-              active: activeNav === 'payments',
-              onClick: () => { setActiveNav('payments'); setMobileDrawerOpen(false); },
-            },
-            {
-              icon: <NavSupportIcon size={19} />,
-              label: 'Help & Support',
-              className: 'nav-support',
-              active: activeNav === 'support',
-              onClick: () => { setActiveNav('support'); setMobileDrawerOpen(false); },
-            },
-            {
-              icon: <NavShopIcon size={19} />,
-              label: 'Partner Shops',
-              className: 'nav-pharmacies',
-              active: activeNav === 'pharmacies' || activeNav === 'pharmacy-detail',
-              onClick: () => { setActiveNav('pharmacies'); setMobileDrawerOpen(false); },
-            },
-          ] satisfies DockItemData[]}
-        />
-
-        <div className="sidebar-footer">
-          <div
-            className="sidebar-user-info"
-            onClick={() => { setActiveNav(token ? 'profile' : 'login'); setMobileDrawerOpen(false); }}
-          >
-            <div className="sidebar-user-avatar" style={{ overflow: 'hidden' }}>
-              {avatarUrl && !avatarImgFailed ? (
-                <img
-                  src={resolveAvatarUrl(avatarUrl)}
-                  alt=""
-                  onError={() => setAvatarImgFailed(true)}
-                  style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                />
-              ) : (
-                name ? name.charAt(0).toUpperCase() : (email ? email.charAt(0).toUpperCase() : 'U')
-              )}
-            </div>
-            <div style={{ minWidth: 0 }}>
-              <div className="sidebar-user-name">{name || (email ? email.split('@')[0] : (token ? 'User' : 'Guest User'))}</div>
-              <div className="sidebar-user-role">{token ? 'Verified User' : 'Guest / Click to Sign In'}</div>
-            </div>
-          </div>
-          {token ? (
+            {/* Brand Logo on the Left */}
             <button
               type="button"
-              className="sidebar-signout-btn"
-              title="Sign Out"
-              onClick={() => setLogoutConfirmModal(true)}
+              className="floating-nav-brand"
+              onClick={() => { setActiveNav('dashboard'); setMobileDrawerOpen(false); }}
+              title="Go to Dashboard"
             >
-              <LogOut size={16} />
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="sidebar-signout-btn"
-              title="Customer Sign In"
-              onClick={() => { setAuthMode('login'); setActiveNav('login'); }}
-            >
-              <UserRound size={16} />
-            </button>
-          )}
-        </div>
-      </aside>
-
-      {/* Backdrop for Mobile Sidebar Drawer */}
-      {mobileDrawerOpen && (
-        <div className="sidebar-backdrop" onClick={() => setMobileDrawerOpen(false)} />
-      )}
-
-      {/* 2. RIGHT COLUMN: TOPBAR + SCROLLABLE VIEW CONTAINER */}
-      <div className="medigo-main-viewport">
-        {/* Top Header Bar */}
-        <header className={`medigo-topbar ${topbarHidden ? 'topbar-hidden' : ''}`}>
-          <div className="topbar-left">
-            <button
-              type="button"
-              className="topbar-hamburger-btn"
-              aria-label="Open navigation menu"
-              aria-expanded={mobileDrawerOpen}
-              onClick={() => setMobileDrawerOpen((open) => !open)}
-            >
-              <Menu size={20} />
-            </button>
-            <nav className="topbar-breadcrumbs" aria-label="Breadcrumb">
-              {activeNav === 'dashboard' ? (
-                <span className="breadcrumb-current">Home</span>
-              ) : (
-                <>
-                  <span
-                    className="breadcrumb-home-link"
-                    onClick={() => setActiveNav('dashboard')}
-                    title="Go to Home"
-                  >
-                    Home
-                  </span>
-                  <span className="breadcrumb-separator">›</span>
-                  <span className="breadcrumb-current">
-                    {(activeNav === 'orders' || activeNav === 'order-tracking') && (routeState.param ? `Order ${routeState.param}` : 'Orders')}
-                    {activeNav === 'profile' && 'Profile'}
-                    {(activeNav === 'pharmacies' || activeNav === 'pharmacy-detail') && (routeState.param ? 'Pharmacy Details' : 'Pharmacies')}
-                    {activeNav === 'upload-rx' && 'Prescription'}
-                    {activeNav === 'prescription-success' && (routeState.param ? `Prescription ${routeState.param}` : 'Prescription Success')}
-                    {(activeNav === 'requests' || activeNav === 'request-detail') && (routeState.param ? `Request ${routeState.param}` : 'Requests')}
-                    {activeNav === 'estimate-review' && 'Estimate Review'}
-                    {(activeNav === 'cart' || activeNav === 'request-review') && 'Cart'}
-                    {activeNav === 'checkout' && 'Checkout'}
-                    {activeNav === 'addresses' && 'Addresses'}
-                    {activeNav === 'payments' && 'Payments'}
-                    {activeNav === 'notifications' && 'Notifications'}
-                    {activeNav === 'support' && 'Support'}
-                  </span>
-                </>
-              )}
-            </nav>
-          </div>
-
-          <div className="topbar-right">
-            {/* Address Selector Chip */}
-            <div
-              className="topbar-address-chip"
-              onClick={() => setAddressManagerModal(true)}
-            >
-              <MapPin size={14} color="var(--color-primary)" />
-              <span>
-                {selectedAddress ? `${selectedAddress.label} (${selectedAddress.area})` : 'Select Area'}
-              </span>
-            </div>
-
-            {/* Cart Icon Button with item count */}
-            <button
-              type="button"
-              className="topbar-icon-btn"
-              onClick={() => setActiveNav('cart')}
-              title="Medicine Cart"
-            >
-              <ShoppingBag size={18} />
-              {medicineCart.length > 0 && (
-                <span className="topbar-notif-badge" style={{ backgroundColor: '#146C43' }}>
-                  {medicineCart.reduce((sum, item) => sum + item.quantity, 0)}
-                </span>
-              )}
-            </button>
-
-            {/* Theme Toggle Button */}
-            <button
-              type="button"
-              className="topbar-icon-btn topbar-theme-toggle"
-              onClick={toggleTheme}
-              title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-              aria-label={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-            >
-              {theme === 'dark' ? <Sun size={18} className="theme-toggle-sun" /> : <Moon size={18} className="theme-toggle-moon" />}
-            </button>
-
-            {/* Notification Bell */}
-            <button
-              type="button"
-              className="topbar-icon-btn"
-              onClick={() => setActiveNav('notifications')}
-              title="Notifications"
-            >
-              <Bell size={18} />
-              {unreadNotificationsCount > 0 && (
-                <span className="topbar-notif-badge">{unreadNotificationsCount}</span>
-              )}
-            </button>
-
-            {/* User Profile Pill or Sign In CTA */}
-            {token ? (
-              <div
-                className="topbar-user-pill"
-                onClick={() => setActiveNav('profile')}
-                title="Profile & Settings"
-              >
-                <div className="topbar-user-avatar" style={{ overflow: 'hidden' }}>
-                  {avatarUrl && !avatarImgFailed ? (
-                    <img
-                      src={resolveAvatarUrl(avatarUrl)}
-                      alt=""
-                      onError={() => setAvatarImgFailed(true)}
-                      style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                    />
-                  ) : (
-                    name ? name.charAt(0).toUpperCase() : (email ? email.charAt(0).toUpperCase() : 'U')
-                  )}
-                </div>
-                <span className="topbar-user-name">{name || (email ? email.split('@')[0] : 'User')}</span>
+              <img src="/medigo-logo.png" alt="Medigo" className="floating-nav-logo" />
+              <div className="floating-nav-brand-text">
+                <div className="floating-nav-brand-title">MEDIGO</div>
+                <div className="floating-nav-brand-sub">HEALTHCARE &amp; PHARMACY</div>
               </div>
-            ) : (
+            </button>
+
+            {/* Primary Horizontal Navigation Links */}
+            <nav className="floating-nav-links" aria-label="Primary navigation">
+              {primaryNavItems.map((item) => (
+                <button
+                  key={item.key}
+                  type="button"
+                  className={`floating-nav-item ${item.className} ${item.active ? 'active' : ''}`}
+                  aria-current={item.active ? 'page' : undefined}
+                  onClick={() => {
+                    setActiveNav(item.key);
+                    setMobileDrawerOpen(false);
+                  }}
+                  title={item.fullLabel}
+                >
+                  <span className="floating-nav-icon">{item.icon}</span>
+                  <span className="floating-nav-label">{item.label}</span>
+                  {item.badge !== undefined && (
+                    <span className="floating-nav-badge">{item.badge}</span>
+                  )}
+                </button>
+              ))}
+            </nav>
+
+            {/* Utility Controls on the Right: Location, Cart, Notifications, Theme Toggle, Profile */}
+            <div className="floating-nav-right">
               <button
                 type="button"
-                className="btn-primary"
-                style={{ padding: '6px 14px', fontSize: 13, width: 'auto', display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                onClick={() => { setAuthMode('login'); setActiveNav('login'); }}
+                className="topbar-address-chip floating-nav-address"
+                onClick={() => setAddressManagerModal(true)}
+                title="Change Delivery Address"
               >
-                <UserRound size={15} />
-                <span>Customer Login</span>
+                <MapPin size={14} color="var(--color-primary)" />
+                <span>
+                  {selectedAddress ? `${selectedAddress.label} (${selectedAddress.area})` : 'Select Area'}
+                </span>
               </button>
-            )}
-          </div>
-        </header>
 
-        {/* Floating Toast Notifications (Never pushes or litters page headers) */}
-        {(globalNotice || globalError) && (
-          <div className="global-toast-container">
-            {globalNotice && (
-              <div className="notice-toast" role="alert">
-                <CheckCircle2 size={16} />
-                <span>{globalNotice}</span>
+              <button
+                type="button"
+                className={`topbar-icon-btn ${activeNav === 'cart' ? 'topbar-icon-btn--active' : ''}`}
+                onClick={() => { setActiveNav('cart'); setMobileDrawerOpen(false); }}
+                title="Medicine Cart"
+                aria-label="Medicine Cart"
+              >
+                <ShoppingBag size={17} />
+                {medicineCart.length > 0 && (
+                  <span className="topbar-notif-badge" style={{ backgroundColor: '#146C43' }}>
+                    {medicineCart.reduce((sum, item) => sum + item.quantity, 0)}
+                  </span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                className={`topbar-icon-btn ${activeNav === 'notifications' ? 'topbar-icon-btn--active' : ''}`}
+                onClick={() => { setActiveNav('notifications'); setMobileDrawerOpen(false); }}
+                title="Notifications"
+                aria-label="Notifications"
+              >
+                <Bell size={17} />
+                {unreadNotificationsCount > 0 && (
+                  <span className="topbar-notif-badge">{unreadNotificationsCount}</span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                className="topbar-icon-btn topbar-theme-toggle"
+                onClick={toggleTheme}
+                title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+                aria-label={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+              >
+                {theme === 'dark' ? <Sun size={17} className="theme-toggle-sun" /> : <Moon size={17} className="theme-toggle-moon" />}
+              </button>
+
+              {token ? (
                 <button
                   type="button"
-                  className="notice-toast-close"
-                  onClick={() => setGlobalNotice('')}
-                  aria-label="Close"
+                  className={`topbar-user-pill ${activeNav === 'profile' ? 'topbar-user-pill--active' : ''}`}
+                  onClick={() => { setActiveNav('profile'); setMobileDrawerOpen(false); }}
+                  title="Profile & Settings"
                 >
-                  <X size={14} />
+                  <div className="topbar-user-avatar" style={{ overflow: 'hidden' }}>
+                    {avatarUrl && !avatarImgFailed ? (
+                      <img
+                        src={resolveAvatarUrl(avatarUrl)}
+                        alt=""
+                        onError={() => setAvatarImgFailed(true)}
+                        style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                      />
+                    ) : (
+                      name ? name.charAt(0).toUpperCase() : (email ? email.charAt(0).toUpperCase() : 'U')
+                    )}
+                  </div>
+                  <span className="topbar-user-name">{name || (email ? email.split('@')[0] : 'User')}</span>
                 </button>
-              </div>
+              ) : (
+                <button
+                  type="button"
+                  className="btn-primary floating-nav-login-btn"
+                  onClick={() => { setAuthMode('login'); setActiveNav('login'); }}
+                >
+                  <UserRound size={15} />
+                  <span>Customer Login</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                className="topbar-icon-btn floating-nav-menu-btn"
+                aria-label={mobileDrawerOpen ? 'Close navigation menu' : 'Open navigation menu'}
+                aria-expanded={mobileDrawerOpen}
+                onClick={() => setMobileDrawerOpen((open) => !open)}
+              >
+                {mobileDrawerOpen ? <X size={18} /> : <Menu size={18} />}
+              </button>
+            </div>
+          </header>
+
+          {/* Responsive Dropdown Navigation Menu (Compact Viewports) */}
+          {mobileDrawerOpen && (
+            <>
+              <div
+                className="floating-nav-backdrop"
+                onClick={() => setMobileDrawerOpen(false)}
+              />
+              <nav className="floating-nav-mobile-menu" aria-label="Responsive navigation menu">
+                <div className="floating-nav-mobile-grid">
+                  {primaryNavItems.map((item) => (
+                    <button
+                      key={item.key}
+                      type="button"
+                      className={`floating-nav-item floating-nav-mobile-item ${item.className} ${item.active ? 'active' : ''}`}
+                      aria-current={item.active ? 'page' : undefined}
+                      onClick={() => {
+                        setActiveNav(item.key);
+                        setMobileDrawerOpen(false);
+                      }}
+                    >
+                      <span className="floating-nav-icon">{item.icon}</span>
+                      <span className="floating-nav-label">{item.fullLabel}</span>
+                      {item.badge !== undefined && (
+                        <span className="floating-nav-badge">{item.badge}</span>
+                      )}
+                    </button>
+                  ))}
+                </div>
+                <div className="floating-nav-mobile-footer">
+                  <button
+                    type="button"
+                    className="floating-nav-mobile-account"
+                    onClick={() => {
+                      setActiveNav(token ? 'profile' : 'login');
+                      setMobileDrawerOpen(false);
+                    }}
+                  >
+                    <UserRound size={16} />
+                    <span>{token ? `${name || (email ? email.split('@')[0] : 'Account')} · Profile` : 'Customer Sign In'}</span>
+                  </button>
+                  {token && (
+                    <button
+                      type="button"
+                      className="floating-nav-mobile-signout"
+                      onClick={() => {
+                        setMobileDrawerOpen(false);
+                        setLogoutConfirmModal(true);
+                      }}
+                    >
+                      <LogOut size={15} />
+                      <span>Sign Out</span>
+                    </button>
+                  )}
+                </div>
+              </nav>
+            </>
+          )}
+        </div>
+
+        {/* Floating SwipeToast Notifications Stack */}
+        {(globalNotice || globalError || liveToastNotifs.length > 0) && (
+          <div className="medigo-swipe-toast-stack">
+            {liveToastNotifs.map((notif) => (
+              <SwipeToast
+                key={`live-notif-${notif.id}`}
+                inline
+                title={notif.title}
+                description={notif.message}
+                icon={<Bell size={18} color="#4ADE80" />}
+                actionLabel="View"
+                onAction={() => void handleSelectNotification(notif)}
+                onClose={() => setLiveToastNotifs((prev) => prev.filter((item) => item.id !== notif.id))}
+                background={theme === 'dark' ? '#171C19' : '#14261E'}
+                color="#F4FAF6"
+                fuseColor="#22C55E"
+                width={370}
+                radius={14}
+                duration={6000}
+                fuse="bottom"
+                pauseOnHover
+                closeButton
+              />
+            ))}
+            {globalNotice && (
+              <SwipeToast
+                key={`notice-${globalNotice}`}
+                inline
+                title={globalNotice}
+                icon={<CheckCircle2 size={18} color="#4ADE80" />}
+                onClose={() => setGlobalNotice('')}
+                background={theme === 'dark' ? '#171C19' : '#14261E'}
+                color="#F4FAF6"
+                fuseColor="#22C55E"
+                width={360}
+                radius={14}
+                duration={4000}
+                fuse="bottom"
+                pauseOnHover
+                closeButton={false}
+              />
             )}
             {globalError && (
-              <div className="error-toast" role="alert">
-                <X size={16} />
-                <span>{globalError}</span>
-                <button
-                  type="button"
-                  className="notice-toast-close"
-                  onClick={() => setGlobalError('')}
-                  aria-label="Close"
-                >
-                  <X size={14} />
-                </button>
-              </div>
+              <SwipeToast
+                key={`error-${globalError}`}
+                inline
+                title="Action Could Not Complete"
+                description={globalError}
+                icon={<X size={18} color="#FCA5A5" />}
+                onClose={() => setGlobalError('')}
+                background="#2B1416"
+                color="#FEE2E2"
+                fuseColor="#F87171"
+                width={370}
+                radius={14}
+                duration={5500}
+                fuse="bottom"
+                pauseOnHover
+                closeButton
+              />
             )}
           </div>
         )}
 
-        {/* 3. DEDICATED SCROLLABLE CONTENT BODY */}
-        <main className="medigo-content-body" onScroll={handleContentScroll}>
+        {/* FULL-WIDTH CONTENT BODY */}
+        <main className="medigo-content-body">
+          {activeNav !== 'dashboard' && (
+            <nav className="topbar-breadcrumbs portal-subpage-breadcrumbs" aria-label="Breadcrumb">
+              <span
+                className="breadcrumb-home-link"
+                onClick={() => setActiveNav('dashboard')}
+                title="Go to Home"
+              >
+                Home
+              </span>
+              <span className="breadcrumb-separator">›</span>
+              <span className="breadcrumb-current">
+                {(activeNav === 'orders' || activeNav === 'order-tracking') && (routeState.param ? `Order ${routeState.param}` : 'Orders')}
+                {activeNav === 'profile' && 'Profile'}
+                {(activeNav === 'pharmacies' || activeNav === 'pharmacy-detail') && (routeState.param ? 'Pharmacy Details' : 'Pharmacies')}
+                {activeNav === 'upload-rx' && 'Prescription'}
+                {activeNav === 'prescription-success' && (routeState.param ? `Prescription ${routeState.param}` : 'Prescription Success')}
+                {(activeNav === 'requests' || activeNav === 'request-detail') && (routeState.param ? `Request ${routeState.param}` : 'Requests')}
+                {activeNav === 'estimate-review' && 'Estimate Review'}
+                {(activeNav === 'cart' || activeNav === 'request-review') && 'Cart'}
+                {activeNav === 'checkout' && 'Checkout'}
+                {activeNav === 'addresses' && 'Addresses'}
+                {activeNav === 'payments' && 'Payments'}
+                {activeNav === 'notifications' && 'Notifications'}
+                {activeNav === 'support' && 'Support'}
+              </span>
+            </nav>
+          )}
           {/* VIEW 1: DASHBOARD */}
           {activeNav === 'dashboard' && (
             <Dashboard
@@ -3120,54 +3337,7 @@ export default function CustomerPortal() {
                 }
                 setGlobalNotice('All notifications marked as read.');
               }}
-              onSelectNotification={async (notif) => {
-                if (!notif.readAt) {
-                  const nowIso = new Date().toISOString();
-                  setNotifications((prev) => prev.map((n) => (n.id === notif.id ? { ...n, readAt: nowIso } : n)));
-                  if (token && !notif.id.startsWith('notif-')) {
-                    void request(`/customer/notifications/${notif.id}/read`, token, { method: 'PATCH', body: '{}' }).catch(() => { });
-                  }
-                }
-                let ord = notif.orderId
-                  ? orders.find((o) => o.id === notif.orderId)
-                  : orders.find((o) => notif.message && notif.message.includes(o.publicId));
-                if (notif.orderId && token) {
-                  try {
-                    const loadedOrder = await request<Order>(`/orders/${notif.orderId}`, token);
-                    ord = loadedOrder;
-                    setOrders((prev) => [loadedOrder, ...prev.filter((o) => o.id !== loadedOrder.id)]);
-                  } catch (error) {
-                    setGlobalError(error instanceof Error ? error.message : 'Could not load the order for this notification.');
-                    return;
-                  }
-                }
-                if (ord) {
-                  if (isAwaitingCustomerQuotationReview(ord)) {
-                    setActiveEstimateOrder(ord);
-                    setActiveNav('estimate-review', ord.publicId);
-                    return;
-                  }
-                  if (needsCustomerPayment(ord)) {
-                    setActiveEstimateOrder(ord);
-                    setActiveCheckoutOrder(ord);
-                    setActiveNav('checkout');
-                    return;
-                  }
-                  if (isOrderTrackable(ord)) {
-                    setActiveTrackingOrder(ord);
-                    setActiveNav('order-tracking', ord.publicId);
-                    return;
-                  }
-                  setActiveEstimateOrder(ord);
-                  setActiveNav('request-detail', ord.publicId);
-                  return;
-                }
-                if (notif.targetNav && notif.targetNav !== 'order-tracking') {
-                  setActiveNav(notif.targetNav);
-                } else {
-                  setActiveNav('requests');
-                }
-              }}
+              onSelectNotification={handleSelectNotification}
             />
           )}
 

@@ -4,6 +4,7 @@ import {
   Receipt,
   RotateCcw,
 } from '../components/Icons';
+import AnimatedContent from '../components/AnimatedContent';
 
 export interface PaymentsProps {
   orders: Order[];
@@ -43,7 +44,14 @@ export const Payments: React.FC<PaymentsProps> = ({
           </button>
         </div>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <AnimatedContent
+          key={`payments-${paidOrders.length > 0 ? 'has' : 'none'}`}
+          distance={22}
+          duration={0.5}
+          stagger={0.07}
+          trigger="mount"
+          style={{ display: 'flex', flexDirection: 'column', gap: 16 }}
+        >
           {paidOrders.map((paidOrd) => (
             <div key={paidOrd.id} className="invoice-card" style={{ backgroundColor: 'var(--color-card)', border: '1px solid var(--color-border)', borderRadius: 14, padding: 20 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12, marginBottom: 14 }}>
@@ -104,7 +112,7 @@ export const Payments: React.FC<PaymentsProps> = ({
               </div>
             </div>
           ))}
-        </div>
+        </AnimatedContent>
       )}
     </div>
   );

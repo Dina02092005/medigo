@@ -12,6 +12,7 @@ import {
   ArrowRight,
   Phone,
 } from '../components/Icons';
+import AnimatedContent from '../components/AnimatedContent';
 
 export interface PharmaciesProps {
   pharmacies: Pharmacy[];
@@ -320,7 +321,16 @@ export const Pharmacies: React.FC<PharmaciesProps> = ({
           const isExpress = selectedAddress && selectedAddress.area.toLowerCase() === pharm.area.toLowerCase();
 
           return (
-            <div key={pharm.id} className="pharmacy-card-modern">
+            <AnimatedContent
+              key={`${areaFilter}-${pharm.id}`}
+              className="pharmacy-card-modern"
+              distance={18}
+              duration={0.46}
+              ease="power2.out"
+              threshold={0.02}
+              trigger="scroll"
+              once
+            >
               <div>
                 <div style={{ display: 'flex', alignItems: 'flex-start', gap: 14, marginBottom: 14 }}>
                   <div
@@ -422,7 +432,7 @@ export const Pharmacies: React.FC<PharmaciesProps> = ({
                   View Partner Details
                 </button>
               </div>
-            </div>
+            </AnimatedContent>
           );
         })}
       </div>
