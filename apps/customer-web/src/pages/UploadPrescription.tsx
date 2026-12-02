@@ -33,6 +33,7 @@ export interface UploadPrescriptionProps {
   onNavigate: (nav: NavItem) => void;
   onOpenAddressManager?: () => void;
   onGpsLocate?: () => void;
+  gpsLocating?: boolean;
   onSubmitDirect?: () => void;
   busy?: boolean;
   onBack?: () => void;
@@ -56,6 +57,7 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
   onNavigate,
   onOpenAddressManager,
   onGpsLocate,
+  gpsLocating = false,
   onSubmitDirect,
   busy = false,
   onBack,
@@ -225,11 +227,12 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
                 <button
                   type="button"
                   className="btn-outline"
+                  disabled={gpsLocating || busy}
                   style={{ padding: '6px 11px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 5 }}
                   onClick={onGpsLocate}
                 >
                   <MapPin size={13} />
-                  <span>Use Current GPS Location</span>
+                  <span>{gpsLocating ? 'Detecting GPS…' : 'Use Current GPS Location'}</span>
                 </button>
               )}
               {onOpenAddressManager && (

@@ -90,10 +90,37 @@ import { PrescriptionSuccess } from './PrescriptionSuccess';
 import { OrderConfirmationAnimation } from '../components/OrderConfirmationAnimation';
 import AnimatedContent from '../components/AnimatedContent';
 import SwipeToast from '../components/SwipeToast';
+import { LandingPage, type LandingQuickArea } from '../components/LandingPage';
 
 const apiUrl = import.meta.env.VITE_API_URL || '/api';
 const tokenKey = 'medigo_customer_token';
 let hasPlayedNavbarEntrance = false;
+
+function getPrimaryNavKey(nav: NavItem): NavItem | null {
+  switch (nav) {
+    case 'dashboard':
+      return 'dashboard';
+    case 'requests':
+    case 'request-detail':
+    case 'estimate-review':
+    case 'request-review':
+    case 'prescription-success':
+    case 'checkout':
+      return 'requests';
+    case 'orders':
+    case 'order-tracking':
+      return 'orders';
+    case 'payments':
+      return 'payments';
+    case 'support':
+      return 'support';
+    case 'pharmacies':
+    case 'pharmacy-detail':
+      return 'pharmacies';
+    default:
+      return null;
+  }
+}
 
 export function resolveAvatarUrl(url?: string | null): string {
   if (!url) return '';
@@ -172,6 +199,63 @@ async function request<T>(path: string, token: string, options: RequestInit = {}
 export default function CustomerPortal() {
   const [token, setToken] = useState(() => (typeof window !== 'undefined' ? localStorage.getItem(tokenKey) || '' : ''));
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
+  const [authModalOpen, setAuthModalOpen] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return !localStorage.getItem(tokenKey) && parseRoute(window.location.pathname).nav === 'register';
+  });
+  const [authPromptHint, setAuthPromptHint] = useState('');
+  const pendingPostAuthNavRef = useRef<NavItem | null>(null);
+  const [landingDeliveryLocation, setLandingDeliveryLocation] = useState<{
+    label: string;
+    area: string;
+    city: string;
+    postalCode?: string;
+    line1: string;
+    latitude?: number;
+    longitude?: number;
+  } | null>(() => {
+    try {
+      const raw = localStorage.getItem('medigo_landing_location');
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  });
+
+  useEffect(() => {
+    if (!authModalOpen) return undefined;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setAuthModalOpen(false);
+        setAuthPromptHint('');
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [authModalOpen]);
+
+  const handleOpenLandingAuth = (mode: 'login' | 'register', targetNav?: NavItem, hint?: string) => {
+    pendingPostAuthNavRef.current = targetNav || null;
+    setAuthPromptHint(hint || '');
+    setGlobalError('');
+    setGlobalNotice('');
+    setAuthMode(mode);
+    setAuthModalOpen(true);
+    if (mode === 'register' && activeNav !== 'register') {
+      setActiveNav('register', true);
+    } else if (mode === 'login' && activeNav !== 'login') {
+      setActiveNav('login', true);
+    }
+  };
+
+  const handleCloseLandingAuth = () => {
+    setAuthModalOpen(false);
+    setAuthPromptHint('');
+    if (activeNav === 'register') {
+      setAuthMode('login');
+      setActiveNav('login', true);
+    }
+  };
 
   // Navigation & View State (with URL routing synchronization)
   const [routeState, setRouteState] = useState<RouteInfo>(() => {
@@ -423,6 +507,97 @@ export default function CustomerPortal() {
 
     return () => ctx.revert();
   }, [navbarEntering, isPortalNavbarVisible]);
+
+  const activePrimaryKey = getPrimaryNavKey(activeNav);
+  const navLinksRef = useRef<HTMLElement | null>(null);
+  const navPillRef = useRef<HTMLSpanElement | null>(null);
+  const navTabRefs = useRef<Partial<Record<NavItem, HTMLButtonElement | null>>>({});
+  const pillVisibleRef = useRef(false);
+  const prevPrimaryKeyRef = useRef<NavItem | null>(null);
+
+  useLayoutEffect(() => {
+    if (!isPortalNavbarVisible) {
+      pillVisibleRef.current = false;
+      prevPrimaryKeyRef.current = null;
+      return undefined;
+    }
+
+    const pillEl = navPillRef.current;
+    const linksEl = navLinksRef.current;
+    if (!pillEl || !linksEl) return undefined;
+
+    const reduceMotion =
+      typeof window !== 'undefined' &&
+      (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false);
+
+    if (!activePrimaryKey) {
+      if (pillVisibleRef.current) {
+        gsap.to(pillEl, {
+          opacity: 0,
+          duration: reduceMotion ? 0 : 0.18,
+          ease: 'power2.out',
+          overwrite: 'auto',
+        });
+      } else {
+        gsap.set(pillEl, { opacity: 0 });
+      }
+      pillVisibleRef.current = false;
+      prevPrimaryKeyRef.current = null;
+      return undefined;
+    }
+
+    const activeBtn = navTabRefs.current[activePrimaryKey];
+    if (!activeBtn) return undefined;
+
+    const syncPill = (animate: boolean) => {
+      const width = activeBtn.offsetWidth;
+      const height = activeBtn.offsetHeight;
+      if (width <= 0 || height <= 0) {
+        gsap.set(pillEl, { opacity: 0, overwrite: 'auto' });
+        return;
+      }
+
+      const targetProps = {
+        x: activeBtn.offsetLeft,
+        y: activeBtn.offsetTop,
+        width,
+        height,
+        opacity: 1,
+        overwrite: 'auto' as const,
+      };
+
+      if (animate) {
+        gsap.to(pillEl, {
+          ...targetProps,
+          duration: 0.36,
+          ease: 'power3.out',
+        });
+      } else {
+        gsap.set(pillEl, targetProps);
+      }
+    };
+
+    const shouldSlide =
+      !reduceMotion &&
+      pillVisibleRef.current &&
+      prevPrimaryKeyRef.current !== null &&
+      prevPrimaryKeyRef.current !== activePrimaryKey;
+
+    syncPill(shouldSlide);
+    pillVisibleRef.current = true;
+    prevPrimaryKeyRef.current = activePrimaryKey;
+
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(() => {
+      syncPill(false);
+    });
+    ro.observe(linksEl);
+    ro.observe(activeBtn);
+
+    return () => {
+      ro.disconnect();
+    };
+  }, [activePrimaryKey, isPortalNavbarVisible]);
 
   const [email, setEmail] = useState(() => {
     const saved = localStorage.getItem('medigo_customer_email');
@@ -1122,8 +1297,12 @@ export default function CustomerPortal() {
         } catch {
           // ignore
         }
+        const nextNav = pendingPostAuthNavRef.current || 'dashboard';
+        pendingPostAuthNavRef.current = null;
+        setAuthPromptHint('');
+        setAuthModalOpen(false);
         setGlobalNotice('Welcome back! Loading your account.');
-        setActiveNav('dashboard');
+        setActiveNav(nextNav);
       } else {
         // authMode === 'register'
         if (!personalDetailsValid) {
@@ -1223,8 +1402,12 @@ export default function CustomerPortal() {
           } catch {
             // ignore
           }
+          const nextNav = pendingPostAuthNavRef.current || 'dashboard';
+          pendingPostAuthNavRef.current = null;
+          setAuthPromptHint('');
+          setAuthModalOpen(false);
           setGlobalNotice('Welcome back! You are now signed in.');
-          setActiveNav('dashboard');
+          setActiveNav(nextNav);
         } else {
           // New account: MUST show blank/default avatar and clear previous user's data
           setAvatarUrl('');
@@ -1241,15 +1424,23 @@ export default function CustomerPortal() {
           setAddrReceiverName(registeredName);
           setAddrReceiverPhone(normalizedPhone);
           setAddrLabel('Home');
-          setAddrLine1('');
-          setAddrArea('Adyar');
+          setAddrLine1(landingDeliveryLocation?.line1 || '');
+          setAddrArea(landingDeliveryLocation?.area || 'Adyar');
+          if (landingDeliveryLocation?.city) setAddrCity(landingDeliveryLocation.city);
+          if (landingDeliveryLocation?.postalCode) setAddrPostalCode(landingDeliveryLocation.postalCode);
+          if (typeof landingDeliveryLocation?.latitude === 'number') setAddrLatitude(landingDeliveryLocation.latitude);
+          if (typeof landingDeliveryLocation?.longitude === 'number') setAddrLongitude(landingDeliveryLocation.longitude);
           setOrders([]);
           setNotifications([]);
           setActiveEstimateOrder(null);
           setActiveTrackingOrder(null);
           setShowAddressOnboarding(true);
+          const nextNav = pendingPostAuthNavRef.current || 'dashboard';
+          pendingPostAuthNavRef.current = null;
+          setAuthPromptHint('');
+          setAuthModalOpen(false);
           setGlobalNotice('Account created successfully! Welcome to MediGo.');
-          setActiveNav('dashboard');
+          setActiveNav(nextNav);
         }
       }
     } catch (cause: any) {
@@ -1284,6 +1475,9 @@ export default function CustomerPortal() {
     setNotifications(SAMPLE_NOTIFICATIONS);
     setActiveEstimateOrder(SAMPLE_ORDERS[0]);
     setActiveTrackingOrder(SAMPLE_ORDERS[2]);
+    pendingPostAuthNavRef.current = null;
+    setAuthPromptHint('');
+    setAuthModalOpen(false);
     setLogoutConfirmModal(false);
     setAuthMode('login');
     setActiveNav('login', true);
@@ -1897,75 +2091,257 @@ export default function CustomerPortal() {
     }
   }
 
-  // Address Save Handler
-  function detectCurrentLocation() {
+  function getBrowserPosition(options: PositionOptions): Promise<GeolocationPosition> {
+    return new Promise((resolve, reject) => {
+      navigator.geolocation.getCurrentPosition(resolve, reject, options);
+    });
+  }
+
+  async function fetchReverseGeocodedAddress(lat: number, lng: number): Promise<{
+    area: string;
+    line1: string;
+    city: string;
+    postalCode: string;
+  } | null> {
+    const fetchWithTimeout = async (url: string, ms: number) => {
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => controller.abort(), ms);
+      try {
+        return await fetch(url, { headers: { Accept: 'application/json' }, signal: controller.signal });
+      } finally {
+        window.clearTimeout(timer);
+      }
+    };
+
+    try {
+      const res = await fetchWithTimeout(
+        `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&addressdetails=1&zoom=18`,
+        4500
+      );
+      if (res.ok) {
+        const data = await res.json();
+        const addr = data?.address || {};
+        const area =
+          addr.suburb ||
+          addr.neighbourhood ||
+          addr.residential ||
+          addr.city_district ||
+          addr.quarter ||
+          addr.town_district ||
+          addr.village ||
+          addr.county ||
+          '';
+        const city = addr.city || addr.town || addr.municipality || addr.state_district || addr.state || '';
+        const streetParts = [addr.house_number, addr.road || addr.pedestrian || addr.street || addr.building].filter(Boolean);
+        const line1 = streetParts.join(', ') || (area ? `${area} Main Road` : '') || data?.display_name?.split(',').slice(0, 2).join(', ') || '';
+        const postalCode = addr.postcode || '';
+        if (area || city || line1) {
+          return {
+            area: area || city || 'Current Location',
+            line1: line1 || `${area || city || 'GPS'} Location`,
+            city: city || selectedAddress?.city || 'Chennai',
+            postalCode,
+          };
+        }
+      }
+    } catch {
+      // fall through to secondary reverse geocoder
+    }
+
+    try {
+      const bdcRes = await fetchWithTimeout(
+        `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lng}&localityLanguage=en`,
+        4500
+      );
+      if (bdcRes.ok) {
+        const data = await bdcRes.json();
+        const area = data.locality || data.cityDistrict || data.principalSubdivision || '';
+        const city = data.city || data.locality || data.principalSubdivision || '';
+        const postalCode = data.postcode || '';
+        if (area || city) {
+          return {
+            area: area || city,
+            line1: area && city && area !== city ? `${area}, ${city}` : `${area || city} Current Location`,
+            city: city || selectedAddress?.city || 'Chennai',
+            postalCode,
+          };
+        }
+      }
+    } catch {
+      // fall through to local Chennai/GPS fallback
+    }
+
+    return null;
+  }
+
+  // Address GPS Detection Handler (works both inside address modals and directly on Upload Prescription)
+  async function detectCurrentLocation(applyToSelectedAddress = false) {
+    if (typeof window !== 'undefined' && !window.isSecureContext) {
+      setGlobalError('GPS location detection requires HTTPS or localhost.');
+      return;
+    }
     if (!navigator.geolocation) {
       setGlobalError('Geolocation is not supported by your browser.');
       return;
     }
+    setGlobalError('');
     setLocationDetecting(true);
     setLocationStatus('Accessing device GPS…');
-    navigator.geolocation.getCurrentPosition(
-      async (pos) => {
-        const lat = pos.coords.latitude;
-        const lng = pos.coords.longitude;
-        setAddrLatitude(lat);
-        setAddrLongitude(lng);
 
-        try {
-          const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}`, {
-            headers: { Accept: 'application/json' },
-          });
-          if (res.ok) {
-            const data = await res.json();
-            const addr = data.address || {};
-            const detectedArea = addr.suburb || addr.neighbourhood || addr.residential || addr.city_district || 'Adyar';
-            const detectedStreet = addr.road || addr.pedestrian || addr.building || `${detectedArea} Main Road`;
-            const detectedPincode = addr.postcode || '600020';
-            const detectedCity = addr.city || addr.town || addr.state_district || 'Chennai';
-
-            setAddrArea(detectedArea);
-            setAddrLine1(detectedStreet);
-            setAddrCity(detectedCity);
-            setAddrPostalCode(detectedPincode);
-            setLocationStatus(`Location detected: ${detectedArea}, ${detectedCity} (${lat.toFixed(4)}, ${lng.toFixed(4)})`);
-            setLocationDetecting(false);
-            return;
-          }
-        } catch {
-          // fallback
-        }
-
-        let matchedArea = 'Adyar';
-        let matchedPincode = '600020';
-        if (Math.abs(lat - 13.001) < 0.03 && Math.abs(lng - 80.256) < 0.03) {
-          matchedArea = 'Adyar'; matchedPincode = '600020';
-        } else if (Math.abs(lat - 12.999) < 0.03 && Math.abs(lng - 80.269) < 0.03) {
-          matchedArea = 'Besant Nagar'; matchedPincode = '600090';
-        } else if (Math.abs(lat - 13.033) < 0.03 && Math.abs(lng - 80.267) < 0.03) {
-          matchedArea = 'Mylapore'; matchedPincode = '600004';
-        } else if (Math.abs(lat - 13.041) < 0.03 && Math.abs(lng - 80.233) < 0.03) {
-          matchedArea = 'T. Nagar'; matchedPincode = '600017';
-        } else if (Math.abs(lat - 13.085) < 0.03 && Math.abs(lng - 80.215) < 0.03) {
-          matchedArea = 'Anna Nagar'; matchedPincode = '600040';
-        } else if (Math.abs(lat - 12.981) < 0.03 && Math.abs(lng - 80.218) < 0.03) {
-          matchedArea = 'Velachery'; matchedPincode = '600042';
-        }
-
-        setAddrArea(matchedArea);
-        setAddrLine1(`${matchedArea} Main Road`);
-        setAddrCity('Chennai');
-        setAddrPostalCode(matchedPincode);
-        setLocationStatus(`Location detected: ${matchedArea}, Chennai (${lat.toFixed(4)}, ${lng.toFixed(4)})`);
-        setLocationDetecting(false);
-      },
-      (err) => {
+    let pos: GeolocationPosition;
+    try {
+      pos = await getBrowserPosition({ timeout: 7000, enableHighAccuracy: true, maximumAge: 30000 });
+    } catch (firstErr: any) {
+      if (firstErr?.code === 1) {
         setLocationDetecting(false);
         setLocationStatus('');
-        setGlobalError(`Could not detect location: ${err.message}. Please enter your address details below.`);
-      },
-      { timeout: 8000, enableHighAccuracy: true }
-    );
+        setGlobalError('Location permission denied. Please enable location access in your browser settings.');
+        return;
+      }
+      try {
+        // Fallback for desktop / non-GPS devices when high-accuracy times out or is unavailable
+        pos = await getBrowserPosition({ timeout: 10000, enableHighAccuracy: false, maximumAge: 120000 });
+      } catch (secondErr: any) {
+        setLocationDetecting(false);
+        setLocationStatus('');
+        const msg =
+          secondErr?.code === 1
+            ? 'Location permission denied. Please enable location access in your browser settings.'
+            : secondErr?.message || 'Unable to detect your GPS coordinates.';
+        setGlobalError(`Could not detect location: ${msg}`);
+        return;
+      }
+    }
+
+    const lat = pos.coords.latitude;
+    const lng = pos.coords.longitude;
+    setAddrLatitude(lat);
+    setAddrLongitude(lng);
+
+    const geocoded = await fetchReverseGeocodedAddress(lat, lng);
+
+    let detectedArea = geocoded?.area || '';
+    let detectedStreet = geocoded?.line1 || '';
+    let detectedCity = geocoded?.city || '';
+    let detectedPincode = geocoded?.postalCode || '';
+
+    if (!geocoded) {
+      if (Math.abs(lat - 13.001) < 0.03 && Math.abs(lng - 80.256) < 0.03) {
+        detectedArea = 'Adyar'; detectedPincode = '600020'; detectedCity = 'Chennai';
+      } else if (Math.abs(lat - 12.999) < 0.03 && Math.abs(lng - 80.269) < 0.03) {
+        detectedArea = 'Besant Nagar'; detectedPincode = '600090'; detectedCity = 'Chennai';
+      } else if (Math.abs(lat - 13.033) < 0.03 && Math.abs(lng - 80.267) < 0.03) {
+        detectedArea = 'Mylapore'; detectedPincode = '600004'; detectedCity = 'Chennai';
+      } else if (Math.abs(lat - 13.041) < 0.03 && Math.abs(lng - 80.233) < 0.03) {
+        detectedArea = 'T. Nagar'; detectedPincode = '600017'; detectedCity = 'Chennai';
+      } else if (Math.abs(lat - 13.085) < 0.03 && Math.abs(lng - 80.215) < 0.03) {
+        detectedArea = 'Anna Nagar'; detectedPincode = '600040'; detectedCity = 'Chennai';
+      } else if (Math.abs(lat - 12.981) < 0.03 && Math.abs(lng - 80.218) < 0.03) {
+        detectedArea = 'Velachery'; detectedPincode = '600042'; detectedCity = 'Chennai';
+      } else {
+        detectedArea = selectedAddress?.area || `GPS (${lat.toFixed(4)}, ${lng.toFixed(4)})`;
+        detectedStreet = selectedAddress?.line1 || `GPS Coordinates ${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+        detectedCity = selectedAddress?.city || 'Local Area';
+        detectedPincode = selectedAddress?.postalCode || '';
+      }
+      if (!detectedStreet) detectedStreet = `${detectedArea} Main Road`;
+    }
+
+    if (!detectedPincode) {
+      detectedPincode = selectedAddress?.postalCode || '';
+    }
+
+    setAddrArea(detectedArea);
+    setAddrLine1(detectedStreet);
+    setAddrCity(detectedCity);
+    if (detectedPincode) setAddrPostalCode(detectedPincode);
+    setLocationStatus(`Location detected: ${detectedArea}, ${detectedCity} (${lat.toFixed(4)}, ${lng.toFixed(4)})`);
+
+    if (applyToSelectedAddress) {
+      const gpsLabel = 'Current GPS Location';
+      const receiverNameVal = (selectedAddress?.receiverName || name || 'Customer').trim().slice(0, 120);
+      const rawPhone = (selectedAddress?.receiverPhone || phone || '').trim();
+      const receiverPhoneVal = /^\+?[0-9 ()-]{7,20}$/.test(rawPhone) ? rawPhone : undefined;
+      const safeStreet = (detectedStreet.length >= 2 ? detectedStreet : `${detectedArea || 'GPS'} Location`).slice(0, 200);
+      const safeArea = (detectedArea.length >= 2 ? detectedArea : 'Current Area').slice(0, 100);
+      const safeCity = (detectedCity.length >= 2 ? detectedCity : 'Local Area').slice(0, 100);
+      const safePincode = detectedPincode ? detectedPincode.slice(0, 20) : undefined;
+      const gpsPayload = {
+        label: gpsLabel,
+        receiverName: receiverNameVal,
+        receiverPhone: receiverPhoneVal,
+        line1: safeStreet,
+        area: safeArea,
+        city: safeCity,
+        postalCode: safePincode,
+        latitude: Number(lat),
+        longitude: Number(lng),
+        isDefault: savedAddresses.length === 0,
+      };
+
+      let resolvedAddress: Address = {
+        id: selectedAddress?.id && selectedAddress.label === gpsLabel ? selectedAddress.id : `addr-gps-${Date.now()}`,
+        label: gpsLabel,
+        receiverName: receiverNameVal,
+        receiverPhone: receiverPhoneVal,
+        line1: safeStreet,
+        area: safeArea,
+        city: safeCity,
+        postalCode: safePincode,
+        latitude: lat,
+        longitude: lng,
+        isDefault: savedAddresses.length === 0,
+      };
+
+      if (token) {
+        try {
+          const existingGps = savedAddresses.find(
+            (a) => a.label === gpsLabel && !a.id.startsWith('addr-') && !a.id.startsWith('seed-')
+          );
+          if (existingGps) {
+            resolvedAddress = await request<Address>(`/customer/addresses/${existingGps.id}`, token, {
+              method: 'PATCH',
+              body: JSON.stringify(gpsPayload),
+            });
+          } else {
+            resolvedAddress = await request<Address>('/customer/addresses', token, {
+              method: 'POST',
+              body: JSON.stringify(gpsPayload),
+            });
+          }
+        } catch (saveErr: any) {
+          if (saveErr?.status === 401 || saveErr?.status === 403) {
+            setLocationDetecting(false);
+            handleSessionExpired('Your session has expired or is invalid. Please sign in again.');
+            return;
+          }
+        }
+      }
+
+      setSavedAddresses((prev) => {
+        const filtered = prev.filter((a) => a.id !== resolvedAddress.id && a.label !== gpsLabel);
+        return [resolvedAddress, ...filtered];
+      });
+      setSelectedAddress(resolvedAddress);
+      const landingLoc = {
+        label: `${safeArea}, ${safeCity}`,
+        area: safeArea,
+        city: safeCity,
+        postalCode: safePincode,
+        line1: safeStreet,
+        latitude: lat,
+        longitude: lng,
+      };
+      setLandingDeliveryLocation(landingLoc);
+      try {
+        localStorage.setItem('medigo_landing_location', JSON.stringify(landingLoc));
+      } catch {
+        // ignore storage quota errors
+      }
+      setGlobalNotice(`GPS location updated: ${detectedArea}, ${detectedCity} (${lat.toFixed(4)}, ${lng.toFixed(4)})`);
+    }
+
+    setLocationDetecting(false);
   }
 
   async function handleSaveAddressOnboarding(e: FormEvent) {
@@ -2024,6 +2400,9 @@ export default function CustomerPortal() {
     setAddrArea('Adyar');
     setAddrCity('Chennai');
     setAddrPostalCode('600020');
+    setAddrLatitude(null);
+    setAddrLongitude(null);
+    setLocationStatus('');
     setAddrIsDefault(savedAddresses.length === 0);
     setAddressFormModal(true);
   }
@@ -2045,6 +2424,8 @@ export default function CustomerPortal() {
         area: addrArea.trim(),
         city: addrCity.trim(),
         postalCode: addrPostalCode.trim(),
+        latitude: addrLatitude ?? undefined,
+        longitude: addrLongitude ?? undefined,
         isDefault: addrIsDefault,
       };
 
@@ -2187,162 +2568,94 @@ export default function CustomerPortal() {
     );
   }
 
-  // Auth Screen (rendered when explicitly navigating to /login or /register)
-  if (activeNav === 'login' || activeNav === 'register') {
-    return (
-      <div className="auth-viewport">
-        {/* Background decorative botanical ambient elements */}
-        <div className="auth-bg-decor" aria-hidden="true">
-          <div className="auth-decor-curve-top-right" />
-          <div className="auth-decor-curve-bottom-left" />
-
-          {/* Top-Right Decorative Branch */}
-          <svg className="auth-decor-leaf-tr" width="160" height="160" viewBox="0 0 160 160" fill="none">
-            <path d="M140 10 C100 30 70 80 60 140" stroke="#A7DBC1" strokeWidth="2.5" strokeDasharray="4 6" />
-            <path d="M110 35 C125 25 145 35 140 55 C125 65 105 55 110 35 Z" fill="#88CCA8" opacity="0.4" />
-            <path d="M85 70 C100 60 120 70 115 90 C100 100 80 90 85 70 Z" fill="#6FB992" opacity="0.35" />
-            <path d="M65 110 C80 100 100 110 95 130 C80 140 60 130 65 110 Z" fill="#88CCA8" opacity="0.4" />
-          </svg>
-
-          {/* Bottom-Left Decorative Leaves */}
-          <svg className="auth-decor-leaf-bl" width="180" height="180" viewBox="0 0 180 180" fill="none">
-            <path d="M20 160 C50 130 90 100 150 90" stroke="#A7DBC1" strokeWidth="2.5" strokeDasharray="4 6" />
-            <circle cx="150" cy="90" r="4" fill="#3AA876" />
-            <path d="M45 130 C35 110 50 90 70 95 C85 115 70 135 45 130 Z" fill="#80C8A2" opacity="0.45" />
-            <path d="M80 105 C70 85 85 65 105 70 C120 90 105 110 80 105 Z" fill="#5EAE84" opacity="0.35" />
-          </svg>
-
-          {/* Bottom-Right Translucent Foliage Accent */}
-          <svg className="auth-decor-leaf-br" width="140" height="140" viewBox="0 0 140 140" fill="none">
-            <path d="M90 120 C110 95 130 110 120 130 C100 140 85 130 90 120 Z" fill="#88CCA8" opacity="0.35" />
-            <path d="M60 100 C80 75 100 90 90 110 C70 120 55 110 60 100 Z" fill="#6FB992" opacity="0.3" />
-          </svg>
-          {/* Center-Bottom Dotted Delivery Trail & Skyline behind scooter */}
-          <svg className="auth-decor-center-skyline" viewBox="0 0 520 120" fill="none">
-            <path d="M40 120 L40 75 L65 75 L65 58 L90 58 L90 80 L115 80 L115 45 L135 45 L135 65 L165 65 L165 85 L205 85 L205 55 L225 55 L225 72 L255 72 L255 120 Z" fill="#D2EFE0" opacity="0.45" />
-            <path d="M245 120 L245 70 L270 70 L270 50 L305 50 L305 80 L335 80 L335 60 L365 60 L365 120 Z" fill="#D2EFE0" opacity="0.35" />
-            <path d="M10 98 C80 94, 150 110, 260 102" stroke="#9ED9BD" strokeWidth="2.5" strokeDasharray="5 7" />
-            <g transform="translate(130, 64)">
-              <circle cx="10" cy="10" r="10" fill="#A4DECA" opacity="0.4" />
-              <path d="M10 2 C6 2 3 5 3 9 C3 14 10 20 10 20 C10 20 17 14 17 9 C17 5 14 2 10 2 Z" fill="#4AA87E" />
-              <circle cx="10" cy="8" r="3" fill="#FFFFFF" />
-            </g>
-          </svg>
+  const forgotPasswordDialog = forgotPasswordModal ? (
+    <div
+      className="modal-overlay"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) setForgotPasswordModal(false);
+      }}
+    >
+      <div className="modal-dialog" style={{ maxWidth: 440 }}>
+        <div className="modal-header">
+          <h3 className="modal-title">Reset Account Password</h3>
+          <button className="modal-close-btn" onClick={() => setForgotPasswordModal(false)}>
+            <X size={18} />
+          </button>
         </div>
-
-        {/* Main Horizon Canvas: Left Content, Center 3D Bike Scene, Right Card */}
-        <div className="auth-stage">
-          {/* 1. Left Hero & Presentation Section */}
-          <AnimatedContent
-            className="auth-left-content"
-            distance={24}
-            duration={0.55}
-            stagger={0.07}
-            trigger="mount"
-          >
-            {/* Top MediGo Brand Logo Bar */}
-            <div className="auth-brand-badge-wrap">
-              <div className="auth-brand-logo-icon">
-                <img src="/medigo-mascot-transparent.png" alt="MediGo Mascot" />
-              </div>
-              <div className="auth-brand-title-group">
-                <div className="auth-brand-name">
-                  <span className="part-medi">Medi</span>
-                  <span className="part-go">Go</span>
-                </div>
-                <div className="auth-brand-tagline">Care, Delivered</div>
-              </div>
-            </div>
-
-            {/* Eyebrow */}
-            <div className="auth-hero-eyebrow">Your Health, Our Priority</div>
-
-            {/* Main Headline */}
-            <h1 className="auth-hero-heading">
-              Wellness<br />
-              delivered to<br />
-              <span className="highlight-doorstep">your doorstep.</span>
-            </h1>
-
-            {/* Subtitle Description */}
-            <p className="auth-hero-description">
-              Genuine medicines, trusted pharmacies and faster delivery — so you can focus on what matters most, your health.
+        {forgotSent ? (
+          <div style={{ padding: '20px 0', textAlign: 'center' }}>
+            <CheckCircle2 size={40} color="#15803d" style={{ display: 'block', margin: '0 auto 10px' }} />
+            <h4 style={{ margin: '0 0 6px', fontSize: 16 }}>Password Reset Link Sent</h4>
+            <p style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>
+              We dispatched password recovery instructions to <strong>{forgotEmail}</strong>.
             </p>
-
-            {/* Three Trust Badges Row */}
-            <div className="auth-trust-badges-row">
-              <div className="auth-trust-badge">
-                <div className="auth-trust-badge-icon" aria-hidden="true">
-                  <ShieldCheck size={20} strokeWidth={2.2} />
-                </div>
-                <div className="auth-trust-badge-text">
-                  <span className="badge-lead">100%</span>
-                  <span className="badge-desc">Authentic Medicines</span>
-                </div>
-              </div>
-
-              <div className="auth-trust-badge">
-                <div className="auth-trust-badge-icon" aria-hidden="true">
-                  <Truck size={20} strokeWidth={2.2} />
-                </div>
-                <div className="auth-trust-badge-text">
-                  <span className="badge-lead">Quick &amp; Reliable</span>
-                  <span className="badge-desc">Delivery</span>
-                </div>
-              </div>
-
-              <div className="auth-trust-badge">
-                <div className="auth-trust-badge-icon" aria-hidden="true">
-                  <Heart size={20} strokeWidth={2.2} />
-                </div>
-                <div className="auth-trust-badge-text">
-                  <span className="badge-lead">Safe Care</span>
-                  <span className="badge-desc">for You and Families</span>
-                </div>
-              </div>
+            <button type="button" className="btn-primary" style={{ marginTop: 14 }} onClick={() => setForgotPasswordModal(false)}>
+              Done
+            </button>
+          </div>
+        ) : (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              setForgotSent(true);
+            }}
+            style={{ padding: '14px 0' }}
+          >
+            <div className="form-group">
+              <label className="form-label">Registered Email Address</label>
+              <input
+                className="form-input"
+                type="email"
+                required
+                value={forgotEmail}
+                onChange={(e) => setForgotEmail(e.target.value)}
+              />
             </div>
-          </AnimatedContent>
+            <button type="submit" className="btn-primary" style={{ width: '100%' }}>
+              Send Password Reset Link
+            </button>
+          </form>
+        )}
+      </div>
+    </div>
+  ) : null;
 
-          {/* 2. Center 3D Delivery Scene (Scooter Rider + Phone + Bag + Medicines) */}
-          <AnimatedContent
-            className="auth-center-artwork"
-            direction="horizontal"
-            reverse
-            distance={32}
-            duration={0.7}
-            delay={0.12}
-            scale={0.96}
-            trigger="mount"
-          >
-            <img
-              src="/login-3d-scene-transparent.png"
-              alt="3D Medicine Express Courier Illustration"
-              className="auth-3d-scene-img"
-            />
-          </AnimatedContent>
+  // Landing & Auth Screen (rendered when unauthenticated on /login or /register)
+  if (activeNav === 'login' || activeNav === 'register') {
+    const authModalElement = (
+      <div
+        className="landing-modal-overlay landing-auth-overlay"
+        role="dialog"
+        aria-modal="true"
+        aria-label={authMode === 'login' ? 'Sign in to ZIVIPLUS' : 'Create a ZIVIPLUS account'}
+        onClick={(e) => {
+          if (e.target === e.currentTarget) handleCloseLandingAuth();
+        }}
+      >
+        <div className={`auth-card-wrap landing-auth-card-wrap${authMode === 'register' ? ' is-registration' : ''}`}>
+          <div className={`auth-card landing-auth-card${authMode === 'register' ? ' is-registration' : ''}`}>
+            <button
+              type="button"
+              className="landing-auth-close-btn"
+              aria-label="Close sign in dialog"
+              onClick={handleCloseLandingAuth}
+            >
+              <X size={18} />
+            </button>
+            <div className="auth-card-tag">
+              {authMode === 'login' ? 'L O G I N' : 'R E G I S T E R'}
+            </div>
 
-          {/* 3. Right Floating White Login/Register Card */}
-          <AnimatedContent
-            className={`auth-card-wrap${authMode === 'register' ? ' is-registration' : ''}`}
-            distance={28}
-            duration={0.6}
-            delay={0.08}
-            trigger="mount"
-          >
-            <div className={`auth-card${authMode === 'register' ? ' is-registration' : ''}`}>
-              <div className="auth-card-tag">
-                {authMode === 'login' ? 'L O G I N' : 'R E G I S T E R'}
-              </div>
+            <h2 className="auth-card-title">
+              {authMode === 'login' ? 'Glad to see you again!' : 'Create an Account'}
+            </h2>
 
-              <h2 className="auth-card-title">
-                {authMode === 'login' ? 'Glad to see you again!' : 'Create an Account'}
-              </h2>
-
-              <p className="auth-card-subtitle">
-                {authMode === 'login'
+            <p className="auth-card-subtitle">
+              {authPromptHint ||
+                (authMode === 'login'
                   ? 'Access your account to manage orders, prescriptions and more.'
-                  : 'Register to order essential medicines safely in your city.'}
-              </p>
+                  : 'Register to order essential medicines safely in your city.')}
+            </p>
 
               {globalError && (
                 <div className="error-banner" style={{ margin: '0 0 14px', padding: '8px 12px', fontSize: 12.5 }}>
@@ -2655,8 +2968,12 @@ export default function CustomerPortal() {
                   setNotifications(SAMPLE_NOTIFICATIONS);
                   setActiveEstimateOrder(SAMPLE_ORDERS[0]);
                   setActiveTrackingOrder(SAMPLE_ORDERS[2]);
+                  const nextNav = pendingPostAuthNavRef.current || 'dashboard';
+                  pendingPostAuthNavRef.current = null;
+                  setAuthPromptHint('');
+                  setAuthModalOpen(false);
                   setGlobalNotice('Welcome back, Aakash! Signed in with Google.');
-                  setActiveNav('dashboard');
+                  setActiveNav(nextNav);
                 }}
               >
                 <GoogleIcon size={18} />
@@ -2705,9 +3022,95 @@ export default function CustomerPortal() {
                 )}
               </div>
             </div>
-          </AnimatedContent>
         </div>
       </div>
+    );
+
+    return (
+      <>
+        <LandingPage
+          deliveryLabel={landingDeliveryLocation ? landingDeliveryLocation.label : ''}
+          locationDetecting={locationDetecting}
+          locationStatus={locationStatus}
+          onOpenAuth={handleOpenLandingAuth}
+          onDetectGpsLocation={() => detectCurrentLocation(true)}
+          onSelectManualArea={(preset: LandingQuickArea) => {
+            const loc = {
+              label: `${preset.area}, ${preset.city}`,
+              area: preset.area,
+              city: preset.city,
+              postalCode: preset.postalCode,
+              line1: preset.line1,
+            };
+            setLandingDeliveryLocation(loc);
+            setAddrArea(preset.area);
+            setAddrCity(preset.city);
+            setAddrLine1(preset.line1);
+            if (preset.postalCode) setAddrPostalCode(preset.postalCode);
+            setSelectedAddress({
+              id: `addr-landing-${Date.now()}`,
+              label: 'Selected Location',
+              receiverName: name || 'Customer',
+              receiverPhone: phone || '',
+              line1: preset.line1,
+              area: preset.area,
+              city: preset.city,
+              postalCode: preset.postalCode,
+              isDefault: false,
+            });
+            try {
+              localStorage.setItem('medigo_landing_location', JSON.stringify(loc));
+            } catch {
+              // ignore
+            }
+            setGlobalNotice(`Delivery area set to ${preset.area}, ${preset.city}.`);
+          }}
+          authModalOpen={authModalOpen}
+          authModalContent={authModalElement}
+        />
+        {!authModalOpen && (globalNotice || globalError) && (
+          <div className="medigo-swipe-toast-stack">
+            {globalNotice && (
+              <SwipeToast
+                key={`landing-notice-${globalNotice}`}
+                inline
+                title={globalNotice}
+                icon={<CheckCircle2 size={18} color="#4ADE80" />}
+                onClose={() => setGlobalNotice('')}
+                background="#14261E"
+                color="#F4FAF6"
+                fuseColor="#22C55E"
+                width={360}
+                radius={14}
+                duration={3800}
+                fuse="bottom"
+                pauseOnHover
+                closeButton={false}
+              />
+            )}
+            {globalError && (
+              <SwipeToast
+                key={`landing-error-${globalError}`}
+                inline
+                title="Location Notice"
+                description={globalError}
+                icon={<X size={18} color="#FCA5A5" />}
+                onClose={() => setGlobalError('')}
+                background="#2B1416"
+                color="#FEE2E2"
+                fuseColor="#F87171"
+                width={370}
+                radius={14}
+                duration={5200}
+                fuse="bottom"
+                pauseOnHover
+                closeButton
+              />
+            )}
+          </div>
+        )}
+        {forgotPasswordDialog}
+      </>
     );
   }
 
@@ -2726,7 +3129,7 @@ export default function CustomerPortal() {
       fullLabel: 'Dashboard',
       className: 'nav-dashboard',
       icon: <NavHomeIcon size={18} />,
-      active: activeNav === 'dashboard',
+      active: activePrimaryKey === 'dashboard',
     },
     {
       key: 'requests',
@@ -2735,13 +3138,7 @@ export default function CustomerPortal() {
       className: 'nav-requests',
       icon: <NavRequestsIcon size={18} />,
       badge: pendingActionCount > 0 ? pendingActionCount : undefined,
-      active:
-        activeNav === 'requests' ||
-        activeNav === 'request-detail' ||
-        activeNav === 'estimate-review' ||
-        activeNav === 'request-review' ||
-        activeNav === 'prescription-success' ||
-        activeNav === 'checkout',
+      active: activePrimaryKey === 'requests',
     },
     {
       key: 'orders',
@@ -2749,7 +3146,7 @@ export default function CustomerPortal() {
       fullLabel: 'My Orders',
       className: 'nav-orders',
       icon: <NavOrdersIcon size={18} />,
-      active: activeNav === 'orders' || activeNav === 'order-tracking',
+      active: activePrimaryKey === 'orders',
     },
     {
       key: 'payments',
@@ -2757,7 +3154,7 @@ export default function CustomerPortal() {
       fullLabel: 'Payments & Receipts',
       className: 'nav-payments',
       icon: <NavPaymentsIcon size={18} />,
-      active: activeNav === 'payments',
+      active: activePrimaryKey === 'payments',
     },
     {
       key: 'support',
@@ -2765,7 +3162,7 @@ export default function CustomerPortal() {
       fullLabel: 'Help & Support',
       className: 'nav-support',
       icon: <NavSupportIcon size={18} />,
-      active: activeNav === 'support',
+      active: activePrimaryKey === 'support',
     },
     {
       key: 'pharmacies',
@@ -2773,7 +3170,7 @@ export default function CustomerPortal() {
       fullLabel: 'Partner Shops',
       className: 'nav-pharmacies',
       icon: <NavShopIcon size={18} />,
-      active: activeNav === 'pharmacies' || activeNav === 'pharmacy-detail',
+      active: activePrimaryKey === 'pharmacies',
     },
   ];
 
@@ -2808,10 +3205,14 @@ export default function CustomerPortal() {
             </button>
 
             {/* Primary Horizontal Navigation Links */}
-            <nav className="floating-nav-links" aria-label="Primary navigation">
+            <nav ref={navLinksRef} className="floating-nav-links" aria-label="Primary navigation">
+              <span ref={navPillRef} className="floating-nav-indicator" aria-hidden="true" />
               {primaryNavItems.map((item) => (
                 <button
                   key={item.key}
+                  ref={(el) => {
+                    navTabRefs.current[item.key] = el;
+                  }}
                   type="button"
                   className={`floating-nav-item ${item.className} ${item.active ? 'active' : ''}`}
                   aria-current={item.active ? 'page' : undefined}
@@ -3153,7 +3554,8 @@ export default function CustomerPortal() {
               onNavigate={setActiveNav}
               onBack={() => handleBack(selectedPharmacyId ? "pharmacies" : "dashboard")}
               onOpenAddressManager={() => setAddressManagerModal(true)}
-              onGpsLocate={detectCurrentLocation}
+              onGpsLocate={() => void detectCurrentLocation(true)}
+              gpsLocating={locationDetecting}
               onSubmitDirect={submitMedicineRequest}
               busy={busy}
             />
@@ -3408,7 +3810,7 @@ export default function CustomerPortal() {
               type="button"
               className="btn-use-location"
               disabled={locationDetecting}
-              onClick={detectCurrentLocation}
+              onClick={() => void detectCurrentLocation(false)}
             >
               <Navigation size={18} />
               <span>{locationDetecting ? 'Detecting GPS Location…' : 'Use My Current Location'}</span>
@@ -3556,6 +3958,22 @@ export default function CustomerPortal() {
               </button>
             </div>
             <form onSubmit={handleSaveAddress} style={{ padding: '8px 0' }}>
+              <button
+                type="button"
+                className="btn-use-location"
+                disabled={locationDetecting}
+                onClick={() => void detectCurrentLocation(false)}
+                style={{ marginBottom: 12 }}
+              >
+                <Navigation size={16} />
+                <span>{locationDetecting ? 'Detecting GPS Location…' : 'Use My Current Location'}</span>
+              </button>
+              {locationStatus && (
+                <div className="location-detected-banner" style={{ marginBottom: 12 }}>
+                  <CheckCircle2 size={15} />
+                  <span>{locationStatus}</span>
+                </div>
+              )}
               <div className="form-group">
                 <label className="form-label">Label (e.g. Home, Office, Parents)</label>
                 <input className="form-input" required value={addrLabel} onChange={(e) => setAddrLabel(e.target.value)} />
@@ -3660,52 +4078,7 @@ export default function CustomerPortal() {
       )}
 
       {/* Forgot Password Modal */}
-      {forgotPasswordModal && (
-        <div className="modal-overlay">
-          <div className="modal-dialog" style={{ maxWidth: 440 }}>
-            <div className="modal-header">
-              <h3 className="modal-title">Reset Account Password</h3>
-              <button className="modal-close-btn" onClick={() => setForgotPasswordModal(false)}>
-                <X size={18} />
-              </button>
-            </div>
-            {forgotSent ? (
-              <div style={{ padding: '20px 0', textAlign: 'center' }}>
-                <CheckCircle2 size={40} color="#15803d" style={{ display: 'block', margin: '0 auto 10px' }} />
-                <h4 style={{ margin: '0 0 6px', fontSize: 16 }}>Password Reset Link Sent</h4>
-                <p style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>
-                  We dispatched password recovery instructions to <strong>{forgotEmail}</strong>.
-                </p>
-                <button type="button" className="btn-primary" style={{ marginTop: 14 }} onClick={() => setForgotPasswordModal(false)}>
-                  Done
-                </button>
-              </div>
-            ) : (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  setForgotSent(true);
-                }}
-                style={{ padding: '14px 0' }}
-              >
-                <div className="form-group">
-                  <label className="form-label">Registered Email Address</label>
-                  <input
-                    className="form-input"
-                    type="email"
-                    required
-                    value={forgotEmail}
-                    onChange={(e) => setForgotEmail(e.target.value)}
-                  />
-                </div>
-                <button type="submit" className="btn-primary" style={{ width: '100%' }}>
-                  Send Password Reset Link
-                </button>
-              </form>
-            )}
-          </div>
-        </div>
-      )}
+      {forgotPasswordDialog}
 
       {/* Logout Confirmation Modal */}
       {logoutConfirmModal && (
