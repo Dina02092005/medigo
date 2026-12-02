@@ -600,7 +600,7 @@ describe('pharmacy settlement notifications',()=>{
    resourceId:'order-1',
    type:'PHARMACY_PAYMENT_SETTLED',
    title:'Pharmacy payment marked as settled',
-   message:'Payment of ₹450.00 for order MG-001 has been recorded by MediGo admin via bank transfer. Reference: UTR-123.'
+   message:'Payment of ₹450.00 for order MG-001 has been recorded by ZIVIPLUS admin via bank transfer. Reference: UTR-123.'
   }});
   expect(tx.auditLog.create).toHaveBeenCalled();
  });
@@ -623,7 +623,7 @@ describe('pharmacy settlement notifications',()=>{
    orderId:'order-1',amount:expect.anything(),method:'CASH',reference:null,notes:'Cash received by pharmacy manager',actorId:'admin-1'
   })});
   expect(tx.pharmacyNotification.create).toHaveBeenCalledWith({data:expect.objectContaining({
-   message:'Payment of ₹450.00 for order MG-001 has been recorded by MediGo admin via cash.'
+   message:'Payment of ₹450.00 for order MG-001 has been recorded by ZIVIPLUS admin via cash.'
   })});
  });
  it('requires a bank transfer reference and rejects the unsupported Razorpay Route method',async()=>{

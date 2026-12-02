@@ -154,12 +154,12 @@ function UploadRxBanner({ onPress }: { onPress: () => void }) {
       style={styles.homeUploadBanner}
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel="Medigo Care. Verified pharmacists and doorstep delivery. Upload Rx"
+      accessibilityLabel="ZIVIPLUS Care. Verified pharmacists and doorstep delivery. Upload Rx"
     >
       <RNView style={styles.homeUploadBannerAccent} pointerEvents="none" />
       <RNView style={styles.homeUploadBannerContent}>
         <RNText style={styles.homeUploadBannerTitle} numberOfLines={1}>
-          Medigo Care
+          ZIVIPLUS Care
         </RNText>
         <RNText style={styles.homeUploadBannerSubtitle}>
           Verified pharmacists &amp; doorstep{'\n'}delivery!
@@ -1394,7 +1394,7 @@ async function api<T>(path: string, token: string, options: RequestInit = {}): P
             reject(error);
           }
         };
-        xhr.onerror = () => reject(new Error('Could not reach Medigo. Check your connection and try again.'));
+        xhr.onerror = () => reject(new Error('Could not reach ZIVIPLUS. Check your connection and try again.'));
         xhr.ontimeout = () => reject(new Error('This request timed out. Check your connection and try again.'));
         xhr.send(options.body as any);
       });
@@ -2188,7 +2188,7 @@ function CustomerApp({
 
       // 3. User is on Home screen ('dashboard'): Show Exit Confirmation Dialog ONLY here
       Alert.alert(
-        'Exit MediGo',
+        'Exit ZIVIPLUS',
         'Are you sure you want to exit the app?',
         [
           { text: 'Cancel', style: 'cancel' },
@@ -3031,7 +3031,7 @@ function CustomerApp({
 
       setShowAddressOnboarding(false);
       setActiveNav('dashboard');
-      setSuccessNotice(`Delivery address saved (${created.area}, ${created.city}). Welcome to Medigo!`);
+      setSuccessNotice(`Delivery address saved (${created.area}, ${created.city}). Welcome to ZIVIPLUS!`);
     } catch (cause) {
       setAddressOnboardingError(cause instanceof Error ? cause.message : 'Failed to save address. Please try again.');
     } finally {
@@ -3699,7 +3699,7 @@ function CustomerApp({
                     >
                       <X size={15} color="rgba(255,255,255,0.75)" />
                     </Pressable>
-                    <Text style={styles.menuSheetPromoTitle}>Medigo Care</Text>
+                    <Text style={styles.menuSheetPromoTitle}>ZIVIPLUS Care</Text>
                     <Text style={styles.menuSheetPromoSub}>Verified pharmacists &amp; doorstep delivery!</Text>
                     <Pressable
                       style={styles.menuSheetPromoBtn}
@@ -3871,7 +3871,7 @@ function CustomerApp({
                           <ClipboardList size={17} color="#FFFFFF" />
                         </View>
                         <View style={styles.howItWorksHeaderCopy}>
-                          <Text style={styles.howItWorksTitle}>How Medigo Works</Text>
+                          <Text style={styles.howItWorksTitle}>How ZIVIPLUS Works</Text>
                           <Text style={styles.howItWorksSubtitle}>Get your medicines in 5 simple steps</Text>
                         </View>
                       </View>
@@ -4198,9 +4198,9 @@ function CustomerApp({
                       <Text style={{ fontSize: 11, fontWeight: '800', color: '#146C43', textTransform: 'uppercase', letterSpacing: 0.5 }}>
                         USER SUPPORT HELPLINE
                       </Text>
-                      <Text style={{ fontSize: 15, fontWeight: '900', color: '#104D35' }}>1800-MEDIGO (1800-633-446)</Text>
+                      <Text style={{ fontSize: 15, fontWeight: '900', color: '#104D35' }}>1800-ZIVIPLUS</Text>
                       <Text style={{ fontSize: 11.5, color: '#66716B', marginTop: 2 }}>
-                        Connect with a licensed pharmacist for dosage or substitution guidance. Free service for Medigo users.
+                        Connect with a licensed pharmacist for dosage or substitution guidance. Free service for ZIVIPLUS users.
                       </Text>
                     </View>
                   </View>
@@ -4506,7 +4506,7 @@ function CustomerApp({
                     </View>
                     <View style={{ flex: 1 }}>
                       <Text style={styles.pharmacyTitleName}>Central Admin Review &amp; Assignment</Text>
-                      <Text style={styles.metaLineText}>Your request will be submitted directly to Medigo Central Admin for verification and assignment to an authorized partner pharmacy.</Text>
+                      <Text style={styles.metaLineText}>Your request will be submitted directly to ZIVIPLUS Central Admin for verification and assignment to an authorized partner pharmacy.</Text>
                       {preferredMedicalShop ? (
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4 }}>
                           <Star size={13} color="#166534" />
@@ -4690,7 +4690,7 @@ function CustomerApp({
                 {/* Submission Explanatory Notice */}
                 <View style={styles.submissionNoticeBox}>
                   <Text style={styles.submissionNoticeText}>
-                    <Text style={{ fontWeight: '800' }}>Submitted directly to Admin Backend.</Text> Medigo Central Admin reviews your prescription, assigns an authorized partner pharmacy, and approves final customer pricing before payment.
+                    <Text style={{ fontWeight: '800' }}>Submitted directly to Admin Backend.</Text> ZIVIPLUS Central Admin reviews your prescription, assigns an authorized partner pharmacy, and approves final customer pricing before payment.
                   </Text>
                 </View>
 
@@ -6367,7 +6367,7 @@ function CustomerApp({
                   >
                     <Phone size={22} color="#146C43" />
                     <Text style={{ fontSize: 13, fontWeight: '800', color: '#111827', marginTop: 4 }}>Toll-Free Helpline</Text>
-                    <Text style={{ fontSize: 14, fontWeight: '900', color: '#146C43' }}>1800-MEDIGO</Text>
+                    <Text style={{ fontSize: 14, fontWeight: '900', color: '#146C43' }}>1800-ZIVIPLUS</Text>
                     <Text style={{ fontSize: 10.5, color: '#8F9A94' }}>6:00 AM – 11:00 PM</Text>
                   </Pressable>
 
@@ -6481,14 +6481,14 @@ function CustomerApp({
                 </Pressable>
 
                 <Text numberOfLines={1} style={styles.profileHeroName}>
-                  {name || (email ? email.split('@')[0] : 'Medigo User')}
+                  {name || (email ? email.split('@')[0] : 'ZIVIPLUS User')}
                 </Text>
                 <Text numberOfLines={1} style={styles.profileHeroEmail}>
-                  {email || 'user@medigo.app'}
+                  {email || 'user@ziviplus.app'}
                 </Text>
 
                 <View style={styles.profileHeroMetaRow}>
-                  <Text style={styles.profileHeroMetaText}>Medigo User</Text>
+                  <Text style={styles.profileHeroMetaText}>ZIVIPLUS User</Text>
                   <Text style={styles.profileHeroMetaDot}>·</Text>
                   <MapPin size={12} color="#D97706" />
                   <Text numberOfLines={1} style={styles.profileHeroMetaText}>
@@ -6735,9 +6735,9 @@ function CustomerApp({
                   transform: [{ translateY: brandTranslateY }],
                 },
               ]}
-              accessibilityLabel="Medigo Healthcare and Pharmacy"
+              accessibilityLabel="ZIVIPLUS Healthcare and Pharmacy"
             >
-              <RNText style={[styles.topBarBrandName, { color: dark ? '#FFFFFF' : CUSTOMER_GREEN }]}>MEDIGO</RNText>
+              <RNText style={[styles.topBarBrandName, { color: dark ? '#FFFFFF' : CUSTOMER_GREEN }]}>ZIVIPLUS</RNText>
               <Text numberOfLines={1} style={styles.topBarBrandSubtitle}>HEALTHCARE &amp; PHARMACY</Text>
             </Animated.View>
 
@@ -7037,7 +7037,7 @@ function CustomerApp({
           <View style={styles.modalOverlayCenter}>
             <View style={styles.confirmBox}>
               <Text style={styles.confirmTitle}>Sign Out Confirmation</Text>
-              <Text style={styles.confirmDesc}>Are you sure you want to sign out of your Medigo user account?</Text>
+              <Text style={styles.confirmDesc}>Are you sure you want to sign out of your ZIVIPLUS user account?</Text>
               <View style={{ flexDirection: 'row', gap: 10, marginTop: 16 }}>
                 <Pressable style={[styles.btnSecondary, { flex: 1 }]} onPress={() => setLogoutConfirmModal(false)}>
                   <Text style={styles.btnSecondaryText}>Cancel</Text>
@@ -7320,7 +7320,7 @@ function AuthScreen({ onLoginSuccess }: { onLoginSuccess: (token: string, user: 
             <RNView style={styles.welcomeLogoCircle}>
               <Image source={mascotLogo} style={styles.welcomeLogoImg} resizeMode="contain" />
             </RNView>
-            <RNText style={styles.welcomeBrandTitle}>MEDIGO</RNText>
+            <RNText style={styles.welcomeBrandTitle}>ZIVIPLUS</RNText>
             <RNText style={styles.welcomeBrandSub}>Fast &amp; Safe Medicine Delivery</RNText>
           </RNView>
 
@@ -7410,7 +7410,7 @@ function AuthScreen({ onLoginSuccess }: { onLoginSuccess: (token: string, user: 
           <RNView style={styles.welcomeLogoCircleSm}>
             <Image source={mascotLogo} style={styles.welcomeLogoImgSm} resizeMode="contain" />
           </RNView>
-          <RNText style={[styles.welcomeBrandTitle, { fontSize: 27, marginTop: 10 }]}>MEDIGO</RNText>
+          <RNText style={[styles.welcomeBrandTitle, { fontSize: 27, marginTop: 10 }]}>ZIVIPLUS</RNText>
           <RNText style={styles.welcomeBrandSub}>Fast &amp; Safe Medicine Delivery</RNText>
         </RNView>
 
@@ -7523,7 +7523,7 @@ function AuthScreen({ onLoginSuccess }: { onLoginSuccess: (token: string, user: 
                     <Text style={{ fontSize: 10.5, color: '#DC2626' }}>{registrationErrors.email}</Text>
                   ) : null}
                   <Text style={styles.authHintText}>
-                    Use an inbox you can access. Local-only addresses such as @medigo.local cannot receive verification codes.
+                    Use an inbox you can access. Local-only .local addresses cannot receive verification codes.
                   </Text>
                 </View>
 

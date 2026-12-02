@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { InlineIcon } from '../components/InlineIcon';
 import { formatOrderStatus } from '../services/order-statuses';
 import { OrdersPanel, type AdminOrderListItem } from './AdminOrdersPage';
@@ -73,7 +73,7 @@ function AdminOverview({
     { label: 'Delivered', value: metrics?.delivered, detail: 'Last 30 days', tone: 'neutral', icon: 'check' as const, status: 'DELIVERED', range: monthRange },
   ];
   const workspaces = [
-    { label: 'Pharmacies', value: pharmacies, detail: 'In the MediGo network', page: 'Pharmacy table', action: 'View pharmacy table' },
+    { label: 'Pharmacies', value: pharmacies, detail: 'In the ZIVIPLUS network', page: 'Pharmacy table', action: 'View pharmacy table' },
     { label: 'Delivery partners', value: deliveryPartners, detail: 'Available partner records', page: 'Delivery partner table', action: 'View partner table' },
   ];
   const statuses = [...(metrics?.statusCounts || [])].sort((a, b) => b.count - a.count);

@@ -204,7 +204,7 @@ export const Pharmacies: React.FC<PharmaciesProps> = ({
             About {detailPharm.name}
           </h3>
           <p style={{ margin: '0 0 16px', fontSize: 13, color: 'var(--color-text-secondary)', lineHeight: 1.5 }}>
-            {detailPharm.name} is a verified licensed dispensing partner in our network. All prescriptions submitted to MediGo are reviewed by MediGo Admin, who assigns fulfillment to the nearest qualified pharmacy partner.
+            {detailPharm.name} is a verified licensed dispensing partner in our network. All prescriptions submitted to ZIVIPLUS are reviewed by ZIVIPLUS Admin, who assigns fulfillment to the nearest qualified pharmacy partner.
           </p>
           <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
             <button
@@ -222,7 +222,7 @@ export const Pharmacies: React.FC<PharmaciesProps> = ({
               onClick={() => onNavigate('upload-rx')}
             >
               <FileUp size={16} />
-              <span>Upload Prescription to MediGo</span>
+              <span>Upload Prescription to ZIVIPLUS</span>
             </button>
           </div>
         </div>
@@ -237,7 +237,7 @@ export const Pharmacies: React.FC<PharmaciesProps> = ({
         <div>
           <h1 className="page-heading">Our Partner Medical Shops</h1>
           <p className="page-subheading">
-            Verified licensed partner pharmacies in our dispensing network. Prescriptions are submitted directly to MediGo Admin for compliance review and assigned fulfillment.
+            Verified licensed partner pharmacies in our dispensing network. Prescriptions are submitted directly to ZIVIPLUS Admin for compliance review and assigned fulfillment.
           </p>
         </div>
       </div>

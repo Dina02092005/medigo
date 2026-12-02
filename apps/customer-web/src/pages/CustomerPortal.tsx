@@ -413,7 +413,7 @@ export default function CustomerPortal() {
       login: 'Customer Sign In',
       register: 'Create Customer Account',
     };
-    document.title = `${titles[activeNav] || 'Customer'} | Medigo`;
+    document.title = `${titles[activeNav] || 'Customer'} | ZIVIPLUS`;
   }, [activeNav]);
 
   // Splash & Auth State (Only show splash once per browser session)
@@ -1439,7 +1439,7 @@ export default function CustomerPortal() {
           pendingPostAuthNavRef.current = null;
           setAuthPromptHint('');
           setAuthModalOpen(false);
-          setGlobalNotice('Account created successfully! Welcome to MediGo.');
+          setGlobalNotice('Account created successfully! Welcome to ZIVIPLUS.');
           setActiveNav(nextNav);
         }
       }
@@ -1848,7 +1848,7 @@ export default function CustomerPortal() {
       return;
     }
     setActiveNav('request-detail', ord.publicId);
-    setGlobalError('Payment is locked until MediGo Admin sends the final quotation and you accept it.');
+    setGlobalError('Payment is locked until ZIVIPLUS Admin sends the final quotation and you accept it.');
   }, [setActiveNav]);
 
   // Checkout and Order Confirmation
@@ -2384,7 +2384,7 @@ export default function CustomerPortal() {
       setSavedAddresses((prev) => [saved, ...prev.filter((a) => a.id !== saved.id)]);
       setSelectedAddress(saved);
       setShowAddressOnboarding(false);
-      setGlobalNotice(`Delivery address set to "${saved.label}" (${saved.area}). Welcome to Medigo!`);
+      setGlobalNotice(`Delivery address set to "${saved.label}" (${saved.area}). Welcome to ZIVIPLUS!`);
     } catch (err: any) {
       setGlobalError(err instanceof Error ? err.message : 'Failed to save address.');
     } finally {
@@ -2558,10 +2558,10 @@ export default function CustomerPortal() {
     return (
       <div className="medigo-splash">
         <div className="splash-stage">
-          <img src="/medigo-logo.png" alt="Medigo" className="splash-scooter" />
+          <img src="/medigo-logo.png" alt="ZIVIPLUS" className="splash-scooter" />
         </div>
         <div className="splash-brand-group">
-          <h1 className="splash-wordmark">MEDIGO</h1>
+          <h1 className="splash-wordmark">ZIVIPLUS</h1>
           <p className="splash-tagline">Healthcare &amp; Verified Neighborhood Pharmacy</p>
         </div>
       </div>
@@ -2732,7 +2732,7 @@ export default function CustomerPortal() {
                           <span className="cust-reg-error">{registrationErrors.email}</span>
                         )}
                         <span className="cust-reg-hint">
-                          Use an inbox you can access. Local-only addresses such as @medigo.local cannot receive verification codes.
+                          Use an inbox you can access. Local-only .local addresses cannot receive verification codes.
                         </span>
                       </div>
 
@@ -2962,7 +2962,7 @@ export default function CustomerPortal() {
                 onClick={() => {
                   setToken('google-verified-token');
                   setName('Aakash M R');
-                  setEmail('aakash.mr@medigo.health');
+                  setEmail('aakash.mr@ziviplus.health');
                   setPhone('9840144320');
                   setOrders(SAMPLE_ORDERS);
                   setNotifications(SAMPLE_NOTIFICATIONS);
@@ -3197,9 +3197,9 @@ export default function CustomerPortal() {
               onClick={() => { setActiveNav('dashboard'); setMobileDrawerOpen(false); }}
               title="Go to Dashboard"
             >
-              <img src="/medigo-logo.png" alt="Medigo" className="floating-nav-logo" />
+              <img src="/medigo-logo.png" alt="ZIVIPLUS" className="floating-nav-logo" />
               <div className="floating-nav-brand-text">
-                <div className="floating-nav-brand-title">MEDIGO</div>
+                <div className="floating-nav-brand-title">ZIVIPLUS</div>
                 <div className="floating-nav-brand-sub">HEALTHCARE &amp; PHARMACY</div>
               </div>
             </button>
@@ -4092,7 +4092,7 @@ export default function CustomerPortal() {
             </div>
             <div style={{ padding: '14px 0' }}>
               <p style={{ margin: '0 0 18px', fontSize: 13.5, color: 'var(--color-text-secondary)', lineHeight: 1.5 }}>
-                Are you sure you want to sign out from your Medigo Customer account on this device?
+                Are you sure you want to sign out from your ZIVIPLUS Customer account on this device?
               </p>
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
                 <button type="button" className="btn-outline" onClick={() => setLogoutConfirmModal(false)}>

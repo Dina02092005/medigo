@@ -358,18 +358,18 @@ function PartnerRegistrationForm({ onBack }: { onBack: () => void }) {
 
   if (submitted) {
     return <section className="login-card partner-register-card">
-      <img className="brand-logo brand-logo-login" src={medigoLogo} alt="MediGo" />
+      <img className="brand-logo brand-logo-login" src={medigoLogo} alt="ZIVIPLUS" />
       <p className="eyebrow">APPLICATION RECEIVED</p>
       <h1>Thanks for registering</h1>
-      <p className="muted">Your details are awaiting MediGo admin approval. We’ll send an email when your registration is approved.</p>
+      <p className="muted">Your details are awaiting ZIVIPLUS admin approval. We’ll send an email when your registration is approved.</p>
       <button type="button" className="primary" onClick={onBack}>Back to sign in</button>
     </section>;
   }
 
   return <form className="login-card partner-register-card" onSubmit={submit}>
-    <img className="brand-logo brand-logo-login" src={medigoLogo} alt="MediGo" />
+    <img className="brand-logo brand-logo-login" src={medigoLogo} alt="ZIVIPLUS" />
     <p className="eyebrow">PARTNER ONBOARDING</p>
-    <h1>Register with MediGo</h1>
+    <h1>Register with ZIVIPLUS</h1>
     <label>Partner type<select name="role" value={role} onChange={(event) => { const value = event.currentTarget.value; if (value === 'PHARMACY' || value === 'DELIVERY') setRole(value); }}><option value="PHARMACY">Pharmacy</option><option value="DELIVERY">Delivery partner</option></select></label>
     <label>{role === 'PHARMACY' ? 'Owner / contact name' : 'Full name'}<input name="name" autoComplete="name" required minLength={2} maxLength={120} /></label>
     {role === 'PHARMACY' && <>
@@ -958,7 +958,7 @@ function DashboardApp({ application }: { application: Role }) {
       <main className="login-wrap">
         {registrationOpen
           ? <PartnerRegistrationForm onBack={() => setRegistrationOpen(false)} />
-          : <div className="login-card"><form className="partner-sign-in-form" onSubmit={login}><img className="brand-logo brand-logo-login" src={medigoLogo} alt="MediGo" /><p className="eyebrow">MEDIGO OPERATIONS</p><h1>Pharmacy sign in</h1><label>Email<input name="email" type="email" autoComplete="username" required /></label><label>Password<input name="password" type="password" autoComplete="current-password" required /></label>{error && <p className="error">{error}</p>}<button className="primary">Sign in</button></form><button type="button" className="quiet partner-register-link" onClick={() => setRegistrationOpen(true)}>Register as a pharmacy or delivery partner</button></div>}
+          : <div className="login-card"><form className="partner-sign-in-form" onSubmit={login}><img className="brand-logo brand-logo-login" src={medigoLogo} alt="ZIVIPLUS" /><p className="eyebrow">ZIVIPLUS OPERATIONS</p><h1>Pharmacy sign in</h1><label>Email<input name="email" type="email" autoComplete="username" required /></label><label>Password<input name="password" type="password" autoComplete="current-password" required /></label>{error && <p className="error">{error}</p>}<button className="primary">Sign in</button></form><button type="button" className="quiet partner-register-link" onClick={() => setRegistrationOpen(true)}>Register as a pharmacy or delivery partner</button></div>}
       </main>
     );
   };
@@ -999,7 +999,7 @@ function DashboardApp({ application }: { application: Role }) {
     {application === 'ADMIN' && adminSidebarOpen && <button type="button" className="admin-sidebar-backdrop" aria-label="Close navigation menu" onClick={() => setAdminSidebarOpen(false)} />}
     <aside className="sidebar" id={application === 'ADMIN' ? 'admin-sidebar-navigation' : undefined} aria-label={application === 'ADMIN' ? 'Admin navigation' : 'Pharmacy navigation'}>
       <div className="pharmacy-brand-row">
-        <a className="brand"><img className="brand-logo" src={medigoLogo} alt="" /><span>MediGo<small>OPERATIONS</small></span></a>
+        <a className="brand"><img className="brand-logo" src={medigoLogo} alt="" /><span>ZIVIPLUS<small>OPERATIONS</small></span></a>
         {application === 'ADMIN' && <button type="button" className="admin-sidebar-close admin-close-button" aria-label="Close navigation menu" onClick={() => setAdminSidebarOpen(false)}><InlineIcon name="close" size={20} /></button>}
         {application === 'PHARMACY' && <button className="pharmacy-sidebar-mode-toggle" aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} onClick={() => setSidebarCollapsed((collapsed) => !collapsed)}>
           <span aria-hidden="true">{sidebarCollapsed ? '⇥' : '⇤'}</span>
@@ -1245,7 +1245,7 @@ function PartnerAccessRequests({
 
   return <section className="panel partner-access-panel">
     <header className="partner-access-heading">
-      <div><span className="eyebrow">PARTNER ONBOARDING</span><h2>{label === 'pharmacy' ? 'Pharmacy access requests' : 'Delivery partner access requests'}</h2><p className="muted">Review and decide who can join the MediGo {label} network.</p></div>
+      <div><span className="eyebrow">PARTNER ONBOARDING</span><h2>{label === 'pharmacy' ? 'Pharmacy access requests' : 'Delivery partner access requests'}</h2><p className="muted">Review and decide who can join the ZIVIPLUS {label} network.</p></div>
       <span className="partner-access-count">{requests.length} pending</span>
     </header>
     {!pendingAction && actionNotice && <p className="success" role="status">{actionNotice}</p>}
@@ -1622,7 +1622,7 @@ function PharmacyWorkspacePage({ page, orders, accountEmail, openOrder }: {
       <header><div><h2>Settings & user roles</h2><p>Signed-in workspace account</p></div></header>
       <div className="workspace-setting"><span>Email address</span><strong>{accountEmail}</strong></div>
       <div className="workspace-setting"><span>Workspace role</span><strong>Pharmacy</strong></div>
-      <p className="workspace-note">Pharmacy access and user roles are managed by your MediGo administrator. Contact your administrator if this account needs an access change.</p>
+      <p className="workspace-note">Pharmacy access and user roles are managed by your ZIVIPLUS administrator. Contact your administrator if this account needs an access change.</p>
     </section>}
   </div>;
 }
@@ -1979,7 +1979,7 @@ function OrderDetails({ application, darkMode, order, pharmacies, serviceAreas, 
             <span>Retail total</span><strong>{formatMoney(defaultRetail)}</strong>
           </div>
           <div className="admin-quotation-breakdown-item discount">
-            <span>MediGo discount · {mediGoDiscountPercent.toFixed(2)}%</span><strong>−{formatMoney(mediGoDiscountAmount)}</strong>
+            <span>ZIVIPLUS discount · {mediGoDiscountPercent.toFixed(2)}%</span><strong>−{formatMoney(mediGoDiscountAmount)}</strong>
           </div>
           <div className="admin-quotation-breakdown-item settlement">
             <span>Pharmacy subtotal after discount</span><strong>{formatMoney(defaultPartnerPrice)}</strong>

@@ -91,9 +91,9 @@ export class PartnerMessagingService implements OnModuleInit {
         {
           from: this.required('SMTP_FROM').trim(),
           to: normalizedEmail,
-          subject: 'Your MediGo verification code',
-          text: `Your MediGo verification code is ${otp}. It expires in 5 minutes. If you did not request this code, you can ignore this email.`,
-          html: `<p>Your MediGo verification code is:</p><p style="font-size:28px;font-weight:bold;letter-spacing:6px">${otp}</p><p>This code expires in 5 minutes. If you did not request it, you can ignore this email.</p>`,
+          subject: 'Your ZIVIPLUS verification code',
+          text: `Your ZIVIPLUS verification code is ${otp}. It expires in 5 minutes. If you did not request this code, you can ignore this email.`,
+          html: `<p>Your ZIVIPLUS verification code is:</p><p style="font-size:28px;font-weight:bold;letter-spacing:6px">${otp}</p><p>This code expires in 5 minutes. If you did not request it, you can ignore this email.</p>`,
         },
         `OTP:${purpose}`,
       );
@@ -225,9 +225,9 @@ export class PartnerMessagingService implements OnModuleInit {
         {
           from: this.required('SMTP_FROM').trim(),
           to: input.email.trim().toLowerCase(),
-          subject: 'Your MediGo delivery partner application was declined',
-          text: `Hello ${input.name},\n\nYour MediGo delivery partner application was not approved. Please contact MediGo support if you need assistance.\n\nMediGo`,
-          html: `<p>Hello ${this.escapeHtml(input.name)},</p><p>Your MediGo delivery partner application was not approved. Please contact MediGo support if you need assistance.</p><p>MediGo</p>`,
+          subject: 'Your ZIVIPLUS delivery partner application was declined',
+          text: `Hello ${input.name},\n\nYour ZIVIPLUS delivery partner application was not approved. Please contact ZIVIPLUS support if you need assistance.\n\nZIVIPLUS`,
+          html: `<p>Hello ${this.escapeHtml(input.name)},</p><p>Your ZIVIPLUS delivery partner application was not approved. Please contact ZIVIPLUS support if you need assistance.</p><p>ZIVIPLUS</p>`,
         },
         'REGISTRATION_REJECTED',
       );
@@ -253,9 +253,9 @@ export class PartnerMessagingService implements OnModuleInit {
       {
         from: this.required('SMTP_FROM').trim(),
         to: input.email.trim().toLowerCase(),
-        subject: 'Your MediGo registration is approved',
-        text: `Hello ${input.name},\n\nYour MediGo ${role} registration has been approved. You can now sign in${portalUrl ? ` at ${portalUrl}` : ''}.\n\nMediGo`,
-        html: `<p>Hello ${this.escapeHtml(input.name)},</p><p>Your MediGo ${role} registration has been approved. You can now sign in${portalUrl ? ` at <a href="${this.escapeHtml(portalUrl)}">${this.escapeHtml(portalUrl)}</a>` : ''}.</p><p>MediGo</p>`,
+        subject: 'Your ZIVIPLUS registration is approved',
+        text: `Hello ${input.name},\n\nYour ZIVIPLUS ${role} registration has been approved. You can now sign in${portalUrl ? ` at ${portalUrl}` : ''}.\n\nZIVIPLUS`,
+        html: `<p>Hello ${this.escapeHtml(input.name)},</p><p>Your ZIVIPLUS ${role} registration has been approved. You can now sign in${portalUrl ? ` at <a href="${this.escapeHtml(portalUrl)}">${this.escapeHtml(portalUrl)}</a>` : ''}.</p><p>ZIVIPLUS</p>`,
       },
       'REGISTRATION_APPROVED',
     );

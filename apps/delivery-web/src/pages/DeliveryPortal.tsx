@@ -215,7 +215,7 @@ function downloadEarningsCsv(records: EarningsRecord[]) {
   const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
   const link = document.createElement('a');
   link.href = url;
-  link.download = `medigo-earnings-${new Date().toISOString().slice(0, 10)}.csv`;
+  link.download = `ziviplus-earnings-${new Date().toISOString().slice(0, 10)}.csv`;
   document.body.append(link);
   link.click();
   link.remove();
@@ -466,7 +466,7 @@ export default function DeliveryPortal() {
     if (previous?.token === token && previous.status === 'PENDING' && status !== 'PENDING') {
       const message = status === 'APPROVED'
         ? 'Your delivery partner verification has been approved. Sign in again to access delivery features.'
-        : 'Your delivery partner application was declined. Please contact MediGo support for assistance.';
+        : 'Your delivery partner application was declined. Please contact ZIVIPLUS support for assistance.';
       setNotice(message);
     }
     lastRegistrationStatus.current = { token, status };
@@ -1462,11 +1462,11 @@ export default function DeliveryPortal() {
   const currentSupportPage = Math.min(supportPage, supportPageCount);
   const visibleSupportTickets = filteredSupportTickets.slice((currentSupportPage - 1) * supportPageSize, currentSupportPage * supportPageSize);
 
-  if (splashVisible) return <main className="delivery-splash"><img src={mascotLogo} alt="MediGo" /><span className="delivery-splash-lines" /><strong>MEDIGO</strong><span>Your Health, Delivered with Care.</span><i /></main>;
+  if (splashVisible) return <main className="delivery-splash"><img src={mascotLogo} alt="ZIVIPLUS" /><span className="delivery-splash-lines" /><strong>ZIVIPLUS</strong><span>Your Health, Delivered with Care.</span><i /></main>;
 
   const registrationSetupForm = token && registrationSetup && !registrationSubmitted && profile?.registrationRequired !== false ? (
         <section className="delivery-profile-card delivery-profile-form delivery-setup-card">
-          <p className="medigo-card-tag">MEDIGO PORTAL</p>
+          <p className="medigo-card-tag">ZIVIPLUS PORTAL</p>
           <h2>Delivery and identity details</h2>
           <p className="delivery-profile-note">Signed in as {profile?.name || 'delivery partner'} · {profile?.phone || profile?.email}. Complete the remaining details to submit your application for review.</p>
           {error && <p className="delivery-error" role="alert">{error}</p>}
@@ -1503,13 +1503,13 @@ export default function DeliveryPortal() {
   if (!token) {
     return (
       <main className="medigo-auth-page">
-        <section className="medigo-branding-panel" aria-label="About MediGo">
+        <section className="medigo-branding-panel" aria-label="About ZIVIPLUS">
           <div className="medigo-brand-header">
             <div className="medigo-brand-icon-wrap">
               <img src={mascotLogo} alt="" className="medigo-brand-mascot" />
             </div>
             <div className="medigo-brand-text">
-              <span className="medigo-brand-title">MediGo</span>
+              <span className="medigo-brand-title">ZIVIPLUS</span>
               <span className="medigo-brand-subtitle">CARE, DELIVERED</span>
             </div>
           </div>
@@ -1524,7 +1524,7 @@ export default function DeliveryPortal() {
               everyone.
             </h1>
             <p className="medigo-hero-description">
-              From trusted pharmacies to your doorstep, MediGo brings every step of care together.
+              From trusted pharmacies to your doorstep, ZIVIPLUS brings every step of care together.
             </p>
           </div>
 
@@ -1555,7 +1555,7 @@ export default function DeliveryPortal() {
 
         <section className={`medigo-form-panel${authMode === 'register' ? ' is-registration-panel' : ''}`} aria-label="Sign in">
           <div className={`medigo-floating-card${authMode === 'register' ? ' is-registration' : ''}`}>
-            <p className="medigo-card-tag">MEDIGO PORTAL</p>
+            <p className="medigo-card-tag">ZIVIPLUS PORTAL</p>
             <h2 className="medigo-card-heading">{authMode === 'login' ? 'Welcome back' : 'Partner registration'}</h2>
             <p className="medigo-card-subheading">
               {authMode === 'login' ? 'Sign in to continue to your account.' : 'Register to deliver essential medicines safely in your city.'}
@@ -1570,7 +1570,7 @@ export default function DeliveryPortal() {
                   <div className="delivery-registration-section delivery-registration-wide"><span>01</span><div><strong>Personal details</strong><small>Your name and contact information</small></div></div>
                   <label>Full name <span aria-hidden="true">*</span><input required autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} aria-invalid={!!name && !!registrationErrors.name} />{name && registrationErrors.name && <small className="delivery-field-error">{registrationErrors.name}</small>}</label>
                   <label>Mobile number <span aria-hidden="true">*</span><input required type="tel" autoComplete="tel" value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="+91..." aria-invalid={!!phone && !!registrationErrors.phone} />{phone && registrationErrors.phone && <small className="delivery-field-error">{registrationErrors.phone}</small>}</label>
-                  <label className="delivery-registration-wide">Email address <span aria-hidden="true">*</span><input type="email" autoComplete="email" required value={email} onChange={(event) => { setEmail(event.target.value); setEmailVerificationToken(''); setRegistrationEmailSent(''); setRegistrationOtp(''); }} aria-invalid={!!email && !!registrationErrors.email} />{email && registrationErrors.email && <small className="delivery-field-error">{registrationErrors.email}</small>}<small>Use an inbox you can access. Local-only addresses such as @medigo.local cannot receive verification codes.</small></label>
+                  <label className="delivery-registration-wide">Email address <span aria-hidden="true">*</span><input type="email" autoComplete="email" required value={email} onChange={(event) => { setEmail(event.target.value); setEmailVerificationToken(''); setRegistrationEmailSent(''); setRegistrationOtp(''); }} aria-invalid={!!email && !!registrationErrors.email} />{email && registrationErrors.email && <small className="delivery-field-error">{registrationErrors.email}</small>}<small>Use an inbox you can access. Local-only .local addresses cannot receive verification codes.</small></label>
                   <div className="delivery-email-verification delivery-registration-wide">
                     {registrationEmailSent && registrationEmailSent === normalizedEmail ? (
                       <>
@@ -1655,7 +1655,7 @@ export default function DeliveryPortal() {
             <div className="medigo-switch-row">
                 {authMode === 'login' ? (
                   <>
-                    <span>New to MediGo? </span>
+                    <span>New to ZIVIPLUS? </span>
                     <button
                       type="button"
                       className="medigo-switch-link"
@@ -1722,7 +1722,7 @@ export default function DeliveryPortal() {
       <aside className="delivery-sidebar">
         <div className="delivery-brand">
           <img src={mascotLogo} alt="" />
-          <span><b>MEDIGO</b><small>DELIVERY PARTNER</small></span>
+          <span><b>ZIVIPLUS</b><small>DELIVERY PARTNER</small></span>
         </div>
         <p className="delivery-nav-caption">WORKSPACE</p>
         <nav>
@@ -2254,7 +2254,7 @@ export default function DeliveryPortal() {
                   <span className="delivery-earnings-icon" aria-hidden="true">₹</span>
                   <div className="delivery-earnings-copy">
                     <h2 id="delivery-earnings-not-enabled-title">Earnings tracking isn’t enabled yet</h2>
-                    <p>MediGo hasn’t enabled earnings tracking yet. You can continue accepting and completing deliveries. Your delivery and payout history will appear here once it’s available.</p>
+                    <p>ZIVIPLUS hasn’t enabled earnings tracking yet. You can continue accepting and completing deliveries. Your delivery and payout history will appear here once it’s available.</p>
                     <button className="delivery-secondary" onClick={() => { setSupportCategory('EARNINGS_DISCREPANCY'); navigateTo('support'); }}>Ask about earnings</button>
                   </div>
                 </section>
@@ -2566,7 +2566,7 @@ export default function DeliveryPortal() {
               <div className="delivery-page-heading">
                 <div>
                   <h1>{registrationSetup ? profile?.registrationStatus === 'APPROVED' ? 'Application approved' : profile?.registrationStatus === 'REJECTED' ? 'Application declined' : registrationSubmitted || profile?.registrationRequired === false ? 'Application submitted' : 'Complete your profile' : 'Profile'}</h1>
-                  <p>{registrationSetup ? profile?.registrationStatus === 'APPROVED' ? 'Your verification is complete. Sign in again to use delivery features.' : profile?.registrationStatus === 'REJECTED' ? 'Your verification was declined. Contact MediGo support for assistance.' : registrationSubmitted || profile?.registrationRequired === false ? 'Your details are with our team for verification. We’ll notify you here when they have been reviewed.' : 'Submit the required details for verification. Other features unlock after approval.' : 'Manage your profile, contact details, and account settings.'}</p>
+                  <p>{registrationSetup ? profile?.registrationStatus === 'APPROVED' ? 'Your verification is complete. Sign in again to use delivery features.' : profile?.registrationStatus === 'REJECTED' ? 'Your verification was declined. Contact ZIVIPLUS support for assistance.' : registrationSubmitted || profile?.registrationRequired === false ? 'Your details are with our team for verification. We’ll notify you here when they have been reviewed.' : 'Submit the required details for verification. Other features unlock after approval.' : 'Manage your profile, contact details, and account settings.'}</p>
                 </div>
               </div>
               {registrationSetup ? (profile?.registrationStatus === 'APPROVED' ? <div className="delivery-profile-card delivery-registration-pending" role="status">
@@ -2574,7 +2574,7 @@ export default function DeliveryPortal() {
                 <div><h2>Delivery partner verification approved</h2><p>Your account is ready. Sign out and sign in again to access delivery features.</p><button className="delivery-secondary" type="button" onClick={() => void signOut()}>Sign in to continue</button></div>
               </div> : profile?.registrationStatus === 'REJECTED' ? <div className="delivery-profile-card delivery-registration-pending" role="status">
                 <span aria-hidden="true">!</span>
-                <div><h2>Delivery partner verification declined</h2><p>Please contact MediGo support for assistance.</p></div>
+                <div><h2>Delivery partner verification declined</h2><p>Please contact ZIVIPLUS support for assistance.</p></div>
               </div> : registrationSubmitted || profile?.registrationRequired === false ? <div className="delivery-profile-card delivery-registration-pending" role="status">
                 <span aria-hidden="true"><InlineIcon name="check" size={18} /></span>
                 <div><h2>Application submitted</h2><p>Your profile and documents are being reviewed by our team. We’ll notify you here when your application has been reviewed.</p></div>
@@ -2892,7 +2892,7 @@ export default function DeliveryPortal() {
                 <button className="delivery-close" onClick={() => setDisputeModalTarget(null)} aria-label="Close dispute">×</button>
                 <span className="earnings-eyebrow">EARNINGS DISPUTE</span>
                 <h2 id="earnings-dispute-title">Dispute: {disputeModalTarget.reference}</h2>
-                <p>Raise an inquiry with MediGo accounts operations regarding this payment record.</p>
+                <p>Raise an inquiry with ZIVIPLUS accounts operations regarding this payment record.</p>
 
                 <form onSubmit={(event) => void submitEarningsDispute(event)} className="earnings-dispute-form">
                   <label>
@@ -2952,7 +2952,7 @@ export default function DeliveryPortal() {
                 </button>
                 <span className="delivery-eyebrow">CONFIRM CUSTOMER HANDOFF</span>
                 <h2>Complete delivery · {completeDeliveryOrder.publicId}</h2>
-                <p>Enter the six-digit delivery code from the customer's Medigo order tracking screen to verify handoff.</p>
+                <p>Enter the six-digit delivery code from the customer's ZIVIPLUS order tracking screen to verify handoff.</p>
 
                 <div style={{ background: '#f8fafc', padding: '12px 16px', borderRadius: 8, margin: '12px 0', fontSize: 13, border: '1px solid #e2e8f0' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
@@ -3291,7 +3291,7 @@ function HomeNurseWorkspace({ token, onSignOut, darkMode, onToggleTheme }: { tok
   </article>;
 
   return <main className={`nurse-workspace${darkMode ? ' nurse-dark' : ''}`}>
-    <header className="nurse-topbar"><div className="nurse-brand"><img src={mascotLogo} alt="" /><span><strong>MEDIGO</strong><small>HOME NURSING</small></span></div><div className="nurse-account"><span>{profile?.name || 'Home nurse'}</span><button type="button" className="delivery-theme-toggle" aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'} title={darkMode ? 'Switch to light mode' : 'Switch to dark mode'} onClick={onToggleTheme}><InlineIcon name={darkMode ? 'sun' : 'moon'} size={16} /></button><button className="delivery-secondary" onClick={onSignOut}>Sign out</button></div></header>
+    <header className="nurse-topbar"><div className="nurse-brand"><img src={mascotLogo} alt="" /><span><strong>ZIVIPLUS</strong><small>HOME NURSING</small></span></div><div className="nurse-account"><span>{profile?.name || 'Home nurse'}</span><button type="button" className="delivery-theme-toggle" aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'} title={darkMode ? 'Switch to light mode' : 'Switch to dark mode'} onClick={onToggleTheme}><InlineIcon name={darkMode ? 'sun' : 'moon'} size={16} /></button><button className="delivery-secondary" onClick={onSignOut}>Sign out</button></div></header>
     <div className="nurse-content"><section className="nurse-welcome"><div><span className="nurse-eyebrow">NURSING WORKSPACE</span><h1>Your care visits</h1><p>Review only the visits assigned to your account and update their progress.</p></div><div className="nurse-welcome-icon" aria-hidden="true">✚</div></section>
       {error && <p className="nurse-alert error" role="alert">{error}</p>}{notice && <p className="nurse-alert success" role="status">{notice}</p>}
       <section className="nurse-profile-strip"><div><span>Specialties</span><strong>{profile?.specialties.join(' · ') || 'Nursing care'}</strong></div><div><span>Service areas</span><strong>{profile?.serviceAreas.join(' · ') || 'Assigned areas'}</strong></div><div><span>Active visits</span><strong>{activeVisits.length}</strong></div></section>

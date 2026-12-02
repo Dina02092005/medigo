@@ -141,8 +141,8 @@ export const Orders: React.FC<OrdersProps> = ({
           </h2>
           <p className="empty-state-desc" style={{ margin: '0 auto 22px', maxWidth: 480 }}>
             {matchedOrder
-              ? `Order tracking for ${matchedOrder.publicId} is not active yet. Tracking becomes available only after MediGo Admin sends your final quotation, you accept it, and payment is successfully confirmed.`
-              : 'Live order tracking becomes active only after MediGo Admin sends your final quotation, you accept it, and payment is successfully confirmed.'}
+              ? `Order tracking for ${matchedOrder.publicId} is not active yet. Tracking becomes available only after ZIVIPLUS Admin sends your final quotation, you accept it, and payment is successfully confirmed.`
+              : 'Live order tracking becomes active only after ZIVIPLUS Admin sends your final quotation, you accept it, and payment is successfully confirmed.'}
           </p>
           <div style={{ display: 'flex', justifyContent: 'center', gap: 12, flexWrap: 'wrap' }}>
             {matchedOrder ? (
@@ -699,7 +699,7 @@ export const Orders: React.FC<OrdersProps> = ({
           </h3>
           <p className="empty-state-desc">
             {confirmedOrders.length === 0
-              ? 'Once MediGo Admin sends your final quotation, you accept it, and payment is confirmed, your confirmed orders and live tracking will appear here.'
+              ? 'Once ZIVIPLUS Admin sends your final quotation, you accept it, and payment is confirmed, your confirmed orders and live tracking will appear here.'
               : 'Try changing the filter tabs above or place a new request.'}
           </p>
           <button type="button" className="btn-primary" style={{ width: 'auto', margin: '0 auto' }} onClick={() => onNavigate('upload-rx')}>

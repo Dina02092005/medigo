@@ -510,7 +510,7 @@ function DeliveryApp({ darkMode, themeMode, setThemeMode }: {
         status === 'APPROVED' ? 'Verification approved' : 'Verification declined',
         status === 'APPROVED'
           ? 'Your delivery partner account is approved. Sign in again to start using delivery features.'
-          : 'Your delivery partner application was declined. Please contact MediGo support for assistance.',
+          : 'Your delivery partner application was declined. Please contact ZIVIPLUS support for assistance.',
       );
     }
     lastRegistrationStatus.current = { token, status };
@@ -1021,10 +1021,10 @@ function DeliveryApp({ darkMode, themeMode, setThemeMode }: {
     if (available) {
       let notificationPermission = await Notifications.getPermissionsAsync();
       if (!notificationPermission.granted && notificationPermission.canAskAgain) notificationPermission = await Notifications.requestPermissionsAsync();
-      if (!notificationPermission.granted) throw new Error('Allow notifications for MediGo Delivery in your phone settings before going online.');
+      if (!notificationPermission.granted) throw new Error('Allow notifications for ZIVIPLUS Delivery in your phone settings before going online.');
       let locationPermission = await Location.getForegroundPermissionsAsync();
       if (!locationPermission.granted) locationPermission = await Location.requestForegroundPermissionsAsync();
-      if (!locationPermission.granted) throw new Error('Allow location access while using MediGo Delivery before going online.');
+      if (!locationPermission.granted) throw new Error('Allow location access while using ZIVIPLUS Delivery before going online.');
       let servicesEnabled = await Location.hasServicesEnabledAsync();
       if (!servicesEnabled && Platform.OS === 'android') {
         try { await Location.enableNetworkProviderAsync(); } catch { /* The partner can enable device location and retry. */ }
@@ -1161,7 +1161,7 @@ function DeliveryApp({ darkMode, themeMode, setThemeMode }: {
   }
   async function startTracking(order: Order) {
     setError('');
-    try { const foreground = await Location.requestForegroundPermissionsAsync(); if (foreground.status !== 'granted') throw new Error('Allow location while using the app to share an active delivery location.'); const background = await Location.requestBackgroundPermissionsAsync(); if (background.status !== 'granted') throw new Error('Allow background location to share your location while the app is minimized.'); if (Platform.OS === 'android' && Number(Platform.Version) >= 33) { const permission = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS); if (permission !== PermissionsAndroid.RESULTS.GRANTED) throw new Error('Allow notifications so Android can show the active location service.'); } await SecureStore.setItemAsync('active-delivery-id', order.id); if (await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK)) await Location.stopLocationUpdatesAsync(LOCATION_TASK); await Location.startLocationUpdatesAsync(LOCATION_TASK, { accuracy: Location.Accuracy.Balanced, timeInterval: locationIntervalMs, distanceInterval: locationDistanceMeters, pausesUpdatesAutomatically: true, foregroundService: { notificationTitle: 'MediGo delivery active', notificationBody: `Sharing location for ${order.publicId}`, killServiceOnDestroy: true } }); setTrackingOrderId(order.id); setLocationStatus(`Sharing location for ${order.publicId}`); setNotice(''); }
+    try { const foreground = await Location.requestForegroundPermissionsAsync(); if (foreground.status !== 'granted') throw new Error('Allow location while using the app to share an active delivery location.'); const background = await Location.requestBackgroundPermissionsAsync(); if (background.status !== 'granted') throw new Error('Allow background location to share your location while the app is minimized.'); if (Platform.OS === 'android' && Number(Platform.Version) >= 33) { const permission = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS); if (permission !== PermissionsAndroid.RESULTS.GRANTED) throw new Error('Allow notifications so Android can show the active location service.'); } await SecureStore.setItemAsync('active-delivery-id', order.id); if (await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK)) await Location.stopLocationUpdatesAsync(LOCATION_TASK); await Location.startLocationUpdatesAsync(LOCATION_TASK, { accuracy: Location.Accuracy.Balanced, timeInterval: locationIntervalMs, distanceInterval: locationDistanceMeters, pausesUpdatesAutomatically: true, foregroundService: { notificationTitle: 'ZIVIPLUS delivery active', notificationBody: `Sharing location for ${order.publicId}`, killServiceOnDestroy: true } }); setTrackingOrderId(order.id); setLocationStatus(`Sharing location for ${order.publicId}`); setNotice(''); }
     catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not start location tracking'); }
   }
   async function resendCustomerDeliveryCode(order: Order) {
@@ -1202,7 +1202,7 @@ function DeliveryApp({ darkMode, themeMode, setThemeMode }: {
       ? { uri: `${apiBase}${profile.profilePhotoUrl}?v=${encodeURIComponent(profile.profilePhotoUpdatedAt || '')}`, headers: { authorization: `Bearer ${token}` } }
       : undefined;
 
-  if (splash) return <Animated.View style={[styles.splash, darkMode && styles.darkScreen, { opacity: splashOpacity }]}><StatusBar barStyle={darkMode ? 'light-content' : 'dark-content'} /><Animated.View style={{ transform: [{ translateX: introX }, { translateY: introBounce }] }}><Image source={transparentMascot} style={styles.splashImage} resizeMode="contain" /></Animated.View><Animated.View style={{ opacity: brandOpacity, alignItems: 'center' }}><Text style={styles.brand}>MEDIGO</Text></Animated.View><View style={styles.splashLoader}><ActivityIndicator color={C.green} size="small" /></View></Animated.View>;
+  if (splash) return <Animated.View style={[styles.splash, darkMode && styles.darkScreen, { opacity: splashOpacity }]}><StatusBar barStyle={darkMode ? 'light-content' : 'dark-content'} /><Animated.View style={{ transform: [{ translateX: introX }, { translateY: introBounce }] }}><Image source={transparentMascot} style={styles.splashImage} resizeMode="contain" /></Animated.View><Animated.View style={{ opacity: brandOpacity, alignItems: 'center' }}><Text style={styles.brand}>ZIVIPLUS</Text></Animated.View><View style={styles.splashLoader}><ActivityIndicator color={C.green} size="small" /></View></Animated.View>;
   if (!token) return (
     <SafeAreaView style={[styles.auth, darkMode && styles.darkScreen]}>
       <StatusBar barStyle={darkMode ? 'light-content' : 'dark-content'} />
@@ -1373,7 +1373,7 @@ function DeliveryApp({ darkMode, themeMode, setThemeMode }: {
       <View style={[styles.topbar, Platform.OS === 'android' && styles.androidTopbar, darkMode && styles.darkSurface]}>
         <View style={styles.brandSmall}>
           <View style={[styles.logoTile, styles.deliveryLogoTile]}><Image source={transparentMascot} style={styles.deliveryTopLogo} resizeMode="contain" /></View>
-          <View><Text style={[styles.brandSmallText, Platform.OS === 'android' && styles.androidBrandTitle]}>MEDIGO</Text><Text style={[styles.brandSmallSub, Platform.OS === 'android' && styles.androidBrandSubtitle]}>DELIVERY PARTNER</Text></View>
+          <View><Text style={[styles.brandSmallText, Platform.OS === 'android' && styles.androidBrandTitle]}>ZIVIPLUS</Text><Text style={[styles.brandSmallSub, Platform.OS === 'android' && styles.androidBrandSubtitle]}>DELIVERY PARTNER</Text></View>
         </View>
         <View style={[styles.topActions, Platform.OS === 'android' && styles.androidTopActions]}>
           {profile && <View style={[styles.headerAvailability, profile.available && networkConnected !== false && styles.headerAvailabilityOnline]}>
@@ -2121,7 +2121,7 @@ function DeliveryApp({ darkMode, themeMode, setThemeMode }: {
                 <Text style={styles.body}>{profile?.registrationStatus === 'APPROVED'
                   ? 'Sign in again to access delivery offers and availability.'
                   : profile?.registrationStatus === 'REJECTED'
-                    ? 'Contact MediGo support for help with your application.'
+                    ? 'Contact ZIVIPLUS support for help with your application.'
                     : 'Your application and documents have been received. Your delivery features will unlock after approval. You do not need to submit again.'}</Text>
                 {profileQuery.isError && <Text style={styles.error} accessibilityRole="alert">Your application is saved, but we could not refresh its review status. Check your connection and try again.</Text>}
                 <Pressable accessibilityRole="button" style={styles.secondary} disabled={profileQuery.isFetching} onPress={() => void profileQuery.refetch()}>
@@ -2444,7 +2444,7 @@ function NurseWorkspace({ token, onSignOut, darkMode }: { token: string; onSignO
   return <SafeAreaView style={[styles.safe, darkMode && styles.darkScreen]}>
     <StatusBar barStyle={darkMode ? 'light-content' : 'dark-content'} />
     <View style={[styles.topbar, darkMode && styles.darkSurface]}>
-      <View style={styles.brandSmall}><View style={[styles.logoTile, darkMode && styles.darkLogoTile]}><Image source={darkMode ? transparentMascot : mascot} style={styles.topLogo} resizeMode="contain" /></View><View><Text style={styles.brandSmallText}>MEDIGO</Text><Text style={styles.brandSmallSub}>HOME NURSING</Text></View></View>
+      <View style={styles.brandSmall}><View style={[styles.logoTile, darkMode && styles.darkLogoTile]}><Image source={darkMode ? transparentMascot : mascot} style={styles.topLogo} resizeMode="contain" /></View><View><Text style={styles.brandSmallText}>ZIVIPLUS</Text><Text style={styles.brandSmallSub}>HOME NURSING</Text></View></View>
       <Pressable accessibilityRole="button" onPress={onSignOut} style={styles.secondary}><Text style={styles.secondaryText}>Sign out</Text></Pressable>
     </View>
     <ScrollView contentContainerStyle={[styles.content, darkMode && styles.darkContent]}>

@@ -48,7 +48,7 @@ export async function api<T>(path: string, token = '', options: RequestInit = {}
       const networkCause = (error as Error & { networkCause?: unknown })?.networkCause;
       console.warn(`[delivery-api] ${method} ${path} failed`, networkCause || error);
     }
-    throw new ApiError(__DEV__ && message.includes('reach Medigo') ? `${message} (${method} ${path})` : message);
+    throw new ApiError(__DEV__ && message.includes('reach ZIVIPLUS') ? `${message} (${method} ${path})` : message);
   }
   const body = await response.json().catch(() => ({}));
   if (response.status === 429) {

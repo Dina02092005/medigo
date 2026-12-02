@@ -933,7 +933,7 @@ export const SplashScreen = React.memo(function SplashScreen({ onFinish }: Splas
         </Animated.View>
 
         <Animated.View style={[styles.brandWrap, brandRevealStyle]}>
-          <Text style={styles.brandWordmark}>MEDIGO</Text>
+          <Text style={styles.brandWordmark}>ZIVIPLUS</Text>
         </Animated.View>
 
         <View style={[styles.taglineTrack, { width: taglineClipWidth }]}>

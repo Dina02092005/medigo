@@ -1,5 +1,5 @@
 export function requestErrorMessage(status: number, message: unknown): string {
-  if (status >= 500) return 'Medigo is temporarily unavailable. Try again shortly.';
+  if (status >= 500) return 'ZIVIPLUS is temporarily unavailable. Try again shortly.';
   const details = Array.isArray(message) ? message : [message];
   const readable = details.filter((item): item is string => typeof item === 'string' && item.length > 0 && item.length <= 300);
   if (readable.length) return readable.join(', ');
@@ -41,7 +41,7 @@ export async function requestFetch(url: string, options: RequestInit, timeoutMs 
   } catch (error) {
     if (timedOut) throw new Error('This request timed out. Check your connection and try again.');
     if (callerSignal?.aborted) throw error;
-    const failure = new Error('Couldn’t reach Medigo. Check your connection and try again.') as Error & { networkCause?: unknown };
+    const failure = new Error('Couldn’t reach ZIVIPLUS. Check your connection and try again.') as Error & { networkCause?: unknown };
     failure.networkCause = error;
     throw failure;
   } finally {

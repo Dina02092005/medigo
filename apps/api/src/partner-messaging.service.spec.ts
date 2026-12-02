@@ -146,7 +146,7 @@ describe('partner email verification', () => {
       expect(sendMail).toHaveBeenCalledWith(expect.objectContaining({
         to: email,
         from: 'admin@ziviplus.com',
-        subject: 'Your MediGo verification code',
+        subject: 'Your ZIVIPLUS verification code',
         text: expect.stringMatching(/verification code/i),
       }));
       expect(transaction.$executeRaw).toHaveBeenCalledTimes(3);
@@ -399,7 +399,7 @@ describe('partner email verification', () => {
       expect(sendMail).toHaveBeenCalledWith(expect.objectContaining({
         to: email,
         from: 'admin@ziviplus.com',
-        subject: 'Your MediGo delivery partner application was declined',
+        subject: 'Your ZIVIPLUS delivery partner application was declined',
         text: expect.stringContaining('was not approved'),
       }));
     } finally {

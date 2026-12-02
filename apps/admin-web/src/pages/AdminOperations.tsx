@@ -1060,7 +1060,7 @@ function NetworkDirectory({ page, isCreatePage, request, navigate }: { page: str
             {!isSimpleProfileEdit && !isCreatePage && <p className="onboarding-note"><span className="onboarding-secure-icon" aria-hidden="true"><InlineIcon name="check" size={14} /></span> Sensitive identity numbers are encrypted before storage. New delivery partner applications require PDF, JPG, or PNG document scans up to 5 MB each. Payout details can be added later if needed.</p>}
             {pharmacy ? <>
               <section className="onboarding-step-panel" data-onboarding-step="0" hidden={!isSimpleProfileEdit && formStep !== 0}>
-                <div className="onboarding-section-heading"><span>01</span><div><h4>Business and contact</h4><p>Tell us how this pharmacy will appear in the MediGo network.</p></div></div>
+                <div className="onboarding-section-heading"><span>01</span><div><h4>Business and contact</h4><p>Tell us how this pharmacy will appear in the ZIVIPLUS network.</p></div></div>
                 <div className="onboarding-fields">
                   <label>Outlet name<input className={inputClass} name="name" required maxLength={160} defaultValue={editor === 'new' ? '' : editor.name} /></label>
                   <label>Legal business name<input className={inputClass} name="legalName" required maxLength={160} defaultValue={editor === 'new' ? '' : editor.legalName || ''} /></label>
@@ -2060,7 +2060,7 @@ function PrescriptionManagement({
                 <div className="admin-ops-quotation-total" style={{ fontSize: 14, fontWeight: 700 }}>
                   Pharmacy price: <span className="admin-ops-quotation-price" style={{ fontSize: 16 }}>₹{pharmacySubtotal.toFixed(2)}</span>
                   <span className="admin-ops-quotation-subtext" style={{ display: 'block', marginTop: 4, fontSize: 12 }}>
-                    MediGo discount ({discountPercent.toFixed(2)}%): −₹{partnerDiscount.toFixed(2)} · Pharmacy settlement: ₹{partnerSettlement.toFixed(2)}
+                    ZIVIPLUS discount ({discountPercent.toFixed(2)}%): −₹{partnerDiscount.toFixed(2)} · Pharmacy settlement: ₹{partnerSettlement.toFixed(2)}
                   </span>
                 </div>
               </div>
@@ -2883,7 +2883,7 @@ function PharmacySettlementManagement({ request, openOrder }: { request: Request
                 <span><small>Customer</small><strong>{orderSettlementModal.customerName}</strong></span>
                 <span><small>Pharmacy amount due</small><strong>{formatINR(orderSettlementModal.amount)}</strong></span>
               </div>
-              <p className="financial-settlement-modal-help">Complete payment outside MediGo, then record the method and reference here.</p>
+              <p className="financial-settlement-modal-help">Complete payment outside ZIVIPLUS, then record the method and reference here.</p>
               {error && <p className="error" role="alert">{error}</p>}
               <form className="financial-settlement-modal-form" onSubmit={(event) => {
                 event.preventDefault();
@@ -3602,7 +3602,7 @@ function DeliverySettlementManagement({ request }: { request: Request }) {
           <span><small>Amount due</small><strong>{formatINR(selectedEarning.amount)}</strong></span>
           <span><small>Payout status</small><strong>Due</strong></span>
         </div>
-        <p className="financial-settlement-modal-help">Complete the payment outside MediGo, then choose the method and record its reference if available.</p>
+        <p className="financial-settlement-modal-help">Complete the payment outside ZIVIPLUS, then choose the method and record its reference if available.</p>
         {error && <p className="error" role="alert">{error}</p>}
         <form className="financial-settlement-modal-form" onSubmit={(event) => void recordPayout(event)}>
           <label>Payment method

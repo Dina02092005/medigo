@@ -2958,7 +2958,7 @@ export class AppController {
     orderId:order.id,
     type:'PRESCRIPTION_SUBMITTED',
     title:'Prescription Request Submitted',
-    message:`Your prescription request ${order.publicId} has been submitted to Medigo Admin for review.`
+    message:`Your prescription request ${order.publicId} has been submitted to ZIVIPLUS Admin for review.`
    },{matchMessage:false});
    await this.notifyAdminsOnce(tx,{
     type:'CUSTOMER_ORDER_PLACED',
@@ -3830,7 +3830,7 @@ export class AppController {
    await this.notifyPharmacy(tx, pharmacyId, {
     type: 'PHARMACY_PAYMENT_SETTLED',
     title: 'Pharmacy settlement recorded',
-    message: `MediGo admin recorded a ${methodLabel} payment of ₹${amountPaid.toFixed(2)} against total due ₹${totalDue.toFixed(2)}.${reference ? ` Ref: ${reference}.` : ''}${reminderText}`
+    message: `ZIVIPLUS admin recorded a ${methodLabel} payment of ₹${amountPaid.toFixed(2)} against total due ₹${totalDue.toFixed(2)}.${reference ? ` Ref: ${reference}.` : ''}${reminderText}`
    });
 
    return payout;
@@ -3963,7 +3963,7 @@ export class AppController {
    }});
    await this.notifyPharmacy(tx,bill.pharmacyId,{
     type:'PHARMACY_BILL_SETTLED',title:'Bill payment recorded',
-    message:`Bill ${bill.billNumber} for ₹${Number(bill.totalAmount).toFixed(2)} has been marked as settled by MediGo admin.${reference?` Reference: ${reference}.`:''}`
+    message:`Bill ${bill.billNumber} for ₹${Number(bill.totalAmount).toFixed(2)} has been marked as settled by ZIVIPLUS admin.${reference?` Reference: ${reference}.`:''}`
    });
    const detail=await tx.pharmacyBill.findUnique({where:{id:updatedBill.id},include:{orders:{select:{
     id:true,publicId:true,status:true,paymentStatus:true,pharmacySettlementStatus:true,
@@ -4010,7 +4010,7 @@ export class AppController {
     orderId:id,
     type:'PHARMACY_PAYMENT_SETTLED',
     title:'Pharmacy payment marked as settled',
-    message:`Payment of ₹${settlementAmount.toFixed(2)} for order ${order.publicId} has been recorded by MediGo admin via ${methodLabel}.${reference?` Reference: ${reference}.`:''}`
+    message:`Payment of ₹${settlementAmount.toFixed(2)} for order ${order.publicId} has been recorded by ZIVIPLUS admin via ${methodLabel}.${reference?` Reference: ${reference}.`:''}`
    });
    return {settled:true,order:updated,record};
   });
@@ -5176,7 +5176,7 @@ export class AppController {
   try{
    const deliveries=await this.pushNotification.sendToPartner(
     assignment.partnerId,'Priority delivery offer',
-    `An admin sent you a priority delivery offer for order ${assignment.publicId}. Open MediGo to respond.`,
+    `An admin sent you a priority delivery offer for order ${assignment.publicId}. Open ZIVIPLUS to respond.`,
     {orderId:id,publicId:assignment.publicId}
    );
    pushSent=deliveries.some(delivery=>delivery.success);
