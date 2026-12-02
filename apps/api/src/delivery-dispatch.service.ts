@@ -144,7 +144,7 @@ export class DeliveryDispatchService implements OnModuleInit, OnModuleDestroy {
       const deliveries = await this.pushNotifications.sendToPartner(
         target.id,
         'New delivery offer',
-        `Order ${target.publicId} is awaiting delivery in ${target.area}. Open MediGo to accept it.`,
+        `Order ${target.publicId} is awaiting delivery in ${target.area}. Open ZIVIPLUS to accept it.`,
         { orderId: target.orderId, publicId: target.publicId },
       );
       for (const delivery of deliveries) {

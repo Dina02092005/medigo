@@ -9758,3 +9758,667 @@ body,
     margin-top: 10px;
   }
 }
+
+
+/* === Dashboard Bottom Promotional Cards (Support & Mobile App) === */
+.dashboard-promo-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  margin-top: 22px;
+  align-items: stretch;
+}
+
+.dashboard-promo-card {
+  position: relative;
+  border-radius: 18px;
+  border: 1px solid #DCE7DF;
+  background: linear-gradient(135deg, #F4FAF5 0%, #FFFFFF 54%, #F2F9F4 100%);
+  box-shadow: 0 6px 20px rgba(20, 108, 67, 0.055);
+  min-height: 236px;
+  overflow: hidden;
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+  box-sizing: border-box;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.dashboard-promo-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 28px rgba(20, 108, 67, 0.09);
+}
+
+/* Card 1: Need Assistance? */
+.dashboard-promo-support-copy {
+  flex: 1;
+  min-width: 0;
+  padding: 26px 12px 26px 28px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  position: relative;
+  z-index: 2;
+}
+
+.dashboard-promo-support-head {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin-bottom: 10px;
+}
+
+.dashboard-support-badge {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: #E4F5E9;
+  color: #15803D;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.dashboard-promo-title {
+  margin: 0;
+  font-size: 21px;
+  font-weight: 800;
+  color: #111827;
+  letter-spacing: -0.02em;
+  line-height: 1.22;
+}
+
+.dashboard-promo-title.is-app-title {
+  margin-bottom: 9px;
+}
+
+.dashboard-promo-desc {
+  margin: 0 0 18px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: #4B5563;
+  line-height: 1.5;
+  max-width: 280px;
+}
+
+.dashboard-promo-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 11px 22px;
+  border-radius: 12px;
+  border: none;
+  background: #128538;
+  color: #FFFFFF;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 6px 16px rgba(18, 133, 56, 0.22);
+  transition: background-color 0.16s ease, transform 0.16s ease;
+  white-space: nowrap;
+}
+
+.dashboard-promo-cta:hover {
+  background: #0F6D2E;
+  transform: translateY(-1px);
+}
+
+.dashboard-promo-rep-wrap {
+  width: 40%;
+  max-width: 215px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  align-self: stretch;
+  flex-shrink: 0;
+  padding-right: 12px;
+  padding-top: 10px;
+  position: relative;
+  z-index: 1;
+  overflow: hidden;
+}
+
+.dashboard-promo-rep-img {
+  display: block;
+  width: auto;
+  height: 228px;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  object-position: bottom center;
+}
+
+/* Card 2: Your Pharmacy, Now in Your Pocket. */
+.dashboard-promo-phones {
+  width: 44%;
+  max-width: 256px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 6px 10px 16px;
+  flex-shrink: 0;
+  position: relative;
+}
+
+.dashboard-phone-frame {
+  position: relative;
+  border: 4.5px solid #16181A;
+  border-radius: 18px;
+  background: #FFFFFF;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.dashboard-phone-frame.is-intro {
+  width: 98px;
+  height: 194px;
+  transform: rotate(-7deg) translate(8px, 6px);
+  box-shadow: 0 12px 26px rgba(17, 46, 26, 0.16);
+  z-index: 1;
+}
+
+.dashboard-phone-frame.is-home {
+  width: 104px;
+  height: 204px;
+  margin-left: -24px;
+  transform: rotate(5deg) translate(-2px, -2px);
+  box-shadow: 0 16px 34px rgba(17, 46, 26, 0.22);
+  z-index: 2;
+}
+
+.dashboard-phone-screenshot {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top center;
+}
+
+.dashboard-promo-app-copy {
+  flex: 1;
+  min-width: 0;
+  padding: 24px 24px 24px 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+}
+
+.dashboard-store-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.dashboard-store-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 13px;
+  border-radius: 10px;
+  border: 1px solid rgba(15, 23, 42, 0.15);
+  background: #0F1418;
+  color: #FFFFFF;
+  text-decoration: none;
+  cursor: pointer;
+  text-align: left;
+  box-shadow: 0 5px 14px rgba(15, 23, 42, 0.14);
+  transition: transform 0.15s ease, background-color 0.15s ease;
+  white-space: nowrap;
+}
+
+.dashboard-store-btn:hover {
+  background: #1C252C;
+  transform: translateY(-1px);
+}
+
+.dashboard-store-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.12;
+}
+
+.dashboard-store-text small {
+  font-size: 9px;
+  font-weight: 500;
+  opacity: 0.84;
+  letter-spacing: 0.02em;
+}
+
+.dashboard-store-text strong {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+/* Dark Mode for Dashboard Promotional Cards */
+[data-theme="dark"] .dashboard-promo-card {
+  background: linear-gradient(135deg, #131B17 0%, var(--color-card) 56%, #141E19 100%);
+  border-color: var(--color-border);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.34);
+}
+
+[data-theme="dark"] .dashboard-promo-title {
+  color: var(--color-text-primary);
+}
+
+[data-theme="dark"] .dashboard-promo-desc {
+  color: var(--color-text-secondary);
+}
+
+[data-theme="dark"] .dashboard-support-badge {
+  background: rgba(34, 197, 94, 0.14);
+  color: #4ADE80;
+}
+
+[data-theme="dark"] .dashboard-promo-cta {
+  background: #168049;
+  box-shadow: 0 6px 16px rgba(22, 128, 73, 0.26);
+}
+
+[data-theme="dark"] .dashboard-promo-cta:hover {
+  background: #136B3D;
+}
+
+[data-theme="dark"] .dashboard-phone-frame {
+  border-color: #2D3833;
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.48);
+}
+
+[data-theme="dark"] .dashboard-store-btn {
+  background: #18221D;
+  border-color: #2E4036;
+  color: #F0F6F2;
+}
+
+[data-theme="dark"] .dashboard-store-btn:hover {
+  background: #212F28;
+}
+
+/* Responsive Breakpoints for Dashboard Promotional Cards */
+@media (max-width: 1120px) {
+  .dashboard-promo-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .dashboard-promo-card {
+    min-height: 220px;
+  }
+}
+
+@media (max-width: 600px) {
+  .dashboard-promo-card.is-support {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .dashboard-promo-support-copy {
+    padding: 22px 20px 10px;
+  }
+
+  .dashboard-promo-rep-wrap {
+    width: 100%;
+    max-width: none;
+    justify-content: center;
+    padding-right: 0;
+  }
+
+  .dashboard-promo-rep-img {
+    height: 185px;
+  }
+
+  .dashboard-promo-card.is-app {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+
+  .dashboard-promo-phones {
+    width: 100%;
+    max-width: none;
+    padding: 20px 16px 6px;
+  }
+
+  .dashboard-promo-app-copy {
+    width: 100%;
+    align-items: center;
+    padding: 12px 20px 22px;
+  }
+
+  .dashboard-promo-desc {
+    max-width: 100%;
+  }
+
+  .dashboard-store-row {
+    justify-content: center;
+  }
+}
+
+
+/* === Dashboard Left Column: How ZIVIPLUS Works Card === */
+.dashboard-how-section {
+  margin: 14px 0 0;
+}
+
+.dashboard-how-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.dashboard-how-step-card {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--color-border-subtle) !important;
+  border-radius: 12px !important;
+  padding: 15px 14px !important;
+  background-color: var(--color-surface) !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 12px !important;
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+  box-sizing: border-box;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.dashboard-how-step-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--color-primary-light) !important;
+  box-shadow: 0 6px 16px rgba(20, 108, 67, 0.08);
+}
+
+.dashboard-how-header-icon {
+  color: var(--color-primary);
+  flex-shrink: 0;
+}
+
+.dashboard-how-step-icon {
+  --how-icon-inner: #FFFFFF;
+  width: 42px;
+  height: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: #15803D;
+}
+
+.dashboard-how-step-copy {
+  min-width: 0;
+}
+
+.dashboard-how-step-title {
+  margin: 0 0 3px;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--color-text-primary);
+  line-height: 1.25;
+}
+
+.dashboard-how-step-desc {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-text-secondary);
+  line-height: 1.38;
+}
+
+[data-theme="dark"] .dashboard-how-step-card {
+  background-color: var(--color-card) !important;
+  border-color: var(--color-border) !important;
+}
+
+[data-theme="dark"] .dashboard-how-header-icon {
+  color: #FFFFFF;
+}
+
+[data-theme="dark"] .dashboard-how-step-icon {
+  --how-icon-inner: #141B17;
+  color: #FFFFFF;
+}
+
+[data-theme="dark"] .dashboard-how-step-title {
+  color: var(--color-text-primary);
+}
+
+[data-theme="dark"] .dashboard-how-step-desc {
+  color: var(--color-text-secondary);
+}
+
+@media (max-width: 780px) {
+  .dashboard-how-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* === Dashboard Clean Footer (Excludes Available In) === */
+.dashboard-footer {
+  margin-top: 28px;
+  padding: 26px 0 8px;
+  border-top: 1.5px solid rgba(22, 163, 74, 0.36);
+  color: var(--color-text-primary);
+}
+
+.dashboard-footer-grid {
+  display: grid;
+  grid-template-columns: minmax(185px, 1.15fr) repeat(4, minmax(108px, 0.85fr)) minmax(252px, 1.45fr);
+  gap: 24px 18px;
+  align-items: start;
+}
+
+.dashboard-footer-brand-col {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.dashboard-footer-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.dashboard-footer-mascot {
+  width: 44px;
+  height: 44px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.dashboard-footer-brand-text {
+  display: flex;
+  flex-direction: column;
+}
+
+.dashboard-footer-wordmark {
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 21px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: #0B4F30;
+  line-height: 1.06;
+}
+
+.dashboard-footer-sub {
+  font-size: 8.8px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--color-text-secondary);
+  margin-top: 2px;
+  text-transform: uppercase;
+}
+
+.dashboard-footer-copy {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--color-text-secondary);
+}
+
+.dashboard-footer-col {
+  min-width: 0;
+}
+
+.dashboard-footer-heading {
+  margin: 0 0 10px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--color-text-primary);
+  line-height: 1.3;
+}
+
+.dashboard-footer-links {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dashboard-footer-links button {
+  background: transparent;
+  border: none;
+  padding: 1px 0;
+  margin: 0;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-text-secondary);
+  text-align: left;
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.dashboard-footer-links button:hover {
+  color: var(--color-primary);
+}
+
+.dashboard-footer-connect-col {
+  border-left: 1.5px solid rgba(22, 163, 74, 0.34);
+  padding-left: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.dashboard-footer-socials {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.dashboard-footer-socials a {
+  width: 31px;
+  height: 31px;
+  border-radius: 7px;
+  border: 1.5px solid rgba(22, 163, 74, 0.56);
+  background: rgba(255, 255, 255, 0.75);
+  color: #168049;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+}
+
+.dashboard-footer-socials a:hover {
+  background: #168049;
+  color: #FFFFFF;
+  border-color: #168049;
+  transform: translateY(-1px);
+}
+
+.dashboard-footer-store-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+}
+
+.dashboard-store-btn.is-footer-btn {
+  padding: 6px 11px;
+  border-radius: 9px;
+}
+
+[data-theme="dark"] .dashboard-footer {
+  border-top-color: rgba(74, 222, 128, 0.24);
+}
+
+[data-theme="dark"] .dashboard-footer-wordmark {
+  color: #F5F5F5;
+}
+
+[data-theme="dark"] .dashboard-footer-links button:hover {
+  color: #4ADE80;
+}
+
+[data-theme="dark"] .dashboard-footer-connect-col {
+  border-left-color: rgba(74, 222, 128, 0.22);
+}
+
+[data-theme="dark"] .dashboard-footer-socials a {
+  background: #141C18;
+  border-color: rgba(74, 222, 128, 0.42);
+  color: #4ADE80;
+}
+
+[data-theme="dark"] .dashboard-footer-socials a:hover {
+  background: #168049;
+  color: #FFFFFF;
+  border-color: #168049;
+}
+
+@media (max-width: 1180px) {
+  .dashboard-footer-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 22px 20px;
+  }
+
+  .dashboard-footer-brand-col {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--color-border-subtle);
+  }
+
+  .dashboard-footer-connect-col {
+    grid-column: 1 / -1;
+    border-left: none;
+    padding-left: 0;
+    padding-top: 14px;
+    border-top: 1px solid var(--color-border-subtle);
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 18px;
+  }
+}
+
+@media (max-width: 680px) {
+  .dashboard-footer {
+    margin-top: 22px;
+    padding-top: 20px;
+  }
+
+  .dashboard-footer-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px 16px;
+  }
+
+  .dashboard-footer-connect-col {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

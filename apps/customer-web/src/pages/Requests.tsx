@@ -353,8 +353,8 @@ export const Requests: React.FC<RequestsProps> = ({
       matchedRequestOrder ||
       (activeNav === 'estimate-review'
         ? (activeEstimateOrder && (isAwaitingCustomerQuotationReview(activeEstimateOrder) || needsCustomerPayment(activeEstimateOrder))
-            ? activeEstimateOrder
-            : orders.find((o) => isAwaitingCustomerQuotationReview(o) || needsCustomerPayment(o)) || null)
+          ? activeEstimateOrder
+          : orders.find((o) => isAwaitingCustomerQuotationReview(o) || needsCustomerPayment(o)) || null)
         : selectedRequestId
           ? null
           : activeEstimateOrder || (!isAuthenticated ? SAMPLE_ORDERS[0] : null));
@@ -394,43 +394,43 @@ export const Requests: React.FC<RequestsProps> = ({
     );
     const medicineEstimateItems = adminQuoteReady
       ? ((currentEstimate?.items && currentEstimate.items.length > 0)
-          ? currentEstimate.items.filter((i) => !i.description.toLowerCase().includes('delivery'))
-          : (effectiveOrder.items || []).map((it) => ({
-              id: it.id,
-              description: it.description,
-              quantity: it.quantity,
-              unitPrice: typeof (it as any).unitPrice === 'number' ? (it as any).unitPrice : typeof (it as any).retailPrice === 'number' ? (it as any).retailPrice : '0.00',
-              lineTotal: typeof (it as any).lineTotal === 'number' ? String((it as any).lineTotal) : undefined,
-              supplyStatus: 'Confirmed In Stock',
-            })))
+        ? currentEstimate.items.filter((i) => !i.description.toLowerCase().includes('delivery'))
+        : (effectiveOrder.items || []).map((it) => ({
+          id: it.id,
+          description: it.description,
+          quantity: it.quantity,
+          unitPrice: typeof (it as any).unitPrice === 'number' ? (it as any).unitPrice : typeof (it as any).retailPrice === 'number' ? (it as any).retailPrice : '0.00',
+          lineTotal: typeof (it as any).lineTotal === 'number' ? String((it as any).lineTotal) : undefined,
+          supplyStatus: 'Confirmed In Stock',
+        })))
       : [];
 
     const deliveryFeeNumber = adminQuoteReady
       ? (deliveryChargeItem
-          ? Number(deliveryChargeItem.unitPrice) || 0
-          : (effectiveOrder.deliveryCharge !== undefined && effectiveOrder.deliveryCharge !== null
-              ? Number(effectiveOrder.deliveryCharge)
-              : Number((currentEstimate as any)?.deliveryCharge || 0)))
+        ? Number(deliveryChargeItem.unitPrice) || 0
+        : (effectiveOrder.deliveryCharge !== undefined && effectiveOrder.deliveryCharge !== null
+          ? Number(effectiveOrder.deliveryCharge)
+          : Number((currentEstimate as any)?.deliveryCharge || 0)))
       : 0;
     const platformMarginNumber = adminQuoteReady
       ? Number(effectiveOrder.platformMargin ?? (currentEstimate as any)?.platformMargin ?? 0)
       : 0;
     const medicineSubtotal = adminQuoteReady
       ? (medicineEstimateItems.reduce(
-          (sum, item) => sum + (Number((item as any).lineTotal) || Number(item.unitPrice) * item.quantity || 0),
-          0
-        ) || Number(effectiveOrder.retailPrice) || Number(effectiveOrder.partnerPrice) || 0)
+        (sum, item) => sum + (Number((item as any).lineTotal) || Number(item.unitPrice) * item.quantity || 0),
+        0
+      ) || Number(effectiveOrder.retailPrice) || Number(effectiveOrder.partnerPrice) || 0)
       : 0;
     const totalAmount = adminQuoteReady
       ? (effectiveOrder.finalTotal
-          ? String(effectiveOrder.finalTotal)
-          : effectiveOrder.customerPayable
+        ? String(effectiveOrder.finalTotal)
+        : effectiveOrder.customerPayable
           ? String(effectiveOrder.customerPayable)
           : currentEstimate?.customerTotal
-          ? String(currentEstimate.customerTotal)
-          : currentEstimate?.total
-          ? String(currentEstimate.total)
-          : (medicineSubtotal + platformMarginNumber + deliveryFeeNumber).toFixed(2))
+            ? String(currentEstimate.customerTotal)
+            : currentEstimate?.total
+              ? String(currentEstimate.total)
+              : (medicineSubtotal + platformMarginNumber + deliveryFeeNumber).toFixed(2))
       : '0.00';
 
     return (
@@ -447,16 +447,16 @@ export const Requests: React.FC<RequestsProps> = ({
             </h1>
             <p className="page-subheading">
               {adminQuoteReady && (displayStatus === 'Estimate Ready' || displayStatus === 'Estimate Sent')
-                ? `Itemized quotation prepared by ${pharmacy.name} and approved by MediGo Admin.`
+                ? `Itemized quotation prepared by ${pharmacy.name} and approved by ZIVIPLUS Admin.`
                 : displayStatus === 'Prescription Uploaded'
-                ? `Prescription submitted to Admin. Awaiting administrative review and partner pharmacy assignment.`
-                : displayStatus === 'Awaiting Pharmacy Review' || displayStatus === 'Pending Pharmacy Review' || displayStatus === 'Pharmacy Reviewing' || displayStatus === 'Accepted by Pharmacy'
-                ? `Your prescription request is under pharmacy & MediGo Admin review. You will be notified once the final quotation is ready.`
-                : displayStatus === 'Verification Required'
-                ? `Prescription requires verification before quotation can proceed.`
-                : displayStatus === 'Payment Pending' || displayStatus === 'Awaiting Payment' || displayStatus === 'Payment Failed'
-                ? `Final quotation accepted. Complete payment to confirm your order with ${pharmacy.name} and unlock live tracking.`
-                : `Medicine request fulfillment status with ${pharmacy.name}.`}
+                  ? `Prescription submitted to Admin. Awaiting administrative review and partner pharmacy assignment.`
+                  : displayStatus === 'Awaiting Pharmacy Review' || displayStatus === 'Pending Pharmacy Review' || displayStatus === 'Pharmacy Reviewing' || displayStatus === 'Accepted by Pharmacy'
+                    ? `Your prescription request is under pharmacy & ZIVIPLUS Admin review. You will be notified once the final quotation is ready.`
+                    : displayStatus === 'Verification Required'
+                      ? `Prescription requires verification before quotation can proceed.`
+                      : displayStatus === 'Payment Pending' || displayStatus === 'Awaiting Payment' || displayStatus === 'Payment Failed'
+                        ? `Final quotation accepted. Complete payment to confirm your order with ${pharmacy.name} and unlock live tracking.`
+                        : `Medicine request fulfillment status with ${pharmacy.name}.`}
             </p>
           </div>
           <span
@@ -580,7 +580,7 @@ export const Requests: React.FC<RequestsProps> = ({
             <div>
               <strong className="medigo-banner-title">Under Review</strong>
               <p className="medigo-banner-body">
-                Your prescription request is currently under review by <strong>{pharmacy.name}</strong> and MediGo Admin. You will be notified as soon as the final quotation is ready. Payment and tracking remain locked until you approve the final quotation.
+                Your prescription request is currently under review by <strong>{pharmacy.name}</strong> and ZIVIPLUS Admin. You will be notified as soon as the final quotation is ready. Payment and tracking remain locked until you approve the final quotation.
               </p>
             </div>
           </div>
@@ -610,15 +610,15 @@ export const Requests: React.FC<RequestsProps> = ({
                 {displayStatus === 'Payment Failed'
                   ? 'Payment Failed · Retry Required'
                   : effectiveOrder.status === 'PAYMENT_PENDING'
-                  ? 'Payment Pending · Tracking Locked Until Confirmed'
-                  : 'Quotation Approved · Payment Pending'}
+                    ? 'Payment Pending · Tracking Locked Until Confirmed'
+                    : 'Quotation Approved · Payment Pending'}
               </strong>
               <p className="medigo-banner-body">
                 {displayStatus === 'Payment Failed'
                   ? `Your previous payment attempt for ₹${Number(totalAmount).toFixed(2)} failed. Order tracking stays locked until payment is confirmed.`
                   : effectiveOrder.status === 'PAYMENT_PENDING'
-                  ? `Your payment of ₹${Number(totalAmount).toFixed(2)} is pending confirmation. Complete payment so ${pharmacy.name} can confirm your order and activate live tracking.`
-                  : `You have approved the final quotation of ₹${Number(totalAmount).toFixed(2)}. Complete payment now to confirm your order and activate live tracking.`}
+                    ? `Your payment of ₹${Number(totalAmount).toFixed(2)} is pending confirmation. Complete payment so ${pharmacy.name} can confirm your order and activate live tracking.`
+                    : `You have approved the final quotation of ₹${Number(totalAmount).toFixed(2)}. Complete payment now to confirm your order and activate live tracking.`}
               </p>
             </div>
             <button
@@ -712,7 +712,7 @@ export const Requests: React.FC<RequestsProps> = ({
             <div className="themed-card" style={{ padding: 20, marginBottom: 20 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
                 <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Itemized Quotation from {pharmacy.name}</h3>
-                <span style={{ fontSize: 12, color: 'var(--color-primary)', fontWeight: 600 }}>Approved by MediGo Admin</span>
+                <span style={{ fontSize: 12, color: 'var(--color-primary)', fontWeight: 600 }}>Approved by ZIVIPLUS Admin</span>
               </div>
 
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
@@ -784,7 +784,7 @@ export const Requests: React.FC<RequestsProps> = ({
               </div>
               {platformMarginNumber > 0 && (
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13.5, marginBottom: 8 }}>
-                  <span>MediGo additional amount:</span>
+                  <span>ZIVIPLUS additional amount:</span>
                   <span style={{ fontWeight: 600 }}>₹{platformMarginNumber.toFixed(2)}</span>
                 </div>
               )}
@@ -897,8 +897,8 @@ export const Requests: React.FC<RequestsProps> = ({
                         {isOrderTrackable(effectiveOrder)
                           ? 'Confirmed'
                           : displayStatus === 'Accepted by Pharmacy' || displayStatus === 'Pharmacy Reviewing'
-                          ? 'Under review…'
-                          : 'Awaiting review'}
+                            ? 'Under review…'
+                            : 'Awaiting review'}
                       </td>
                     </tr>
                   ))}
@@ -910,7 +910,7 @@ export const Requests: React.FC<RequestsProps> = ({
             <div className="medigo-banner medigo-banner--success" style={{ borderRadius: 12, padding: 16, marginBottom: 20, gap: 12 }}>
               <ShieldCheck size={24} style={{ flexShrink: 0 }} />
               <div style={{ fontSize: 12.5, lineHeight: 1.5 }}>
-                <strong>Admin-Controlled Delivery Workflow:</strong> Prescriptions are submitted directly to MediGo Admin and assigned to a qualified partner pharmacy. Once finalized by Admin, you can review the quotation and choose whether to proceed to payment and unlock live tracking.
+                <strong>Admin-Controlled Delivery Workflow:</strong> Prescriptions are submitted directly to ZIVIPLUS Admin and assigned to a qualified partner pharmacy. Once finalized by Admin, you can review the quotation and choose whether to proceed to payment and unlock live tracking.
               </div>
             </div>
 
@@ -985,7 +985,7 @@ export const Requests: React.FC<RequestsProps> = ({
           <div className="empty-state-card" style={{ padding: '56px 20px' }}>
             <h2 className="empty-state-title" style={{ margin: '0 0 8px', fontSize: 18 }}>No Order Ready for Payment</h2>
             <p className="empty-state-desc" style={{ margin: '0 auto 20px', maxWidth: 420 }}>
-              Payment becomes available only after MediGo Admin sends your final quotation and you accept it.
+              Payment becomes available only after ZIVIPLUS Admin sends your final quotation and you accept it.
             </p>
             <button type="button" className="btn-primary" style={{ width: 'auto' }} onClick={() => onNavigate('requests')}>
               Back to My Requests
@@ -1000,10 +1000,10 @@ export const Requests: React.FC<RequestsProps> = ({
     );
     const checkoutTotal =
       effectiveOrder.finalTotal ? String(Number(effectiveOrder.finalTotal).toFixed(2)) :
-      effectiveOrder.customerPayable ? String(Number(effectiveOrder.customerPayable).toFixed(2)) :
-      effectiveOrder.estimates?.[0]?.customerTotal ? String(Number(effectiveOrder.estimates[0].customerTotal).toFixed(2)) :
-      effectiveOrder.estimates?.[0]?.total ? String(Number(effectiveOrder.estimates[0].total).toFixed(2)) :
-      '0.00';
+        effectiveOrder.customerPayable ? String(Number(effectiveOrder.customerPayable).toFixed(2)) :
+          effectiveOrder.estimates?.[0]?.customerTotal ? String(Number(effectiveOrder.estimates[0].customerTotal).toFixed(2)) :
+            effectiveOrder.estimates?.[0]?.total ? String(Number(effectiveOrder.estimates[0].total).toFixed(2)) :
+              '0.00';
 
     return (
       <div style={{ width: '100%', margin: 0 }}>
@@ -1249,118 +1249,118 @@ export const Requests: React.FC<RequestsProps> = ({
               >
                 <div
                   className={`request-list-card ${isEstimateReady ? 'estimate-ready' : ''}`}
-                style={{
-                  backgroundColor: 'var(--color-card)',
-                  border: isEstimateReady ? '2px solid #f59e0b' : '1px solid var(--color-border)',
-                  borderRadius: 14,
-                  padding: 20,
-                  boxShadow: isEstimateReady ? '0 4px 14px rgba(245, 158, 11, 0.12)' : 'var(--shadow-sm)',
-                }}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12, marginBottom: 12 }}>
-                  <div>
-                    <div className="request-card-header-identity" style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 4 }}>
-                      <strong style={{ fontSize: 17, color: 'var(--color-primary)', whiteSpace: 'nowrap' }}>{reqOrd.publicId}</strong>
-                      <span className={`status-badge status-${reqOrd.status} ${getStatusPillClass(cardDisplayStatus)}`}>
-                        {cardDisplayStatus}
-                      </span>
-                      {reqOrd.files && reqOrd.files.length > 0 && (
-                        <span
-                          className="status-badge status-pill-success"
-                          style={{ fontSize: 11, padding: '2px 8px', borderRadius: 6, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4 }}
-                        >
-                          <FileText size={12} /> Rx Attached
+                  style={{
+                    backgroundColor: 'var(--color-card)',
+                    border: isEstimateReady ? '2px solid #f59e0b' : '1px solid var(--color-border)',
+                    borderRadius: 14,
+                    padding: 20,
+                    boxShadow: isEstimateReady ? '0 4px 14px rgba(245, 158, 11, 0.12)' : 'var(--shadow-sm)',
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12, marginBottom: 12 }}>
+                    <div>
+                      <div className="request-card-header-identity" style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 4 }}>
+                        <strong style={{ fontSize: 17, color: 'var(--color-primary)', whiteSpace: 'nowrap' }}>{reqOrd.publicId}</strong>
+                        <span className={`status-badge status-${reqOrd.status} ${getStatusPillClass(cardDisplayStatus)}`}>
+                          {cardDisplayStatus}
                         </span>
-                      )}
-                    </div>
-                    <div style={{ fontSize: 12.5, color: 'var(--color-text-secondary)' }}>
-                      Fulfilling Pharmacy: <strong>{reqOrd.pharmacyAssignments?.[0]?.pharmacy?.name || 'Local Partner Pharmacy'}</strong> · Submitted: {new Date(reqOrd.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}
-                    </div>
-                  </div>
-
-                  {hasAdminFinalQuotation(reqOrd) && (reqOrd.finalTotal || reqOrd.customerPayable || reqOrd.estimates?.[0]) && (
-                    <div style={{ textAlign: 'right' }}>
-                      <span style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>Estimated Payable</span>
-                      <div style={{ fontSize: 20, fontWeight: 600, color: 'var(--color-primary)' }}>
-                        ₹{Number(reqOrd.finalTotal || reqOrd.customerPayable || reqOrd.estimates?.[0]?.customerTotal || reqOrd.estimates?.[0]?.total || 0).toFixed(2)}
+                        {reqOrd.files && reqOrd.files.length > 0 && (
+                          <span
+                            className="status-badge status-pill-success"
+                            style={{ fontSize: 11, padding: '2px 8px', borderRadius: 6, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                          >
+                            <FileText size={12} /> Rx Attached
+                          </span>
+                        )}
+                      </div>
+                      <div style={{ fontSize: 12.5, color: 'var(--color-text-secondary)' }}>
+                        Fulfilling Pharmacy: <strong>{reqOrd.pharmacyAssignments?.[0]?.pharmacy?.name || 'Local Partner Pharmacy'}</strong> · Submitted: {new Date(reqOrd.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}
                       </div>
                     </div>
-                  )}
-                </div>
 
-                {/* Clarification Callout if needed */}
-                {reqOrd.clarificationRequired && (
-                  <div className="medigo-banner medigo-banner--danger medigo-banner--compact" style={{ borderRadius: 8, padding: 10, marginBottom: 12, gap: 6 }}>
-                    <AlertTriangle size={15} />
-                    <span><strong>Pharmacist Notice:</strong> {reqOrd.clarificationReason}</span>
+                    {hasAdminFinalQuotation(reqOrd) && (reqOrd.finalTotal || reqOrd.customerPayable || reqOrd.estimates?.[0]) && (
+                      <div style={{ textAlign: 'right' }}>
+                        <span style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>Estimated Payable</span>
+                        <div style={{ fontSize: 20, fontWeight: 600, color: 'var(--color-primary)' }}>
+                          ₹{Number(reqOrd.finalTotal || reqOrd.customerPayable || reqOrd.estimates?.[0]?.customerTotal || reqOrd.estimates?.[0]?.total || 0).toFixed(2)}
+                        </div>
+                      </div>
+                    )}
                   </div>
-                )}
 
-                {/* Items Preview */}
-                <div className="request-items-preview" style={{ background: 'var(--color-surface)', borderRadius: 8, padding: '10px 14px', marginBottom: 14, fontSize: 13 }}>
-                  {reqOrd.items?.map((it, idx) => (
-                    <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', padding: '3px 0' }}>
-                      <span>{it.description}</span>
-                      <strong>Qty: {it.quantity}</strong>
+                  {/* Clarification Callout if needed */}
+                  {reqOrd.clarificationRequired && (
+                    <div className="medigo-banner medigo-banner--danger medigo-banner--compact" style={{ borderRadius: 8, padding: 10, marginBottom: 12, gap: 6 }}>
+                      <AlertTriangle size={15} />
+                      <span><strong>Pharmacist Notice:</strong> {reqOrd.clarificationReason}</span>
                     </div>
-                  ))}
-                </div>
-
-                {/* Action Buttons */}
-                <div className="request-card-actions" style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, flexWrap: 'wrap' }}>
-                  {isEstimateReady ? (
-                    <button
-                      type="button"
-                      className="btn-primary"
-                      style={{ padding: '8px 20px', width: 'auto', backgroundColor: '#d97706', borderColor: '#d97706', display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                      onClick={() => onReviewEstimate(reqOrd)}
-                    >
-                      <span>Review Quotation &amp; Decide</span>
-                      <ArrowRight size={14} />
-                    </button>
-                  ) : isAwaitingPayment ? (
-                    <button
-                      type="button"
-                      className="btn-primary"
-                      style={{ padding: '8px 20px', width: 'auto', display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                      onClick={() => (onProceedToPayment ? onProceedToPayment(reqOrd) : onReviewEstimate(reqOrd))}
-                    >
-                      <span>{cardDisplayStatus === 'Payment Failed' ? 'Retry Payment' : 'Proceed to Payment'}</span>
-                      <ArrowRight size={14} />
-                    </button>
-                  ) : canTrack ? (
-                    <button
-                      type="button"
-                      className="btn-primary"
-                      style={{ padding: '8px 18px', width: 'auto', display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                      onClick={() => onTrackOrder(reqOrd)}
-                    >
-                      <Truck size={14} />
-                      <span>Track Delivery</span>
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      className="btn-outline"
-                      style={{ padding: '8px 16px', fontSize: 12.5, display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                      onClick={() => onNavigate('request-detail', reqOrd.publicId)}
-                    >
-                      <span>View Request Details</span>
-                    </button>
                   )}
 
-                  {canCancel && (
-                    <button
-                      type="button"
-                      className="btn-danger-outline"
-                      style={{ padding: '8px 14px', borderRadius: 8, fontSize: 12.5 }}
-                      onClick={() => onCancelRequest(reqOrd.id)}
-                    >
-                      Cancel Request
-                    </button>
-                  )}
+                  {/* Items Preview */}
+                  <div className="request-items-preview" style={{ background: 'var(--color-surface)', borderRadius: 8, padding: '10px 14px', marginBottom: 14, fontSize: 13 }}>
+                    {reqOrd.items?.map((it, idx) => (
+                      <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', padding: '3px 0' }}>
+                        <span>{it.description}</span>
+                        <strong>Qty: {it.quantity}</strong>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Action Buttons */}
+                  <div className="request-card-actions" style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, flexWrap: 'wrap' }}>
+                    {isEstimateReady ? (
+                      <button
+                        type="button"
+                        className="btn-primary"
+                        style={{ padding: '8px 20px', width: 'auto', backgroundColor: '#d97706', borderColor: '#d97706', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                        onClick={() => onReviewEstimate(reqOrd)}
+                      >
+                        <span>Review Quotation &amp; Decide</span>
+                        <ArrowRight size={14} />
+                      </button>
+                    ) : isAwaitingPayment ? (
+                      <button
+                        type="button"
+                        className="btn-primary"
+                        style={{ padding: '8px 20px', width: 'auto', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                        onClick={() => (onProceedToPayment ? onProceedToPayment(reqOrd) : onReviewEstimate(reqOrd))}
+                      >
+                        <span>{cardDisplayStatus === 'Payment Failed' ? 'Retry Payment' : 'Proceed to Payment'}</span>
+                        <ArrowRight size={14} />
+                      </button>
+                    ) : canTrack ? (
+                      <button
+                        type="button"
+                        className="btn-primary"
+                        style={{ padding: '8px 18px', width: 'auto', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                        onClick={() => onTrackOrder(reqOrd)}
+                      >
+                        <Truck size={14} />
+                        <span>Track Delivery</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn-outline"
+                        style={{ padding: '8px 16px', fontSize: 12.5, display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                        onClick={() => onNavigate('request-detail', reqOrd.publicId)}
+                      >
+                        <span>View Request Details</span>
+                      </button>
+                    )}
+
+                    {canCancel && (
+                      <button
+                        type="button"
+                        className="btn-danger-outline"
+                        style={{ padding: '8px 14px', borderRadius: 8, fontSize: 12.5 }}
+                        onClick={() => onCancelRequest(reqOrd.id)}
+                      >
+                        Cancel Request
+                      </button>
+                    )}
+                  </div>
                 </div>
-              </div>
               </AnimatedContent>
             );
           })}

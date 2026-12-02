@@ -25,7 +25,7 @@ export function SettingsRow({ title, onPress, dark, destructive = false }: {
 export function AppearancePanel({ dark, mode, onChange }: { dark: boolean; mode: Mode; onChange: (mode: Mode) => void }) {
   const p = dark ? night : light;
   return <View style={sheet.stack}>
-    <Text style={{ fontSize: 15, color: p.muted }}>Choose how MEDIGO looks on your device.</Text>
+    <Text style={{ fontSize: 15, color: p.muted }}>Choose how ZIVIPLUS looks on your device.</Text>
     <View style={[sheet.group, { backgroundColor: p.paper, borderColor: p.line }]}>
       {choices.map(([value, title, hint]) => <Pressable key={value} accessibilityRole="radio"
         accessibilityState={{ checked: mode === value }} onPress={() => onChange(value)}
@@ -36,7 +36,7 @@ export function AppearancePanel({ dark, mode, onChange }: { dark: boolean; mode:
     </View>
     <Text style={[sheet.label, { color: p.ink }]}>Preview</Text>
     <View style={[sheet.preview, { backgroundColor: p.fill, borderColor: p.line }]}>
-      <Text style={[sheet.wordmark, { color: p.accent }]}>MEDIGO</Text>
+      <Text style={[sheet.wordmark, { color: p.accent }]}>ZIVIPLUS</Text>
       <Text style={[sheet.label, { color: p.ink }]}>Delivery task</Text>
       <Text style={{ color: p.muted }}>Pickup and drop-off</Text>
     </View>

@@ -264,7 +264,7 @@ export default function AdminFinancialsPage({ request, navigate, overview, onOve
       <header className="financial-overview-detail-heading">
         <div className="financial-overview-title-layout">
           <button type="button" className="financial-icon-back" aria-label="Back to Financials" onClick={() => onOverviewChange(false)}><span aria-hidden="true">&lt;</span></button>
-          <div className="financial-overview-title"><p className="financial-overview-eyebrow">MEDIGO ADMIN FINANCE</p><h2>Financials overview</h2><p>Customer payments, pharmacy settlements, delivery payouts, and refunds.</p></div>
+          <div className="financial-overview-title"><p className="financial-overview-eyebrow">ZIVIPLUS ADMIN FINANCE</p><h2>Financials overview</h2><p>Customer payments, pharmacy settlements, delivery payouts, and refunds.</p></div>
         </div>
         <div className="financial-overview-range-controls">
           <label className="financial-overview-period">From<input type="date" className="admin-input" max={dateRange.to || undefined} value={dateRange.from} onChange={(event) => { setPeriod('CUSTOM'); setDateRange((range) => ({ ...range, from: event.target.value })); }} /></label>

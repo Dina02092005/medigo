@@ -288,7 +288,7 @@ export function MedigoAnimatedMascot({ width = 140, height, speedLineColor = BRA
     <View
       style={[styles.container, { width, height: resolvedHeight }]}
       pointerEvents="none"
-      accessibilityLabel="Medigo Express delivery scooter riding forward"
+      accessibilityLabel="ZIVIPLUS Express delivery scooter riding forward"
     >
       {/* 1. Animated Aerodynamic Speed Lines trailing behind */}
       {SPEED_STREAKS.map((spec, idx) => {

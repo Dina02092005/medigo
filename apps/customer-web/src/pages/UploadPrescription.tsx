@@ -75,7 +75,7 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
         <div>
           <h1 className="page-heading">Upload Doctor's Prescription</h1>
           <p className="page-subheading">
-            Submit your prescription directly to MediGo Admin. We will verify your prescription and assign an authorized partner pharmacy for quotations and delivery.
+            Submit your prescription directly to ZIVIPLUS Admin. We will verify your prescription and assign an authorized partner pharmacy for quotations and delivery.
           </p>
         </div>
       </div>
@@ -88,7 +88,7 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
         <div>
           <strong>Centrally Managed Prescription Marketplace</strong>
           <span>
-            Prescriptions are submitted directly to MediGo Admin for compliance verification. You may optionally specify a preferred pharmacy partner below. Quotations and deliveries are supervised directly by MediGo.
+            Prescriptions are submitted directly to ZIVIPLUS Admin for compliance verification. You may optionally specify a preferred pharmacy partner below. Quotations and deliveries are supervised directly by ZIVIPLUS.
           </span>
         </div>
       </div>
@@ -272,7 +272,7 @@ export const UploadPrescription: React.FC<UploadPrescriptionProps> = ({
             2. Preferred Medical Shop &amp; Special Instructions (Optional)
           </h3>
           <p style={{ margin: '0 0 12px', fontSize: 12.5, color: 'var(--color-text-muted)', lineHeight: 1.45 }}>
-            Do you have a preferred medical shop or any special instructions? MediGo Admin will review this preference when assigning a partner pharmacy.
+            Do you have a preferred medical shop or any special instructions? ZIVIPLUS Admin will review this preference when assigning a partner pharmacy.
           </p>
 
           <div style={{ marginBottom: 12 }}>

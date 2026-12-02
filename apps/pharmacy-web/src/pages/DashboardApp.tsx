@@ -895,13 +895,13 @@ function DashboardApp({ application }: { application: Role }) {
   if (!session) {
     return (
       <main className="medigo-auth-page">
-        <section className="medigo-branding-panel" aria-label="About MediGo">
+        <section className="medigo-branding-panel" aria-label="About ZIVIPLUS">
           <div className="medigo-brand-header">
             <div className="medigo-brand-icon-wrap">
               <img src={medigoLogo} alt="" className="medigo-brand-mascot" />
             </div>
             <div className="medigo-brand-text">
-              <span className="medigo-brand-title">MediGo</span>
+              <span className="medigo-brand-title">ZIVIPLUS</span>
               <span className="medigo-brand-subtitle">CARE, DELIVERED</span>
             </div>
           </div>
@@ -916,7 +916,7 @@ function DashboardApp({ application }: { application: Role }) {
               everyone.
             </h1>
             <p className="medigo-hero-description">
-              From trusted pharmacies to your doorstep, MediGo brings every step of care together.
+              From trusted pharmacies to your doorstep, ZIVIPLUS brings every step of care together.
             </p>
           </div>
 
@@ -947,7 +947,7 @@ function DashboardApp({ application }: { application: Role }) {
 
         <section className="medigo-form-panel" aria-label="Sign in">
           <div className="medigo-floating-card">
-            <p className="medigo-card-tag">MEDIGO PORTAL</p>
+            <p className="medigo-card-tag">ZIVIPLUS PORTAL</p>
             <h2 className="medigo-card-heading">
               {authMode === 'login' ? 'Welcome back' : authMode === 'register' ? 'Partner registration' : 'Forgot password'}
             </h2>
@@ -955,7 +955,7 @@ function DashboardApp({ application }: { application: Role }) {
               {authMode === 'login'
                 ? 'Sign in to continue to your account.'
                 : authMode === 'register'
-                  ? 'Register your pharmacy to join the MediGo network.'
+                  ? 'Register your pharmacy to join the ZIVIPLUS network.'
                   : 'Enter your registered email address to receive a password reset link.'}
             </p>
 
@@ -1117,7 +1117,7 @@ function DashboardApp({ application }: { application: Role }) {
             <div className="medigo-switch-row">
               {authMode === 'login' ? (
                 <>
-                  <span>New to MediGo? </span>
+                  <span>New to ZIVIPLUS? </span>
                   <button
                     type="button"
                     className="medigo-switch-link"
@@ -1255,12 +1255,12 @@ function DashboardApp({ application }: { application: Role }) {
     <aside className="sidebar">
       {application === 'PHARMACY' ? (
         <div className="pharmacy-brand-row">
-          <a className="brand" onClick={() => navigateToPage('Dashboard')} style={{ cursor: 'pointer' }} title="MediGo Pharmacy">
+          <a className="brand" onClick={() => navigateToPage('Dashboard')} style={{ cursor: 'pointer' }} title="ZIVIPLUS Pharmacy">
             <div className="pharmacy-logo-box" aria-hidden="true">
-              <img className="pharmacy-logo-img" src={medigoLogo} alt="MediGo" />
+              <img className="pharmacy-logo-img" src={medigoLogo} alt="ZIVIPLUS" />
             </div>
             <div className="pharmacy-brand-info">
-              <span className="pharmacy-brand-title">MediGo</span>
+              <span className="pharmacy-brand-title">ZIVIPLUS</span>
               <span className="pharmacy-brand-subtitle">Pharmacy</span>
             </div>
           </a>
@@ -1270,7 +1270,7 @@ function DashboardApp({ application }: { application: Role }) {
         </div>
       ) : (
         <div className="pharmacy-brand-row">
-          <a className="brand"><img className="brand-logo" src={medigoLogo} alt="" /><span>MediGo<small>PHARMACY</small></span></a>
+          <a className="brand"><img className="brand-logo" src={medigoLogo} alt="" /><span>ZIVIPLUS<small>PHARMACY</small></span></a>
         </div>
       )}
       <p className="eyebrow">WORKSPACE</p>
@@ -1590,7 +1590,7 @@ function AdminOverview({
   ];
   const workspaces = [
     { label: 'Applications', value: pendingApplications, detail: 'Pending access requests', page: 'Applications', action: 'Review requests' },
-    { label: 'Pharmacies', value: pharmacies, detail: 'In the MediGo network', page: 'Pharmacies', action: 'Manage pharmacies' },
+    { label: 'Pharmacies', value: pharmacies, detail: 'In the ZIVIPLUS network', page: 'Pharmacies', action: 'Manage pharmacies' },
     { label: 'Delivery partners', value: deliveryPartners, detail: 'Available partner records', page: 'Delivery partners', action: 'Manage delivery' },
   ];
   const statuses = [...(metrics?.statusCounts || [])].sort((a, b) => b.count - a.count);
@@ -1871,7 +1871,7 @@ function PharmacyOrdersPage({
   function handleCreateManual(e: FormEvent) {
     e.preventDefault();
     if (!manualForm.medications.trim()) return;
-    setManualSuccess('Walk-in prescription note logged. Assigned MediGo digital orders sync here automatically.');
+    setManualSuccess('Walk-in prescription note logged. Assigned ZIVIPLUS digital orders sync here automatically.');
     setShowManualModal(false);
     setManualForm({ medications: '' });
     window.setTimeout(() => setManualSuccess(''), 5000);
@@ -2883,7 +2883,7 @@ function PharmacyFinancialsPage({
       <header className="pharmacy-page-header">
         <div>
           <h1>Financials &amp; Settlements</h1>
-          <p>Track amounts owed by MediGo Admin, recorded payouts, remaining balance, and payment reminders.</p>
+          <p>Track amounts owed by ZIVIPLUS Admin, recorded payouts, remaining balance, and payment reminders.</p>
         </div>
         <button type="button" className="pharmacy-btn-secondary" onClick={() => void loadFinancials(filters)}>
           Refresh
@@ -2904,7 +2904,7 @@ function PharmacyFinancialsPage({
             marginBottom: 16,
           }}
         >
-          <strong>Balance Payment Reminder from MediGo Admin:</strong> Remaining balance{' '}
+          <strong>Balance Payment Reminder from ZIVIPLUS Admin:</strong> Remaining balance{' '}
           <strong>{formatInr(activeReminder.balanceRemaining)}</strong> scheduled for{' '}
           <strong>{new Date(activeReminder.balanceReminderAt).toLocaleDateString()}</strong>
           {activeReminder.balanceReminderNote ? ` — ${activeReminder.balanceReminderNote}` : ''}
@@ -3266,7 +3266,7 @@ function PharmacyWorkspacePage({
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = 'medigo-pharmacy-audit-report.csv';
+      link.download = 'ziviplus-pharmacy-audit-report.csv';
       link.click();
       URL.revokeObjectURL(url);
       setDownloadNotice(`Downloaded audit CSV (${rows.length} order records).`);
@@ -3718,7 +3718,7 @@ function PharmacyEstimateForm({ orderId, requestedItems, hasPrescription, mutate
           <div>
             <h3 className="estimate-header-title">Medicine Quotation Form</h3>
             <p className="estimate-sub-text">
-              Enter medicine names, confirmed supply quantities, and unit prices. This quotation will be sent directly to MediGo Admin.
+              Enter medicine names, confirmed supply quantities, and unit prices. This quotation will be sent directly to ZIVIPLUS Admin.
             </p>
           </div>
           <span className="estimate-review-badge">
@@ -3880,7 +3880,7 @@ function PharmacyEstimateForm({ orderId, requestedItems, hasPrescription, mutate
       {/* Stock Availability Notes */}
       <div className="estimate-field-group">
         <label className="estimate-field-label">
-          Discount for MediGo (%)
+          Discount for ZIVIPLUS (%)
           <input
             type="number"
             className="admin-input estimate-discount-input"
@@ -3894,7 +3894,7 @@ function PharmacyEstimateForm({ orderId, requestedItems, hasPrescription, mutate
           />
         </label>
         <div className="estimate-calc-summary">
-          Pharmacy price: ₹{subtotal.toFixed(2)} · MediGo discount: ₹{discountAmount.toFixed(2)} · Amount payable to pharmacy: <strong>₹{pharmacySettlement.toFixed(2)}</strong>
+          Pharmacy price: ₹{subtotal.toFixed(2)} · ZIVIPLUS discount: ₹{discountAmount.toFixed(2)} · Amount payable to pharmacy: <strong>₹{pharmacySettlement.toFixed(2)}</strong>
         </div>
       </div>
 
@@ -3913,7 +3913,7 @@ function PharmacyEstimateForm({ orderId, requestedItems, hasPrescription, mutate
 
       {/* Workflow Security Notice */}
       <div className="estimate-security-notice">
-        <strong>IMPORTANT:</strong> This quotation is submitted to <strong>MediGo Admin</strong>. The pharmacy discount is for MediGo and is not a customer discount. Admin adds a customer-facing amount and delivery charge before sending the final quotation to the customer.
+        <strong>IMPORTANT:</strong> This quotation is submitted to <strong>ZIVIPLUS Admin</strong>. The pharmacy discount is for ZIVIPLUS and is not a customer discount. Admin adds a customer-facing amount and delivery charge before sending the final quotation to the customer.
       </div>
 
       {/* Inline Feedback Alerts */}
@@ -4147,7 +4147,7 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
             {!isRejectedTerminal && ['NEW', 'ASSIGNED', 'NEEDS_DETAILS', 'PHARMACY_ASSIGNED', 'AWAITING_PHARMACY_QUOTATION'].includes(order.status) && (
               <>
                 <p className="pharmacy-workflow-banner tone-neutral">
-                  Review the prescription and requested medicines, then prepare the quotation above. The quotation is sent to MediGo Admin for pricing approval.
+                  Review the prescription and requested medicines, then prepare the quotation above. The quotation is sent to ZIVIPLUS Admin for pricing approval.
                 </p>
                 <button className="workflow-action-btn is-warning-outline" onClick={() => setVerificationModalOpen(true)}>
                   {order.status === 'NEEDS_DETAILS' ? 'Update Verification Request' : 'Mark Verification Required'}
@@ -4163,7 +4163,7 @@ function OrderDetails({ application, order, pharmacies, mutate, back, download, 
             )}
             {order.status === 'QUOTATION_RECEIVED' && (
               <div className="pharmacy-workflow-banner tone-neutral">
-                <InlineIcon name="check" size={15} /> Wholesale quotation submitted. MediGo Admin is currently reviewing discount margins and approving customer pricing.
+                <InlineIcon name="check" size={15} /> Wholesale quotation submitted. ZIVIPLUS Admin is currently reviewing discount margins and approving customer pricing.
               </div>
             )}
             {['ADMIN_APPROVED_QUOTATION', 'AWAITING_CUSTOMER_APPROVAL', 'ESTIMATED'].includes(order.status) && (

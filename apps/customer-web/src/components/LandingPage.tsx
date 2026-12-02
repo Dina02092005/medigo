@@ -144,7 +144,7 @@ export function LandingPage({
       targetNav: 'orders' as NavItem,
       hint: 'Sign in to track live medicine deliveries to your doorstep.',
       image: mascotImg,
-      imageAlt: 'ZiviPlus delivery courier on scooter',
+      imageAlt: 'ZIVIPLUS delivery courier on scooter',
       imageClass: 'is-delivery',
     },
   ];
@@ -191,7 +191,7 @@ export function LandingPage({
           }}
         >
           <span className="landing-brand-mascot-wrap">
-            <img src={mascotImg} alt="ZiviPlus Mascot" className="landing-brand-mascot" />
+            <img src={mascotImg} alt="ZIVIPLUS Mascot" className="landing-brand-mascot" />
           </span>
           <span className="landing-brand-text">ZIVIPLUS</span>
         </a>
@@ -535,7 +535,7 @@ export function LandingPage({
             <div className="landing-priority-media">
               <img
                 src={priorityBannerImg}
-                alt="ZiviPlus delivery partner handing medicines to an elderly customer at her doorstep"
+                alt="ZIVIPLUS delivery partner handing medicines to an elderly customer at her doorstep"
                 className="landing-priority-photo"
               />
             </div>
@@ -658,10 +658,10 @@ export function LandingPage({
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
             >
-              <img src={mascotImg} alt="ZiviPlus Logo" className="landing-footer-mascot" />
+              <img src={mascotImg} alt="ZIVIPLUS Logo" className="landing-footer-mascot" />
               <span className="landing-footer-brand-name">ZIVIPLUS</span>
             </a>
-            <p className="landing-footer-copy">&copy; 2026 Ziviplus. All rights reserved.</p>
+            <p className="landing-footer-copy">&copy; 2026 ZIVIPLUS. All rights reserved.</p>
           </div>
 
           <div className="landing-footer-col">

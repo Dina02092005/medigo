@@ -163,7 +163,7 @@ export const Checkout: React.FC<CheckoutProps> = ({
             Accept Your Final Quotation First
           </h2>
           <p style={{ margin: '0 auto 22px', fontSize: 14, color: 'var(--color-text-secondary)', lineHeight: 1.6 }}>
-            Please review the itemized medicine charges, MediGo platform handling, and delivery fee for {activeEstimateOrder.publicId}. Payment unlocks as soon as you accept the final quotation.
+            Please review the itemized medicine charges, ZIVIPLUS platform handling, and delivery fee for {activeEstimateOrder.publicId}. Payment unlocks as soon as you accept the final quotation.
           </p>
           <div style={{ display: 'flex', justifyContent: 'center', gap: 14, flexWrap: 'wrap' }}>
             <button
@@ -252,8 +252,8 @@ export const Checkout: React.FC<CheckoutProps> = ({
           </h2>
           <p style={{ margin: '0 auto 22px', fontSize: 14, color: 'var(--color-text-secondary)', lineHeight: 1.6 }}>
             {medicineCart.length > 0
-              ? 'You do not pay upfront for medicines. Open your Cart and submit your request. MediGo Admin will assign a partner pharmacy, prepare your final quotation, and notify you to accept before payment.'
-              : 'Payment is only available after MediGo Admin sends your final quotation and you accept it.'}
+              ? 'You do not pay upfront for medicines. Open your Cart and submit your request. ZIVIPLUS Admin will assign a partner pharmacy, prepare your final quotation, and notify you to accept before payment.'
+              : 'Payment is only available after ZIVIPLUS Admin sends your final quotation and you accept it.'}
           </p>
 
           <div style={{ display: 'flex', justifyContent: 'center', gap: 14, flexWrap: 'wrap' }}>
