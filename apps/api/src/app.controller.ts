@@ -14,6 +14,7 @@ import { PartnerMessagingService } from './partner-messaging.service';
 import { OutboundOtpService, type OtpDeliveryResult } from './outbound-otp.service';
 import { PushNotificationService } from './push-notification.service';
 import { DeliveryDispatchService } from './delivery-dispatch.service';
+import { PostalCodeNearbyService } from './postal-code-nearby.service';
 import { JwtGuard, Roles, Principal, principal, Public, RegistrationSetup, RegistrationSetupOnly } from './auth';
 import { Throttle } from '@nestjs/throttler';
 
@@ -148,6 +149,20 @@ class AdminServiceAreaUpdateDto {
  @IsOptional() @IsString() @MinLength(2) @MaxLength(100) locality?:string;
  @IsOptional() @IsString() @Matches(/^\d{6}$/) postalCode?:string;
  @IsOptional() @IsBoolean() active?:boolean;
+ @IsOptional() @IsArray() @IsString({each:true}) pharmacyIds?:string[];
+ @IsOptional() @IsArray() @IsString({each:true}) deliveryPartnerIds?:string[];
+}
+class AdminNearbyServiceAreaCreateDto {
+ @IsString() @MinLength(2) @MaxLength(120) zoneName:string;
+ @IsString() @Matches(/^\d{6}$/) originPostalCode:string;
+ @IsArray() @ArrayMinSize(1) @ArrayMaxSize(100) @IsString({each:true}) @Matches(/^\d{6}$/,{each:true}) postalCodes:string[];
+ @IsArray() @ArrayMinSize(1) @ArrayMaxSize(100) @IsString({each:true}) pharmacyIds:string[];
+ @IsArray() @ArrayMinSize(1) @ArrayMaxSize(100) @IsString({each:true}) deliveryPartnerIds:string[];
+}
+class AdminServiceZoneUpdateDto {
+ @IsOptional() @IsString() @MinLength(2) @MaxLength(120) name?:string;
+ @IsOptional() @IsBoolean() active?:boolean;
+ @IsOptional() @IsArray() @ArrayMinSize(1) @ArrayMaxSize(100) @IsString({each:true}) @Matches(/^\d{6}$/,{each:true}) postalCodes?:string[];
  @IsOptional() @IsArray() @IsString({each:true}) pharmacyIds?:string[];
  @IsOptional() @IsArray() @IsString({each:true}) deliveryPartnerIds?:string[];
 }
@@ -755,7 +770,7 @@ export class AppController {
  private readonly trackingGeocodeCache=new Map<string,{expiresAt:number;value:TrackingCoordinate|null}>();
  private outboundOtp:OutboundOtpService;
  private pushNotification:PushNotificationService;
- constructor(private db:PrismaService,private jwt:JwtService,private jobs:JobsService,private prescriptionStorage:PrescriptionStorageService,private onboardingData:OnboardingDataService,private partnerMessaging:PartnerMessagingService,outboundOtp?:OutboundOtpService,pushNotification?:PushNotificationService,@Optional() private readonly deliveryDispatch?:DeliveryDispatchService){
+ constructor(private db:PrismaService,private jwt:JwtService,private jobs:JobsService,private prescriptionStorage:PrescriptionStorageService,private onboardingData:OnboardingDataService,private partnerMessaging:PartnerMessagingService,outboundOtp?:OutboundOtpService,pushNotification?:PushNotificationService,@Optional() private readonly deliveryDispatch?:DeliveryDispatchService,@Optional() private readonly postalCodeNearby?:PostalCodeNearbyService){
   this.outboundOtp=outboundOtp||new OutboundOtpService();
   this.pushNotification=pushNotification||new PushNotificationService(this.db);
  }
@@ -1303,6 +1318,237 @@ export class AppController {
     pharmacies:{include:{pharmacy:{select:{id:true,name:true,active:true}}}},
     deliveryPartners:{include:{deliveryPartner:{select:{id:true,name:true,active:true}}}}
    }
+  });
+ }
+ @Get('admin/service-zones') @Roles('ADMIN') async adminServiceZones(){
+  const serviceAreaInclude={
+   pharmacies:{include:{pharmacy:{select:{id:true,name:true,active:true}}}},
+   deliveryPartners:{include:{deliveryPartner:{select:{id:true,name:true,active:true}}}}
+  };
+  const [zones,standaloneAreas]=await Promise.all([
+   this.db.serviceZone.findMany({
+    orderBy:{name:'asc'},
+    include:{serviceAreas:{orderBy:[{city:'asc'},{postalCode:'asc'}],include:serviceAreaInclude}}
+   }),
+   this.db.serviceArea.findMany({
+    where:{zoneId:null},
+    orderBy:[{city:'asc'},{postalCode:'asc'}],
+    include:serviceAreaInclude
+   })
+  ]);
+  return [
+   ...zones.map(zone=>({
+    ...zone,
+    postalCodes:zone.active
+     ?zone.serviceAreas.filter(area=>area.active).map(area=>area.postalCode)
+     :zone.serviceAreas.map(area=>area.postalCode),
+    isLegacy:false
+   })),
+   ...standaloneAreas.map(area=>({
+    id:area.id,name:area.name,anchorPostalCode:area.postalCode,active:area.active,
+    postalCodes:[area.postalCode],serviceAreas:[area],isLegacy:true
+   }))
+  ].sort((left,right)=>left.name.localeCompare(right.name));
+ }
+ @Get('admin/service-areas/nearby-pincodes') @Roles('ADMIN') async nearbyAdminServiceAreaPostalCodes(@Query('postalCode') postalCode='',@Query('zoneId') zoneId=''){
+  if(!/^\d{6}$/.test(postalCode))throw new BadRequestException('Enter a valid six-digit PIN code.');
+  if(!this.postalCodeNearby)throw new ServiceUnavailableException('PIN-code suggestions are unavailable.');
+  const result=this.postalCodeNearby.findWithin10Km(postalCode);
+  if(!result)throw new NotFoundException('This PIN code is not available in the postal-code dataset.');
+  const candidates=[{...result.origin,distanceKm:0},...result.candidates];
+  const currentAreaIds=new Set<string>();
+  if(zoneId){
+   const zone=await this.db.serviceZone.findUnique({where:{id:zoneId},select:{serviceAreas:{select:{id:true}}}});
+   if(zone){
+    for(const area of zone.serviceAreas)currentAreaIds.add(area.id);
+   }else{
+    const area=await this.db.serviceArea.findUnique({where:{id:zoneId},select:{id:true}});
+    if(!area)throw new NotFoundException('Service zone not found.');
+    currentAreaIds.add(area.id);
+   }
+  }
+  const existing=await this.db.serviceArea.findMany({
+   where:{postalCode:{in:candidates.map(candidate=>candidate.postalCode)}},
+   select:{id:true,postalCode:true}
+  });
+  return {
+   origin:{postalCode:result.origin.postalCode,locality:result.origin.locality,city:result.origin.city,state:result.origin.state},
+   radiusKm:10,
+   data:candidates.map((candidate,index)=>({
+    postalCode:candidate.postalCode,locality:candidate.locality,city:candidate.city,state:candidate.state,
+    distanceKm:candidate.distanceKm,isOrigin:index===0,
+    alreadyConfigured:existing.some(area=>area.postalCode===candidate.postalCode&&!currentAreaIds.has(area.id))
+   }))
+  };
+ }
+ @Post('admin/service-areas/extend-nearby') @Roles('ADMIN') async extendAdminServiceAreas(@Body() dto:AdminNearbyServiceAreaCreateDto,@Req() req:any){
+  if(!this.postalCodeNearby)throw new ServiceUnavailableException('PIN-code suggestions are unavailable.');
+  const nearby=this.postalCodeNearby.findWithin10Km(dto.originPostalCode);
+  if(!nearby)throw new NotFoundException('The origin PIN code is not available in the postal-code dataset.');
+  const postalCodes=[...new Set(dto.postalCodes)];
+  const candidatesByPostalCode=new Map(nearby.candidates.map(candidate=>[candidate.postalCode,candidate]));
+  candidatesByPostalCode.set(nearby.origin.postalCode,{...nearby.origin,distanceKm:0});
+  const candidates=postalCodes.map(postalCode=>{
+   const candidate=candidatesByPostalCode.get(postalCode);
+   if(!candidate)throw new BadRequestException('Every selected PIN code must be within 10 km of the origin PIN code.');
+   return candidate;
+  });
+  const existing=await this.db.serviceArea.findMany({
+   where:{postalCode:{in:postalCodes}},
+   select:{postalCode:true}
+  });
+  if(existing.length){
+   throw new BadRequestException(`Service coverage already exists for PIN code${existing.length===1?'':'s'} ${[...new Set(existing.map(area=>area.postalCode))].join(', ')}.`);
+  }
+  const assignments={
+   pharmacyIds:[...new Set(dto.pharmacyIds)],
+   deliveryPartnerIds:[...new Set(dto.deliveryPartnerIds)]
+  };
+  try{
+   return await this.db.$transaction(async(tx)=>{
+    const [activePharmacies,activeDeliveryPartners]=await Promise.all([
+     tx.pharmacy.count({where:{id:{in:assignments.pharmacyIds},active:true}}),
+     tx.deliveryPartner.count({where:{id:{in:assignments.deliveryPartnerIds},active:true}})
+    ]);
+    if(activePharmacies!==assignments.pharmacyIds.length||activeDeliveryPartners!==assignments.deliveryPartnerIds.length){
+     throw new BadRequestException('All selected pharmacies and delivery partners must be active.');
+    }
+    const zone=await tx.serviceZone.create({data:{
+     name:dto.zoneName.trim(),
+     anchorPostalCode:dto.originPostalCode,
+     active:true
+    }});
+    const created:Prisma.ServiceAreaGetPayload<{}>[]=[];
+    for(const candidate of candidates){
+     const location=candidate;
+     const area=await tx.serviceArea.create({data:{
+      name:`${location.locality}, ${location.city}`.slice(0,120),
+      city:location.city.slice(0,100),
+      locality:location.locality.slice(0,100),
+      postalCode:location.postalCode,
+      active:true,
+      zoneId:zone.id
+     }});
+     await this.setAdminServiceAreaAssignments(tx,area.id,assignments);
+     created.push(area);
+    }
+    await tx.auditLog.create({data:{
+     actorId:principal(req).sub,action:'SERVICE_ZONE_CREATE',resourceType:'ServiceZone',resourceId:zone.id,
+     metadata:{source:'NEARBY_PIN_SUGGESTION',originPostalCode:dto.originPostalCode,postalCodes}
+    }});
+    return {id:zone.id,name:zone.name,anchorPostalCode:zone.anchorPostalCode,active:zone.active,postalCodes,serviceAreas:created};
+   },{maxWait:10000,timeout:30000});
+  }catch(error){
+   if((error as any)?.code==='P2002')throw new BadRequestException('One or more selected PIN codes already have service coverage.');
+   throw error;
+  }
+ }
+ @Patch('admin/service-zones/:id') @Roles('ADMIN') async updateAdminServiceZone(@Param('id') id:string,@Body() dto:AdminServiceZoneUpdateDto,@Req() req:any){
+  try{
+   return await this.db.$transaction(async(tx)=>{
+    const zone=await tx.serviceZone.findUnique({where:{id},select:{id:true,name:true,anchorPostalCode:true,active:true,serviceAreas:{select:{id:true,postalCode:true}}}});
+    const legacyArea=zone?null:await tx.serviceArea.findUnique({where:{id},select:{id:true,name:true,city:true,locality:true,postalCode:true,active:true}});
+    if(!zone&&!legacyArea)throw new NotFoundException('Service zone not found.');
+    const currentAreas=zone?zone.serviceAreas:[{id:legacyArea!.id,postalCode:legacyArea!.postalCode}];
+    const currentAreaIds=currentAreas.map(area=>area.id);
+    const currentPostalCodes=new Set(currentAreas.map(area=>area.postalCode));
+    const postalCodes=dto.postalCodes?[...new Set(dto.postalCodes)]:[...currentPostalCodes];
+    if(!postalCodes.length)throw new BadRequestException('A service zone must include at least one PIN code.');
+    const addedPostalCodes=postalCodes.filter(postalCode=>!currentPostalCodes.has(postalCode));
+    let nearby:ReturnType<PostalCodeNearbyService['findWithin10Km']>=null;
+    if(addedPostalCodes.length){
+     if(!this.postalCodeNearby)throw new ServiceUnavailableException('PIN-code suggestions are unavailable.');
+     nearby=this.postalCodeNearby.findWithin10Km(zone?.anchorPostalCode||legacyArea!.postalCode);
+     if(!nearby)throw new NotFoundException('The zone anchor PIN code is not available in the postal-code dataset.');
+     const allowedPostalCodes=new Set([nearby.origin.postalCode,...nearby.candidates.map(candidate=>candidate.postalCode)]);
+     if(addedPostalCodes.some(postalCode=>!allowedPostalCodes.has(postalCode))){
+      throw new BadRequestException('Added PIN codes must be within 10 km of the zone anchor PIN code.');
+     }
+     const otherAreas=await tx.serviceArea.findMany({
+      where:{postalCode:{in:addedPostalCodes},id:{notIn:currentAreaIds}},
+      select:{postalCode:true}
+     });
+     if(otherAreas.length){
+      throw new BadRequestException(`Service coverage already exists for PIN code${otherAreas.length===1?'':'s'} ${[...new Set(otherAreas.map(area=>area.postalCode))].join(', ')}.`);
+     }
+     if(dto.pharmacyIds===undefined||dto.deliveryPartnerIds===undefined){
+      throw new BadRequestException('Choose pharmacies and delivery partners when adding PIN codes.');
+     }
+    }
+    const name=dto.name?.trim()||zone?.name||legacyArea!.name;
+    const active=dto.active??zone?.active??legacyArea!.active;
+    const savedZone=zone
+     ?await tx.serviceZone.update({where:{id},data:{name,active}})
+     :await tx.serviceZone.create({data:{name,anchorPostalCode:legacyArea!.postalCode,active}});
+    if(legacyArea)await tx.serviceArea.update({where:{id:legacyArea.id},data:{zoneId:savedZone.id,active}});
+    const retainedAreas=currentAreas.filter(area=>postalCodes.includes(area.postalCode));
+    const removedAreaIds=currentAreaIds.filter(areaId=>!retainedAreas.some(area=>area.id===areaId));
+    if(removedAreaIds.length)await tx.serviceArea.updateMany({where:{id:{in:removedAreaIds}},data:{active:false}});
+    if(retainedAreas.length)await tx.serviceArea.updateMany({
+     where:{id:{in:retainedAreas.map(area=>area.id)}},
+     data:{zoneId:savedZone.id,active}
+    });
+    const candidatesByPostalCode=new Map(
+     (nearby?.candidates||[]).map(candidate=>[candidate.postalCode,candidate])
+    );
+    if(nearby)candidatesByPostalCode.set(nearby.origin.postalCode,{...nearby.origin,distanceKm:0});
+    const serviceAreaIds=[...retainedAreas.map(area=>area.id)];
+    for(const postalCode of addedPostalCodes){
+     const location=candidatesByPostalCode.get(postalCode);
+     if(!location)throw new BadRequestException('The selected PIN code is not available in the postal-code dataset.');
+     const area=await tx.serviceArea.create({data:{
+      name:`${location.locality}, ${location.city}`.slice(0,120),
+      city:location.city.slice(0,100),
+      locality:location.locality.slice(0,100),
+      postalCode:location.postalCode,
+      active,
+      zoneId:savedZone.id
+     }});
+     serviceAreaIds.push(area.id);
+    }
+    if(dto.pharmacyIds!==undefined||dto.deliveryPartnerIds!==undefined){
+     for(const serviceAreaId of serviceAreaIds){
+      await this.setAdminServiceAreaAssignments(tx,serviceAreaId,dto);
+     }
+    }
+    await tx.auditLog.create({data:{
+     actorId:principal(req).sub,action:'SERVICE_ZONE_UPDATE',resourceType:'ServiceZone',resourceId:savedZone.id,
+     metadata:{updatedFields:Object.keys(dto),postalCodes}
+    }});
+    return {id:savedZone.id,name:savedZone.name,anchorPostalCode:savedZone.anchorPostalCode,active:savedZone.active,postalCodes};
+   });
+  }catch(error){
+   if((error as any)?.code==='P2002')throw new BadRequestException('One or more selected PIN codes already have service coverage.');
+   throw error;
+  }
+ }
+ @Delete('admin/service-zones/:id') @Roles('ADMIN') async deleteAdminServiceZone(@Param('id') id:string,@Req() req:any){
+  return this.db.$transaction(async(tx)=>{
+   const zone=await tx.serviceZone.findUnique({
+    where:{id},
+    select:{id:true,name:true,anchorPostalCode:true,serviceAreas:{select:{postalCode:true}}}
+   });
+   if(zone){
+    const postalCodes=zone.serviceAreas.map(area=>area.postalCode);
+    await tx.serviceArea.deleteMany({where:{zoneId:id}});
+    await tx.serviceZone.delete({where:{id}});
+    await tx.auditLog.create({data:{
+     actorId:principal(req).sub,action:'SERVICE_ZONE_DELETE',resourceType:'ServiceZone',resourceId:id,
+     metadata:{name:zone.name,anchorPostalCode:zone.anchorPostalCode,postalCodes}
+    }});
+    return {id,deleted:true,postalCodes};
+   }
+   const legacyArea=await tx.serviceArea.findUnique({
+    where:{id},
+    select:{id:true,name:true,postalCode:true}
+   });
+   if(!legacyArea)throw new NotFoundException('Service zone not found.');
+   await tx.serviceArea.delete({where:{id}});
+   await tx.auditLog.create({data:{
+    actorId:principal(req).sub,action:'SERVICE_AREA_DELETE',resourceType:'ServiceArea',resourceId:id,
+    metadata:{name:legacyArea.name,postalCode:legacyArea.postalCode}
+   }});
+   return {id,deleted:true,postalCodes:[legacyArea.postalCode]};
   });
  }
  @Post('admin/service-areas') @Roles('ADMIN') async createAdminServiceArea(@Body() dto:AdminServiceAreaCreateDto,@Req() req:any){

@@ -300,14 +300,29 @@ model ServiceArea {
   locality      String
   postalCode    String
   active        Boolean                   @default(true)
+  zoneId        String?
   createdAt     DateTime                  @default(now())
   updatedAt     DateTime                  @updatedAt
+  zone          ServiceZone?              @relation(fields: [zoneId], references: [id], onDelete: SetNull)
   pharmacies    PharmacyServiceArea[]
   deliveryPartners DeliveryPartnerServiceArea[]
   homeNurses    HomeNurseServiceArea[]
 
   @@unique([city, locality, postalCode])
   @@index([active, city, locality])
+  @@index([zoneId])
+}
+
+model ServiceZone {
+  id               String        @id @default(cuid())
+  name             String
+  anchorPostalCode String
+  active           Boolean       @default(true)
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+  serviceAreas     ServiceArea[]
+
+  @@index([active])
 }
 
 model PharmacyServiceArea {

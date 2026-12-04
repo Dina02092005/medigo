@@ -1,5 +1,5 @@
 import { confirmAction } from "../../../shared-assets/confirm-action";
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Fragment, useEffect, useRef, useState, type FormEvent } from 'react';
 import { formatOrderStatus, orderStatuses } from '../services/order-statuses';
 import { InlineIcon } from '../components/InlineIcon';
 import { exportPharmacyFinancialsExcel, exportPharmacyFinancialsPdf } from '../utils/pharmacyFinancialExport';
@@ -121,6 +121,13 @@ type ServiceAreaRecord = {
   pharmacies: Array<{ pharmacy: ServiceAreaChoice }>;
   deliveryPartners: Array<{ deliveryPartner: ServiceAreaChoice }>;
 };
+type ServiceZoneRecord = {
+  id: string; name: string; anchorPostalCode: string; active: boolean; postalCodes: string[];
+  serviceAreas: ServiceAreaRecord[]; isLegacy?: boolean;
+};
+type NearbyPostalCode = {
+  postalCode: string; locality: string; city: string; state: string; distanceKm: number; isOrigin: boolean; alreadyConfigured: boolean;
+};
 type RefundRecord = {
   id: string; publicId: string; status: string; paymentStatus: string | null; paymentMethod: string | null;
   paymentRef: string | null; refundStatus: string | null; refundAmount: string | number | null;
@@ -137,6 +144,7 @@ const adminCancelableOrderStatuses = new Set([
 ]);
 
 const inputClass = 'admin-input';
+const maxNearbyPinBatch = 100;
 function identityDocumentPattern(type: string) {
   if (type === 'AADHAAR') return '[2-9][0-9]{11}';
   if (type === 'VOTER_ID') return '[A-Za-z]{3}[0-9]{7}';
@@ -198,13 +206,51 @@ export default function AdminOperations({
   return null;
 }
 
+function ServiceAreaAssignmentPicker({
+  title,
+  records,
+  selectedIds,
+  onToggle,
+  activeOnly = false,
+  recommendedIds = [],
+}: {
+  title: string;
+  records: Array<{ id: string; name: string; active?: boolean }>;
+  selectedIds: string[];
+  onToggle: (id: string) => void;
+  activeOnly?: boolean;
+  recommendedIds?: string[];
+}) {
+  const recommended = new Set(recommendedIds);
+  const orderedRecords = [...records].sort((left, right) => Number(recommended.has(right.id)) - Number(recommended.has(left.id))
+    || left.name.localeCompare(right.name));
+  return <fieldset className="service-area-assignment">
+    <legend>{title}</legend>
+    {orderedRecords.length ? <div className="service-area-assignment-list">{orderedRecords.map((record) => <label key={record.id}>
+      <input type="checkbox" checked={selectedIds.includes(record.id)} disabled={activeOnly && record.active === false} onChange={() => onToggle(record.id)} />
+      <span>{record.name}{recommended.has(record.id) ? ' · registered for selected PIN' : ''}{record.active === false ? ' · inactive' : ''}</span>
+    </label>)}</div> : <p className="muted">No records available.</p>}
+  </fieldset>;
+}
+
 function ServiceAreaManagement({ request }: { request: Request }) {
   const [areas, setAreas] = useState<ServiceAreaRecord[]>([]);
+  const [zones, setZones] = useState<ServiceZoneRecord[]>([]);
   const [pharmacies, setPharmacies] = useState<DirectoryRecord[]>([]);
   const [partners, setPartners] = useState<DirectoryRecord[]>([]);
-  const [draft, setDraft] = useState<{ id?: string; name: string; city: string; locality: string; postalCode: string; active: boolean; pharmacyIds: string[]; deliveryPartnerIds: string[] } | null>(null);
+  const [draft, setDraft] = useState<{ id?: string; name: string; active: boolean; pharmacyIds: string[]; deliveryPartnerIds: string[] } | null>(null);
+  const [lookupPostalCode, setLookupPostalCode] = useState('');
+  const [nearbyPostalCodes, setNearbyPostalCodes] = useState<NearbyPostalCode[]>([]);
+  const [selectedNearbyPostalCodes, setSelectedNearbyPostalCodes] = useState<string[]>([]);
+  const nearbyQueryRef = useRef(0);
+  const [nearbyPharmacyIds, setNearbyPharmacyIds] = useState<string[]>([]);
+  const [nearbyDeliveryPartnerIds, setNearbyDeliveryPartnerIds] = useState<string[]>([]);
+  const [nearbyLoading, setNearbyLoading] = useState(false);
+  const [nearbyError, setNearbyError] = useState('');
+  const [nearbyNotice, setNearbyNotice] = useState('');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [deletingZoneId, setDeletingZoneId] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
@@ -212,12 +258,14 @@ function ServiceAreaManagement({ request }: { request: Request }) {
     setLoading(true);
     setError('');
     try {
-      const [areaRows, pharmacyRows, partnerRows] = await Promise.all([
+      const [areaRows, zoneRows, pharmacyRows, partnerRows] = await Promise.all([
         request<ServiceAreaRecord[]>('/admin/service-areas'),
+        request<ServiceZoneRecord[]>('/admin/service-zones'),
         request<DirectoryRecord[]>('/admin/pharmacies'),
         request<DirectoryRecord[]>('/admin/delivery-partners'),
       ]);
       setAreas(areaRows);
+      setZones(zoneRows);
       setPharmacies(pharmacyRows);
       setPartners(partnerRows);
     } catch (cause) {
@@ -231,90 +279,313 @@ function ServiceAreaManagement({ request }: { request: Request }) {
   function startCreate() {
     setError('');
     setNotice('');
-    setDraft({ name: '', city: '', locality: '', postalCode: '', active: true, pharmacyIds: [], deliveryPartnerIds: [] });
+    nearbyQueryRef.current += 1;
+    setLookupPostalCode('');
+    setNearbyPostalCodes([]);
+    setSelectedNearbyPostalCodes([]);
+    setNearbyPharmacyIds([]);
+    setNearbyDeliveryPartnerIds([]);
+    setNearbyError('');
+    setNearbyNotice('');
+    setDraft({ name: '', active: true, pharmacyIds: [], deliveryPartnerIds: [] });
   }
-  function startEdit(area: ServiceAreaRecord) {
+  function startEdit(zone: ServiceZoneRecord) {
     setError('');
     setNotice('');
-    setDraft({
-      id: area.id, name: area.name, city: area.city, locality: area.locality, postalCode: area.postalCode, active: area.active,
-      pharmacyIds: area.pharmacies.map(({ pharmacy }) => pharmacy.id),
-      deliveryPartnerIds: area.deliveryPartners.map(({ deliveryPartner }) => deliveryPartner.id),
-    });
+    nearbyQueryRef.current += 1;
+    setDraft({id:zone.id,name:zone.name,active:zone.active,
+      pharmacyIds:[...new Set(zone.serviceAreas.flatMap(area=>area.pharmacies.map(({pharmacy})=>pharmacy.id)))],
+      deliveryPartnerIds:[...new Set(zone.serviceAreas.flatMap(area=>area.deliveryPartners.map(({deliveryPartner})=>deliveryPartner.id)))]});
+    setLookupPostalCode(zone.anchorPostalCode);
+    setSelectedNearbyPostalCodes(zone.postalCodes);
+    setNearbyError('');
+    setNearbyNotice('');
+    void findNearbyPostalCodes(zone.anchorPostalCode,zone.id,zone.postalCodes);
   }
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!draft || busy) return;
-    setBusy(true);
+    if (nearbyLoading) return;
     setError('');
     setNotice('');
+    if (!draft.name.trim()) {
+      setError('Enter a zone name.');
+      return;
+    }
+    if (!selectedNearbyPostalCodes.length || !nearbyPharmacyIds.length || !nearbyDeliveryPartnerIds.length) {
+      setError(!selectedNearbyPostalCodes.length
+        ? 'Select at least one PIN code for this zone.'
+        : 'Select at least one pharmacy and one delivery partner.');
+      return;
+    }
+    setBusy(true);
     try {
-      const { id, ...body } = draft;
-      const saved = await request<ServiceAreaRecord>(id ? `/admin/service-areas/${id}` : '/admin/service-areas', {
-        method: id ? 'PATCH' : 'POST',
-        body: JSON.stringify(body),
-      });
-      setNotice(`${saved.name} service area ${id ? 'updated' : 'created'}.`);
+      if (!draft.id) {
+        const postalCodes = nearbyPostalCodes
+          .filter((candidate) => selectedNearbyPostalCodes.includes(candidate.postalCode) && !candidate.alreadyConfigured)
+          .map((candidate) => candidate.postalCode);
+        const created = await request<ServiceZoneRecord>('/admin/service-areas/extend-nearby', {
+          method: 'POST',
+          body: JSON.stringify({
+            zoneName: draft.name,
+            originPostalCode: lookupPostalCode,
+            postalCodes,
+            pharmacyIds: nearbyPharmacyIds,
+            deliveryPartnerIds: nearbyDeliveryPartnerIds,
+          }),
+        });
+        setNotice(`${created.name} created with ${created.postalCodes.length} PIN code${created.postalCodes.length === 1 ? '' : 's'}.`);
+      } else {
+        const saved = await request<ServiceZoneRecord>(`/admin/service-zones/${draft.id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            name: draft.name,
+            active: draft.active,
+            postalCodes: selectedNearbyPostalCodes,
+            pharmacyIds: nearbyPharmacyIds,
+            deliveryPartnerIds: nearbyDeliveryPartnerIds,
+          }),
+        });
+        setNotice(`${saved.name} updated with ${saved.postalCodes.length} PIN code${saved.postalCodes.length === 1 ? '' : 's'}.`);
+      }
       setDraft(null);
       await load();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not save service area.');
+      setError(cause instanceof Error ? cause.message : 'Could not save service zone.');
     } finally {
       setBusy(false);
     }
   }
-  async function toggleActive(area: ServiceAreaRecord) {
+  async function toggleActive(zone: ServiceZoneRecord) {
     setError('');
     setNotice('');
     try {
-      await request(`/admin/service-areas/${area.id}`, { method: 'PATCH', body: JSON.stringify({ active: !area.active }) });
-      setNotice(`${area.name} ${area.active ? 'deactivated' : 'activated'}.`);
+      await request(`/admin/service-zones/${zone.id}`, { method: 'PATCH', body: JSON.stringify({ active: !zone.active }) });
+      setNotice(`${zone.name} ${zone.active ? 'deactivated' : 'activated'}.`);
       await load();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not update service area.');
+      setError(cause instanceof Error ? cause.message : 'Could not update service zone.');
     }
   }
-  function toggleAssignment(field: 'pharmacyIds' | 'deliveryPartnerIds', id: string) {
-    setDraft((current) => {
-      if (!current) return current;
-      const ids = current[field];
-      return { ...current, [field]: ids.includes(id) ? ids.filter((value) => value !== id) : [...ids, id] };
-    });
+  async function deleteZone(zone: ServiceZoneRecord) {
+    if (deletingZoneId) return;
+    const target = 'service zone';
+    const pinCount = `${zone.postalCodes.length} PIN code${zone.postalCodes.length === 1 ? '' : 's'}`;
+    if (!(await confirmAction(
+      `Delete ${target} "${zone.name}"? This permanently removes coverage for ${pinCount}, along with all pharmacy and delivery-partner assignments. This cannot be undone.`,
+      { title: `Delete ${target}?`, confirmLabel: 'Delete', variant: 'danger' },
+    ))) return;
+    setError('');
+    setNotice('');
+    setDeletingZoneId(zone.id);
+    try {
+      await request(`/admin/service-zones/${encodeURIComponent(zone.id)}`, { method: 'DELETE' });
+      setDraft((current) => current?.id === zone.id ? null : current);
+      setNotice(`${zone.name} deleted; coverage for ${pinCount} and its assignments were removed.`);
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : `Could not delete ${target}.`);
+    } finally {
+      setDeletingZoneId('');
+    }
   }
-  function assignmentPicker(title: string, field: 'pharmacyIds' | 'deliveryPartnerIds', records: Array<{ id: string; name: string; active?: boolean }>) {
-    return <fieldset className="service-area-assignment">
-      <legend>{title}</legend>
-      {records.length ? <div className="service-area-assignment-list">{records.map((record) => <label key={record.id}>
-        <input type="checkbox" checked={draft?.[field].includes(record.id) || false} onChange={() => toggleAssignment(field, record.id)} />
-        <span>{record.name}{record.active === false ? ' · inactive' : ''}</span>
-      </label>)}</div> : <p className="muted">No records available.</p>}
-    </fieldset>;
+  function toggleNearbyAssignment(field: 'pharmacyIds' | 'deliveryPartnerIds', id: string) {
+    const update = field === 'pharmacyIds' ? setNearbyPharmacyIds : setNearbyDeliveryPartnerIds;
+    update((current) => current.includes(id) ? current.filter((value) => value !== id) : [...current, id]);
   }
+  async function findNearbyPostalCodes(postalCode: string, zoneId?: string, currentPostalCodes: string[] = []) {
+    const queryId = ++nearbyQueryRef.current;
+    setNearbyError('');
+    setNearbyNotice('');
+    setNearbyPostalCodes([]);
+    if (!zoneId) {
+      setSelectedNearbyPostalCodes([]);
+      setNearbyPharmacyIds([]);
+      setNearbyDeliveryPartnerIds([]);
+    }
+    setNearbyLoading(true);
+    try {
+      const zoneQuery = zoneId ? `&zoneId=${encodeURIComponent(zoneId)}` : '';
+      const result = await request<{ data: NearbyPostalCode[] }>(`/admin/service-areas/nearby-pincodes?postalCode=${encodeURIComponent(postalCode)}${zoneQuery}`);
+      if (queryId !== nearbyQueryRef.current) return;
+      setNearbyPostalCodes(result.data);
+      const origin = result.data.find((candidate) => candidate.isOrigin);
+      const selectedPins = zoneId
+        ? currentPostalCodes.filter((currentPostalCode) => result.data.some((candidate) => candidate.postalCode === currentPostalCode && !candidate.alreadyConfigured))
+        : origin && !origin.alreadyConfigured ? [origin.postalCode] : [];
+      setSelectedNearbyPostalCodes(selectedPins);
+      if (zoneId) return;
+      const sourceAreas = areas.filter((area) => area.active && selectedPins.includes(area.postalCode));
+      setNearbyPharmacyIds([...new Set(sourceAreas.flatMap((area) => area.pharmacies
+        .filter(({ pharmacy }) => pharmacy.active !== false)
+        .map(({ pharmacy }) => pharmacy.id)))]);
+      const registeredPartnerIds = partners
+        .filter((partner) => partner.active && selectedPins.includes(partner.postalCode || ''))
+        .map((partner) => partner.id);
+      const assignedPartnerIds = sourceAreas.flatMap((area) => area.deliveryPartners
+        .filter(({ deliveryPartner }) => deliveryPartner.active !== false)
+        .map(({ deliveryPartner }) => deliveryPartner.id));
+      setNearbyDeliveryPartnerIds([...new Set([...registeredPartnerIds, ...assignedPartnerIds])]);
+      if (origin?.locality) {
+        setDraft((current) => current && !current.id && !current.name.trim()
+          ? { ...current, name: `${origin.locality} Zone`.slice(0, 120) }
+          : current);
+      }
+      if (!result.data.some((candidate) => !candidate.isOrigin)) setNearbyNotice('No additional PIN codes were found within 10 km.');
+    } catch (cause) {
+      if (queryId === nearbyQueryRef.current) {
+        setNearbyError(cause instanceof Error ? cause.message : 'Could not find nearby PIN codes.');
+      }
+    } finally {
+      if (queryId === nearbyQueryRef.current) setNearbyLoading(false);
+    }
+  }
+  const selectedPinCodes = new Set(selectedNearbyPostalCodes);
+  const recommendedDeliveryPartnerIds = [...new Set([
+    ...partners
+      .filter((partner) => partner.active && selectedPinCodes.has(partner.postalCode || ''))
+      .map((partner) => partner.id),
+    ...areas
+      .filter((area) => area.active && selectedPinCodes.has(area.postalCode))
+      .flatMap((area) => area.deliveryPartners
+        .filter(({ deliveryPartner }) => deliveryPartner.active !== false)
+        .map(({ deliveryPartner }) => deliveryPartner.id)),
+  ])];
+  const zoneEditor = draft && <form className="admin-editor onboarding-form partner-edit-simple service-area-form" onSubmit={(event) => void save(event)}>
+    <header className="onboarding-header">
+      <div><p className="eyebrow">SERVICE AREA MANAGEMENT</p><h3>{draft.id ? 'Edit service zone' : 'Create service zone'}</h3><p className="muted">Update the coverage area and assigned service partners below.</p></div>
+      <button type="button" className="onboarding-close admin-close-button" aria-label="Close service zone editor" onClick={() => setDraft(null)}>×</button>
+    </header>
+    <div className="onboarding-form-body">
+      <section className="onboarding-step-panel">
+        <div className="onboarding-section-heading"><span>01</span><div><h4>Zone details</h4><p>Set the zone name, anchor PIN, and availability.</p></div></div>
+        <div className="onboarding-fields">
+          <label>Zone name<input className={inputClass} required minLength={2} maxLength={120} value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /></label>
+          <label>Starting PIN code<input
+              className={inputClass}
+              inputMode="numeric"
+              pattern="[0-9]{6}"
+              maxLength={6}
+              required
+              value={lookupPostalCode}
+              readOnly={Boolean(draft.id)}
+              onChange={(event) => {
+                const postalCode = event.target.value.replace(/\D/g, '').slice(0, 6);
+                setLookupPostalCode(postalCode);
+                setError('');
+                setNearbyError('');
+                setNearbyNotice('');
+                setNearbyPostalCodes([]);
+                setSelectedNearbyPostalCodes([]);
+                setNearbyPharmacyIds([]);
+                setNearbyDeliveryPartnerIds([]);
+                if (/^\d{6}$/.test(postalCode)) {
+                  void findNearbyPostalCodes(postalCode);
+                } else {
+                  nearbyQueryRef.current += 1;
+                  setNearbyLoading(false);
+                }
+              }}
+          /></label>
+          {draft.id && <label className="onboarding-checkbox"><input type="checkbox" checked={draft.active} onChange={(event) => setDraft({ ...draft, active: event.target.checked })} /><span>Zone is active</span></label>}
+        </div>
+      </section>
+      <section className="onboarding-step-panel">
+        <div className="onboarding-section-heading"><span>02</span><div><h4>PIN code coverage</h4><p>Manage the PINs served by this zone. PINs already assigned to another zone cannot be selected.</p></div></div>
+        {nearbyLoading && <p className="muted" role="status">Finding nearby PIN codes…</p>}
+        {nearbyError && <p className="error" role="alert">{nearbyError}</p>}
+        {nearbyNotice && <p className="muted" role="status">{nearbyNotice}</p>}
+        {nearbyPostalCodes.length > 0 && <>
+          <p className="muted" aria-live="polite">
+            {selectedNearbyPostalCodes.length} PIN codes in this zone. Choose more nearby PINs or remove ones you don’t serve.
+          </p>
+          <div className="service-area-nearby-list">
+            {nearbyPostalCodes.map((candidate) => <label className={candidate.alreadyConfigured ? 'service-area-nearby-option configured' : 'service-area-nearby-option'} key={candidate.postalCode}>
+              <input
+                type="checkbox"
+                checked={candidate.alreadyConfigured || selectedNearbyPostalCodes.includes(candidate.postalCode)}
+                disabled={candidate.alreadyConfigured || busy
+                  || (!selectedNearbyPostalCodes.includes(candidate.postalCode) && selectedNearbyPostalCodes.length >= maxNearbyPinBatch)}
+                onChange={() => setSelectedNearbyPostalCodes((current) => current.includes(candidate.postalCode)
+                  ? current.filter((postalCode) => postalCode !== candidate.postalCode)
+                  : [...current, candidate.postalCode])}
+              />
+              <span className="service-area-nearby-location">
+                <strong>{candidate.postalCode} · {candidate.isOrigin ? 'Starting PIN' : `${candidate.distanceKm.toFixed(1)} km`}</strong>
+                <small>Area: {candidate.locality} · City: {candidate.city}</small>
+              </span>
+              <span className="service-area-nearby-distance">{candidate.alreadyConfigured ? 'In another zone' : candidate.isOrigin ? 'Starting area' : 'Nearby'}</span>
+            </label>)}
+          </div>
+        </>}
+        <p className="service-area-nearby-attribution">Distances are approximate straight-line measurements from GeoNames PIN-code centroids, not road distances or postal boundaries. Verify coverage before adding. Location data: <a href="https://www.geonames.org/" target="_blank" rel="noreferrer">GeoNames</a>, licensed under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>.</p>
+      </section>
+      {nearbyPostalCodes.length > 0 && <section className="onboarding-step-panel">
+        <div className="onboarding-section-heading"><span>03</span><div><h4>Service partners</h4><p>Choose the pharmacies and delivery partners assigned to this zone.</p></div></div>
+        <div className="service-area-assignment-grid">
+          <ServiceAreaAssignmentPicker
+            title="Pharmacies for this zone"
+            records={pharmacies}
+            selectedIds={nearbyPharmacyIds}
+            onToggle={(id) => toggleNearbyAssignment('pharmacyIds', id)}
+            activeOnly
+          />
+          <ServiceAreaAssignmentPicker
+            title="Delivery partners for this zone"
+            records={partners}
+            selectedIds={nearbyDeliveryPartnerIds}
+            onToggle={(id) => toggleNearbyAssignment('deliveryPartnerIds', id)}
+            activeOnly
+            recommendedIds={recommendedDeliveryPartnerIds}
+          />
+        </div>
+      </section>}
+    </div>
+    <footer className="onboarding-footer">
+      <button type="button" className="quiet" onClick={() => setDraft(null)}>Cancel</button>
+      <div className="onboarding-footer-actions">
+        <button type="submit" className="primary" disabled={busy || nearbyLoading || selectedNearbyPostalCodes.length === 0}>
+          {busy ? 'Saving…' : draft.id ? 'Save zone changes' : `Create zone with ${selectedNearbyPostalCodes.length || 0} PIN codes`}
+        </button>
+      </div>
+    </footer>
+  </form>;
   return <section className="workspace service-area-management">
     {error && <p className="error" role="alert">{error}</p>}
     {notice && <p className="success" role="status">{notice}</p>}
-    {!draft && <div className="service-area-toolbar"><span>{areas.length} service areas configured</span><button type="button" className="primary" onClick={startCreate}>Add service area</button></div>}
-    {draft && <form className="service-area-form panel" onSubmit={(event) => void save(event)}>
-      <header><div><h3>{draft.id ? 'Edit service area' : 'Create service area'}</h3><p>Choose the network members serving this location.</p></div><button type="button" className="quiet admin-close-action" onClick={() => setDraft(null)}>Close</button></header>
-      <div className="service-area-fields">
-        <label>Area name<input className={inputClass} required minLength={2} maxLength={120} value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /></label>
-        <label>City<input className={inputClass} required minLength={2} maxLength={100} value={draft.city} onChange={(event) => setDraft({ ...draft, city: event.target.value })} /></label>
-        <label>Locality<input className={inputClass} required minLength={2} maxLength={100} value={draft.locality} onChange={(event) => setDraft({ ...draft, locality: event.target.value })} /></label>
-        <label>PIN code<input className={inputClass} required inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={draft.postalCode} onChange={(event) => setDraft({ ...draft, postalCode: event.target.value.replace(/\D/g, '').slice(0, 6) })} /></label>
-      </div>
-      <div className="service-area-assignment-grid">
-        {assignmentPicker('Pharmacies', 'pharmacyIds', pharmacies)}
-        {assignmentPicker('Delivery partners', 'deliveryPartnerIds', partners)}
-      </div>
-      <div className="actions"><button type="button" className="quiet" onClick={() => setDraft(null)}>Cancel</button><button className="primary" disabled={busy}>{busy ? 'Saving…' : draft.id ? 'Save changes' : 'Create service area'}</button></div>
-    </form>}
-    {loading ? <p className="muted" role="status">Loading service areas…</p> : areas.length ? <div className="service-area-list">{areas.map((area) => <article className="service-area-card panel" key={area.id}>
-      <div className="service-area-card-heading"><div><span className="service-area-location">{area.city} · {area.postalCode}</span><h3>{area.name}</h3><p>{area.locality}</p></div><span className={`service-area-state${area.active ? ' active' : ''}`}>{area.active ? 'Active' : 'Inactive'}</span></div>
-      <div className="service-area-assigned-summary">
-        <span><strong>{area.pharmacies.length}</strong> pharmacies</span><span><strong>{area.deliveryPartners.length}</strong> delivery partners</span>
-      </div>
-      <div className="service-area-card-actions"><button type="button" className="quiet" onClick={() => startEdit(area)}>Edit coverage</button><button type="button" className="quiet" onClick={() => void toggleActive(area)}>{area.active ? 'Deactivate' : 'Activate'}</button></div>
-    </article>)}</div> : <p className="panel muted empty">No service areas have been configured yet.</p>}
+    {!draft && <div className="service-area-toolbar"><span>{zones.length} service zones configured</span><button type="button" className="primary" onClick={startCreate}>Create service zone</button></div>}
+    {draft && !draft.id && zoneEditor}
+    {loading ? <p className="muted" role="status">Loading service zones…</p> : zones.length ? <div className="service-area-list">{zones.map((zone) => {
+      const zoneAreas = zone.serviceAreas.filter((area) => zone.postalCodes.includes(area.postalCode));
+      const pharmacyIds = [...new Set(zoneAreas.flatMap((area) => area.pharmacies.map(({ pharmacy }) => pharmacy.id)))];
+      const deliveryPartnerIds = [...new Set(zoneAreas.flatMap((area) => area.deliveryPartners.map(({ deliveryPartner }) => deliveryPartner.id)))];
+      const cities = [...new Set(zoneAreas.map((area) => area.city))];
+      return <Fragment key={zone.id}>
+        {draft?.id === zone.id ? zoneEditor : <article className="service-area-card panel">
+        <div className="service-area-card-heading">
+          <div>
+            <span className="service-area-location">{zone.postalCodes.length} PIN codes · Anchor {zone.anchorPostalCode}</span>
+            <h3>{zone.name}</h3>
+            <p>{cities.join(', ') || 'No city details available'}</p>
+          </div>
+          <span className={`service-area-state${zone.active ? ' active' : ''}`}>{zone.active ? 'Active' : 'Inactive'}</span>
+        </div>
+        <div className="service-area-zone-pins">
+          {zoneAreas.map((area) => <span key={area.id}><strong>{area.postalCode}</strong><small>Area: {area.locality} · City: {area.city}</small></span>)}
+        </div>
+        <div className="service-area-assigned-summary">
+          <span><strong>{pharmacyIds.length}</strong> pharmacies</span><span><strong>{deliveryPartnerIds.length}</strong> delivery partners</span>
+        </div>
+        <div className="service-area-card-actions">
+          <button type="button" className="quiet" onClick={() => startEdit(zone)}>Edit zone</button>
+          <button type="button" className="quiet" onClick={() => void toggleActive(zone)}>{zone.active ? 'Deactivate' : 'Activate'}</button>
+          <button type="button" className="quiet service-area-delete" disabled={Boolean(deletingZoneId)} onClick={() => void deleteZone(zone)}>
+            {deletingZoneId === zone.id ? 'Deleting…' : 'Delete zone'}
+          </button>
+        </div>
+        </article>}
+      </Fragment>;
+    })}</div> : <p className="panel muted empty">No service zones have been configured yet.</p>}
   </section>;
 }
 
