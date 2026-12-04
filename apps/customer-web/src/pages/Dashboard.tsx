@@ -4,6 +4,12 @@ import mascotImg from '../assets/landing-mascot.webp';
 import supportRepImg from '../assets/dashboard-support-rep.webp';
 import mobileIntroScreenImg from '../assets/mobile-intro-screen.webp';
 import mobileHomeScreenImg from '../assets/mobile-home-screen.webp';
+import heroScooterImg from '../assets/dashboard-hero-scooter.webp';
+import heroBottlesImg from '../assets/landing-card-order.webp';
+import heroCapsuleSpillImg from '../assets/landing-left-medicines.webp';
+import pharmacyThumb1 from '../assets/pharmacy-thumb-1.webp';
+import pharmacyThumb2 from '../assets/pharmacy-thumb-2.webp';
+import pharmacyThumb3 from '../assets/pharmacy-thumb-3.webp';
 import {
   formatRequiredStatus,
   isAwaitingCustomerQuotationReview,
@@ -17,30 +23,45 @@ import {
 import { SAMPLE_ORDERS } from '../data/sampleData';
 import {
   Building2,
-  Pill,
-  FileUp,
+  Check,
+  House,
+  ShieldCheck,
   Truck,
   Package,
   MapPin,
-  ShieldCheck,
   Phone,
-  Clock,
   ArrowRight,
-  Thermometer,
-  Wind,
-  Activity,
-  Heart,
-  Bandage,
-  Sparkles,
   AlertTriangle,
-  RotateCcw,
-  NavShopIcon,
-  ClipboardList,
   CheckCircle2,
   X,
 } from '../components/Icons';
-import { MedigoAnimatedMascot } from '../components/MedigoAnimatedMascot';
 import AnimatedContent from '../components/AnimatedContent';
+
+const PHARMACY_THUMBS = [pharmacyThumb1, pharmacyThumb2, pharmacyThumb3];
+const ORDER_MEDICINE_THUMBS = [heroBottlesImg, heroCapsuleSpillImg];
+
+const DELIVERY_STEPS = [
+  { key: 'CONFIRMED', rank: 1, label: 'Confirmed', Icon: Check },
+  { key: 'PREPARING', rank: 2, label: 'Preparing', Icon: Package },
+  { key: 'READY', rank: 3, label: 'Ready', Icon: ShieldCheck },
+  { key: 'IN_DELIVERY', rank: 4, label: 'On the Way', Icon: Truck },
+  { key: 'DELIVERED', rank: 5, label: 'Delivered', Icon: House },
+] as const;
+
+/** Shared support headset glyph used in the helpline and assistance cards. */
+function HeadsetIcon({ size = 22 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M4 13v-2a8 8 0 0 1 16 0v2" />
+      <path d="M4 13a2 2 0 0 0-2 2v1a2 2 0 0 0 2 2h1v-5H4Z" />
+      <path d="M20 13h-1v5h1a2 2 0 0 0 2-2v-1a2 2 0 0 0-2-2Z" />
+      <path d="M18 18a4 4 0 0 1-4 4h-2" />
+      <circle cx="9.5" cy="12" r="0.8" fill="currentColor" stroke="none" />
+      <circle cx="14.5" cy="12" r="0.8" fill="currentColor" stroke="none" />
+      <path d="M10 15.2c.6.5 1.3.8 2 .8s1.4-.3 2-.8" />
+    </svg>
+  );
+}
 
 export interface DashboardProps {
   name?: string;
@@ -155,6 +176,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
     const el = document.getElementById('dashboard-how-works');
     if (el) {
       el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } else {
+      setFooterTopic('How ZIVIPLUS Works');
     }
   };
 
@@ -204,6 +227,10 @@ export const Dashboard: React.FC<DashboardProps> = ({
   const safeOrders = Array.isArray(orders) ? orders : [];
   // Only show SAMPLE_ORDERS in unauthenticated guest preview; authenticated users always see their real DB orders
   const activeOrders = isAuthenticated ? safeOrders : (safeOrders.length > 0 ? safeOrders : SAMPLE_ORDERS);
+  const isNewUser = activeOrders.length === 0;
+  const preferredPharmacyId = selectedPharmacy?.id || safePharmacies[0]?.id;
+  const displayedPharmacies = safePharmacies.slice(0, 4);
+
   const pendingEstimate = isAuthenticated
     ? activeOrders.find(
         (o) =>
@@ -223,132 +250,232 @@ export const Dashboard: React.FC<DashboardProps> = ({
   const inDeliveryOrder = activeOrders.find((o) => isOrderTrackable(o) && o.status !== 'DELIVERED');
   const recentOrdersList = activeOrders.slice(0, 2);
 
+  const deliveryStageLabel = (status: string, hasPartner: boolean) => {
+    if (status === 'IN_DELIVERY' || status === 'OUT_FOR_DELIVERY' || status === 'PICKED_UP') {
+      return 'Out for Delivery';
+    }
+    if (status === 'PREPARING') return 'Preparing Order';
+    if (hasPartner) return 'Partner Assigned';
+    return 'Confirmed';
+  };
+
   return (
-    <div>
-      {/* Healthcare Hero Banner */}
+    <div className="dashboard-page-shell">
+      {/* Big ZIVIPLUS 3D Scooter Hero Banner */}
       <AnimatedContent
-        className="dashboard-hero-card"
-        distance={24}
-        duration={0.6}
-        scale={0.985}
+        className="dashboard-hero-card dashboard-hero-big-banner"
+        distance={20}
+        duration={0.55}
+        scale={0.99}
         ease="power3.out"
         trigger="mount"
       >
-        <div className="dashboard-hero-content">
-          <div className="dashboard-hero-tag">
-            <ShieldCheck size={13} />
-            <span>LICENSED MEDICINE DISPENSING PLATFORM</span>
-          </div>
-          <h1 className="dashboard-hero-title">Your health, delivered with care.</h1>
-          <p className="dashboard-hero-desc">
-            Connect directly with verified local pharmacies, submit doctor prescriptions, review itemized estimates, and track doorstep deliveries in real time.
-          </p>
-          <div className="dashboard-hero-btn-row">
-            <button type="button" className="hero-btn-light" onClick={() => onNavigate('pharmacies')}>
-              <NavShopIcon size={16} />
-              <span>Partner Pharmacies</span>
-            </button>
-            <button type="button" className="hero-btn-ghost" onClick={() => onNavigate('upload-rx')}>
-              <FileUp size={16} />
-              <span>Upload Prescription</span>
-            </button>
-          </div>
+        <svg
+          className="dashboard-hero-waves"
+          viewBox="0 0 1440 460"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+        >
+          <defs>
+            <linearGradient id="ziviHeroWave1" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#6CE246" stopOpacity="0.42" />
+              <stop offset="100%" stopColor="#43C522" stopOpacity="0.28" />
+            </linearGradient>
+            <linearGradient id="ziviHeroWave2" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#85F058" stopOpacity="0.34" />
+              <stop offset="100%" stopColor="#5AD932" stopOpacity="0.22" />
+            </linearGradient>
+          </defs>
+          <path
+            d="M0 115 C 65 210, 125 320, 40 460 L0 460 Z"
+            fill="#037401"
+            fillOpacity="0.28"
+          />
+          <path
+            d="M120 460 C 310 315, 580 300, 860 328 C 1085 350, 1275 215, 1440 245 L1440 460 Z"
+            fill="url(#ziviHeroWave1)"
+          />
+          <path
+            d="M460 460 C 710 355, 920 355, 1140 312 C 1275 285, 1375 305, 1440 335 L1440 460 Z"
+            fill="url(#ziviHeroWave2)"
+          />
+        </svg>
+
+        <div className="dashboard-hero-watermark" aria-hidden="true">
+          <svg viewBox="0 0 1200 220" preserveAspectRatio="xMidYMid meet">
+            <text
+              x="600"
+              y="120"
+              textAnchor="middle"
+              dominantBaseline="central"
+              textLength="1140"
+              lengthAdjust="spacingAndGlyphs"
+            >
+              ZIVIPLUS
+            </text>
+          </svg>
         </div>
-        <div className="dashboard-hero-mascot">
-          <MedigoAnimatedMascot className="hero-mascot-img" />
+
+        <div className="dashboard-hero-stage">
+          <div className="dashboard-hero-content">
+            <h1 className="dashboard-hero-title">
+              Your health,
+              <br />
+              delivered with care.
+            </h1>
+            <svg
+              className="dashboard-hero-swoosh"
+              viewBox="0 0 280 24"
+              fill="none"
+              aria-hidden="true"
+            >
+              <path
+                d="M4 19 C 78 6, 174 4, 274 11 C 184 9, 86 13, 6 22 C 2 22.5, 1 20, 4 19 Z"
+                fill="#FFFFFF"
+                fillOpacity="0.95"
+              />
+            </svg>
+          </div>
+
+          <div className="dashboard-hero-scooter-wrap" aria-hidden="true">
+            <div className="dashboard-hero-scooter-shadow" />
+            <img
+              src={heroScooterImg}
+              alt="ZIVIPLUS green delivery scooter"
+              className="dashboard-hero-scooter-img"
+            />
+          </div>
+
+          <div className="dashboard-hero-cta-wrap">
+            <button
+              type="button"
+              className="dashboard-hero-upload-pill"
+              onClick={() => onNavigate('upload-rx')}
+            >
+              <span className="upload-pill-doc-icon" aria-hidden="true">
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none">
+                  <path
+                    d="M14 3H7C5.89543 3 5 3.89543 5 5V19C5 20.1046 5.89543 21 7 21H17C18.1046 21 19 20.1046 19 19V8L14 3Z"
+                    stroke="currentColor"
+                    strokeWidth="2.1"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                  <path
+                    d="M14 3V8H19"
+                    stroke="currentColor"
+                    strokeWidth="2.1"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                  <path
+                    d="M12 11.5V16.5M9.5 14H14.5"
+                    stroke="currentColor"
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                  />
+                </svg>
+              </span>
+              <span className="upload-pill-label">Upload Rx</span>
+              <span className="upload-pill-arrow-circle" aria-hidden="true">
+                <ArrowRight size={20} />
+              </span>
+            </button>
+          </div>
         </div>
       </AnimatedContent>
 
-      {/* TWO-COLUMN DASHBOARD HIERARCHY */}
+      {/* TWO-COLUMN SPACIOUS DASHBOARD LAYOUT */}
       <div className="dashboard-two-column">
-        {/* Left Column: Action Alerts, Live Delivery, Categories */}
+        {/* Left Column: Alerts, Delivery Tracking, Partner Pharmacies, New User Guide */}
         <div className="dashboard-left-col">
-          {/* CRITICAL ATTENTION: Estimate Ready for Approval Alert */}
+          {/* Estimate Approval / Payment Alert */}
           {pendingEstimate && (
-            <AnimatedContent distance={20} duration={0.5} delay={0.08} trigger="mount">
-            <div className="action-alert-card action-alert-warning">
-              <div className="alert-card-left">
-                <div className="alert-card-icon-box warning">
-                  <AlertTriangle size={20} />
-                </div>
-                <div>
-                  <div className="alert-header-row">
+            <AnimatedContent distance={18} duration={0.45} delay={0.06} trigger="mount">
+              <div className="action-alert-card action-alert-warning">
+                <div className="alert-card-left">
+                  <div className="alert-card-icon-box warning">
+                    <AlertTriangle size={22} />
+                  </div>
+                  <div>
                     <h3 className="alert-title">
                       {needsCustomerPayment(pendingEstimate)
-                        ? `Payment Required · ${pendingEstimate.publicId}`
-                        : `Estimate Ready for Approval · ${pendingEstimate.publicId}`}
+                        ? `Payment Ready · ${pendingEstimate.publicId}`
+                        : `Quote Ready · ${pendingEstimate.publicId}`}
                     </h3>
-                    <span className="alert-badge amber">
+                    <p className="alert-desc">
+                      ₹{Number(pendingEstimate.finalTotal || pendingEstimate.customerPayable || pendingEstimate.estimates?.[0]?.customerTotal || pendingEstimate.estimates?.[0]?.total || 0).toFixed(2)} · {pendingEstimate.pharmacyAssignments?.[0]?.pharmacy?.name || 'Partner Pharmacy'}
+                    </p>
+                  </div>
+                </div>
+                <div className="alert-card-actions">
+                  <button
+                    type="button"
+                    className="btn-alert-cancel"
+                    onClick={() => handleCancelAlert(pendingEstimate)}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-alert-action amber"
+                    onClick={() => {
+                      if (needsCustomerPayment(pendingEstimate)) {
+                        if (onProceedToPayment) onProceedToPayment(pendingEstimate);
+                        else onReviewEstimate(pendingEstimate);
+                      } else {
+                        onReviewEstimate(pendingEstimate);
+                      }
+                    }}
+                  >
+                    <span>
                       {pendingEstimate.status === 'PAYMENT_FAILED'
                         ? 'Retry Payment'
                         : needsCustomerPayment(pendingEstimate)
-                        ? 'Awaiting Payment'
-                        : 'Awaiting Approval'}
+                        ? 'Pay Now'
+                        : 'Review Quote'}
                     </span>
-                  </div>
-                  <p className="alert-desc">
-                    Estimate of ₹{Number(pendingEstimate.finalTotal || pendingEstimate.customerPayable || pendingEstimate.estimates?.[0]?.customerTotal || pendingEstimate.estimates?.[0]?.total || 0).toFixed(2)} ready from {pendingEstimate.pharmacyAssignments?.[0]?.pharmacy?.name || 'Partner Pharmacy'}.
-                  </p>
+                    <ArrowRight size={15} />
+                  </button>
                 </div>
               </div>
-              <div className="alert-card-actions">
-                <button
-                  type="button"
-                  className="btn-alert-cancel"
-                  onClick={() => handleCancelAlert(pendingEstimate)}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  className="btn-alert-action amber"
-                  onClick={() => {
-                    if (needsCustomerPayment(pendingEstimate)) {
-                      if (onProceedToPayment) onProceedToPayment(pendingEstimate);
-                      else onReviewEstimate(pendingEstimate);
-                    } else {
-                      onReviewEstimate(pendingEstimate);
-                    }
-                  }}
-                >
-                  <span>{pendingEstimate.status === 'PAYMENT_FAILED' ? 'Retry Payment' : needsCustomerPayment(pendingEstimate) ? 'Proceed to Payment' : 'Review Estimate'}</span>
-                  <ArrowRight size={14} />
-                </button>
-              </div>
-            </div>
             </AnimatedContent>
           )}
 
-          {/* LIVE MEDICINE DELIVERY TRACKER */}
+          {/* SIMPLIFIED DELIVERY TRACKING CARD */}
           {inDeliveryOrder && (
-            <AnimatedContent distance={20} duration={0.5} delay={0.1} trigger="mount">
-            <div className="live-delivery-card">
-              <div className="live-delivery-header">
-                <div className="live-delivery-title-group">
-                  <div className="live-delivery-icon-box">
-                    <Truck size={20} />
+            <AnimatedContent distance={18} duration={0.45} delay={0.08} trigger="mount">
+              <div className="live-delivery-card">
+                <div className="live-delivery-header">
+                  <div className="live-delivery-title-group">
+                    <div className="live-delivery-icon-box">
+                      <Truck size={22} />
+                    </div>
+                    <div>
+                      <h2 className="live-delivery-heading">Delivery Tracking</h2>
+                      <p className="live-delivery-sub">
+                        {inDeliveryOrder.publicId} ·{' '}
+                        <strong>
+                          {deliveryStageLabel(
+                            inDeliveryOrder.status,
+                            Boolean(inDeliveryOrder.deliveryAssignments?.[0]?.partner)
+                          )}
+                        </strong>
+                      </p>
+                    </div>
                   </div>
-                  <div>
-                    <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: 'var(--color-text-primary)' }}>
-                      Live Medicine Delivery · {inDeliveryOrder.publicId}
-                    </h3>
-                    <span style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
-                      Partner Pharmacy: {inDeliveryOrder.pharmacyAssignments?.[0]?.pharmacy?.name || 'Wellness Forever'} · Destined to {selectedAddress?.area || 'Mettupatti'}
-                    </span>
-                  </div>
+                  <button
+                    type="button"
+                    className="dashboard-track-btn"
+                    onClick={() => onTrackOrder(inDeliveryOrder)}
+                  >
+                    <span>View Tracking</span>
+                    <ArrowRight size={15} />
+                  </button>
                 </div>
-                <span className="status-badge">
-                  {inDeliveryOrder.status === 'IN_DELIVERY'
-                    ? 'Out for Delivery'
-                    : inDeliveryOrder.deliveryAssignments?.[0]?.partner
-                    ? 'Delivery Partner Assigned'
-                    : 'Finding a Delivery Partner'}
-                </span>
-              </div>
 
-              {/* 5-step progress pipeline */}
-              <div className="live-pipeline-track">
-                {['CONFIRMED', 'PREPARING', 'READY', 'IN_DELIVERY', 'DELIVERED'].map((st) => {
+                {/* Connected circular step icons with status labels */}
+                {(() => {
                   const ranks: Record<string, number> = {
                     CONFIRMED: 1,
                     PAYMENT_SUCCESSFUL: 1,
@@ -363,373 +490,306 @@ export const Dashboard: React.FC<DashboardProps> = ({
                     DELIVERED: 5,
                   };
                   const currentRank = ranks[inDeliveryOrder.status] || 1;
-                  const isDone = currentRank >= (ranks[st] || 1);
-                  return <div key={st} className={`live-pipeline-bar ${isDone ? 'completed' : ''}`} />;
-                })}
-              </div>
+                  const fillPercent = ((Math.min(Math.max(currentRank, 1), 5) - 1) / 4) * 100;
+                  return (
+                    <div className="live-stepper" role="list" aria-label="Delivery progress">
+                      <div className="live-stepper-track" aria-hidden="true">
+                        <div className="live-stepper-fill" style={{ width: `${fillPercent}%` }} />
+                      </div>
+                      {DELIVERY_STEPS.map(({ key, rank, label, Icon }) => {
+                        const isDone = currentRank >= rank;
+                        const isCurrent = currentRank === rank;
+                        return (
+                          <div
+                            key={key}
+                            role="listitem"
+                            className={`live-step-node${isDone ? ' is-done' : ''}${isCurrent ? ' is-current' : ''}`}
+                          >
+                            <div className="live-step-circle">
+                              <Icon size={16} strokeWidth={2.2} />
+                            </div>
+                            <span className="live-step-label">{label}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
 
-              <div className="live-delivery-footer">
-                <div className="live-rider-detail">
-                  <Phone size={14} color="var(--color-primary)" />
-                  <span>
-                    {inDeliveryOrder.deliveryAssignments?.[0]?.partner
-                      ? `Rider: ${inDeliveryOrder.deliveryAssignments[0].partner.name} (${inDeliveryOrder.deliveryAssignments[0].partner.phone})${inDeliveryOrder.deliveryAssignments[0].partner.vehicle ? ` · ${inDeliveryOrder.deliveryAssignments[0].partner.vehicle}` : ''}`
-                      : 'Finding a Delivery Partner'}
-                  </span>
+                <div className="live-delivery-footer">
+                  <div className="live-rider-detail">
+                    <MapPin size={15} color="var(--color-primary)" />
+                    <span>
+                      {inDeliveryOrder.deliveryAssignments?.[0]?.partner
+                        ? `Delivery Partner: ${inDeliveryOrder.deliveryAssignments[0].partner.name} · ${inDeliveryOrder.deliveryAssignments[0].partner.phone}`
+                        : `Delivering to ${selectedAddress?.area || 'your saved address'}`}
+                    </span>
+                  </div>
                 </div>
-                <button
-                  type="button"
-                  className="btn-outline"
-                  style={{ padding: '6px 14px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                  onClick={() => onTrackOrder(inDeliveryOrder)}
-                >
-                  <span>View Live Tracking</span>
-                  <ArrowRight size={13} />
-                </button>
               </div>
-            </div>
             </AnimatedContent>
           )}
 
-          {/* OUR PARTNER MEDICAL SHOPS SECTION (INFORMATIONAL ONLY) */}
-          <div className="dashboard-partner-section">
+          {/* PARTNER PHARMACIES SECTION (Clean & Scannable with Thumbnails) */}
+          <section className={`dashboard-partner-section${!isNewUser ? ' is-grow' : ''}`} aria-label="Partner pharmacies">
             <div className="dashboard-partner-header">
-              <div>
-                <div className="dashboard-partner-heading">
-                  <Building2 size={18} color="var(--color-primary)" />
-                  <h2>Our Partner Medical Shops</h2>
-                  <span className="dashboard-partner-count">
-                    {safePharmacies.length} Business Partners
-                  </span>
-                </div>
-                <p>
-                  Verified business partner pharmacies. ZIVIPLUS Admin centrally reviews all prescriptions and assigns fulfillment.
-                </p>
+              <div className="dashboard-partner-heading">
+                <Building2 size={20} color="var(--color-primary)" />
+                <h2>Partner Pharmacies</h2>
               </div>
               <button
                 type="button"
                 className="section-card-link dashboard-partner-link"
                 onClick={() => onNavigate('pharmacies')}
               >
-                <span>View All Partner Shops</span>
-                <ArrowRight size={13} />
+                <span>View All</span>
+                <ArrowRight size={14} />
               </button>
             </div>
 
-            <AnimatedContent
-              key={`dash-partners-${safePharmacies.length > 0 ? 'loaded' : 'empty'}`}
-              className="dashboard-partner-grid"
-              distance={26}
-              duration={0.55}
-              stagger={0.08}
-              threshold={0.05}
-              trigger="scroll"
-              once
-            >
-              {safePharmacies.map((pharm) => (
-                <div
-                  key={pharm.id}
-                  className="dashboard-partner-shop-card themed-card"
-                >
-                  <div className="dashboard-partner-card-inner">
-                    <div className="dashboard-partner-logo">
-                      {pharm.logoUrl ? (
-                        <img src={pharm.logoUrl} alt={pharm.name} />
-                      ) : (
-                        <Building2 size={24} />
-                      )}
-                    </div>
-                    <div className="dashboard-partner-copy">
-                      <h4>{pharm.name}</h4>
-                      <div className="dashboard-partner-meta">
-                        <MapPin size={12} color="var(--color-primary)" />
-                        <span>{pharm.addressLine1 ? `${pharm.addressLine1}, ` : ''}{pharm.area || 'Adyar'}, {pharm.city || 'Chennai'}</span>
-                      </div>
-                      <div className="dashboard-partner-meta-row">
-                        <span className="dashboard-partner-verified">
-                          ● Licensed Partner Shop
-                        </span>
-                        <span className="dashboard-partner-hours">
-                          {pharm.operatingHours || '8 AM – 11 PM'}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </AnimatedContent>
-          </div>
-
-          {/* HOW ZIVIPLUS WORKS SECTION (Fills Left Column & Explains 3-Step Flow) */}
-          <div id="dashboard-how-works" className="dashboard-partner-section dashboard-how-section">
-            <div className="dashboard-partner-header">
-              <div>
-                <div className="dashboard-partner-heading">
-                  <ClipboardList size={18} className="dashboard-how-header-icon" />
-                  <h2>How ZIVIPLUS Works</h2>
-                  <span className="dashboard-partner-count">
-                    3 Simple Steps
-                  </span>
-                </div>
-                <p>
-                  Upload your prescription, get a verified quote and receive your medicines at home.
-                </p>
-              </div>
-              <button
-                type="button"
-                className="section-card-link dashboard-partner-link"
-                onClick={() => onNavigate('upload-rx')}
-              >
-                <span>Get Started</span>
-                <ArrowRight size={13} />
-              </button>
-            </div>
-
-            <AnimatedContent
-              className="dashboard-how-grid"
-              distance={22}
-              duration={0.5}
-              stagger={0.07}
-              threshold={0.05}
-              trigger="scroll"
-              once
-            >
-              <button
-                type="button"
-                className="dashboard-how-step-card themed-card"
-                onClick={() => onNavigate('upload-rx')}
-              >
-                <span className="dashboard-how-step-icon" aria-hidden="true">
-                  <svg width="36" height="36" viewBox="0 0 36 36" fill="none">
-                    <rect x="6" y="4" width="20" height="26" rx="3" stroke="currentColor" strokeWidth="2.1" />
-                    <path d="M11 10h6M11 14h4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-                    <path d="M11 21v-5.2h2.4c1.3 0 2.1.7 2.1 1.7 0 .9-.6 1.5-1.6 1.7l1.9 1.8M11 19h2.2" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-                    <circle cx="25.5" cy="25.5" r="7.5" fill="currentColor" />
-                    <path d="M25.5 29v-7m0 0-2.6 2.6m2.6-2.6 2.6 2.6" stroke="var(--how-icon-inner, #FFFFFF)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                  </svg>
-                </span>
-                <div className="dashboard-how-step-copy">
-                  <h4 className="dashboard-how-step-title">Upload Rx</h4>
-                  <p className="dashboard-how-step-desc">Add your prescription</p>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                className="dashboard-how-step-card themed-card"
-                onClick={() => onNavigate('requests')}
-              >
-                <span className="dashboard-how-step-icon" aria-hidden="true">
-                  <svg width="36" height="36" viewBox="0 0 36 36" fill="none">
-                    <path d="M5 14 7.5 6h21L31 14H5Z" fill="currentColor" />
-                    <rect x="7" y="14" width="22" height="16" rx="2" stroke="currentColor" strokeWidth="2" />
-                    <circle cx="18" cy="10" r="3.4" fill="var(--how-icon-inner, #FFFFFF)" />
-                    <path d="M18 8.3v3.4M16.3 10h3.4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-                    <rect x="11" y="18" width="5" height="4" rx="0.8" fill="currentColor" opacity="0.28" />
-                    <rect x="20" y="18" width="5" height="4" rx="0.8" fill="currentColor" opacity="0.28" />
-                    <rect x="15.5" y="24" width="5" height="6" rx="1" fill="currentColor" />
-                  </svg>
-                </span>
-                <div className="dashboard-how-step-copy">
-                  <h4 className="dashboard-how-step-title">Get Quote</h4>
-                  <p className="dashboard-how-step-desc">Verified pharmacy sends a quote</p>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                className="dashboard-how-step-card themed-card"
-                onClick={() => onNavigate('orders')}
-              >
-                <span className="dashboard-how-step-icon" aria-hidden="true">
-                  <svg width="38" height="36" viewBox="0 0 38 36" fill="none">
-                    <path d="M2 16h5M1 20h4.5M3 24h4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-                    <rect x="8.5" y="16" width="7.5" height="7" rx="1.2" fill="currentColor" />
-                    <path d="M12.25 17.8v3.4M10.55 19.5h3.4" stroke="var(--how-icon-inner, #FFFFFF)" strokeWidth="1.5" strokeLinecap="round" />
-                    <circle cx="22.5" cy="9.5" r="3" fill="currentColor" />
-                    <path d="M17.5 23.5c0-4 2.5-7 5.5-7 1.8 0 3 .9 4.2 2.2l2.3 1.3c.7.4.5 1.5-.3 1.5h-2.5v2.5h4.8a3.2 3.2 0 0 1 3.2 3.2v.8H11.5v-1.2c0-1.9 1.6-3.3 3.5-3.3h2.5Z" fill="currentColor" />
-                    <circle cx="15" cy="29.5" r="3.2" fill="var(--how-icon-inner, #FFFFFF)" stroke="currentColor" strokeWidth="2.2" />
-                    <circle cx="31" cy="29.5" r="3.2" fill="var(--how-icon-inner, #FFFFFF)" stroke="currentColor" strokeWidth="2.2" />
-                  </svg>
-                </span>
-                <div className="dashboard-how-step-copy">
-                  <h4 className="dashboard-how-step-title">Get Delivery</h4>
-                  <p className="dashboard-how-step-desc">Receive medicines at your doorstep</p>
-                </div>
-              </button>
-            </AnimatedContent>
-          </div>
-        </div>
-
-        {/* Right Column: Selected Pharmacy, Recent Orders, Helpline */}
-        <AnimatedContent
-          className="dashboard-right-col"
-          distance={24}
-          duration={0.55}
-          stagger={0.09}
-          delay={0.08}
-          trigger="mount"
-        >
-          {/* Selected Pharmacy Quick Summary */}
-          <div className="right-summary-card">
-            <div className="right-card-header">
-              <h4 className="right-card-title">
-                <Building2 size={16} color="var(--color-primary)" />
-                <span>Dispensing Pharmacy</span>
-              </h4>
-              <button
-                type="button"
-                className="section-card-link"
-                onClick={() => onNavigate('pharmacies')}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
-              >
-                <RotateCcw size={12} />
-                <span>Change</span>
-              </button>
-            </div>
-
-            <div className="pharmacy-detail-box">
-              <div className="pharmacy-name-row">
-                <h4 className="pharmacy-main-name">{safePharmacy.name}</h4>
-                <span className="pharmacy-license-badge">
-                  {safePharmacy.licenseRef || 'State Licensed'}
-                </span>
-              </div>
-              <div className="pharmacy-meta-line">
-                <MapPin size={13} color="var(--color-primary)" />
-                <span>{safePharmacy.area || 'Adyar'}, Chennai</span>
-              </div>
-              <div className="pharmacy-meta-line">
-                <Clock size={13} color="var(--color-text-secondary)" />
-                <span>Operating Hours: {safePharmacy.operatingHours || '8:00 AM – 11:00 PM'}</span>
-              </div>
-              <div className="pharmacy-meta-line">
-                <ShieldCheck size={13} color="var(--color-primary)" />
-                <span>{safePharmacy.coverage || 'Express 30-min Delivery Available'}</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Recent Orders Overview */}
-          <div className="right-summary-card">
-            <div className="right-card-header">
-              <h4 className="right-card-title">
-                <Package size={16} color="var(--color-primary)" />
-                <span>Recent Orders</span>
-              </h4>
-              <button
-                type="button"
-                className="section-card-link"
-                onClick={() => onNavigate('orders')}
-              >
-                <span>View History</span>
-                <ArrowRight size={12} />
-              </button>
-            </div>
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              {recentOrdersList.length === 0 ? (
-                <div style={{ padding: '14px 8px', textAlign: 'center', fontSize: 12.5, color: 'var(--color-text-muted)' }}>
-                  No prescription requests yet. Upload a prescription to get started.
-                </div>
-              ) : recentOrdersList.map((ord) => {
-                const displayStatus = formatRequiredStatus(
-                  ord.status,
-                  ord.paymentStatus,
-                  ord.decisions?.[0]?.decision,
-                  ord.statusHistory?.[0]?.note,
-                  (ord as any).prescriptionVerificationStatus
-                );
-                const awaitingQuoteReview = isAwaitingCustomerQuotationReview(ord);
-                const awaitingPayment = needsCustomerPayment(ord);
-                const canTrack = isOrderTrackable(ord);
-
+            <div className="dashboard-partner-grid">
+              {displayedPharmacies.map((pharm, idx) => {
+                const isPreferred = pharm.id === preferredPharmacyId;
+                const thumbUrl = pharm.logoUrl || PHARMACY_THUMBS[idx % PHARMACY_THUMBS.length];
                 return (
-                <div
-                  key={ord.id}
-                  style={{
-                    background: 'var(--color-surface)',
-                    border: '1px solid var(--color-border-subtle)',
-                    borderRadius: 10,
-                    padding: 12,
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 6,
-                  }}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <strong style={{ fontSize: 13, color: 'var(--color-primary-dark)' }}>{ord.publicId}</strong>
-                    <span className={`status-badge status-${ord.status}`}>{displayStatus}</span>
-                  </div>
-                  <div style={{ fontSize: 11.5, color: 'var(--color-text-secondary)' }}>
-                    {ord.pharmacyAssignments?.[0]?.pharmacy?.name || 'ZIVIPLUS Network'} ·{' '}
-                    {new Date(ord.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
-                  </div>
-                  <div style={{ display: 'flex', gap: 6, marginTop: 4 }}>
-                    {awaitingQuoteReview ? (
-                      <button
-                        type="button"
-                        className="btn-primary"
-                        style={{ flex: 1, padding: '5px 10px', fontSize: 11.5 }}
-                        onClick={() => onReviewEstimate(ord)}
-                      >
-                        Review Estimate
-                      </button>
-                    ) : awaitingPayment ? (
-                      <button
-                        type="button"
-                        className="btn-primary"
-                        style={{ flex: 1, padding: '5px 10px', fontSize: 11.5 }}
-                        onClick={() => (onProceedToPayment ? onProceedToPayment(ord) : onReviewEstimate(ord))}
-                      >
-                        {ord.status === 'PAYMENT_FAILED' ? 'Retry Payment' : 'Proceed to Payment'}
-                      </button>
-                    ) : canTrack ? (
-                      <button
-                        type="button"
-                        className="btn-primary"
-                        style={{ flex: 1, padding: '5px 10px', fontSize: 11.5, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 4 }}
-                        onClick={() => onTrackOrder(ord)}
-                      >
-                        <Truck size={12} />
-                        <span>Track</span>
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        className="btn-outline"
-                        style={{ flex: 1, padding: '5px 10px', fontSize: 11.5, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 4 }}
-                        onClick={() => onNavigate('requests')}
-                      >
-                        View Request
-                      </button>
-                    )}
-                  </div>
-                </div>
+                  <button
+                    key={pharm.id}
+                    type="button"
+                    className={`dashboard-partner-shop-card themed-card${isPreferred ? ' is-preferred' : ''}`}
+                    onClick={() => {
+                      if (onSetPreferredPharmacy) onSetPreferredPharmacy(pharm.name);
+                      onNavigate('pharmacies');
+                    }}
+                  >
+                    <div className="dashboard-partner-card-inner">
+                      <div className="dashboard-partner-logo">
+                        <img src={thumbUrl} alt={`${pharm.name} pharmacy storefront`} />
+                      </div>
+                      <div className="dashboard-partner-copy">
+                        <h4>{pharm.name}</h4>
+                        <div className="dashboard-partner-meta">
+                          <MapPin size={14} color="var(--color-primary)" />
+                          <span>{pharm.area || 'Adyar'}, {pharm.city || 'Chennai'}</span>
+                        </div>
+                      </div>
+                    </div>
+                  </button>
                 );
               })}
             </div>
+          </section>
+
+          {/* HOW ZIVIPLUS WORKS (Shown only for new users with no orders yet) */}
+          {isNewUser && (
+            <section id="dashboard-how-works" className="dashboard-partner-section dashboard-how-section" aria-label="How ZIVIPLUS works">
+              <div className="dashboard-partner-header">
+                <div className="dashboard-partner-heading">
+                  <h2>How ZIVIPLUS Works</h2>
+                </div>
+              </div>
+
+              <div className="dashboard-how-grid">
+                <button
+                  type="button"
+                  className="dashboard-how-step-card themed-card"
+                  onClick={() => onNavigate('upload-rx')}
+                >
+                  <span className="dashboard-how-step-icon" aria-hidden="true">
+                    <svg width="36" height="36" viewBox="0 0 36 36" fill="none">
+                      <rect x="6" y="4" width="20" height="26" rx="3" stroke="currentColor" strokeWidth="2.1" />
+                      <path d="M11 10h6M11 14h4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+                      <path d="M11 21v-5.2h2.4c1.3 0 2.1.7 2.1 1.7 0 .9-.6 1.5-1.6 1.7l1.9 1.8M11 19h2.2" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                      <circle cx="25.5" cy="25.5" r="7.5" fill="currentColor" />
+                      <path d="M25.5 29v-7m0 0-2.6 2.6m2.6-2.6 2.6 2.6" stroke="var(--how-icon-inner, #FFFFFF)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  </span>
+                  <div className="dashboard-how-step-copy">
+                    <h4 className="dashboard-how-step-title">1. Upload Rx</h4>
+                    <p className="dashboard-how-step-desc">Add your prescription</p>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  className="dashboard-how-step-card themed-card"
+                  onClick={() => onNavigate('requests')}
+                >
+                  <span className="dashboard-how-step-icon" aria-hidden="true">
+                    <svg width="36" height="36" viewBox="0 0 36 36" fill="none">
+                      <path d="M5 14 7.5 6h21L31 14H5Z" fill="currentColor" />
+                      <rect x="7" y="14" width="22" height="16" rx="2" stroke="currentColor" strokeWidth="2" />
+                      <circle cx="18" cy="10" r="3.4" fill="var(--how-icon-inner, #FFFFFF)" />
+                      <path d="M18 8.3v3.4M16.3 10h3.4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+                      <rect x="11" y="18" width="5" height="4" rx="0.8" fill="currentColor" opacity="0.28" />
+                      <rect x="20" y="18" width="5" height="4" rx="0.8" fill="currentColor" opacity="0.28" />
+                      <rect x="15.5" y="24" width="5" height="6" rx="1" fill="currentColor" />
+                    </svg>
+                  </span>
+                  <div className="dashboard-how-step-copy">
+                    <h4 className="dashboard-how-step-title">2. Confirm Quote</h4>
+                    <p className="dashboard-how-step-desc">Review prices before paying</p>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  className="dashboard-how-step-card themed-card"
+                  onClick={() => onNavigate('orders')}
+                >
+                  <span className="dashboard-how-step-icon" aria-hidden="true">
+                    <svg width="38" height="36" viewBox="0 0 38 36" fill="none">
+                      <path d="M2 16h5M1 20h4.5M3 24h4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+                      <rect x="8.5" y="16" width="7.5" height="7" rx="1.2" fill="currentColor" />
+                      <path d="M12.25 17.8v3.4M10.55 19.5h3.4" stroke="var(--how-icon-inner, #FFFFFF)" strokeWidth="1.5" strokeLinecap="round" />
+                      <circle cx="22.5" cy="9.5" r="3" fill="currentColor" />
+                      <path d="M17.5 23.5c0-4 2.5-7 5.5-7 1.8 0 3 .9 4.2 2.2l2.3 1.3c.7.4.5 1.5-.3 1.5h-2.5v2.5h4.8a3.2 3.2 0 0 1 3.2 3.2v.8H11.5v-1.2c0-1.9 1.6-3.3 3.5-3.3h2.5Z" fill="currentColor" />
+                      <circle cx="15" cy="29.5" r="3.2" fill="var(--how-icon-inner, #FFFFFF)" stroke="currentColor" strokeWidth="2.2" />
+                      <circle cx="31" cy="29.5" r="3.2" fill="var(--how-icon-inner, #FFFFFF)" stroke="currentColor" strokeWidth="2.2" />
+                    </svg>
+                  </span>
+                  <div className="dashboard-how-step-copy">
+                    <h4 className="dashboard-how-step-title">3. Home Delivery</h4>
+                    <p className="dashboard-how-step-desc">Delivered safely to you</p>
+                  </div>
+                </button>
+              </div>
+            </section>
+          )}
+        </div>
+
+        {/* Right Column: Simplified Recent Orders & Helpline */}
+        <AnimatedContent
+          className="dashboard-right-col"
+          distance={20}
+          duration={0.5}
+          stagger={0.08}
+          delay={0.05}
+          trigger="mount"
+        >
+          {/* Simplified Recent Orders Card */}
+          <div className="right-summary-card dashboard-recent-card">
+            <div className="right-card-header">
+              <h2 className="right-card-title">
+                <Package size={19} color="var(--color-primary)" />
+                <span>Recent Orders</span>
+              </h2>
+              <button
+                type="button"
+                className="section-card-link"
+                onClick={() => onNavigate('orders')}
+              >
+                <span>View All</span>
+                <ArrowRight size={14} />
+              </button>
+            </div>
+
+            <div className="dashboard-recent-orders-list">
+              {recentOrdersList.length === 0 ? (
+                <div className="dashboard-recent-empty">
+                  No orders yet. Upload your Rx to begin.
+                </div>
+              ) : (
+                recentOrdersList.map((ord, idx) => {
+                  const displayStatus = formatRequiredStatus(
+                    ord.status,
+                    ord.paymentStatus,
+                    ord.decisions?.[0]?.decision,
+                    ord.statusHistory?.[0]?.note,
+                    (ord as any).prescriptionVerificationStatus
+                  );
+                  const awaitingQuoteReview = isAwaitingCustomerQuotationReview(ord);
+                  const awaitingPayment = needsCustomerPayment(ord);
+                  const canTrack = isOrderTrackable(ord);
+                  const formattedDate = new Date(ord.createdAt).toLocaleDateString('en-IN', {
+                    day: 'numeric',
+                    month: 'short',
+                  });
+                  const medicineThumb = ORDER_MEDICINE_THUMBS[idx % ORDER_MEDICINE_THUMBS.length];
+
+                  return (
+                    <div key={ord.id} className="dashboard-recent-order-row">
+                      <div className="dashboard-order-thumb-wrap" aria-hidden="true">
+                        <img
+                          src={medicineThumb}
+                          alt=""
+                          className="dashboard-order-thumb"
+                        />
+                      </div>
+                      <div className="dashboard-order-row-body">
+                        <div className="dashboard-recent-order-top">
+                          <strong className="dashboard-recent-order-id">{ord.publicId}</strong>
+                          <span className="dashboard-recent-order-date">{formattedDate}</span>
+                        </div>
+                        <div className="dashboard-recent-order-bottom">
+                          <span className="dashboard-recent-order-status">{displayStatus}</span>
+                          {awaitingQuoteReview ? (
+                            <button
+                              type="button"
+                              className="btn-primary dashboard-order-action-btn"
+                              onClick={() => onReviewEstimate(ord)}
+                            >
+                              Review Quote
+                            </button>
+                          ) : awaitingPayment ? (
+                            <button
+                              type="button"
+                              className="btn-primary dashboard-order-action-btn"
+                              onClick={() =>
+                                onProceedToPayment ? onProceedToPayment(ord) : onReviewEstimate(ord)
+                              }
+                            >
+                              {ord.status === 'PAYMENT_FAILED' ? 'Retry Payment' : 'Pay Now'}
+                            </button>
+                          ) : canTrack ? (
+                            <button
+                              type="button"
+                              className="btn-primary dashboard-order-action-btn"
+                              onClick={() => onTrackOrder(ord)}
+                            >
+                              Track
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              className="btn-outline dashboard-order-action-btn"
+                              onClick={() => onNavigate('requests')}
+                            >
+                              View
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
           </div>
 
-          {/* 24/7 Patient Helpline */}
-          <div className="right-summary-card">
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          {/* Clean 24/7 Patient Helpline */}
+          <div className="right-summary-card dashboard-helpline-card">
+            <div className="dashboard-helpline-head">
               <div className="dashboard-helpline-icon">
-                <Phone size={18} />
+                <HeadsetIcon size={22} />
               </div>
-              <div>
-                <h4 className="dashboard-helpline-title">24/7 Patient Helpline</h4>
-                <p className="dashboard-helpline-desc">Questions regarding prescription or delivery?</p>
+              <div className="dashboard-helpline-info">
+                <h2 className="dashboard-helpline-title">24/7 Helpline</h2>
+                <a href="tel:+914440008000" className="dashboard-helpline-phone">
+                  +91 44 4000 8000
+                </a>
               </div>
             </div>
-            <div style={{ marginTop: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <a href="tel:+914440008000" className="dashboard-helpline-phone">
-                +91 44 4000 8000
+            <div className="dashboard-helpline-actions">
+              <a
+                href="tel:+914440008000"
+                className="btn-primary dashboard-call-now-btn"
+              >
+                <Phone size={16} />
+                <span>Call Now</span>
               </a>
               <button
                 type="button"
-                className="btn-outline"
-                style={{ padding: '4px 10px', fontSize: 11.5 }}
+                className="btn-outline dashboard-helpline-btn"
                 onClick={() => onNavigate('support')}
               >
                 Get Support
@@ -754,15 +814,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
           <div className="dashboard-promo-support-copy">
             <div className="dashboard-promo-support-head">
               <span className="dashboard-support-badge" aria-hidden="true">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M4 13v-2a8 8 0 0 1 16 0v2" />
-                  <path d="M4 13a2 2 0 0 0-2 2v1a2 2 0 0 0 2 2h1v-5H4Z" />
-                  <path d="M20 13h-1v5h1a2 2 0 0 0 2-2v-1a2 2 0 0 0-2-2Z" />
-                  <path d="M18 18a4 4 0 0 1-4 4h-2" />
-                  <circle cx="9.5" cy="12" r="0.8" fill="currentColor" stroke="none" />
-                  <circle cx="14.5" cy="12" r="0.8" fill="currentColor" stroke="none" />
-                  <path d="M10 15.2c.6.5 1.3.8 2 .8s1.4-.3 2-.8" />
-                </svg>
+                <HeadsetIcon size={24} />
               </span>
               <h3 className="dashboard-promo-title">Need Assistance?</h3>
             </div>
