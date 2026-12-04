@@ -23,6 +23,7 @@ function localDateString(date: Date) {
 
 function AdminOverview({
   metrics,
+  workflowCounts,
   pharmacies,
   deliveryPartners,
   navigate,
@@ -31,6 +32,7 @@ function AdminOverview({
   serviceAreas,
 }: {
   metrics?: AdminDashboardMetrics;
+  workflowCounts: { prescriptionRequests: number; pharmacyQuotations: number; deliveryAssignments: number } | null;
   pharmacies: number;
   deliveryPartners: number;
   navigate: (page: string) => void;
@@ -86,6 +88,21 @@ function AdminOverview({
         <small>{item.detail}</small>
       </button>)}
     </div>
+    <section className="admin-operations admin-work-queue" aria-label="Admin work queue">
+      <header><div><h2>Work queue</h2><p>Items waiting for your review or approval.</p></div></header>
+      <div className="admin-operation-grid">
+        <button type="button" className="admin-operation-card" onClick={() => navigate('Prescription Requests')}>
+          <span className="admin-operation-count">{workflowCounts?.prescriptionRequests.toLocaleString() ?? '—'}</span>
+          <span className="admin-operation-copy"><strong>Prescription requests to review</strong><small>Review new requests and assign a pharmacy.</small></span>
+          <span className="admin-operation-action">Review requests<b aria-hidden="true">&rarr;</b></span>
+        </button>
+        <button type="button" className="admin-operation-card" onClick={() => navigate('Pharmacy Quotations')}>
+          <span className="admin-operation-count">{workflowCounts?.pharmacyQuotations.toLocaleString() ?? '—'}</span>
+          <span className="admin-operation-copy"><strong>Quotations to approve</strong><small>Review pharmacy pricing and approve the quote.</small></span>
+          <span className="admin-operation-action">Review quotations<b aria-hidden="true">&rarr;</b></span>
+        </button>
+      </div>
+    </section>
     <div className="admin-insights-grid">
     <section className="admin-status-panel admin-insight-status" aria-label="Order status breakdown">
       <header><div><h2>Order status</h2><p>{statuses[0] ? `Most common: ${formatOrderStatus(statuses[0].status)} (${statuses[0].count}) · last 30 days` : 'Breakdown for the last 30 days'}</p></div><span>{metrics?.total ?? '\u2014'} orders</span></header>
@@ -138,6 +155,7 @@ function AdminOverview({
 
 export default function AdminDashboardPage({
   metrics,
+  workflowCounts,
   pharmacies,
   deliveryPartners,
   navigate,
@@ -149,6 +167,7 @@ export default function AdminDashboardPage({
   openOrder,
 }: {
   metrics?: AdminDashboardMetrics;
+  workflowCounts: { prescriptionRequests: number; pharmacyQuotations: number; deliveryAssignments: number } | null;
   pharmacies: number;
   deliveryPartners: number;
   navigate: (page: string) => void;
@@ -160,7 +179,7 @@ export default function AdminDashboardPage({
   openOrder: (id: string) => void;
 }) {
   return <>
-    <AdminOverview metrics={metrics} pharmacies={pharmacies} deliveryPartners={deliveryPartners} navigate={navigate} openOrders={openOrders} loadTopMedicines={loadTopMedicines} serviceAreas={serviceAreas} />
+    <AdminOverview metrics={metrics} workflowCounts={workflowCounts} pharmacies={pharmacies} deliveryPartners={deliveryPartners} navigate={navigate} openOrders={openOrders} loadTopMedicines={loadTopMedicines} serviceAreas={serviceAreas} />
     <OrdersPanel
       orders={orders.slice(0, 5)}
       openOrder={openOrder}

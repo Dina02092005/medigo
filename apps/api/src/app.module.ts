@@ -14,6 +14,7 @@ import { PartnerMessagingService } from './partner-messaging.service';
 import { OutboundOtpService } from './outbound-otp.service';
 import { PushNotificationService } from './push-notification.service';
 import { DeliveryDispatchService } from './delivery-dispatch.service';
+import { PostalCodeNearbyService } from './postal-code-nearby.service';
 
 @Module({
   imports: [
@@ -86,6 +87,10 @@ import { DeliveryDispatchService } from './delivery-dispatch.service';
     OutboundOtpService,
     PushNotificationService,
     DeliveryDispatchService,
+    {
+      provide: PostalCodeNearbyService,
+      useFactory: () => new PostalCodeNearbyService(),
+    },
     {
       provide: OnboardingDataService,
       useFactory: (config: ConfigService) => new OnboardingDataService(config.getOrThrow('ONBOARDING_DATA_KEY')),
