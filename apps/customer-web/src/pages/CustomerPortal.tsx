@@ -96,6 +96,18 @@ const apiUrl = import.meta.env.VITE_API_URL || '/api';
 const tokenKey = 'medigo_customer_token';
 let hasPlayedNavbarEntrance = false;
 
+function resolveLocationRoute(pathname: string, hasToken: boolean): RouteInfo {
+  const parsed = parseRoute(pathname);
+  if (!hasToken) {
+    const nav: NavItem = parsed.nav === 'register' ? 'register' : 'login';
+    return { nav, path: getPathForNav(nav) };
+  }
+  if (parsed.nav === 'login' || parsed.nav === 'register' || parsed.nav === 'medicines') {
+    return { nav: 'dashboard', path: getPathForNav('dashboard') };
+  }
+  return { nav: parsed.nav, path: getPathForNav(parsed.nav, parsed.param), param: parsed.param };
+}
+
 function getPrimaryNavKey(nav: NavItem): NavItem | null {
   switch (nav) {
     case 'dashboard':
@@ -260,12 +272,7 @@ export default function CustomerPortal() {
   // Navigation & View State (with URL routing synchronization)
   const [routeState, setRouteState] = useState<RouteInfo>(() => {
     if (typeof window === 'undefined') return { nav: 'login', path: '/login' };
-    const parsed = parseRoute(window.location.pathname);
-    const hasToken = Boolean(localStorage.getItem(tokenKey));
-    if (!hasToken && parsed.nav !== 'register') {
-      return { nav: 'login', path: getPathForNav('login') };
-    }
-    return parsed;
+    return resolveLocationRoute(window.location.pathname, Boolean(localStorage.getItem(tokenKey)));
   });
   const activeNav = routeState.nav;
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
@@ -300,29 +307,30 @@ export default function CustomerPortal() {
 
   // Track navigation history stack so Back can accurately return to the previous page
   const navHistoryRef = useRef<Array<{ nav: NavItem; param?: string }>>([]);
+  const routeStateRef = useRef<RouteInfo>(routeState);
+  routeStateRef.current = routeState;
 
   // Synchronize browser history and URL on any navigation
   const setActiveNav = useCallback((navOrUpdater: NavItem | ((prev: NavItem) => NavItem), paramOrReplace?: string | boolean, maybeReplace?: boolean) => {
     const param = typeof paramOrReplace === 'string' ? paramOrReplace : undefined;
     const replace = typeof paramOrReplace === 'boolean' ? paramOrReplace : !!maybeReplace;
+    const prev = routeStateRef.current;
+    const nextNav = typeof navOrUpdater === 'function' ? navOrUpdater(prev.nav) : navOrUpdater;
 
-    setRouteState((prev) => {
-      const nextNav = typeof navOrUpdater === 'function' ? navOrUpdater(prev.nav) : navOrUpdater;
-      if (!replace && prev.nav !== nextNav) {
-        navHistoryRef.current.push({ nav: prev.nav, param: prev.param });
+    if (!replace && prev.nav !== nextNav) {
+      navHistoryRef.current.push({ nav: prev.nav, param: prev.param });
+    }
+    const targetPath = getPathForNav(nextNav, param);
+    if (typeof window !== 'undefined' && window.location.pathname !== targetPath) {
+      if (replace) {
+        window.history.replaceState({ nav: nextNav, param }, '', targetPath);
+      } else {
+        window.history.pushState({ nav: nextNav, param }, '', targetPath);
       }
-      const targetPath = getPathForNav(nextNav, param);
-      if (typeof window !== 'undefined') {
-        if (window.location.pathname !== targetPath) {
-          if (replace) {
-            window.history.replaceState({ nav: nextNav, param }, '', targetPath);
-          } else {
-            window.history.pushState({ nav: nextNav, param }, '', targetPath);
-          }
-        }
-      }
-      return { nav: nextNav, path: targetPath, param };
-    });
+    }
+    const nextState: RouteInfo = { nav: nextNav, path: targetPath, param };
+    routeStateRef.current = nextState;
+    setRouteState(nextState);
   }, []);
 
   useEffect(() => {
@@ -350,10 +358,14 @@ export default function CustomerPortal() {
   // Listen to browser Back / Forward buttons (popstate)
   useEffect(() => {
     const handlePopState = () => {
-      const parsed = parseRoute(window.location.pathname);
-      setRouteState(parsed);
-      if (parsed.nav === 'login') setAuthMode('login');
-      if (parsed.nav === 'register') setAuthMode('register');
+      const nextState = resolveLocationRoute(window.location.pathname, Boolean(localStorage.getItem(tokenKey)));
+      if (window.location.pathname !== nextState.path) {
+        window.history.replaceState({ nav: nextState.nav, param: nextState.param }, '', nextState.path);
+      }
+      routeStateRef.current = nextState;
+      setRouteState(nextState);
+      if (nextState.nav === 'login') setAuthMode('login');
+      if (nextState.nav === 'register') setAuthMode('register');
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
@@ -361,23 +373,12 @@ export default function CustomerPortal() {
 
   // Normalize initial URL on mount (without blowing away parameters)
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const initial = parseRoute(window.location.pathname);
-      const hasToken = Boolean(localStorage.getItem(tokenKey));
-      if (!hasToken && initial.nav !== 'register') {
-        setAuthMode('login');
-        const loginPath = getPathForNav('login');
-        if (window.location.pathname !== loginPath) {
-          window.history.replaceState({ nav: 'login' }, '', loginPath);
-        }
-        return;
-      }
-      if (initial.nav === 'login') setAuthMode('login');
-      if (initial.nav === 'register') setAuthMode('register');
-      const expectedPath = getPathForNav(initial.nav, initial.param);
-      if (window.location.pathname !== expectedPath && !window.location.pathname.startsWith('/customer')) {
-        window.history.replaceState({ nav: initial.nav, param: initial.param }, '', expectedPath);
-      }
+    if (typeof window === 'undefined') return;
+    const nextState = resolveLocationRoute(window.location.pathname, Boolean(localStorage.getItem(tokenKey)));
+    if (nextState.nav === 'login') setAuthMode('login');
+    if (nextState.nav === 'register') setAuthMode('register');
+    if (window.location.pathname !== nextState.path) {
+      window.history.replaceState({ nav: nextState.nav, param: nextState.param }, '', nextState.path);
     }
   }, []);
 
