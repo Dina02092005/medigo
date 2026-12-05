@@ -189,30 +189,11 @@ export const Orders: React.FC<OrdersProps> = ({
 
     return (
       <div className="swiggy-tracking-wrap">
-        {/* Breadcrumb Navigation */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
-          <div style={{ fontSize: 13.5, color: 'var(--color-text-muted)' }}>
-            <span style={{ cursor: 'pointer', color: 'var(--color-primary)', fontWeight: 600 }} onClick={() => { if (onBack) onBack(); else onNavigate('orders'); }}>
-              ← My Orders
-            </span>{' '}
-            / <strong>{effectiveTrackingOrder.publicId}</strong>
-          </div>
-          <span className={`status-badge status-${effectiveTrackingOrder.status}`} style={{ fontSize: 12, padding: '5px 12px' }}>
-            {formatRequiredStatus(
-              effectiveTrackingOrder.status,
-              effectiveTrackingOrder.paymentStatus,
-              effectiveTrackingOrder.decisions?.[0]?.decision,
-              effectiveTrackingOrder.statusHistory?.[0]?.note,
-              (effectiveTrackingOrder as any).prescriptionVerificationStatus
-            )}
-          </span>
-        </div>
-
         {/* FEEDBACK TOAST NOTICE */}
         {feedbackNotice && (
           <div
             style={{
-              backgroundColor: '#104D35',
+              backgroundColor: '#3FC026',
               color: '#FFFFFF',
               borderRadius: 12,
               padding: '10px 16px',
@@ -221,7 +202,7 @@ export const Orders: React.FC<OrdersProps> = ({
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
-              boxShadow: '0 4px 12px rgba(16, 77, 53, 0.25)',
+              boxShadow: '0 4px 12px rgba(63, 192, 38, 0.25)',
               animation: 'toastSlideIn 0.25s ease',
             }}
           >
@@ -265,9 +246,20 @@ export const Orders: React.FC<OrdersProps> = ({
                   : `We’ll show ${partnerDisplayName}’s latest GPS location and road-route ETA when updates are available.`}
               </p>
             </div>
-            <div className="swiggy-order-id-box">
-              <div className="swiggy-order-id-label">Order ID</div>
-              <div className="swiggy-order-id-value">{effectiveTrackingOrder.publicId}</div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <span className={`status-badge status-${effectiveTrackingOrder.status}`} style={{ fontSize: 12, padding: '5px 12px' }}>
+                {formatRequiredStatus(
+                  effectiveTrackingOrder.status,
+                  effectiveTrackingOrder.paymentStatus,
+                  effectiveTrackingOrder.decisions?.[0]?.decision,
+                  effectiveTrackingOrder.statusHistory?.[0]?.note,
+                  (effectiveTrackingOrder as any).prescriptionVerificationStatus
+                )}
+              </span>
+              <div className="swiggy-order-id-box">
+                <div className="swiggy-order-id-label">Order ID</div>
+                <div className="swiggy-order-id-value">{effectiveTrackingOrder.publicId}</div>
+              </div>
             </div>
           </div>
 
@@ -330,7 +322,7 @@ export const Orders: React.FC<OrdersProps> = ({
                 <div style={{ fontSize: 12.5, color: 'var(--color-text-secondary)', marginTop: 2 }}>
                   Vehicle: <strong>{partner.vehicle || 'Not provided'}</strong>
                 </div>
-                <div style={{ fontSize: 12, color: 'var(--color-primary)', fontWeight: 700, marginTop: 3 }}>
+                <div style={{ fontSize: 12, color: '#3FC026', fontWeight: 700, marginTop: 3 }}>
                   {['IN_DELIVERY', 'OUT_FOR_DELIVERY', 'PICKED_UP'].includes(effectiveTrackingOrder.status)
                     ? 'Status: On the way to your delivery address'
                     : `Status: ${effectiveTrackingOrder.status.replaceAll('_', ' ').toLowerCase()}`}
@@ -550,7 +542,7 @@ export const Orders: React.FC<OrdersProps> = ({
                           top: 28,
                           bottom: 0,
                           width: 2,
-                          backgroundColor: isDone && currentWeight > thisWeight ? 'var(--color-primary)' : 'var(--color-border)',
+                          backgroundColor: isDone && currentWeight > thisWeight ? '#3FC026' : 'var(--color-border)',
                         }}
                       />
                     )}
@@ -564,7 +556,7 @@ export const Orders: React.FC<OrdersProps> = ({
                         <strong
                           style={{
                             fontSize: 14,
-                            color: isCurrent ? 'var(--color-primary)' : isDone ? 'var(--color-text-primary)' : 'var(--color-text-muted)',
+                            color: isCurrent ? '#3FC026' : isDone ? 'var(--color-text-primary)' : 'var(--color-text-muted)',
                           }}
                         >
                           {step.label}
@@ -587,11 +579,11 @@ export const Orders: React.FC<OrdersProps> = ({
         {/* =========================================================================
             6. ORDER PACKAGE DETAILS & DELIVERY DESTINATION
             ========================================================================= */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: 20 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))', gap: 20 }}>
           {/* Destination Details */}
           <div style={{ backgroundColor: 'var(--color-card)', border: '1px solid var(--color-border)', borderRadius: 18, padding: 26, boxShadow: '0 2px 10px rgba(0,0,0,0.03)' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
-              <House size={20} color="var(--color-primary)" />
+              <House size={20} color="#3FC026" />
               <strong style={{ fontSize: 15 }}>Delivering To:</strong>
             </div>
             <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--color-text-primary)' }}>{customerName}</div>
@@ -675,7 +667,7 @@ export const Orders: React.FC<OrdersProps> = ({
       </div>
 
       {/* Order History Filter Tabs */}
-      <div style={{ display: 'flex', gap: 8, marginBottom: 20 }}>
+      <div className="orders-filter-row">
         {['ALL', 'ACTIVE', 'DELIVERED', 'CANCELLED'].map((flt) => (
           <button
             key={flt}
@@ -720,7 +712,7 @@ export const Orders: React.FC<OrdersProps> = ({
               once
             >
               <div className="order-history-card" style={{ backgroundColor: 'var(--color-card)', border: '1px solid var(--color-border)', borderRadius: 14, padding: 20 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12, marginBottom: 12 }}>
+              <div className="order-card-top-row" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12, marginBottom: 12 }}>
                 <div>
                   <div className="order-card-header-identity" style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 4 }}>
                     <strong style={{ fontSize: 17, color: 'var(--color-primary)', whiteSpace: 'nowrap' }}>{ord.publicId}</strong>
@@ -751,7 +743,7 @@ export const Orders: React.FC<OrdersProps> = ({
                 </div>
 
                 {(ord.finalTotal || ord.customerPayable || ord.estimates?.[0]) && (
-                  <div style={{ textAlign: 'right' }}>
+                  <div className="order-card-price-block" style={{ textAlign: 'right' }}>
                     <span style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>Final Amount</span>
                     <div style={{ fontSize: 20, fontWeight: 600, color: 'var(--color-primary)' }}>
                       ₹{Number(ord.finalTotal || ord.customerPayable || (ord.estimates?.[0] as any)?.customerTotal || ord.estimates?.[0]?.total || 0).toFixed(2)}

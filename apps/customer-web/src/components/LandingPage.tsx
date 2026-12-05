@@ -19,6 +19,7 @@ import {
   Truck,
   UserRound,
   X,
+  SocialBrandLinks,
 } from './Icons';
 import AnimatedContent from './AnimatedContent';
 import type { NavItem } from '../types';
@@ -694,23 +695,12 @@ export function LandingPage({
 
           <div className="landing-footer-col">
             <h3 className="landing-footer-heading">Follow Us</h3>
-            <div className="landing-footer-socials">
-              <a href="#top" aria-label="LinkedIn" onClick={(e) => { e.preventDefault(); setInfoDialog('about'); }}>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6.94 8.5H3.56V19.5H6.94V8.5ZM5.25 3.5A1.97 1.97 0 1 0 5.25 7.44 1.97 1.97 0 0 0 5.25 3.5ZM20.44 13.02C20.44 9.88 18.76 8.2 16.12 8.2 14.37 8.2 13.38 9.16 12.94 9.88V8.5H9.57C9.61 9.48 9.57 19.5 9.57 19.5H12.94V13.36C12.94 13.02 12.97 12.69 13.07 12.45 13.34 11.78 13.95 11.09 14.99 11.09 16.33 11.09 17.07 12.11 17.07 13.6V19.5H20.44V13.02Z" /></svg>
-              </a>
-              <a href="#top" aria-label="Instagram" onClick={(e) => { e.preventDefault(); setInfoDialog('about'); }}>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5" /><circle cx="12" cy="12" r="4" /><circle cx="17.5" cy="6.5" r="0.8" fill="currentColor" /></svg>
-              </a>
-              <a href="#top" aria-label="Facebook" onClick={(e) => { e.preventDefault(); setInfoDialog('about'); }}>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M14 13.5h2.5l1-4H14v-2c0-1.03 0-2 2-2h1.5V2.14c-.326-.043-1.557-.14-2.857-.14C11.928 2 10 3.657 10 6.7v2.8H7v4h3V22h4v-8.5Z" /></svg>
-              </a>
-              <a href="#top" aria-label="YouTube" onClick={(e) => { e.preventDefault(); setInfoDialog('about'); }}>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.58 7.19a2.75 2.75 0 0 0-1.94-1.95C17.93 4.78 12 4.78 12 4.78s-5.93 0-7.64.46A2.75 2.75 0 0 0 2.42 7.2 28.8 28.8 0 0 0 2 12a28.8 28.8 0 0 0 .42 4.81 2.75 2.75 0 0 0 1.94 1.95c1.71.46 7.64.46 7.64.46s5.93 0 7.64-.46a2.75 2.75 0 0 0 1.94-1.95A28.8 28.8 0 0 0 22 12a28.8 28.8 0 0 0-.42-4.81ZM10 15.1V8.9l5.35 3.1L10 15.1Z" /></svg>
-              </a>
-              <a href="#top" aria-label="X" onClick={(e) => { e.preventDefault(); setInfoDialog('about'); }}>
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.9 2H22l-6.77 7.74L23.2 22h-6.26l-4.9-6.41L6.42 22H3.3l7.24-8.28L1 2h6.42l4.43 5.86L18.9 2Zm-1.1 18.1h1.72L6.56 3.8H4.71L17.8 20.1Z" /></svg>
-              </a>
-            </div>
+            <SocialBrandLinks
+              className="landing-footer-socials"
+              size={20}
+              idPrefix="landing"
+              onSelectPlatform={() => setInfoDialog('about')}
+            />
           </div>
         </div>
       </footer>

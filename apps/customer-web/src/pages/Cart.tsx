@@ -105,7 +105,7 @@ export const Cart: React.FC<CartProps> = ({
         </div>
       ) : (
         /* Populated Cart Content */
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 360px', gap: 24, alignItems: 'start' }}>
+        <div className="portal-checkout-split" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 360px', gap: 24, alignItems: 'start' }}>
           {/* Left Column: Cart items table & attached prescription */}
           <div>
             {/* 1. Cart Items Table */}
@@ -127,6 +127,7 @@ export const Cart: React.FC<CartProps> = ({
                 <strong>Requested Quantity Flexibility:</strong> Need fewer tablets than your doctor wrote (e.g., 5 of 10 prescribed)? You can adjust your requested quantity below. Both prescribed and requested quantities will be sent for pharmacy review.
               </div>
 
+              <div className="mobile-table-scroll">
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
                 <thead>
                   <tr style={{ textAlign: 'left', borderBottom: '1px solid var(--color-border)', color: 'var(--color-text-muted)' }}>
@@ -213,6 +214,7 @@ export const Cart: React.FC<CartProps> = ({
                   ))}
                 </tbody>
               </table>
+              </div>
 
 
             </div>

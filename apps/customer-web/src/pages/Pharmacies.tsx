@@ -78,22 +78,6 @@ export const Pharmacies: React.FC<PharmaciesProps> = ({
 
     return (
       <div style={{ width: '100%', margin: 0 }}>
-        {/* Navigation Breadcrumb */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20, flexWrap: 'wrap', gap: 10 }}>
-          <div style={{ fontSize: 13.5, color: 'var(--color-text-muted)' }}>
-            <span
-              style={{ cursor: 'pointer', color: 'var(--color-primary)', fontWeight: 600 }}
-              onClick={() => { if (onBack) onBack(); else onNavigate('pharmacies'); }}
-            >
-              ← All Pharmacies
-            </span>{' '}
-            / <strong>{detailPharm.name}</strong>
-          </div>
-          <span className="status-badge status-CONFIRMED" style={{ fontSize: 12, padding: '4px 12px' }}>
-            ● Verified Partner Pharmacy
-          </span>
-        </div>
-
         {/* Pharmacy Details Hero Banner */}
         <div
           style={{
@@ -295,12 +279,12 @@ export const Pharmacies: React.FC<PharmaciesProps> = ({
         <input
           type="search"
           className="form-input"
-          style={{ flex: 1, minWidth: 260 }}
+          style={{ flex: 1, minWidth: 'min(100%, 240px)' }}
           placeholder="Search pharmacy by name or locality…"
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
         />
-        <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 2 }}>
+        <div className="pharmacies-area-tabs" style={{ paddingBottom: 2 }}>
           {uniqueAreas.map((area) => (
             <button
               key={area}
@@ -315,7 +299,7 @@ export const Pharmacies: React.FC<PharmaciesProps> = ({
       </div>
 
       {/* Pharmacy Cards Grid */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))', gap: 18 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 320px), 1fr))', gap: 18 }}>
         {filteredPharmacies.map((pharm) => {
           const isSelected = selectedPharmacyId === pharm.id;
           const isExpress = selectedAddress && selectedAddress.area.toLowerCase() === pharm.area.toLowerCase();

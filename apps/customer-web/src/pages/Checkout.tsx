@@ -371,7 +371,7 @@ export const Checkout: React.FC<CheckoutProps> = ({
       )}
 
       <form onSubmit={onConfirmEstimateCheckout}>
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 380px', gap: 24, alignItems: 'start' }}>
+        <div className="portal-checkout-split" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 380px', gap: 24, alignItems: 'start' }}>
           <div>
             {/* Delivery Destination */}
             <div style={{ backgroundColor: 'var(--color-card)', border: '1px solid var(--color-border)', borderRadius: 14, padding: 20, marginBottom: 18 }}>
@@ -424,7 +424,7 @@ export const Checkout: React.FC<CheckoutProps> = ({
             {/* Payment Method Selection */}
             <div style={{ backgroundColor: 'var(--color-card)', border: '1px solid var(--color-border)', borderRadius: 14, padding: 20, marginBottom: 18 }}>
               <h3 style={{ margin: '0 0 14px', fontSize: 15, fontWeight: 700 }}>Select Payment Method</h3>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div className="payment-methods-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                 <label className={`payment-option-card ${paymentMethod === 'ONLINE' ? 'selected' : ''}`}>
                   <input
                     type="radio"

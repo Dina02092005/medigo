@@ -235,45 +235,47 @@ export const Requests: React.FC<RequestsProps> = ({
           </div>
 
           {medicineCart.length > 0 ? (
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
-              <thead>
-                <tr style={{ textAlign: 'left', borderBottom: '1px solid var(--color-border)', color: 'var(--color-text-muted)' }}>
-                  <th style={{ padding: '8px 0' }}>Medicine</th>
-                  <th style={{ padding: '8px 0', textAlign: 'center' }}>Quantity</th>
-                  <th style={{ padding: '8px 0', textAlign: 'right' }}>Est. Price</th>
-                  <th style={{ padding: '8px 0', textAlign: 'right' }}>Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {medicineCart.map((item) => (
-                  <tr key={item.medicine.id} style={{ borderBottom: '1px solid var(--color-border-subtle)' }}>
-                    <td style={{ padding: '10px 0' }}>
-                      <strong>{item.medicine.name}</strong> ({item.medicine.strength || 'Standard'})
-                      <div style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>{item.medicine.dosageForm}</div>
-                    </td>
-                    <td style={{ padding: '10px 0', textAlign: 'center' }}>
-                      <div className="qty-stepper" style={{ margin: '0 auto' }}>
-                        <button type="button" className="qty-stepper-btn" onClick={() => onUpdateCartQuantity(item.medicine, -1)}>–</button>
-                        <span className="qty-stepper-count">{item.quantity}</span>
-                        <button type="button" className="qty-stepper-btn" onClick={() => onUpdateCartQuantity(item.medicine, 1)}>+</button>
-                      </div>
-                    </td>
-                    <td style={{ padding: '10px 0', textAlign: 'right', fontWeight: 700 }}>
-                      ₹{((typeof item.medicine.price === 'number' ? item.medicine.price : Number(item.medicine.price || 0)) * item.quantity).toFixed(2)}
-                    </td>
-                    <td style={{ padding: '10px 0', textAlign: 'right' }}>
-                      <button
-                        type="button"
-                        style={{ background: 'none', border: 'none', color: 'var(--color-danger)', cursor: 'pointer', fontSize: 12 }}
-                        onClick={() => onUpdateCartQuantity(item.medicine, -item.quantity)}
-                      >
-                        Remove
-                      </button>
-                    </td>
+            <div className="mobile-table-scroll">
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+                <thead>
+                  <tr style={{ textAlign: 'left', borderBottom: '1px solid var(--color-border)', color: 'var(--color-text-muted)' }}>
+                    <th style={{ padding: '8px 0' }}>Medicine</th>
+                    <th style={{ padding: '8px 0', textAlign: 'center' }}>Quantity</th>
+                    <th style={{ padding: '8px 0', textAlign: 'right' }}>Est. Price</th>
+                    <th style={{ padding: '8px 0', textAlign: 'right' }}>Action</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {medicineCart.map((item) => (
+                    <tr key={item.medicine.id} style={{ borderBottom: '1px solid var(--color-border-subtle)' }}>
+                      <td style={{ padding: '10px 0' }}>
+                        <strong>{item.medicine.name}</strong> ({item.medicine.strength || 'Standard'})
+                        <div style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>{item.medicine.dosageForm}</div>
+                      </td>
+                      <td style={{ padding: '10px 0', textAlign: 'center' }}>
+                        <div className="qty-stepper" style={{ margin: '0 auto' }}>
+                          <button type="button" className="qty-stepper-btn" onClick={() => onUpdateCartQuantity(item.medicine, -1)}>–</button>
+                          <span className="qty-stepper-count">{item.quantity}</span>
+                          <button type="button" className="qty-stepper-btn" onClick={() => onUpdateCartQuantity(item.medicine, 1)}>+</button>
+                        </div>
+                      </td>
+                      <td style={{ padding: '10px 0', textAlign: 'right', fontWeight: 700 }}>
+                        ₹{((typeof item.medicine.price === 'number' ? item.medicine.price : Number(item.medicine.price || 0)) * item.quantity).toFixed(2)}
+                      </td>
+                      <td style={{ padding: '10px 0', textAlign: 'right' }}>
+                        <button
+                          type="button"
+                          style={{ background: 'none', border: 'none', color: 'var(--color-danger)', cursor: 'pointer', fontSize: 12 }}
+                          onClick={() => onUpdateCartQuantity(item.medicine, -item.quantity)}
+                        >
+                          Remove
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           ) : (
             <p style={{ margin: 0, fontSize: 13, color: 'var(--color-text-muted)' }}>
               No specific catalogue medicines selected. This request will be fulfilled based strictly on your attached prescription.
@@ -634,7 +636,7 @@ export const Requests: React.FC<RequestsProps> = ({
         )}
 
         {/* Fulfilling Pharmacy & Delivery Destination Row */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 16, marginBottom: 20 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))', gap: 16, marginBottom: 20 }}>
           {/* Pharmacy Info Card */}
           <div className="themed-card" style={{ padding: 18 }}>
             <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--color-primary)', letterSpacing: 0.5, marginBottom: 6 }}>
@@ -710,11 +712,12 @@ export const Requests: React.FC<RequestsProps> = ({
 
             {/* Itemized Medicine Breakdown Table */}
             <div className="themed-card" style={{ padding: 20, marginBottom: 20 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, flexWrap: 'wrap', gap: 8 }}>
                 <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Itemized Quotation from {pharmacy.name}</h3>
                 <span style={{ fontSize: 12, color: 'var(--color-primary)', fontWeight: 600 }}>Approved by ZIVIPLUS Admin</span>
               </div>
 
+              <div className="mobile-table-scroll">
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
                 <thead>
                   <tr className="medigo-table-head-row">
@@ -769,6 +772,7 @@ export const Requests: React.FC<RequestsProps> = ({
                   })}
                 </tbody>
               </table>
+              </div>
             </div>
 
             {/* Price Breakdown Card including Platform Margin and Delivery Charges */}
@@ -880,6 +884,7 @@ export const Requests: React.FC<RequestsProps> = ({
             {/* Requested Medicines Section */}
             <div className="themed-card" style={{ padding: 20, marginBottom: 20 }}>
               <h3 style={{ margin: '0 0 14px', fontSize: 16, fontWeight: 700 }}>Requested Medicines ({effectiveOrder.items?.length || 0})</h3>
+              <div className="mobile-table-scroll">
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
                 <thead>
                   <tr style={{ textAlign: 'left', borderBottom: '1px solid var(--color-border)', color: 'var(--color-text-muted)' }}>
@@ -904,6 +909,7 @@ export const Requests: React.FC<RequestsProps> = ({
                   ))}
                 </tbody>
               </table>
+              </div>
             </div>
 
             {/* Workflow Explanatory Notice */}
@@ -1017,7 +1023,7 @@ export const Requests: React.FC<RequestsProps> = ({
         </div>
 
         <form onSubmit={onConfirmCheckout}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 380px', gap: 24, alignItems: 'start' }}>
+          <div className="portal-checkout-split" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 380px', gap: 24, alignItems: 'start' }}>
             {/* Left Column: Delivery destination, payment method, special notes */}
             <div>
               {/* Delivery Address Review */}
@@ -1053,7 +1059,7 @@ export const Requests: React.FC<RequestsProps> = ({
               {/* Payment Method Selection */}
               <div className="themed-card" style={{ padding: 20, marginBottom: 18 }}>
                 <h3 style={{ margin: '0 0 14px', fontSize: 15, fontWeight: 600 }}>Select Payment Method</h3>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+                <div className="payment-methods-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
                   <div
                     className={`payment-card ${paymentMethod === 'COD' ? 'selected' : ''}`}
                     onClick={() => onSetPaymentMethod('COD')}
@@ -1159,31 +1165,35 @@ export const Requests: React.FC<RequestsProps> = ({
     );
   }
 
-  // DEFAULT VIEW: MY MEDICINE REQUESTS LIST
+  // DEFAULT VIEW: MY REQUESTS LIST
   return (
-    <div>
-      <div className="page-header-row">
+    <div className="requests-page-shell">
+      <div className="page-header-row requests-page-header">
         <div>
-          <h1 className="page-heading">My Medicine Requests</h1>
+          <h1 className="page-heading">My Requests</h1>
           <p className="page-subheading">
-            Track requests awaiting pharmacy review, estimates ready for your approval, and prescription updates.
+            Track your prescriptions and pharmacy quotes.
           </p>
         </div>
-        <button type="button" className="btn-primary" style={{ width: 'auto' }} onClick={() => onNavigate('upload-rx')}>
-          + New Medicine Request
+        <button
+          type="button"
+          className="btn-primary requests-new-btn"
+          onClick={() => onNavigate('upload-rx')}
+        >
+          + New Request
         </button>
       </div>
 
       {/* Filter Tabs */}
-      <div style={{ display: 'flex', gap: 8, marginBottom: 20, overflowX: 'auto', paddingBottom: 4 }}>
+      <div className="requests-filter-row">
         {[
-          { key: 'ALL', label: 'All Requests' },
-          { key: 'PENDING', label: 'Pending Review' },
-          { key: 'ESTIMATED', label: `Quotation Ready (${quotationReadyCount})` },
-          { key: 'AWAITING_PAYMENT', label: awaitingPaymentCount > 0 ? `Awaiting Payment (${awaitingPaymentCount})` : 'Awaiting Payment' },
-          { key: 'PREPARING', label: 'Preparing / Active' },
-          { key: 'DELIVERED', label: 'Delivery Completed' },
-          { key: 'CANCELLED', label: 'Cancelled / Rejected' },
+          { key: 'ALL', label: 'All' },
+          { key: 'PENDING', label: 'Pending' },
+          { key: 'ESTIMATED', label: `Quotes (${quotationReadyCount})` },
+          { key: 'AWAITING_PAYMENT', label: awaitingPaymentCount > 0 ? `Unpaid (${awaitingPaymentCount})` : 'Unpaid' },
+          { key: 'PREPARING', label: 'Active' },
+          { key: 'DELIVERED', label: 'Completed' },
+          { key: 'CANCELLED', label: 'Cancelled' },
         ].map((flt) => (
           <button
             key={flt.key}
@@ -1203,25 +1213,25 @@ export const Requests: React.FC<RequestsProps> = ({
             <Clock size={28} />
           </div>
           <h3 className="empty-state-title">
-            {orders.length === 0 ? 'No Medicine Requests Yet' : 'No Requests in this Category'}
+            {orders.length === 0 ? 'No Requests Yet' : 'No Requests Found'}
           </h3>
           <p className="empty-state-desc">
             {orders.length === 0
-              ? 'When you submit a prescription or choose medicines from a neighborhood pharmacy, your quote requests and pharmacist estimates will appear here.'
-              : 'Try selecting a different filter tab above or start a new medicine request.'}
+              ? 'Upload your prescription to receive pharmacy quotes and doorstep delivery.'
+              : 'Try another filter tab or submit a new request.'}
           </p>
           <div style={{ display: 'flex', justifyContent: 'center', gap: 12 }}>
             <button type="button" className="btn-primary" style={{ width: 'auto' }} onClick={() => onNavigate('upload-rx')}>
-              Upload Prescription
+              Upload Rx
             </button>
             <button type="button" className="btn-outline" style={{ width: 'auto' }} onClick={() => onNavigate('pharmacies')}>
-              Partner Shops
+              Pharmacies
             </button>
           </div>
         </div>
       ) : (
         /* Requests List */
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div className="requests-list-stack">
           {filteredRequests.map((reqOrd) => {
             const cardDisplayStatus = formatRequiredStatus(
               reqOrd.status,
@@ -1237,6 +1247,14 @@ export const Requests: React.FC<RequestsProps> = ({
               !isPaymentConfirmed(reqOrd) &&
               !['CANCELLED', 'CUSTOMER_REJECTED', 'ADMIN_REJECTED', 'PHARMACY_UNAVAILABLE', 'UNAVAILABLE', 'FAILED_DELIVERY', 'DELIVERED'].includes(reqOrd.status);
 
+            const pharmacyName = reqOrd.pharmacyAssignments?.[0]?.pharmacy?.name || 'Partner Pharmacy';
+            const shortDate = new Date(reqOrd.createdAt).toLocaleString('en-IN', {
+              day: 'numeric',
+              month: 'short',
+              hour: 'numeric',
+              minute: '2-digit',
+            });
+
             return (
               <AnimatedContent
                 key={`${requestFilter}-${reqOrd.id}`}
@@ -1247,41 +1265,29 @@ export const Requests: React.FC<RequestsProps> = ({
                 trigger="scroll"
                 once
               >
-                <div
-                  className={`request-list-card ${isEstimateReady ? 'estimate-ready' : ''}`}
-                  style={{
-                    backgroundColor: 'var(--color-card)',
-                    border: isEstimateReady ? '2px solid #f59e0b' : '1px solid var(--color-border)',
-                    borderRadius: 14,
-                    padding: 20,
-                    boxShadow: isEstimateReady ? '0 4px 14px rgba(245, 158, 11, 0.12)' : 'var(--shadow-sm)',
-                  }}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12, marginBottom: 12 }}>
+                <div className={`request-list-card ${isEstimateReady ? 'estimate-ready' : ''}`}>
+                  <div className="request-card-top-row">
                     <div>
-                      <div className="request-card-header-identity" style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 4 }}>
-                        <strong style={{ fontSize: 17, color: 'var(--color-primary)', whiteSpace: 'nowrap' }}>{reqOrd.publicId}</strong>
+                      <div className="request-card-header-identity">
+                        <strong className="request-card-id">{reqOrd.publicId}</strong>
                         <span className={`status-badge status-${reqOrd.status} ${getStatusPillClass(cardDisplayStatus)}`}>
                           {cardDisplayStatus}
                         </span>
                         {reqOrd.files && reqOrd.files.length > 0 && (
-                          <span
-                            className="status-badge status-pill-success"
-                            style={{ fontSize: 11, padding: '2px 8px', borderRadius: 6, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4 }}
-                          >
+                          <span className="status-badge status-pill-success request-rx-pill">
                             <FileText size={12} /> Rx Attached
                           </span>
                         )}
                       </div>
-                      <div style={{ fontSize: 12.5, color: 'var(--color-text-secondary)' }}>
-                        Fulfilling Pharmacy: <strong>{reqOrd.pharmacyAssignments?.[0]?.pharmacy?.name || 'Local Partner Pharmacy'}</strong> · Submitted: {new Date(reqOrd.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}
+                      <div className="request-card-meta">
+                        <strong>{pharmacyName}</strong> · {shortDate}
                       </div>
                     </div>
 
                     {hasAdminFinalQuotation(reqOrd) && (reqOrd.finalTotal || reqOrd.customerPayable || reqOrd.estimates?.[0]) && (
-                      <div style={{ textAlign: 'right' }}>
-                        <span style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>Estimated Payable</span>
-                        <div style={{ fontSize: 20, fontWeight: 600, color: 'var(--color-primary)' }}>
+                      <div className="request-card-price-block">
+                        <span className="request-card-price-label">Payable</span>
+                        <div className="request-card-price-value">
                           ₹{Number(reqOrd.finalTotal || reqOrd.customerPayable || reqOrd.estimates?.[0]?.customerTotal || reqOrd.estimates?.[0]?.total || 0).toFixed(2)}
                         </div>
                       </div>
@@ -1290,75 +1296,83 @@ export const Requests: React.FC<RequestsProps> = ({
 
                   {/* Clarification Callout if needed */}
                   {reqOrd.clarificationRequired && (
-                    <div className="medigo-banner medigo-banner--danger medigo-banner--compact" style={{ borderRadius: 8, padding: 10, marginBottom: 12, gap: 6 }}>
-                      <AlertTriangle size={15} />
-                      <span><strong>Pharmacist Notice:</strong> {reqOrd.clarificationReason}</span>
+                    <div className="medigo-banner medigo-banner--danger medigo-banner--compact request-card-alert">
+                      <AlertTriangle size={16} />
+                      <span><strong>Note:</strong> {reqOrd.clarificationReason}</span>
                     </div>
                   )}
 
-                  {/* Items Preview */}
-                  <div className="request-items-preview" style={{ background: 'var(--color-surface)', borderRadius: 8, padding: '10px 14px', marginBottom: 14, fontSize: 13 }}>
-                    {reqOrd.items?.map((it, idx) => (
-                      <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', padding: '3px 0' }}>
-                        <span>{it.description}</span>
-                        <strong>Qty: {it.quantity}</strong>
-                      </div>
-                    ))}
-                  </div>
+                  {/* Bottom Row: Compact Items Summary + Action Buttons */}
+                  <div className="request-card-bottom-row">
+                    <div className="request-items-preview">
+                      {reqOrd.items && reqOrd.items.length > 0 ? (
+                        reqOrd.items.map((it, idx) => {
+                          const rawDesc = it.description || '';
+                          const cleanDesc = /prescription attached\s*-\s*awaiting pharmacist review/i.test(rawDesc)
+                            ? 'Rx uploaded · Awaiting review'
+                            : rawDesc;
+                          return (
+                            <div key={idx} className="request-item-line">
+                              <span className="request-item-desc">{cleanDesc}</span>
+                              <strong className="request-item-qty">Qty: {it.quantity}</strong>
+                            </div>
+                          );
+                        })
+                      ) : (
+                        <div className="request-item-line">
+                          <span className="request-item-desc">Rx uploaded · Awaiting review</span>
+                        </div>
+                      )}
+                    </div>
 
-                  {/* Action Buttons */}
-                  <div className="request-card-actions" style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, flexWrap: 'wrap' }}>
-                    {isEstimateReady ? (
-                      <button
-                        type="button"
-                        className="btn-primary"
-                        style={{ padding: '8px 20px', width: 'auto', backgroundColor: '#d97706', borderColor: '#d97706', display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                        onClick={() => onReviewEstimate(reqOrd)}
-                      >
-                        <span>Review Quotation &amp; Decide</span>
-                        <ArrowRight size={14} />
-                      </button>
-                    ) : isAwaitingPayment ? (
-                      <button
-                        type="button"
-                        className="btn-primary"
-                        style={{ padding: '8px 20px', width: 'auto', display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                        onClick={() => (onProceedToPayment ? onProceedToPayment(reqOrd) : onReviewEstimate(reqOrd))}
-                      >
-                        <span>{cardDisplayStatus === 'Payment Failed' ? 'Retry Payment' : 'Proceed to Payment'}</span>
-                        <ArrowRight size={14} />
-                      </button>
-                    ) : canTrack ? (
-                      <button
-                        type="button"
-                        className="btn-primary"
-                        style={{ padding: '8px 18px', width: 'auto', display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                        onClick={() => onTrackOrder(reqOrd)}
-                      >
-                        <Truck size={14} />
-                        <span>Track Delivery</span>
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        className="btn-outline"
-                        style={{ padding: '8px 16px', fontSize: 12.5, display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                        onClick={() => onNavigate('request-detail', reqOrd.publicId)}
-                      >
-                        <span>View Request Details</span>
-                      </button>
-                    )}
+                    <div className="request-card-actions">
+                      {isEstimateReady ? (
+                        <button
+                          type="button"
+                          className="btn-primary request-btn-amber"
+                          onClick={() => onReviewEstimate(reqOrd)}
+                        >
+                          <span>Review Quote</span>
+                          <ArrowRight size={15} />
+                        </button>
+                      ) : isAwaitingPayment ? (
+                        <button
+                          type="button"
+                          className="btn-primary"
+                          onClick={() => (onProceedToPayment ? onProceedToPayment(reqOrd) : onReviewEstimate(reqOrd))}
+                        >
+                          <span>{cardDisplayStatus === 'Payment Failed' ? 'Retry Pay' : 'Pay Now'}</span>
+                          <ArrowRight size={15} />
+                        </button>
+                      ) : canTrack ? (
+                        <button
+                          type="button"
+                          className="btn-primary"
+                          onClick={() => onTrackOrder(reqOrd)}
+                        >
+                          <Truck size={15} />
+                          <span>Track Order</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="btn-outline"
+                          onClick={() => onNavigate('request-detail', reqOrd.publicId)}
+                        >
+                          <span>View Details</span>
+                        </button>
+                      )}
 
-                    {canCancel && (
-                      <button
-                        type="button"
-                        className="btn-danger-outline"
-                        style={{ padding: '8px 14px', borderRadius: 8, fontSize: 12.5 }}
-                        onClick={() => onCancelRequest(reqOrd.id)}
-                      >
-                        Cancel Request
-                      </button>
-                    )}
+                      {canCancel && (
+                        <button
+                          type="button"
+                          className="btn-danger-outline"
+                          onClick={() => onCancelRequest(reqOrd.id)}
+                        >
+                          Cancel
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
               </AnimatedContent>

@@ -3,4 +3,11 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import CustomerPortal from './pages/CustomerPortal';
 
-createRoot(document.getElementById('root')!).render(<StrictMode><NetworkStatus /><AppErrorBoundary><CustomerPortal /></AppErrorBoundary></StrictMode>);
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <AppErrorBoundary>
+      <NetworkStatus />
+      <CustomerPortal />
+    </AppErrorBoundary>
+  </StrictMode>
+);

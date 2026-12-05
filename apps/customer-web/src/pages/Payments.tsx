@@ -54,7 +54,7 @@ export const Payments: React.FC<PaymentsProps> = ({
         >
           {paidOrders.map((paidOrd) => (
             <div key={paidOrd.id} className="invoice-card" style={{ backgroundColor: 'var(--color-card)', border: '1px solid var(--color-border)', borderRadius: 14, padding: 20 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12, marginBottom: 14 }}>
+              <div className="invoice-card-top-row" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12, marginBottom: 14 }}>
                 <div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                     <Receipt size={20} color="var(--color-primary)" />
@@ -69,7 +69,7 @@ export const Payments: React.FC<PaymentsProps> = ({
                   </div>
                 </div>
 
-                <div style={{ textAlign: 'right' }}>
+                <div className="invoice-card-price-block" style={{ textAlign: 'right' }}>
                   <span style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>Amount Paid</span>
                   <div style={{ fontSize: 20, fontWeight: 600, color: 'var(--color-primary)' }}>
                     ₹{Number(paidOrd.finalTotal || paidOrd.customerPayable || paidOrd.estimates[0]?.customerTotal || paidOrd.estimates[0]?.total || 0).toFixed(2)}
