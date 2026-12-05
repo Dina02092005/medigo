@@ -3255,7 +3255,7 @@ export default function CustomerPortal() {
               >
                 <ShoppingBag size={17} />
                 {medicineCart.length > 0 && (
-                  <span className="topbar-notif-badge" style={{ backgroundColor: '#146C43' }}>
+                  <span className="topbar-notif-badge" style={{ backgroundColor: '#248411' }}>
                     {medicineCart.reduce((sum, item) => sum + item.quantity, 0)}
                   </span>
                 )}
@@ -3453,33 +3453,6 @@ export default function CustomerPortal() {
 
         {/* FULL-WIDTH CONTENT BODY */}
         <main className="medigo-content-body">
-          {activeNav !== 'dashboard' && (
-            <nav className="topbar-breadcrumbs portal-subpage-breadcrumbs" aria-label="Breadcrumb">
-              <span
-                className="breadcrumb-home-link"
-                onClick={() => setActiveNav('dashboard')}
-                title="Go to Home"
-              >
-                Home
-              </span>
-              <span className="breadcrumb-separator">›</span>
-              <span className="breadcrumb-current">
-                {(activeNav === 'orders' || activeNav === 'order-tracking') && (routeState.param ? `Order ${routeState.param}` : 'Orders')}
-                {activeNav === 'profile' && 'Profile'}
-                {(activeNav === 'pharmacies' || activeNav === 'pharmacy-detail') && (routeState.param ? 'Pharmacy Details' : 'Pharmacies')}
-                {activeNav === 'upload-rx' && 'Prescription'}
-                {activeNav === 'prescription-success' && (routeState.param ? `Prescription ${routeState.param}` : 'Prescription Success')}
-                {(activeNav === 'requests' || activeNav === 'request-detail') && (routeState.param ? `Request ${routeState.param}` : 'Requests')}
-                {activeNav === 'estimate-review' && 'Estimate Review'}
-                {(activeNav === 'cart' || activeNav === 'request-review') && 'Cart'}
-                {activeNav === 'checkout' && 'Checkout'}
-                {activeNav === 'addresses' && 'Addresses'}
-                {activeNav === 'payments' && 'Payments'}
-                {activeNav === 'notifications' && 'Notifications'}
-                {activeNav === 'support' && 'Support'}
-              </span>
-            </nav>
-          )}
           {/* VIEW 1: DASHBOARD */}
           {activeNav === 'dashboard' && (
             <Dashboard
@@ -3880,7 +3853,7 @@ export default function CustomerPortal() {
                 />
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 16 }}>
+              <div className="portal-modal-grid-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 16 }}>
                 <div className="auth-input-group" style={{ marginBottom: 0 }}>
                   <label className="auth-input-label">City</label>
                   <input
@@ -3902,7 +3875,7 @@ export default function CustomerPortal() {
                 </div>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 16 }}>
+              <div className="portal-modal-grid-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 16 }}>
                 <div className="auth-input-group" style={{ marginBottom: 0 }}>
                   <label className="auth-input-label">Receiver Name</label>
                   <input
@@ -3991,7 +3964,7 @@ export default function CustomerPortal() {
                 <label className="form-label">House / Flat / Street Details</label>
                 <input className="form-input" required value={addrLine1} onChange={(e) => setAddrLine1(e.target.value)} />
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+              <div className="portal-modal-grid-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                 <div className="form-group">
                   <label className="form-label">Area / Locality</label>
                   <input className="form-input" required value={addrArea} onChange={(e) => setAddrArea(e.target.value)} />

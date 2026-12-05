@@ -110,7 +110,7 @@ export const PrescriptionSuccess: React.FC<PrescriptionSuccessProps> = ({
           gap: 20,
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 18, flex: 1, minWidth: 280 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 18, flex: 1, minWidth: 0 }}>
           <div
             style={{
               width: 56,
