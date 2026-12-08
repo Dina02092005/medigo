@@ -22,6 +22,7 @@ import {
   SocialBrandLinks,
 } from './Icons';
 import AnimatedContent from './AnimatedContent';
+import type { PublicPageRoute } from './PublicLayout';
 import type { NavItem } from '../types';
 import mascotImg from '../assets/landing-mascot.webp';
 import leftMedicinesImg from '../assets/landing-left-medicines.webp';
@@ -57,6 +58,7 @@ export interface LandingPageProps {
   onSelectManualArea: (area: LandingQuickArea) => void;
   authModalOpen: boolean;
   authModalContent?: React.ReactNode;
+  onNavigatePublic?: (page: PublicPageRoute) => void;
 }
 
 export function LandingPage({
@@ -68,6 +70,7 @@ export function LandingPage({
   onSelectManualArea,
   authModalOpen,
   authModalContent,
+  onNavigatePublic,
 }: LandingPageProps) {
   const [activeDot, setActiveDot] = useState<number>(0);
   const [infoDialog, setInfoDialog] = useState<InfoDialogKind>(null);
@@ -201,14 +204,14 @@ export function LandingPage({
           <button
             type="button"
             className="landing-nav-link"
-            onClick={() => setInfoDialog('about')}
+            onClick={() => (onNavigatePublic ? onNavigatePublic('about') : setInfoDialog('about'))}
           >
             About Us
           </button>
           <button
             type="button"
             className="landing-nav-link"
-            onClick={() => setInfoDialog('how')}
+            onClick={() => (onNavigatePublic ? onNavigatePublic('how-it-works') : setInfoDialog('how'))}
           >
             How It Works
           </button>
@@ -668,10 +671,10 @@ export function LandingPage({
           <div className="landing-footer-col">
             <h3 className="landing-footer-heading">Company</h3>
             <ul className="landing-footer-links">
-              <li><button type="button" onClick={() => setInfoDialog('about')}>About Us</button></li>
-              <li><button type="button" onClick={() => setInfoDialog('about')}>Our Mission</button></li>
-              <li><button type="button" onClick={() => setInfoDialog('about')}>Careers</button></li>
-              <li><button type="button" onClick={() => setInfoDialog('about')}>Team</button></li>
+              <li><button type="button" onClick={() => (onNavigatePublic ? onNavigatePublic('about') : setInfoDialog('about'))}>About Us</button></li>
+              <li><button type="button" onClick={() => (onNavigatePublic ? onNavigatePublic('how-it-works') : setInfoDialog('how'))}>How It Works</button></li>
+              <li><button type="button" onClick={() => (onNavigatePublic ? onNavigatePublic('about') : setInfoDialog('about'))}>Our Mission</button></li>
+              <li><button type="button" onClick={() => (onNavigatePublic ? onNavigatePublic('about') : setInfoDialog('about'))}>Our Vision</button></li>
             </ul>
           </div>
 

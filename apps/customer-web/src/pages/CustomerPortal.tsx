@@ -91,6 +91,28 @@ import { OrderConfirmationAnimation } from '../components/OrderConfirmationAnima
 import AnimatedContent from '../components/AnimatedContent';
 import SwipeToast from '../components/SwipeToast';
 import { LandingPage, type LandingQuickArea } from '../components/LandingPage';
+import { AboutPage } from '../components/AboutPage';
+import { HowItWorksPage } from '../components/HowItWorksPage';
+import type { PublicPageRoute } from '../components/PublicLayout';
+
+function parsePublicPageRoute(pathname: string): PublicPageRoute {
+  let clean = (pathname || '/').replace(/\/$/, '') || '/';
+  if (clean === '/customer' || clean.startsWith('/customer/')) {
+    clean = clean.replace(/^\/customer/, '') || '/';
+  }
+  if (clean === '/about') return 'about';
+  if (clean === '/how-it-works') return 'how-it-works';
+  return 'landing';
+}
+
+function getPublicPagePath(page: PublicPageRoute, currentPathname = ''): string {
+  const hasCustomerPrefix =
+    currentPathname === '/customer' || currentPathname.startsWith('/customer/');
+  const prefix = hasCustomerPrefix ? '/customer' : '';
+  if (page === 'about') return `${prefix}/about`;
+  if (page === 'how-it-works') return `${prefix}/how-it-works`;
+  return prefix || '/';
+}
 
 const apiUrl = import.meta.env.VITE_API_URL || '/api';
 const tokenKey = 'medigo_customer_token';
@@ -246,6 +268,32 @@ export default function CustomerPortal() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [authModalOpen]);
 
+  const [publicPage, setPublicPage] = useState<PublicPageRoute>(() => {
+    if (typeof window === 'undefined') return 'landing';
+    return parsePublicPageRoute(window.location.pathname);
+  });
+
+  const prevTokenRef = useRef(token);
+  useEffect(() => {
+    if (!prevTokenRef.current && token) {
+      setPublicPage('landing');
+    }
+    prevTokenRef.current = token;
+  }, [token]);
+
+  const navigatePublicPage = useCallback((page: PublicPageRoute) => {
+    setAuthModalOpen(false);
+    setAuthPromptHint('');
+    setPublicPage(page);
+    if (typeof window !== 'undefined') {
+      const targetPath = getPublicPagePath(page, window.location.pathname);
+      if (window.location.pathname !== targetPath) {
+        window.history.pushState({ publicPage: page }, '', targetPath);
+      }
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
+  }, []);
+
   const handleOpenLandingAuth = (mode: 'login' | 'register', targetNav?: NavItem, hint?: string) => {
     pendingPostAuthNavRef.current = targetNav || null;
     setAuthPromptHint(hint || '');
@@ -334,11 +382,11 @@ export default function CustomerPortal() {
   }, []);
 
   useEffect(() => {
-    if (!token && activeNav !== 'login' && activeNav !== 'register') {
+    if (!token && activeNav !== 'login' && activeNav !== 'register' && publicPage === 'landing') {
       setAuthMode('login');
       setActiveNav('login', true);
     }
-  }, [activeNav, setActiveNav, token]);
+  }, [activeNav, publicPage, setActiveNav, token]);
 
   const handleBack = useCallback((fallbackNav: NavItem = 'dashboard', fallbackParam?: string) => {
     if (navHistoryRef.current.length > 0) {
@@ -358,6 +406,12 @@ export default function CustomerPortal() {
   // Listen to browser Back / Forward buttons (popstate)
   useEffect(() => {
     const handlePopState = () => {
+      const nextPublic = parsePublicPageRoute(window.location.pathname);
+      setPublicPage(nextPublic);
+      if (nextPublic !== 'landing') {
+        window.scrollTo({ top: 0, behavior: 'auto' });
+        return;
+      }
       const nextState = resolveLocationRoute(window.location.pathname, Boolean(localStorage.getItem(tokenKey)));
       if (window.location.pathname !== nextState.path) {
         window.history.replaceState({ nav: nextState.nav, param: nextState.param }, '', nextState.path);
@@ -371,9 +425,14 @@ export default function CustomerPortal() {
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
-  // Normalize initial URL on mount (without blowing away parameters)
+  // Normalize initial URL on mount (without blowing away parameters or public subpages)
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    const initialPublic = parsePublicPageRoute(window.location.pathname);
+    if (initialPublic !== 'landing') {
+      setPublicPage(initialPublic);
+      return;
+    }
     const nextState = resolveLocationRoute(window.location.pathname, Boolean(localStorage.getItem(tokenKey)));
     if (nextState.nav === 'login') setAuthMode('login');
     if (nextState.nav === 'register') setAuthMode('register');
@@ -391,6 +450,14 @@ export default function CustomerPortal() {
 
   // Sync document.title with the active screen
   useEffect(() => {
+    if (publicPage === 'about') {
+      document.title = 'About Us | ZIVIPLUS';
+      return;
+    }
+    if (publicPage === 'how-it-works') {
+      document.title = 'How It Works | ZIVIPLUS';
+      return;
+    }
     const titles: Record<NavItem, string> = {
       dashboard: 'Dashboard',
       pharmacies: 'Select Pharmacy',
@@ -415,7 +482,7 @@ export default function CustomerPortal() {
       register: 'Create Customer Account',
     };
     document.title = `${titles[activeNav] || 'Customer'} | ZIVIPLUS`;
-  }, [activeNav]);
+  }, [activeNav, publicPage]);
 
   // Splash & Auth State (Only show splash once per browser session)
 
@@ -2621,8 +2688,8 @@ export default function CustomerPortal() {
     </div>
   ) : null;
 
-  // Landing & Auth Screen (rendered when unauthenticated on /login or /register)
-  if (activeNav === 'login' || activeNav === 'register') {
+  // Landing, Public Info (/about, /how-it-works) & Auth Screen
+  if (activeNav === 'login' || activeNav === 'register' || publicPage === 'about' || publicPage === 'how-it-works') {
     const authModalElement = (
       <div
         className="landing-modal-overlay landing-auth-overlay"
@@ -3027,6 +3094,46 @@ export default function CustomerPortal() {
       </div>
     );
 
+    if (publicPage === 'about') {
+      return (
+        <>
+          <AboutPage
+            isAuthenticated={Boolean(token)}
+            onNavigatePublic={navigatePublicPage}
+            onOpenAuth={(mode, targetNav, hint) => {
+              if (token && targetNav) {
+                setPublicPage('landing');
+                setActiveNav(targetNav);
+                return;
+              }
+              handleOpenLandingAuth(mode, targetNav, hint);
+            }}
+          />
+          {authModalOpen && authModalElement}
+        </>
+      );
+    }
+
+    if (publicPage === 'how-it-works') {
+      return (
+        <>
+          <HowItWorksPage
+            isAuthenticated={Boolean(token)}
+            onNavigatePublic={navigatePublicPage}
+            onOpenAuth={(mode, targetNav, hint) => {
+              if (token && targetNav) {
+                setPublicPage('landing');
+                setActiveNav(targetNav);
+                return;
+              }
+              handleOpenLandingAuth(mode, targetNav, hint);
+            }}
+          />
+          {authModalOpen && authModalElement}
+        </>
+      );
+    }
+
     return (
       <>
         <LandingPage
@@ -3034,6 +3141,7 @@ export default function CustomerPortal() {
           locationDetecting={locationDetecting}
           locationStatus={locationStatus}
           onOpenAuth={handleOpenLandingAuth}
+          onNavigatePublic={navigatePublicPage}
           onDetectGpsLocation={() => detectCurrentLocation(true)}
           onSelectManualArea={(preset: LandingQuickArea) => {
             const loc = {
